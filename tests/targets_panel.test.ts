@@ -87,11 +87,24 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
     assert.doesNotMatch(html, /aria-label="Re-run \/\/pkg:pass_test"/);
     assert.match(
       html,
-      /<button(?=[^>]*aria-label="Re-run @@\/\/pkg:fail_test")(?=[^>]*title="Re-run: bazel test \/\/pkg:fail_test --config=asan --test_env=FOO=1")(?![^>]*disabled)[^>]*>\s*Re-run\s*<\/button>/,
+      /<button(?=[^>]*aria-label="Re-run @@\/\/pkg:fail_test")(?=[^>]*title="Re-run: bazel test \/\/pkg:fail_test --config=asan --test_env=FOO=1")(?![^>]*disabled)[^>]*>\s*Re-run…\s*<\/button>/,
     );
     assert.match(
       html,
-      /<button(?=[^>]*aria-label="Re-run \/\/pkg:slow_test")(?=[^>]*disabled)(?![^>]*title=)[^>]*>\s*Re-run\s*<\/button>/,
+      /<button(?=[^>]*aria-label="Re-run \/\/pkg:slow_test")(?=[^>]*disabled)(?![^>]*title=)[^>]*>\s*Re-run…\s*<\/button>/,
+    );
+
+    const unknownHtml = render(TargetsPanel, {
+      props: {
+        section,
+        rerunFlags: null,
+        canRerunTest: () => true,
+        onreruntest: () => {},
+      },
+    }).body.replace(/<!--[\s\S]*?-->/g, "");
+    assert.match(
+      unknownHtml,
+      /title="Re-run: bazel test \/\/pkg:fail_test \(recorded flags unavailable\)"/,
     );
   });
 

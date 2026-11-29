@@ -191,14 +191,29 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
         canRerun: true,
         onstop: () => {},
         onrerun: () => {},
-        onopenflags: () => {},
       },
     }).body;
     assert.match(
       enabled,
       /title="Re-run: bazel test \/\/pkg:all --config=asan --test_env='FOO=bar baz'"/,
     );
-    assert.match(enabled, /Edit flags…/);
+    assert.match(enabled, /Re-run…/);
+    assert.doesNotMatch(enabled, /Edit flags…/);
+
+    const unknownFlags = render(InvocationHeader, {
+      props: {
+        record,
+        status: invocationStatus(record, null),
+        rerunFlags: null,
+        canRerun: true,
+        onstop: () => {},
+        onrerun: () => {},
+      },
+    }).body;
+    assert.match(
+      unknownFlags,
+      /title="Re-run: bazel test \/\/pkg:all \(recorded flags unavailable\)"/,
+    );
 
     const disabled = render(InvocationHeader, {
       props: {
@@ -207,10 +222,8 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
         canRerun: false,
         onstop: () => {},
         onrerun: () => {},
-        onopenflags: () => {},
       },
     }).body;
-    assert.doesNotMatch(disabled, /Edit flags…/);
     assert.doesNotMatch(disabled, /title="Re-run:/);
   });
 });

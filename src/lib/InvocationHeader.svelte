@@ -8,21 +8,19 @@
     record,
     status,
     execution,
-    rerunFlags = "",
+    rerunFlags = null,
     canRerun = false,
     onstop,
     onrerun,
-    onopenflags,
     children,
   }: {
     record: InvocationRecord;
     status: Status;
     execution?: OwnedInvocation;
-    rerunFlags?: string;
+    rerunFlags?: string | null;
     canRerun?: boolean;
     onstop: (id: string) => void;
-    onrerun?: (cmd: BazelCommand, pattern: string, flags: string) => void;
-    onopenflags?: (cmd: BazelCommand, pattern: string, flags: string) => void;
+    onrerun?: (cmd: BazelCommand, pattern: string) => void;
     children?: Snippet;
   } = $props();
 
@@ -30,7 +28,9 @@
   const rerunDisabled = $derived(!rerun || !canRerun);
   const rerunTitle = $derived(
     rerun && !rerunDisabled
-      ? `Re-run: bazel ${rerun.cmd} ${rerun.pattern}${rerunFlags ? ` ${rerunFlags}` : ""}`
+      ? rerunFlags === null
+        ? `Re-run: bazel ${rerun.cmd} ${rerun.pattern} (recorded flags unavailable)`
+        : `Re-run: bazel ${rerun.cmd} ${rerun.pattern}${rerunFlags ? ` ${rerunFlags}` : ""}`
       : undefined,
   );
   const titleText = $derived(`${record.cmd ? `${record.cmd} ` : ""}${record.pattern ?? record.id}`);
@@ -56,26 +56,15 @@
           </svg>
         </button>
       {:else if !execution && onrerun}
-        <div class="action-pair">
-          <button
-            type="button"
-            class="button button-primary"
-            disabled={rerunDisabled}
-            title={rerunTitle}
-            onclick={() => rerun && onrerun(rerun.cmd, rerun.pattern, rerunFlags)}
-          >
-            Re-run
-          </button>
-          {#if onopenflags && !rerunDisabled}
-            <button
-              type="button"
-              class="button"
-              onclick={() => rerun && onopenflags(rerun.cmd, rerun.pattern, rerunFlags)}
-            >
-              Edit flags…
-            </button>
-          {/if}
-        </div>
+        <button
+          type="button"
+          class="button button-primary"
+          disabled={rerunDisabled}
+          title={rerunTitle}
+          onclick={() => rerun && onrerun(rerun.cmd, rerun.pattern)}
+        >
+          Re-run…
+        </button>
       {/if}
     </div>
   </div>

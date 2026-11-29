@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import Notice from "./Notice.svelte";
   import SearchInput from "./SearchInput.svelte";
   import type { SearchIndex } from "./search";
   import { packageScopeNote, targetError } from "./target";
@@ -9,6 +10,7 @@
     cmd,
     pattern,
     flags,
+    notice,
     targetIndex,
     canRun,
     onrun,
@@ -17,6 +19,7 @@
     cmd: BazelCommand;
     pattern: string;
     flags: string;
+    notice?: string;
     targetIndex: SearchIndex | null;
     canRun: (target: string) => boolean;
     onrun: (cmd: BazelCommand, pattern: string, flags: string) => void;
@@ -24,6 +27,7 @@
   } = $props();
 
   let dialog: HTMLDialogElement;
+  let flagsInput: HTMLInputElement;
   const error = $derived(pattern === "" ? null : targetError(pattern));
   const scopeNote = $derived(packageScopeNote(pattern));
   const preview = $derived(
@@ -33,6 +37,7 @@
 
   onMount(() => {
     dialog.showModal();
+    flagsInput.focus();
     return () => {
       if (dialog.open) dialog.close();
     };
@@ -86,7 +91,11 @@
     {:else if scopeNote}
       <div class="view-meta">{scopeNote}</div>
     {/if}
+    {#if notice}
+      <Notice tone="warning">{notice}</Notice>
+    {/if}
     <input
+      bind:this={flagsInput}
       class="input mono"
       type="text"
       aria-label="Arguments"

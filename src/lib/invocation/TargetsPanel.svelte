@@ -11,7 +11,7 @@
     index = null,
     workspace = "",
     invocationId = "",
-    rerunFlags = "",
+    rerunFlags = null,
     canRerunTest,
     onselecttarget,
     onreruntest,
@@ -20,10 +20,10 @@
     index?: TargetIndex | null;
     workspace?: string;
     invocationId?: string;
-    rerunFlags?: string;
+    rerunFlags?: string | null;
     canRerunTest?: (pattern: string) => boolean;
     onselecttarget?: (label: string) => void;
-    onreruntest?: (pattern: string, flags: string) => void;
+    onreruntest?: (pattern: string) => void;
   } = $props();
   const bep = $derived(sectionData(section));
   const labels = $derived(new Set((index?.targets ?? []).map((t) => t.label)));
@@ -119,10 +119,12 @@
                     aria-label={`Re-run ${test.label}`}
                     title={disabled
                       ? undefined
-                      : `Re-run: bazel test ${pattern}${rerunFlags ? ` ${rerunFlags}` : ""}`}
-                    onclick={() => onreruntest(pattern, rerunFlags)}
+                      : rerunFlags === null
+                        ? `Re-run: bazel test ${pattern} (recorded flags unavailable)`
+                        : `Re-run: bazel test ${pattern}${rerunFlags ? ` ${rerunFlags}` : ""}`}
+                    onclick={() => onreruntest(pattern)}
                   >
-                    Re-run
+                    Re-run…
                   </button>
                 {/if}
               </span>

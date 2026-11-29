@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatOptions, quoteShellArgument } from "../src/lib/invocation/options.ts";
+import {
+  formatOptions,
+  quoteShellArgument,
+  stripZelithFlags,
+} from "../src/lib/invocation/options.ts";
 
 test("quotes every argv token without changing its shell argument boundary", () => {
   assert.equal(
@@ -21,4 +25,30 @@ test("quotes shell metacharacters and leaves empty option lists empty", () => {
   assert.equal(quoteShellArgument("a;b $HOME `id`"), "'a;b $HOME `id`'");
   assert.equal(quoteShellArgument("--keep_going"), "--keep_going");
   assert.equal(formatOptions([]), "");
+});
+
+test("strips only Zelith-injected flags while keeping user and external flags", () => {
+  assert.deepEqual(
+    stripZelithFlags([
+      "--color=yes",
+      "--curses=no",
+      "--config=asan",
+      "--color=no",
+      "--curses=yes",
+      "--bes_backend=grpc://127.0.0.1:4718",
+      "--bes_proxy=",
+      "--bes_upload_mode=wait_for_upload_complete",
+      "--invocation_id=abc-123",
+      "--tool_tag=zelith",
+      "--bes_timeout=5s",
+      "--experimental_build_event_upload_strategy=local",
+    ]),
+    [
+      "--config=asan",
+      "--color=no",
+      "--curses=yes",
+      "--bes_timeout=5s",
+      "--experimental_build_event_upload_strategy=local",
+    ],
+  );
 });

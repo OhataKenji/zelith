@@ -18,15 +18,17 @@
   import PerfettoView from "./PerfettoView.svelte";
   import TargetsPanel from "./invocation/TargetsPanel.svelte";
   import { tabKeydown } from "./tabs";
-  import { formatOptions } from "./invocation/options";
+  import { formatOptions, stripZelithFlags } from "./invocation/options";
   import type { BazelCommand } from "./types";
 
-  let { view, reload, onstop, onrerun, onopenflags, onselecttarget, ontab, oncompare }: {
+  const MISSING_FLAGS_NOTICE =
+    "Recorded flags are unavailable for this invocation. Review or enter flags before running.";
+
+  let { view, reload, onstop, onrerun, onselecttarget, ontab, oncompare }: {
     view: SessionView;
     reload: () => void;
     onstop: (id: string) => void;
-    onrerun?: (cmd: BazelCommand, pattern: string, flags: string) => void;
-    onopenflags?: (cmd: BazelCommand, pattern: string, flags: string) => void;
+    onrerun?: (cmd: BazelCommand, pattern: string, flags: string, notice?: string) => void;
     onselecttarget?: (label: string) => void;
     ontab?: (tab: InvocationTab) => void;
     oncompare?: (workspace: string, invocationId: string, targetId: string) => void;
@@ -37,7 +39,17 @@
   const diagnostic = $derived(selected?.diagnostic ?? null);
   const detail = $derived(view.detail?.record.id === shown?.id ? view.detail : undefined);
   const bep = $derived(sectionData(detail?.bep));
-  const rerunFlags = $derived(formatOptions(bep?.options?.explicitCmdLine ?? []));
+  const rerunFlags = $derived(
+    bep?.options ? formatOptions(stripZelithFlags(bep.options.explicitCmdLine)) : null,
+  );
+  function triggerRerun(cmd: BazelCommand, pattern: string) {
+    onrerun?.(
+      cmd,
+      pattern,
+      rerunFlags ?? "",
+      rerunFlags === null ? MISSING_FLAGS_NOTICE : undefined,
+    );
+  }
   // Target links navigate only when the shown record belongs to the
   // workspace whose snapshot is loaded.
   const sameWorkspace = $derived(Boolean(shown?.workspace && shown.workspace === view.state?.workspace));
@@ -66,7 +78,14 @@
 
 {#if diagnostic && shown}
   <div class="invocation-page">
-    <InvocationHeader record={shown} {status} {canRerun} {onstop} {onrerun} {onopenflags} />
+    <InvocationHeader
+      record={shown}
+      {status}
+      rerunFlags={null}
+      {canRerun}
+      {onstop}
+      onrerun={onrerun ? triggerRerun : undefined}
+    />
     <Notice tone="neutral">
       No build event record. Bazel process exit code: {diagnostic.processExitCode ??
         "unknown"}.
@@ -82,8 +101,7 @@
       {rerunFlags}
       {canRerun}
       {onstop}
-      {onrerun}
-      {onopenflags}
+      onrerun={onrerun ? triggerRerun : undefined}
     >
       <div class="tabs" role="tablist" aria-label="Invocation views">
         {#each tabs as tab}
@@ -148,7 +166,7 @@
                     {canRerunTest}
                     {onselecttarget}
                     onreruntest={!execution && sameWorkspace && shown?.cmd === "test" && onrerun
-                      ? (pattern, flags) => onrerun("test", pattern, flags)
+                      ? (pattern) => triggerRerun("test", pattern)
                       : undefined}
                   />
                 {/key}

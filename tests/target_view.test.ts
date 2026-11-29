@@ -418,12 +418,13 @@ test("TargetView renders target details", async (t) => {
 test("Run dialog completes targets freely and explains only direct package wildcards", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: RunDialog } = await load("/src/lib/RunDialog.svelte");
-  function dialog(pattern: string) {
+  function dialog(pattern: string, notice?: string) {
     return render(RunDialog, {
       props: {
         cmd: "build",
         pattern,
         flags: "",
+        notice,
         targetIndex: null,
         canRun: () => true,
         onrun: () => {},
@@ -437,6 +438,11 @@ test("Run dialog completes targets freely and explains only direct package wildc
   assert.match(field, /role="combobox"/);
   assert.ok(html.includes("bazel build //app/..."));
   assert.doesNotMatch(html, /class="button button-primary"[^>]*disabled/);
+  assert.doesNotMatch(html, /notice--warning/);
+
+  const withNotice = dialog("//app/...", "Recorded flags are unavailable.");
+  assert.match(withNotice, /class="notice notice--warning"/);
+  assert.ok(withNotice.includes("Recorded flags are unavailable."));
 
   for (const pattern of ["//:all", "//app:all", "//app:*", "//app:all-targets"]) {
     const html = dialog(pattern);

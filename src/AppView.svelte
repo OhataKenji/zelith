@@ -70,7 +70,7 @@
   type Surface =
     | { kind: "workspace"; path: string }
     | { kind: "palette" }
-    | { kind: "run"; cmd: BazelCommand; pattern: string; flags: string };
+    | { kind: "run"; cmd: BazelCommand; pattern: string; flags: string; notice?: string };
   let surface = $state<Surface | null>(null);
 
   const canOpenPalette = $derived(
@@ -101,8 +101,8 @@
         : historyFilter.day === null || filteredInvocations.length > 0),
   );
 
-  function openRunDialog(cmd: BazelCommand, pattern: string, flags = "") {
-    surface = { kind: "run", cmd, pattern, flags };
+  function openRunDialog(cmd: BazelCommand, pattern: string, flags = "", notice?: string) {
+    surface = { kind: "run", cmd, pattern, flags, notice };
   }
 
   function openWorkspacePrompt(path = "") {
@@ -550,8 +550,7 @@
                 {view}
                 reload={session.loadDetail}
                 onstop={session.stop}
-                onrerun={(cmd, pattern, flags) => session.start(cmd, pattern, flags)}
-                onopenflags={openRunDialog}
+                onrerun={openRunDialog}
                 onselecttarget={selectTarget}
                 ontab={session.setInvocationTab}
                 oncompare={session.setCompareTarget}
@@ -619,6 +618,7 @@
         cmd={surface.cmd}
         pattern={surface.pattern}
         flags={surface.flags}
+        notice={surface.notice}
         {targetIndex}
         canRun={(pattern) => canSend(view, pattern)}
         onrun={(cmd, pattern, flags) => session.start(cmd, pattern, flags)}
