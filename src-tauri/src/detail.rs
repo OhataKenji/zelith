@@ -8,7 +8,6 @@
 use crate::bep::{self, Bep};
 use crate::store::{self, InvocationRecord};
 use serde::Serialize;
-use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
@@ -124,7 +123,7 @@ pub fn invocation_test_log(
     label: &str,
 ) -> io::Result<Section<String>> {
     store::read_record(data, workspace, id)?;
-    let file = match store::artifact(data, workspace, id, "test_logs.json.zst") {
+    let file = match store::test_log(data, workspace, id, label) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Section::Missing),
         Err(error) => {
             return Ok(Section::ReadError {
@@ -133,25 +132,27 @@ pub fn invocation_test_log(
         }
         Ok(file) => file,
     };
-    let decoder = match zstd::stream::read::Decoder::new(file) {
-        Ok(decoder) => decoder.take(512 * 1024 * 1024),
+    let mut decoder = match zstd::stream::read::Decoder::new(file) {
+        Ok(decoder) => decoder.take(store::events::TEST_LOG_LIMIT as u64 + 1),
         Err(error) => {
             return Ok(Section::ParseError {
                 note: error.to_string(),
             });
         }
     };
-    let mut logs: BTreeMap<String, String> = match serde_json::from_reader(decoder) {
-        Ok(logs) => logs,
-        Err(error) => {
-            return Ok(Section::ParseError {
-                note: error.to_string(),
-            });
-        }
-    };
-    Ok(match logs.remove(label) {
-        Some(data) => Section::Ok { data },
-        None => Section::Missing,
+    let mut bytes = Vec::new();
+    if let Err(error) = decoder.read_to_end(&mut bytes) {
+        return Ok(Section::ParseError {
+            note: error.to_string(),
+        });
+    }
+    if bytes.len() > store::events::TEST_LOG_LIMIT {
+        return Ok(Section::ParseError {
+            note: "saved test log exceeds size limit".to_string(),
+        });
+    }
+    Ok(Section::Ok {
+        data: String::from_utf8_lossy(&bytes).into_owned(),
     })
 }
 
@@ -252,15 +253,15 @@ mod tests {
     }
 
     #[test]
-    fn invocation_test_log_reads_zstd_archive_and_reports_missing() {
+    fn invocation_test_log_reads_per_test_zstd_and_reports_missing() {
         let f = Fixture::new();
         f.complete();
         let id = &f.stream.invocation_id;
-        let logs = BTreeMap::from([("//pkg:fail_test".to_string(), "FAIL: boom\n".to_string())]);
-        let payload = serde_json::to_vec(&logs).unwrap();
+        let logs_dir = f.dir().join("attempt/1/test_logs");
+        fs::create_dir_all(&logs_dir).unwrap();
         fs::write(
-            f.dir().join("attempt/1/test_logs.json.zst"),
-            zstd::stream::encode_all(payload.as_slice(), 0).unwrap(),
+            logs_dir.join(store::test_log_name("//pkg:fail_test")),
+            zstd::stream::encode_all(b"FAIL: boom\n".as_slice(), 0).unwrap(),
         )
         .unwrap();
 

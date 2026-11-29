@@ -11,7 +11,6 @@ use bep::build_event_id::Id;
 use prost::Message;
 use rusqlite::params;
 use rustix::fs::{Mode, OFlags};
-use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -22,7 +21,7 @@ use zstd::stream::write::Encoder;
 
 pub const FRAME_LIMIT: usize = 16 * 1024 * 1024;
 const PROFILE_STORAGE_LIMIT: usize = 512 * 1024 * 1024;
-const TEST_LOG_LIMIT: usize = 16 * 1024 * 1024;
+pub const TEST_LOG_LIMIT: usize = 16 * 1024 * 1024;
 const TEST_LOGS_TOTAL_LIMIT: usize = 64 * 1024 * 1024;
 
 #[derive(Default)]
@@ -107,7 +106,7 @@ enum ReceiptSink {
         attempt: i64,
         dir: Dir,
         writer: Option<Encoder<'static, BufWriter<File>>>,
-        test_logs: BTreeMap<String, String>,
+        test_logs_bytes: usize,
     },
 }
 
@@ -149,7 +148,7 @@ impl Receipt {
                 attempt,
                 dir,
                 writer: Some(writer),
-                test_logs: BTreeMap::new(),
+                test_logs_bytes: 0,
             }
         } else {
             ReceiptSink::Replay
@@ -216,7 +215,7 @@ impl Receipt {
         if let ReceiptSink::Recording {
             dir,
             writer,
-            test_logs,
+            test_logs_bytes,
             ..
         } = &mut self.sink
         {
@@ -230,7 +229,7 @@ impl Receipt {
             profile_uri
                 .map_or(Ok(()), |uri| copy_profile(uri, dir))
                 .unwrap_or_else(|e| log::warn!("Could not copy invocation profile: {e}"));
-            collect_test_log(test_log, test_logs);
+            save_test_log(test_log, dir, test_logs_bytes);
         }
         let changed = matches!(event.payload, Some(Payload::Started(_)))
             || (!had_workspace && self.facts.workspace.is_some());
@@ -388,22 +387,12 @@ impl Receipt {
 
     #[tracing::instrument(target = "zelith::operations", name = "bes.save.flush", skip_all)]
     fn finish_writer(&mut self) -> Result<(), StoreError> {
-        if let ReceiptSink::Recording {
-            dir,
-            writer,
-            test_logs,
-            ..
-        } = &mut self.sink
-        {
+        if let ReceiptSink::Recording { writer, .. } = &mut self.sink {
             writer
                 .take()
                 .expect("finalization consumes the receipt")
                 .finish()?
                 .flush()?;
-            if !test_logs.is_empty() {
-                save_test_logs(test_logs, dir)
-                    .unwrap_or_else(|e| log::warn!("Could not save test logs: {e}"));
-            }
         }
         Ok(())
     }
@@ -429,24 +418,33 @@ fn test_summary_log(event: &bep::BuildEvent) -> Option<(&str, &str, bool)> {
     Some((&id.label, uri, passed))
 }
 
-fn collect_test_log(entry: Option<(&str, &str)>, out: &mut BTreeMap<String, String>) {
+fn save_test_log(entry: Option<(&str, &str)>, dir: &Dir, used: &mut usize) {
     let Some((label, uri)) = entry else {
         return;
     };
-    if out.contains_key(label) {
-        return;
-    }
-    let used: usize = out.values().map(String::len).sum();
-    let cap = TEST_LOG_LIMIT.min(TEST_LOGS_TOTAL_LIMIT.saturating_sub(used));
+    let cap = TEST_LOG_LIMIT.min(TEST_LOGS_TOTAL_LIMIT.saturating_sub(*used));
     if cap == 0 {
         return;
     }
-    match read_local_test_log(uri, cap) {
-        Ok(text) => {
-            out.insert(label.to_string(), text);
-        }
-        Err(e) => log::warn!("Could not read test log: {e}"),
+    match write_test_log_file(label, uri, dir, cap) {
+        Ok(written) => *used += written,
+        Err(e) => log::warn!("Could not save test log: {e}"),
     }
+}
+
+fn write_test_log_file(label: &str, uri: &str, dir: &Dir, cap: usize) -> io::Result<usize> {
+    let logs_dir = dir.child("test_logs", true)?;
+    let name = super::test_log_name(label);
+    if logs_dir.exists(&name)? {
+        return Ok(0);
+    }
+    let text = read_local_test_log(uri, cap)?;
+    let tmp = format!("{name}.tmp");
+    let mut encoder = Encoder::new(BufWriter::new(logs_dir.file(&tmp, true)?), 0)?;
+    encoder.write_all(text.as_bytes())?;
+    encoder.finish()?.flush()?;
+    logs_dir.rename(&tmp, &name)?;
+    Ok(text.len())
 }
 
 fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
@@ -485,13 +483,6 @@ fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<String> {
         text.drain(..start);
     }
     Ok(text)
-}
-
-fn save_test_logs(logs: &BTreeMap<String, String>, dir: &Dir) -> io::Result<()> {
-    let mut encoder = Encoder::new(BufWriter::new(dir.file("test_logs.json.zst.tmp", true)?), 0)?;
-    serde_json::to_writer(&mut encoder, logs)?;
-    encoder.finish()?.flush()?;
-    dir.rename("test_logs.json.zst.tmp", "test_logs.json.zst")
 }
 
 /// Copy the local gzip referenced by BEP; readers wait for receipt completion.
@@ -1260,24 +1251,24 @@ mod tests {
     }
 
     #[test]
-    fn test_logs_save_as_zstd_json_and_survive_source_deletion() {
+    fn test_logs_save_per_test_zstd_and_survive_source_deletion() {
         let f = Fixture::new();
         let src = f.root.join("test.log");
         std::fs::write(&src, "FAIL: boom\n").unwrap();
         let uri = Url::from_file_path(&src).unwrap().to_string();
 
-        let mut logs = BTreeMap::new();
-        collect_test_log(Some(("//pkg:fail", &uri)), &mut logs);
+        let dir = Dir::root(&f.data).unwrap().child("tlogs", true).unwrap();
+        let mut used = 0;
+        save_test_log(Some(("//pkg:fail", &uri)), &dir, &mut used);
         std::fs::remove_file(&src).unwrap();
 
-        let dir = Dir::root(&f.data).unwrap().child("tlogs", true).unwrap();
-        save_test_logs(&logs, &dir).unwrap();
-        let raw = std::fs::read(f.data.join("tlogs/test_logs.json.zst")).unwrap();
-        let decoded: BTreeMap<String, String> =
-            serde_json::from_slice(&zstd::stream::decode_all(raw.as_slice()).unwrap()).unwrap();
-        assert_eq!(
-            decoded.get("//pkg:fail").map(String::as_str),
-            Some("FAIL: boom\n")
-        );
+        let path = f
+            .data
+            .join("tlogs/test_logs")
+            .join(super::super::test_log_name("//pkg:fail"));
+        let raw = std::fs::read(path).unwrap();
+        let decoded = String::from_utf8(zstd::stream::decode_all(raw.as_slice()).unwrap()).unwrap();
+        assert_eq!(decoded, "FAIL: boom\n");
+        assert_eq!(used, "FAIL: boom\n".len());
     }
 }
