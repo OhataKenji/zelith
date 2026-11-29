@@ -31,8 +31,7 @@ struct Facts {
     started: Option<i64>,
     finished: Option<i64>,
     exit: Option<i32>,
-    spawn_cache_hits: Option<i64>,
-    spawn_total: Option<i64>,
+    runner_counts: Option<String>,
     analysis_ms: Option<i64>,
     execution_ms: Option<i64>,
 }
@@ -256,39 +255,24 @@ impl Receipt {
 
     fn observe_metrics(&mut self, metrics: &bep::BuildMetrics) {
         if let Some(summary) = &metrics.action_summary {
-            self.observe_action_summary(summary);
+            #[derive(serde::Serialize)]
+            struct Runner<'a> {
+                name: &'a str,
+                count: i32,
+            }
+            let runners: Vec<_> = summary
+                .runner_count
+                .iter()
+                .map(|rc| Runner {
+                    name: &rc.name,
+                    count: rc.count,
+                })
+                .collect();
+            self.facts.runner_counts = serde_json::to_string(&runners).ok();
         }
         if let Some(timing) = &metrics.timing_metrics {
-            // Proto3 int64 defaults to 0 when Bazel omits a phase (e.g. failed before execution).
-            self.facts.analysis_ms = Some(timing.analysis_phase_time_in_ms)
-                .filter(|&ms| ms > 0)
-                .or(self.facts.analysis_ms);
-            self.facts.execution_ms = Some(timing.execution_phase_time_in_ms)
-                .filter(|&ms| ms > 0)
-                .or(self.facts.execution_ms);
-        }
-    }
-
-    /// Counts spawn cache hits and total spawns from `runner_count`, matching
-    /// `summarizeRunners` in `src/lib/invocation.ts`.
-    fn observe_action_summary(&mut self, summary: &bep::build_metrics::ActionSummary) {
-        let spawns = |rc: &&bep::build_metrics::action_summary::RunnerCount| {
-            rc.name != "total" && rc.name != "internal" && rc.count > 0
-        };
-        let total = summary
-            .runner_count
-            .iter()
-            .filter(spawns)
-            .fold(0i64, |sum, rc| sum.saturating_add(i64::from(rc.count)));
-        let cached = summary
-            .runner_count
-            .iter()
-            .filter(spawns)
-            .filter(|rc| rc.name.to_ascii_lowercase().contains("cache"))
-            .fold(0i64, |sum, rc| sum.saturating_add(i64::from(rc.count)));
-        if total > 0 {
-            self.facts.spawn_cache_hits = Some(cached);
-            self.facts.spawn_total = Some(total);
+            self.facts.analysis_ms = Some(timing.analysis_phase_time_in_ms);
+            self.facts.execution_ms = Some(timing.execution_phase_time_in_ms);
         }
     }
 
@@ -326,8 +310,7 @@ impl Receipt {
             started: Option<i64>,
             finished: Option<i64>,
             exit: Option<i32>,
-            spawn_cache_hits: Option<i64>,
-            spawn_total: Option<i64>,
+            runner_counts: Option<String>,
             analysis_ms: Option<i64>,
             execution_ms: Option<i64>,
         }
@@ -338,7 +321,7 @@ impl Receipt {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let invocation_id = id(&self.stream.invocation_id)?;
         let existing = tx.query_row(
-            "SELECT w.canonical_path,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,r.spawn_cache_hits,r.spawn_total,r.analysis_ms,r.execution_ms FROM invocation r LEFT JOIN workspace w ON w.id=r.workspace_id WHERE r.id=?1",
+            "SELECT w.canonical_path,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,r.runner_counts,r.analysis_ms,r.execution_ms FROM invocation r LEFT JOIN workspace w ON w.id=r.workspace_id WHERE r.id=?1",
             [&invocation_id],
             |r| {
                 Ok(StoredFacts {
@@ -348,10 +331,9 @@ impl Receipt {
                     started: r.get(3)?,
                     finished: r.get(4)?,
                     exit: r.get(5)?,
-                    spawn_cache_hits: r.get(6)?,
-                    spawn_total: r.get(7)?,
-                    analysis_ms: r.get(8)?,
-                    execution_ms: r.get(9)?,
+                    runner_counts: r.get(6)?,
+                    analysis_ms: r.get(7)?,
+                    execution_ms: r.get(8)?,
                 })
             },
         )?;
@@ -371,12 +353,8 @@ impl Receipt {
             || conflicts(existing.finished.as_ref(), self.facts.finished.as_ref())
             || conflicts(existing.exit.as_ref(), self.facts.exit.as_ref())
             || conflicts(
-                existing.spawn_cache_hits.as_ref(),
-                self.facts.spawn_cache_hits.as_ref(),
-            )
-            || conflicts(
-                existing.spawn_total.as_ref(),
-                self.facts.spawn_total.as_ref(),
+                existing.runner_counts.as_ref(),
+                self.facts.runner_counts.as_ref(),
             )
             || conflicts(
                 existing.analysis_ms.as_ref(),
@@ -418,8 +396,8 @@ impl Receipt {
         // Missing retry facts must not erase facts already reported for this
         // invocation.
         let updated = tx.execute(
-            "UPDATE invocation SET workspace_id=coalesce(workspace_id,?3),cmd=coalesce(cmd,?4),target_pattern=coalesce(target_pattern,?5),started_at_ms=coalesce(started_at_ms,?6),finished_at_ms=coalesce(finished_at_ms,?7),exit_code=coalesce(exit_code,?8),spawn_cache_hits=coalesce(spawn_cache_hits,?9),spawn_total=coalesce(spawn_total,?10),analysis_ms=coalesce(analysis_ms,?11),execution_ms=coalesce(execution_ms,?12),received_complete=?13 WHERE id=?1 AND attempt=?2 AND received_complete=0",
-            params![invocation_id,attempt,ws_id,self.facts.cmd,self.facts.pattern,self.facts.started,self.facts.finished,self.facts.exit,self.facts.spawn_cache_hits,self.facts.spawn_total,self.facts.analysis_ms,self.facts.execution_ms,complete],
+            "UPDATE invocation SET workspace_id=coalesce(workspace_id,?3),cmd=coalesce(cmd,?4),target_pattern=coalesce(target_pattern,?5),started_at_ms=coalesce(started_at_ms,?6),finished_at_ms=coalesce(finished_at_ms,?7),exit_code=coalesce(exit_code,?8),runner_counts=coalesce(runner_counts,?9),analysis_ms=coalesce(analysis_ms,?10),execution_ms=coalesce(execution_ms,?11),received_complete=?12 WHERE id=?1 AND attempt=?2 AND received_complete=0",
+            params![invocation_id,attempt,ws_id,self.facts.cmd,self.facts.pattern,self.facts.started,self.facts.finished,self.facts.exit,self.facts.runner_counts,self.facts.analysis_ms,self.facts.execution_ms,complete],
         )?;
         if updated != 1 {
             return Err(fail(ErrorKind::Conflict));
@@ -1230,9 +1208,7 @@ mod tests {
         assert_eq!(stored_repo_url(&f.data), None);
     }
 
-    fn ingest_metrics(
-        metrics: bep::BuildMetrics,
-    ) -> (Option<i64>, Option<i64>, Option<i64>, Option<i64>) {
+    fn ingest_metrics(metrics: bep::BuildMetrics) -> (Option<String>, Option<i64>, Option<i64>) {
         let f = Fixture::new();
         let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
         receipt.append(&f.ordered(1, f.started())).unwrap();
@@ -1251,15 +1227,15 @@ mod tests {
             .unwrap()
             .conn
             .query_row(
-                "SELECT spawn_cache_hits,spawn_total,analysis_ms,execution_ms FROM invocation WHERE id=?1",
+                "SELECT runner_counts,analysis_ms,execution_ms FROM invocation WHERE id=?1",
                 [&f.stream.invocation_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .unwrap()
     }
 
     #[test]
-    fn build_metrics_spawn_cache_and_phase_times_persist_to_sqlite() {
+    fn build_metrics_raw_runner_counts_and_phase_times_persist_to_sqlite() {
         use crate::protocol::bep::BuildMetrics;
         use crate::protocol::bep::build_metrics::action_summary::RunnerCount;
         use crate::protocol::bep::build_metrics::{ActionSummary, TimingMetrics};
@@ -1270,44 +1246,33 @@ mod tests {
             ..Default::default()
         };
 
-        // Runner cache hits exclude total/internal/non-positive rows; both phases persist.
-        assert_eq!(
-            ingest_metrics(BuildMetrics {
-                action_summary: Some(ActionSummary {
-                    runner_count: vec![
-                        runner("total", 20),
-                        runner("internal", 5),
-                        runner("remote cache hit", 3),
-                        runner("disk cache hit", 4),
-                        runner("linux-sandbox", 3),
-                        runner("ignored", 0),
-                    ],
-                    ..Default::default()
-                }),
-                timing_metrics: Some(TimingMetrics {
-                    analysis_phase_time_in_ms: 420,
-                    execution_phase_time_in_ms: 1580,
-                    ..Default::default()
-                }),
+        // Raw runner_count entries (including total/internal/zero) and phase times (including 0) persist verbatim.
+        let (runners, analysis, execution) = ingest_metrics(BuildMetrics {
+            action_summary: Some(ActionSummary {
+                runner_count: vec![
+                    runner("total", 20),
+                    runner("internal", 5),
+                    runner("remote cache hit", 3),
+                    runner("ignored", 0),
+                ],
                 ..Default::default()
             }),
-            (Some(7), Some(10), Some(420), Some(1580)),
-        );
-        // Zero phase durations and synthetic-only runner rows stay NULL.
-        assert_eq!(
-            ingest_metrics(BuildMetrics {
-                action_summary: Some(ActionSummary {
-                    runner_count: vec![runner("total", 2), runner("internal", 2)],
-                    ..Default::default()
-                }),
-                timing_metrics: Some(TimingMetrics {
-                    analysis_phase_time_in_ms: 420,
-                    execution_phase_time_in_ms: 0,
-                    ..Default::default()
-                }),
+            timing_metrics: Some(TimingMetrics {
+                analysis_phase_time_in_ms: 420,
+                execution_phase_time_in_ms: 0,
                 ..Default::default()
             }),
-            (None, None, Some(420), None),
+            ..Default::default()
+        });
+        assert_eq!(
+            runners.as_deref(),
+            Some(
+                r#"[{"name":"total","count":20},{"name":"internal","count":5},{"name":"remote cache hit","count":3},{"name":"ignored","count":0}]"#
+            ),
         );
+        assert_eq!((analysis, execution), (Some(420), Some(0)));
+
+        // Absent sub-messages stay NULL.
+        assert_eq!(ingest_metrics(BuildMetrics::default()), (None, None, None));
     }
 }

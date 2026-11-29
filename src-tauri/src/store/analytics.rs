@@ -356,7 +356,7 @@ fn days_sql() -> String {
         "WITH matched AS MATERIALIZED (
             SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,exit_code,
                 MAX(finished_at_ms - started_at_ms,0) AS ms,
-                spawn_cache_hits,spawn_total,analysis_ms,execution_ms
+                runner_counts,analysis_ms,execution_ms
             FROM invocation WHERE {SCOPE} AND {MATCH}
                 AND (:pattern IS NULL OR target_pattern=:pattern)
         ),
@@ -367,10 +367,8 @@ fn days_sql() -> String {
                 COUNT(*) FILTER (WHERE exit_code=8) AS interrupted,
                 COUNT(*) FILTER (WHERE exit_code IS NULL) AS unknown,
                 COUNT(ms) AS timed,COALESCE(SUM(ms),0) AS total_ms,
-                COALESCE(SUM(spawn_cache_hits),0) AS spawn_cache_hits,
-                COALESCE(SUM(spawn_total),0) AS spawn_total,
-                COALESCE(CAST(ROUND(AVG(analysis_ms)) AS INTEGER),0) AS analysis_ms,
-                COALESCE(CAST(ROUND(AVG(execution_ms)) AS INTEGER),0) AS execution_ms
+                COALESCE(CAST(ROUND(AVG(CASE WHEN analysis_ms>0 THEN analysis_ms END)) AS INTEGER),0) AS analysis_ms,
+                COALESCE(CAST(ROUND(AVG(CASE WHEN execution_ms>0 THEN execution_ms END)) AS INTEGER),0) AS execution_ms
             FROM matched GROUP BY day
         ),
         ranked AS (
@@ -383,12 +381,24 @@ fn days_sql() -> String {
                     COUNT(*) OVER (PARTITION BY day) AS n
                 FROM matched WHERE ms IS NOT NULL
             ) GROUP BY day
+        ),
+        runners AS (
+            SELECT m.day,
+                SUM(CASE WHEN instr(lower(json_extract(j.value,'$.name')),'cache')>0
+                    THEN json_extract(j.value,'$.count') ELSE 0 END) AS spawn_cache_hits,
+                SUM(json_extract(j.value,'$.count')) AS spawn_total
+            FROM matched m,json_each(m.runner_counts) j
+            WHERE m.runner_counts IS NOT NULL
+                AND json_extract(j.value,'$.name') NOT IN ('total','internal')
+                AND json_extract(j.value,'$.count')>0
+            GROUP BY m.day
         )
         SELECT daily.day,daily.count,daily.ok,daily.failed,daily.interrupted,
             daily.unknown,daily.timed,daily.total_ms,
             COALESCE(ranked.p50,0),COALESCE(ranked.p95,0),
-            daily.spawn_cache_hits,daily.spawn_total,daily.analysis_ms,daily.execution_ms
-        FROM daily LEFT JOIN ranked USING(day)"
+            COALESCE(runners.spawn_cache_hits,0),COALESCE(runners.spawn_total,0),
+            daily.analysis_ms,daily.execution_ms
+        FROM daily LEFT JOIN ranked USING(day) LEFT JOIN runners USING(day)"
     )
 }
 
@@ -1463,14 +1473,33 @@ mod tests {
             Some("2026-03-10 12:00:01"),
         );
         let store = Store::open(&f.data).unwrap();
-        for (id, ch, at, an, ex) in [
-            (&fast, Some(90), Some(100), Some(300), Some(1200)),
-            (&slow, Some(10), Some(50), Some(4000), Some(10000)),
-            (&analysis_only, None, None, Some(500), None),
+        for (id, runners, an, ex) in [
+            (
+                &fast,
+                Some(
+                    r#"[{"name":"total","count":200},{"name":"internal","count":5},{"name":"remote cache hit","count":60},{"name":"Disk Cache Hit","count":30},{"name":"linux-sandbox","count":10},{"name":"ignored","count":0}]"#,
+                ),
+                Some(300),
+                Some(1200),
+            ),
+            (
+                &slow,
+                Some(
+                    r#"[{"name":"remote cache hit","count":10},{"name":"linux-sandbox","count":40}]"#,
+                ),
+                Some(4000),
+                Some(10000),
+            ),
+            (
+                &analysis_only,
+                Some(r#"[{"name":"total","count":2}]"#),
+                Some(500),
+                Some(0),
+            ),
         ] {
             store.conn.execute(
-                "UPDATE invocation SET spawn_cache_hits=?1,spawn_total=?2,analysis_ms=?3,execution_ms=?4 WHERE id=?5",
-                params![ch, at, an, ex, id],
+                "UPDATE invocation SET runner_counts=?1,analysis_ms=?2,execution_ms=?3 WHERE id=?4",
+                params![runners, an, ex, id],
             ).unwrap();
         }
         drop(store);
@@ -1481,8 +1510,9 @@ mod tests {
                 ..Filter::default()
             })
             .days[0];
+        // Excludes total/internal/zero rows; sums cache-named runners (60+30+10=100) and all spawns (100+50=150).
         assert_eq!((day.spawn_cache_hits, day.spawn_total), (100, 150));
-        // avg analysis = (300 + 4000 + 500) / 3 = 1600; avg execution = (1200 + 10000) / 2 = 5600
+        // Excludes 0 phase durations: avg analysis = (300 + 4000 + 500) / 3 = 1600; avg execution = (1200 + 10000) / 2 = 5600.
         assert_eq!((day.analysis_ms, day.execution_ms), (1600, 5600));
     }
 }
