@@ -1,15 +1,109 @@
 //! Bounded reads of the saved Bazel profiling trace. The gzip artifact is
-//! handed to the bundled Perfetto viewer verbatim, so only its compressed
-//! size is capped here; the expanded JSON is never parsed in Rust.
+//! handed to the bundled Perfetto viewer verbatim, and a bounded pass over the
+//! same handle extracts the top critical-path steps before rewinding.
+use std::cmp::Ordering;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
+
+use flate2::read::GzDecoder;
+use serde::{Deserialize, Serialize};
 
 use crate::store;
 
 /// Compressed artifact bound. The viewer ingests the gzip directly, so the
-/// expanded JSON has no Rust-side limit.
+/// expanded JSON has no Rust-side transfer limit.
 pub const COMPRESSED_LIMIT: u64 = 64 * 1024 * 1024;
+const EXPANDED_SCAN_LIMIT: u64 = 128 * 1024 * 1024;
+const CRITICAL_PATH_LIMIT: usize = 5;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CriticalPathStep {
+    pub name: String,
+    pub duration_us: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CriticalPathSummary {
+    pub total_us: f64,
+    pub steps: Vec<CriticalPathStep>,
+}
+
+#[derive(Deserialize)]
+struct TraceArgs {
+    target: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TraceEvent {
+    cat: Option<String>,
+    name: Option<String>,
+    ts: Option<f64>,
+    dur: Option<f64>,
+    args: Option<TraceArgs>,
+}
+
+#[derive(Deserialize)]
+struct TraceFile {
+    #[serde(rename = "traceEvents", default)]
+    trace_events: Vec<TraceEvent>,
+}
+
+/// Extract the top critical-path steps from an open `profile.json.gz` handle
+/// and rewind the handle to byte 0 so Perfetto can still stream it verbatim.
+/// Returns an empty summary on malformed or oversized expanded traces.
+pub fn critical_path(file: &mut File) -> io::Result<CriticalPathSummary> {
+    let decoder = BufReader::new(
+        GzDecoder::new(BufReader::new(file.take(COMPRESSED_LIMIT))).take(EXPANDED_SCAN_LIMIT),
+    );
+    let summary = serde_json::from_reader::<_, TraceFile>(decoder)
+        .map(|trace| summarize_critical_path(trace.trace_events))
+        .unwrap_or_default();
+    file.seek(SeekFrom::Start(0))?;
+    Ok(summary)
+}
+
+fn summarize_critical_path(events: Vec<TraceEvent>) -> CriticalPathSummary {
+    let mut raw: Vec<(CriticalPathStep, f64)> = events
+        .into_iter()
+        .filter(|ev| ev.cat.as_deref() == Some("critical path component"))
+        .filter_map(|ev| {
+            let duration_us = ev.dur.filter(|d| d.is_finite() && *d > 0.0)?;
+            let raw_name = ev.name.unwrap_or_default();
+            let name = raw_name
+                .strip_prefix("action '")
+                .and_then(|s| s.strip_suffix('\''))
+                .unwrap_or(&raw_name)
+                .to_string();
+            let target = ev.args.and_then(|a| a.target);
+            let ts = ev.ts.filter(|t| t.is_finite()).unwrap_or(0.0);
+            Some((
+                CriticalPathStep {
+                    name,
+                    duration_us,
+                    target,
+                },
+                ts,
+            ))
+        })
+        .collect();
+    let total_us = raw.iter().map(|(s, _)| s.duration_us).sum();
+    raw.sort_by(|a, b| {
+        b.0.duration_us
+            .partial_cmp(&a.0.duration_us)
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal))
+    });
+    raw.truncate(CRITICAL_PATH_LIMIT);
+    CriticalPathSummary {
+        total_us,
+        steps: raw.into_iter().map(|(s, _)| s).collect(),
+    }
+}
 
 /// Open the saved trace artifact for a one-shot grant, refusing anything past
 /// the compressed bound before the handle is issued. Metadata rejects
@@ -96,5 +190,49 @@ mod tests {
             trace_bytes(&b"abcd"[..], 3).unwrap_err().kind(),
             io::ErrorKind::InvalidData
         );
+    }
+
+    #[test]
+    fn critical_path_extracts_top_five_and_rewinds_file() {
+        use flate2::Compression;
+        use flate2::write::GzEncoder;
+        use std::io::Write;
+
+        let json = serde_json::json!({
+            "otherData": {},
+            "traceEvents": [
+                {"cat": "action processing", "name": "ignored", "dur": 99999},
+                {"cat": "critical path component", "name": "action 'Slow //pkg:a'", "ts": 10, "dur": 600, "args": {"target": "//pkg:a"}},
+                {"cat": "critical path component", "name": "action 'Mid //pkg:b'", "ts": 20, "dur": 400},
+                {"cat": "critical path component", "name": "step 3", "ts": 30, "dur": 300},
+                {"cat": "critical path component", "name": "step 4", "ts": 40, "dur": 200},
+                {"cat": "critical path component", "name": "step 5", "ts": 50, "dur": 100},
+                {"cat": "critical path component", "name": "step 6", "ts": 60, "dur": 50}
+            ]
+        });
+        let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
+        gz.write_all(json.to_string().as_bytes()).unwrap();
+        let bytes = gz.finish().unwrap();
+
+        let (f, id) = fixture_with_profile(&bytes);
+        let mut file = open(&f.data, &f.ws, &id).unwrap();
+        let summary = critical_path(&mut file).unwrap();
+        assert_eq!(summary.total_us, 1650.0);
+        assert_eq!(summary.steps.len(), 5);
+        assert_eq!(summary.steps[0].name, "Slow //pkg:a");
+        assert_eq!(summary.steps[0].target.as_deref(), Some("//pkg:a"));
+        assert_eq!(read(file).unwrap(), bytes);
+    }
+
+    #[test]
+    fn critical_path_returns_empty_on_invalid_gzip_and_rewinds() {
+        let bad = b"not gzip";
+        let (f, id) = fixture_with_profile(bad);
+        let mut file = open(&f.data, &f.ws, &id).unwrap();
+        assert_eq!(
+            critical_path(&mut file).unwrap(),
+            CriticalPathSummary::default()
+        );
+        assert_eq!(read(file).unwrap(), bad);
     }
 }

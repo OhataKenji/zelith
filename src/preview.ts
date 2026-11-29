@@ -545,7 +545,17 @@ export function installPreview() {
       const item = record && captured.get(record.id);
       // Mirrors the native missing-profile error so the viewer words it the same.
       if (!item) throw new Error("No saved timing profile is available for this invocation.");
-      return `${location.origin}/__perfetto/embed.html#trace/${item.record.id}/profile.json.gz`;
+      return {
+        url: `${location.origin}/__perfetto/embed.html#trace/${item.record.id}/profile.json.gz`,
+        criticalPath: {
+          totalUs: 2_384_585,
+          steps: [
+            { name: "Linking //rates:rate_server", durationUs: 1_027_091 },
+            { name: "Compiling //rates:tariff", durationUs: 762_104 },
+            { name: "Generating protobuf descriptor", durationUs: 595_390 },
+          ],
+        },
+      };
     },
     // The app sends this command with the AnalyticsFilter shape.
     get_analytics: (payload) => {
