@@ -201,4 +201,62 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
     assert.doesNotMatch(disabled, /Edit flags…/);
     assert.doesNotMatch(disabled, /title="Re-run:/);
   });
+
+  await t.test("InvocationView strips Zelith's injected flags from Re-run tooltip", async () => {
+    const { emptyView } = await load("/src/lib/session.ts");
+    const { default: InvocationView } = await load("/src/lib/InvocationView.svelte");
+    const left = detail(
+      { workspace: "/ws", cmd: "build", pattern: "//:mode_sensitive" },
+      {
+        status: "ok",
+        data: {
+          targets: [],
+          tests: [],
+          truncated: false,
+          options: {
+            startupOptions: [],
+            explicitStartupOptions: [],
+            cmdLine: [],
+            explicitCmdLine: [
+              "--color=yes",
+              "--curses=no",
+              "--define=qa_mode=enabled",
+              "--bes_backend=grpc://127.0.0.1:4718",
+              "--bes_proxy=",
+              "--bes_upload_mode=wait_for_upload_complete",
+              "--invocation_id=left-id",
+              "--tool_tag=zelith",
+            ],
+          },
+        },
+      },
+    );
+    const view = {
+      ...emptyView(),
+      core: {
+        ready: true,
+        bazel: "bazel",
+        besEndpoint: "grpc://127.0.0.1:4718",
+        workspace: "/ws",
+        workspaces: [],
+        running: [],
+        diagnostics: [],
+      },
+      state: { workspace: "/ws", scope: "", bazel: "bazel", revision: 1 },
+      content: { kind: "invocation" as const, id: "left-id", page: "targets" as const },
+      invocations: [left.record],
+      invocation: { record: left.record },
+      detail: left,
+    };
+    const html = render(InvocationView, {
+      props: {
+        view,
+        reload: () => {},
+        onstop: () => {},
+        onrerun: () => {},
+        onopenflags: () => {},
+      },
+    }).body.replace(/<!--[\s\S]*?-->/g, "");
+    assert.match(html, /title="Re-run: bazel build \/\/:mode_sensitive --define=qa_mode=enabled"/);
+  });
 });

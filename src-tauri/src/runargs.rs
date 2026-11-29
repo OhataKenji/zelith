@@ -18,8 +18,9 @@ pub fn parse_arguments(input: &str) -> Result<Vec<String>, String> {
 }
 
 /// Places Zelith's BES and invocation identity flags after caller arguments
-/// (and before any `--` separator) so re-runs carrying raw BEP
-/// `explicit_cmd_line` still stream to the live receiver under a fresh id.
+/// (and before any `--` separator) so re-runs still stream to the live receiver
+/// under a fresh id. `rerunOptions` in `src/lib/invocation/options.ts` strips
+/// this trailing 5-tuple when replaying `explicitCmdLine`.
 pub fn argv(cmd: &str, arguments: &[String], endpoint: &str, id: &str) -> Vec<String> {
     let split = arguments
         .iter()

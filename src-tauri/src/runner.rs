@@ -175,6 +175,8 @@ pub fn start(
 ) -> Result<String, String> {
     validate_cmd(cmd)?;
     validate_pattern(pattern)?;
+    // Leading `--color=yes --curses=no` is stripped on Re-run by `rerunOptions`
+    // in `src/lib/invocation/options.ts`.
     let mut args = vec!["--color=yes".into(), "--curses=no".into(), pattern.into()];
     args.extend(parse_arguments(arguments)?);
     let log = crate::terminal::session_log().map_err(|e| e.to_string())?;
