@@ -44,14 +44,19 @@
   const targetIndex = $derived(sameWorkspace && view.core?.bazel ? view.snapshot : null);
   const runnerSummary = $derived(summarizeRunners(bep?.runnerCounts));
   const criticalPath = $derived(detail?.criticalPath);
-  const LABEL_RE = /(?:@@?[A-Za-z0-9_.+~-]*)?\/\/[^\s'")]+/;
+  const LABEL_RE = /(?:^|[\s'"([`])((?:@@?[A-Za-z0-9_.+~-]*)?\/\/[^\s'")\],.;]+)/;
 
   function criticalPathTarget(step: CriticalPathStep): string | null {
     const targets = targetIndex?.targets;
     if (!targets?.length) return null;
-    const raw = step.target ?? LABEL_RE.exec(step.name)?.[0];
+    const raw = step.target ?? LABEL_RE.exec(step.name)?.[1];
     if (!raw) return null;
-    const normalized = raw.replace(/^@@?\/\//, "//");
+    let normalized = raw.replace(/^@@?\/\//, "//");
+    if (!normalized.includes(":")) {
+      const pkg = normalized.slice(normalized.indexOf("//") + 2);
+      const name = pkg.slice(pkg.lastIndexOf("/") + 1);
+      if (name) normalized = `${normalized}:${name}`;
+    }
     return targets.some((t) => t.label === normalized) ? normalized : null;
   }
   const rerunCandidate = $derived(rerunArgs(shown));
@@ -186,10 +191,10 @@
                 {/if}
                 {#if criticalPath?.steps.length}
                   <section class="critical-path" aria-label="Critical path">
-                    <header>
-                      <h3>Critical path</h3>
-                      <span>{fmtMs(criticalPath.totalUs / 1000)}</span>
-                    </header>
+                    <div class="cache-summary-head">
+                      <h3 class="panel-subheading">Critical Path</h3>
+                      <span class="mono">{fmtMs(criticalPath.totalUs / 1000)}</span>
+                    </div>
                     <ol>
                       {#each criticalPath.steps as step, index (`${index}:${step.name}`)}
                         {@const targetLabel = onselecttarget ? criticalPathTarget(step) : null}

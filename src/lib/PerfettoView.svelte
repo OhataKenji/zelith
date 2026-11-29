@@ -39,9 +39,13 @@
     height: 100%;
     min-height: 0;
   }
-  .perfetto-view > .panel-empty,
   .perfetto-notice {
     padding: 16px 24px;
+  }
+  @media (max-width: 800px) {
+    .perfetto-notice {
+      padding: 16px;
+    }
   }
   iframe {
     flex: 1;

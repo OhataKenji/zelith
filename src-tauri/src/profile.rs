@@ -7,7 +7,9 @@ use std::io::{self, BufReader, Read};
 use std::path::Path;
 
 use flate2::read::GzDecoder;
+use serde::de::{Deserializer, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 use crate::store;
 
@@ -49,57 +51,83 @@ struct TraceEvent {
 
 #[derive(Deserialize)]
 struct TraceFile {
-    #[serde(rename = "traceEvents", default)]
-    trace_events: Vec<TraceEvent>,
+    #[serde(
+        rename = "traceEvents",
+        default,
+        deserialize_with = "deserialize_critical_path"
+    )]
+    critical_path: CriticalPathSummary,
 }
 
-/// Extract the top critical-path steps from an open `profile.json.gz` handle.
+fn parse_critical_path_step(ev: TraceEvent) -> Option<(CriticalPathStep, f64)> {
+    if ev.cat.as_deref() != Some("critical path component") {
+        return None;
+    }
+    let duration_us = ev.dur.filter(|d| d.is_finite() && *d > 0.0)?;
+    let raw_name = ev.name.unwrap_or_default();
+    let name = raw_name
+        .strip_prefix("action '")
+        .and_then(|s| s.strip_suffix('\''))
+        .unwrap_or(&raw_name)
+        .to_string();
+    let target = ev.args.and_then(|a| a.target);
+    let ts = ev.ts.filter(|t| t.is_finite()).unwrap_or(0.0);
+    Some((
+        CriticalPathStep {
+            name,
+            duration_us,
+            target,
+        },
+        ts,
+    ))
+}
+
+struct CriticalPathVisitor;
+
+impl<'de> Visitor<'de> for CriticalPathVisitor {
+    type Value = CriticalPathSummary;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a sequence of trace events")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let mut raw: Vec<(CriticalPathStep, f64)> = Vec::new();
+        while let Some(ev) = seq.next_element::<TraceEvent>()? {
+            raw.extend(parse_critical_path_step(ev));
+        }
+        let total_us = raw.iter().map(|(s, _)| s.duration_us).sum();
+        raw.sort_by(|a, b| {
+            b.0.duration_us
+                .partial_cmp(&a.0.duration_us)
+                .unwrap_or(Ordering::Equal)
+                .then_with(|| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal))
+        });
+        raw.truncate(CRITICAL_PATH_LIMIT);
+        Ok(CriticalPathSummary {
+            total_us,
+            steps: raw.into_iter().map(|(s, _)| s).collect(),
+        })
+    }
+}
+
+fn deserialize_critical_path<'de, D>(deserializer: D) -> Result<CriticalPathSummary, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    deserializer.deserialize_seq(CriticalPathVisitor)
+}
+
+/// Extract the top critical-path steps from an open `profile.json.gz` handle,
+/// streaming `traceEvents` so non-critical-path events are never retained in memory.
 /// Returns an empty summary on malformed or oversized expanded traces.
-pub fn critical_path(file: File) -> io::Result<CriticalPathSummary> {
+pub fn critical_path(file: File) -> CriticalPathSummary {
     let decoder = BufReader::new(
         GzDecoder::new(BufReader::new(file.take(COMPRESSED_LIMIT))).take(EXPANDED_SCAN_LIMIT),
     );
-    Ok(serde_json::from_reader::<_, TraceFile>(decoder)
-        .map(|trace| summarize_critical_path(trace.trace_events))
-        .unwrap_or_default())
-}
-
-fn summarize_critical_path(events: Vec<TraceEvent>) -> CriticalPathSummary {
-    let mut raw: Vec<(CriticalPathStep, f64)> = events
-        .into_iter()
-        .filter(|ev| ev.cat.as_deref() == Some("critical path component"))
-        .filter_map(|ev| {
-            let duration_us = ev.dur.filter(|d| d.is_finite() && *d > 0.0)?;
-            let raw_name = ev.name.unwrap_or_default();
-            let name = raw_name
-                .strip_prefix("action '")
-                .and_then(|s| s.strip_suffix('\''))
-                .unwrap_or(&raw_name)
-                .to_string();
-            let target = ev.args.and_then(|a| a.target);
-            let ts = ev.ts.filter(|t| t.is_finite()).unwrap_or(0.0);
-            Some((
-                CriticalPathStep {
-                    name,
-                    duration_us,
-                    target,
-                },
-                ts,
-            ))
-        })
-        .collect();
-    let total_us = raw.iter().map(|(s, _)| s.duration_us).sum();
-    raw.sort_by(|a, b| {
-        b.0.duration_us
-            .partial_cmp(&a.0.duration_us)
-            .unwrap_or(Ordering::Equal)
-            .then_with(|| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal))
-    });
-    raw.truncate(CRITICAL_PATH_LIMIT);
-    CriticalPathSummary {
-        total_us,
-        steps: raw.into_iter().map(|(s, _)| s).collect(),
-    }
+    serde_json::from_reader::<_, TraceFile>(decoder)
+        .map(|trace| trace.critical_path)
+        .unwrap_or_default()
 }
 
 /// Open the saved trace artifact for a one-shot grant, refusing anything past
@@ -213,7 +241,7 @@ mod tests {
 
         let (f, id) = fixture_with_profile(&bytes);
         let file = open(&f.data, &f.ws, &id).unwrap();
-        let summary = critical_path(file).unwrap();
+        let summary = critical_path(file);
         assert_eq!(summary.total_us, 1650.0);
         assert_eq!(summary.steps.len(), 5);
         assert_eq!(summary.steps[0].name, "Slow //pkg:a");
@@ -225,6 +253,6 @@ mod tests {
         let bad = b"not gzip";
         let (f, id) = fixture_with_profile(bad);
         let file = open(&f.data, &f.ws, &id).unwrap();
-        assert_eq!(critical_path(file).unwrap(), CriticalPathSummary::default());
+        assert_eq!(critical_path(file), CriticalPathSummary::default());
     }
 }

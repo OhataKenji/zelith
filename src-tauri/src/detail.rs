@@ -53,7 +53,7 @@ pub fn invocation_detail(data: &Path, workspace: &Path, id: &str) -> io::Result<
     };
     let critical_path = profile::open(data, workspace, id)
         .ok()
-        .and_then(|file| profile::critical_path(file).ok())
+        .map(profile::critical_path)
         .filter(|summary| !summary.steps.is_empty());
     Ok(InvocationDetail {
         record,

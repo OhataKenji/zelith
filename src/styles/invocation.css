@@ -216,7 +216,7 @@
   overflow: hidden;
 }
 
-.invocation-timing > .panel-empty {
+.invocation-timing .panel-empty {
   padding: 16px 24px;
 }
 
@@ -227,41 +227,6 @@
 
 .critical-path {
   margin-bottom: 18px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface-panel);
-}
-
-.critical-path header,
-.critical-path button,
-.cp-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 4px 6px;
-}
-
-.critical-path header {
-  padding-top: 0;
-}
-
-.critical-path h3 {
-  margin: 0;
-  font: 600 11px var(--font-sans);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
-}
-
-.critical-path header span,
-.cp-dur {
-  flex-shrink: 0;
-  white-space: nowrap;
-  font: 11px var(--mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--muted-foreground);
 }
 
 .critical-path ol {
@@ -272,13 +237,26 @@
 
 .critical-path button,
 .cp-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
   width: 100%;
+  padding: 5px 6px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--foreground);
   font: 12px var(--font-sans);
   text-align: left;
+}
+
+.cp-dur {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font: 11px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
 }
 
 .critical-path button {
@@ -567,5 +545,9 @@ tr.compare-changed > * {
 
   .invocation-panel {
     padding: 0 16px 16px;
+  }
+
+  .invocation-timing .panel-empty {
+    padding: 16px;
   }
 }
