@@ -60,7 +60,6 @@
   const previousSuccess = $derived(
     left ? previousSuccessfulInvocation(left.record, history, runningIds) : null,
   );
-  const initialTarget = $derived(rememberedId ?? previousSuccess?.id ?? null);
   const historyCandidates = $derived.by(() => {
     const running = new Set(runningIds);
     const byLabel = new Map<string, string>();
@@ -81,9 +80,7 @@
   });
   const rows = $derived(comparisonRows(leftReady ? left : null, rightReady ? right : null));
 
-  type CompareSource = "auto" | "remembered" | "manual";
-
-  async function loadComparison(rawId: string, source: CompareSource) {
+  async function loadComparison(rawId: string, remember: boolean) {
     const id = rawId.trim();
     if (!id || !leftReady || comparison.kind === "loading" || comparison.kind === "disposed") {
       return;
@@ -101,7 +98,7 @@
       const detail = await fetchDetail(id);
       if (comparison === request) {
         comparison = { kind: "ready", right: { record: detail.record, bep: detail.bep } };
-        if (source !== "auto") onremember?.(detail.record.id);
+        if (remember) onremember?.(detail.record.id);
       }
     } catch (cause) {
       if (comparison === request) comparison = { kind: "failed", error: String(cause) };
@@ -111,20 +108,19 @@
   function handleInput(value: string) {
     const pickedId = historyCandidates.byLabel.get(value);
     input = pickedId ?? value;
-    if (pickedId) void loadComparison(pickedId, "manual");
+    if (pickedId) void loadComparison(pickedId, true);
   }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    void loadComparison(input, "manual");
+    void loadComparison(input, true);
   }
 
   $effect(() => {
-    if (!leftReady || !initialTarget || comparison.kind !== "idle") return;
-    const source: CompareSource =
-      rememberedId !== null && initialTarget === rememberedId ? "remembered" : "auto";
-    input = initialTarget;
-    void loadComparison(initialTarget, source);
+    const target = rememberedId ?? previousSuccess?.id ?? null;
+    if (!leftReady || !target || comparison.kind !== "idle") return;
+    input = target;
+    void loadComparison(target, rememberedId !== null);
   });
 </script>
 

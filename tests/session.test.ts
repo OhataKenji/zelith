@@ -2708,7 +2708,7 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
   assert.equal(h.view.compareTargetId, null);
 
   // Manual selection is remembered and survives tab & page round trips.
-  h.session.rememberCompareTarget(WS, "inv-1", "base-a");
+  h.session.setCompareTarget("base-a");
   assert.equal(h.view.compareTargetId, "base-a");
 
   h.session.setInvocationTab("Timing");
@@ -2723,7 +2723,7 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
   // Switching invocations keeps independent baselines per invocation.
   h.session.selectInvocation("inv-2");
   assert.equal(h.view.compareTargetId, null);
-  h.session.rememberCompareTarget(WS, "inv-2", "base-b");
+  h.session.setCompareTarget("base-b");
   assert.equal(h.view.compareTargetId, "base-b");
 
   h.session.selectInvocation("inv-1");
@@ -2738,7 +2738,7 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
   await settle();
   h.session.selectInvocation("inv-1");
   assert.equal(h.view.compareTargetId, null);
-  h.session.rememberCompareTarget(OTHER, "inv-1", "other-base");
+  h.session.setCompareTarget("other-base");
   assert.equal(h.view.compareTargetId, "other-base");
 
   void h.session.openWorkspace(WS, { include: ["//..."] });
@@ -2755,16 +2755,18 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
   await initReady(h2);
   h2.session.showPage("history");
   for (let i = 0; i < MAX_COMPARE_BASELINES; i += 1) {
-    h2.session.rememberCompareTarget(WS, `id-${i}`, `target-${i}`);
+    h2.session.selectInvocation(`id-${i}`);
+    h2.session.setCompareTarget(`target-${i}`);
   }
   h2.session.selectInvocation("id-0");
   assert.equal(h2.view.compareTargetId, "target-0");
   const publishesBeforePromote = h2.selections.length;
-  h2.session.rememberCompareTarget(WS, "id-0", "target-0");
+  h2.session.setCompareTarget("target-0");
   assert.equal(h2.selections.length, publishesBeforePromote);
 
   // Inserting one more evicts id-1 (oldest), while promoted id-0 survives.
-  h2.session.rememberCompareTarget(WS, "id-overflow", "target-overflow");
+  h2.session.selectInvocation("id-overflow");
+  h2.session.setCompareTarget("target-overflow");
   h2.session.selectInvocation("id-0");
   assert.equal(h2.view.compareTargetId, "target-0");
   h2.session.selectInvocation("id-1");
@@ -2772,14 +2774,12 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
   h2.session.selectInvocation("id-overflow");
   assert.equal(h2.view.compareTargetId, "target-overflow");
 
-  // Empty inputs and post-dispose calls are ignored.
-  h2.session.rememberCompareTarget("", "id-0", "bad");
-  h2.session.rememberCompareTarget(WS, "", "bad");
-  h2.session.rememberCompareTarget(WS, "id-0", "");
+  // Empty target and post-dispose calls are ignored.
   h2.session.selectInvocation("id-0");
+  h2.session.setCompareTarget("");
   assert.equal(h2.view.compareTargetId, "target-0");
 
   h2.session.dispose();
-  h2.session.rememberCompareTarget(WS, "id-0", "after-dispose");
+  h2.session.setCompareTarget("after-dispose");
   assert.equal(h2.view.compareTargetId, "target-0");
 });

@@ -26,7 +26,6 @@ Pages == {"targets", "history", "analytics", "workspace"}
 Tabs == {"all", "targets", "details", "logs", "timing", "compare"}
 ReaderPhases == {"empty", "loading", "ready", "failed"}
 ComparePhases == {"idle", "loading", "ready", "failed"}
-CompareSources == {"none", "auto", "remembered", "manual"}
 
 VARIABLES
   ws,
@@ -36,11 +35,11 @@ VARIABLES
   detail,
   compare,
   compareTarget,
-  compareSource,
+  compareRemember,
   remembered,
   running
 
-vars == <<ws, page, selected, tab, detail, compare, compareTarget, compareSource, remembered, running>>
+vars == <<ws, page, selected, tab, detail, compare, compareTarget, compareRemember, remembered, running>>
 
 \* Remove any existing entry for <<w, i>> from the LRU sequence.
 RECURSIVE RemoveKey(_, _, _)
@@ -73,7 +72,7 @@ TypeOK ==
   /\ detail \in ReaderPhases
   /\ compare \in ComparePhases
   /\ compareTarget \in Inv \cup {None}
-  /\ compareSource \in CompareSources
+  /\ compareRemember \in BOOLEAN
   /\ remembered \in Seq(RememberedEntry)
   /\ Len(remembered) <= MaxRemembered
   /\ running \subseteq Inv
@@ -86,14 +85,14 @@ Init ==
   /\ detail = "empty"
   /\ compare = "idle"
   /\ compareTarget = None
-  /\ compareSource = "none"
+  /\ compareRemember = FALSE
   /\ remembered = <<>>
   /\ running = {}
 
 ResetCompare ==
   /\ compare' = "idle"
   /\ compareTarget' = None
-  /\ compareSource' = "none"
+  /\ compareRemember' = FALSE
 
 SwitchWorkspace(w) ==
   /\ w \in Ws
@@ -111,7 +110,7 @@ OpenPage(p) ==
   /\ page' = p
   /\ IF p # "history"
      THEN ResetCompare
-     ELSE UNCHANGED <<compare, compareTarget, compareSource>>
+     ELSE UNCHANGED <<compare, compareTarget, compareRemember>>
   /\ UNCHANGED <<ws, selected, tab, detail, remembered, running>>
 
 SelectInvocation(i) ==
@@ -124,7 +123,7 @@ SelectInvocation(i) ==
           /\ tab' = "all"
           /\ ResetCompare
      ELSE /\ UNCHANGED <<detail, tab>>
-          /\ IF page # "history" THEN ResetCompare ELSE UNCHANGED <<compare, compareTarget, compareSource>>
+          /\ IF page # "history" THEN ResetCompare ELSE UNCHANGED <<compare, compareTarget, compareRemember>>
   /\ UNCHANGED <<ws, remembered, running>>
 
 SelectTab(t) ==
@@ -135,7 +134,7 @@ SelectTab(t) ==
   /\ tab' = t
   /\ IF t # "compare"
      THEN ResetCompare
-     ELSE UNCHANGED <<compare, compareTarget, compareSource>>
+     ELSE UNCHANGED <<compare, compareTarget, compareRemember>>
   /\ UNCHANGED <<ws, page, selected, detail, remembered, running>>
 
 StartDetail ==
@@ -144,12 +143,12 @@ StartDetail ==
   /\ selected \notin running
   /\ detail \in {"empty", "failed"}
   /\ detail' = "loading"
-  /\ UNCHANGED <<ws, page, selected, tab, compare, compareTarget, compareSource, remembered, running>>
+  /\ UNCHANGED <<ws, page, selected, tab, compare, compareTarget, compareRemember, remembered, running>>
 
 FinishDetail(ok) ==
   /\ detail = "loading"
   /\ detail' = IF ok THEN "ready" ELSE "failed"
-  /\ UNCHANGED <<ws, page, selected, tab, compare, compareTarget, compareSource, remembered, running>>
+  /\ UNCHANGED <<ws, page, selected, tab, compare, compareTarget, compareRemember, remembered, running>>
 
 RestoreCompare ==
   /\ page = "history"
@@ -163,10 +162,10 @@ RestoreCompare ==
         /\ IF target \in running
            THEN /\ compare' = "failed"
                 /\ compareTarget' = None
-                /\ compareSource' = "none"
+                /\ compareRemember' = FALSE
            ELSE /\ compare' = "loading"
                 /\ compareTarget' = target
-                /\ compareSource' = "remembered"
+                /\ compareRemember' = TRUE
   /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
 
 AutoCompare(other) ==
@@ -182,7 +181,7 @@ AutoCompare(other) ==
   /\ other \notin running
   /\ compare' = "loading"
   /\ compareTarget' = other
-  /\ compareSource' = "auto"
+  /\ compareRemember' = FALSE
   /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
 
 StartCompare(other) ==
@@ -196,24 +195,24 @@ StartCompare(other) ==
   /\ IF other \in running
      THEN /\ compare' = "failed"
           /\ compareTarget' = None
-          /\ compareSource' = "none"
+          /\ compareRemember' = FALSE
      ELSE /\ compare' = "loading"
           /\ compareTarget' = other
-          /\ compareSource' = "manual"
+          /\ compareRemember' = TRUE
   /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
 
 FinishCompare(ok) ==
   /\ compare = "loading"
   /\ IF ok /\ compareTarget \notin running
      THEN /\ compare' = "ready"
-          /\ compareSource' = "none"
+          /\ compareRemember' = FALSE
           /\ UNCHANGED compareTarget
-          /\ remembered' = IF compareSource \in {"manual", "remembered"}
+          /\ remembered' = IF compareRemember
                            THEN UpsertRemembered(remembered, ws, selected, compareTarget)
                            ELSE remembered
      ELSE /\ compare' = "failed"
           /\ compareTarget' = None
-          /\ compareSource' = "none"
+          /\ compareRemember' = FALSE
           /\ UNCHANGED remembered
   /\ UNCHANGED <<ws, page, selected, tab, detail, running>>
 
@@ -227,13 +226,13 @@ StartRun(i) ==
      ELSE IF compareTarget = i
      THEN /\ ResetCompare
           /\ UNCHANGED detail
-     ELSE UNCHANGED <<detail, compare, compareTarget, compareSource>>
+     ELSE UNCHANGED <<detail, compare, compareTarget, compareRemember>>
   /\ UNCHANGED <<ws, page, selected, tab, remembered>>
 
 FinishRun(i) ==
   /\ i \in running
   /\ running' = running \ {i}
-  /\ UNCHANGED <<ws, page, selected, tab, detail, compare, compareTarget, compareSource, remembered>>
+  /\ UNCHANGED <<ws, page, selected, tab, detail, compare, compareTarget, compareRemember, remembered>>
 
 Next ==
   \/ \E w \in Ws : SwitchWorkspace(w)
@@ -268,10 +267,10 @@ CompareTargetSettled ==
 
 ComparisonMountedOnlyOnCompareTab ==
   (page # "history" \/ tab # "compare") =>
-    (compare = "idle" /\ compareTarget = None /\ compareSource = "none")
+    (compare = "idle" /\ compareTarget = None /\ ~compareRemember)
 
-CompareSourceConsistent ==
-  (compare = "loading") <=> (compareSource # "none")
+CompareRememberOnlyWhileLoading ==
+  compareRemember => compare = "loading"
 
 RememberedBounded ==
   Len(remembered) <= MaxRemembered
@@ -282,7 +281,7 @@ RememberedUniqueKeys ==
 
 \* Action properties
 AutoCompareNeverOverridesRemembered ==
-  [][compare = "idle" /\ compare' = "loading" /\ compareSource' = "auto" =>
+  [][compare = "idle" /\ compare' = "loading" /\ ~compareRemember' =>
       LookupRemembered(remembered, ws, selected) = None]_vars
 
 FailurePreservesRemembered ==

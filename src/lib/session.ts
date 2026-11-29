@@ -810,9 +810,11 @@ export function createSession(
     publish();
   }
 
-  function rememberCompareTarget(workspace: string, invocationId: string, targetId: string) {
-    if (disposed || !workspace || !invocationId || !targetId) return;
-    const key = compareKey(workspace, invocationId);
+  function setCompareTarget(targetId: string) {
+    const ws = state.workspace;
+    const id = state.selectedInvocationId;
+    if (disposed || !ws || !id || !targetId) return;
+    const key = compareKey(ws.path, id);
     const previous = state.compareTargets.get(key);
     state.compareTargets.delete(key);
     state.compareTargets.set(key, targetId);
@@ -820,13 +822,7 @@ export function createSession(
       const oldest = state.compareTargets.keys().next().value;
       if (oldest !== undefined) state.compareTargets.delete(oldest);
     }
-    if (
-      previous !== targetId &&
-      state.workspace?.path === workspace &&
-      state.selectedInvocationId === invocationId
-    ) {
-      publish();
-    }
+    if (previous !== targetId) publish();
   }
 
   function showPage(page: Page) {
@@ -1098,7 +1094,7 @@ export function createSession(
     explainModule: () => state.workspace?.modules.explain(),
     selectInvocation,
     setInvocationTab,
-    rememberCompareTarget,
+    setCompareTarget,
     showPage,
     loadDetail: readSavedDetail,
     loadInvocations: requestHistory,
