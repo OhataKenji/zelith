@@ -65,7 +65,7 @@ export function search(index: SearchIndex, query: string, limit = 20): Match[] {
   const trimmed = query.trim();
   if (trimmed === "" || limit <= 0) return [];
   const colon = trimmed.indexOf(":");
-  if (trimmed.startsWith("//") && colon >= 0) {
+  if (trimmed.startsWith("//") && colon >= 0 && index.targets.some((t) => t.name !== "")) {
     return packageMatches(
       index.targets,
       trimmed.slice(0, colon + 1),
