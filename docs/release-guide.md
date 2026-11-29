@@ -31,8 +31,8 @@ openssl base64 -A -in /path/to/certificate.p12 | gh secret set APPLE_CERTIFICATE
    ```
 
 2. リリースするコミットの `CI` と `Build` の成功を確認し、`Actions → Release → Run workflow`で`main`を選びます。
-   同じバージョンとコミットのドラフトがあれば再利用します。公開済みのタグは使えません。
-3. macOS の署名と公証、Linux 2 環境のビルド、全パッケージのアップロードが成功すると、自動で公開します。
+   実行ごとにドラフトを作成します。公開済みのタグは使えません。
+3. macOS アプリの公証と DMG の署名、Linux 2 環境のビルド、全パッケージのアップロードが成功すると、自動で公開します。
    失敗した場合は、同じ実行で `Re-run failed jobs` を選びます。
 
 ## パッケージの確認
