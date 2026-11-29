@@ -20,8 +20,8 @@ function harness() {
     "/workspace",
     {
       invoke: <T>(command: string, args?: Record<string, unknown>) => {
-        assert.equal(command, "get_analytics");
         assert.equal(args?.workspace, "/workspace");
+        assert.equal(command, "get_analytics");
         return new Promise<T>((resolve, reject) =>
           calls.push({ args, resolve: (v) => resolve(v as T), reject }),
         );
@@ -60,6 +60,10 @@ const RESULT: DailyAnalytics = {
       totalMs: 5000,
       p50Ms: 2000,
       p95Ms: 3000,
+      spawnCacheHits: 90,
+      spawnTotal: 100,
+      analysisMs: 800,
+      executionMs: 4200,
     },
   ],
   patterns: [],
@@ -78,6 +82,10 @@ function day(count: number, extra: Partial<DailyAnalytics["days"][number]> = {})
     totalMs: 0,
     p50Ms: 0,
     p95Ms: 0,
+    spawnCacheHits: 0,
+    spawnTotal: 0,
+    analysisMs: 0,
+    executionMs: 0,
     ...extra,
   };
 }
