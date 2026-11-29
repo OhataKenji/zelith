@@ -84,7 +84,7 @@ history.push({
     [failedTest]: {
       status: "incomplete",
       data: failedTestTail,
-      note: `Test log truncated: showing ${failedTestTail.length} bytes from the end (original size: 17300000 bytes).`,
+      note: `Test log truncated: showing last ${failedTestTail.length.toLocaleString("en-US")} bytes of 16.5 MiB.`,
     },
   },
 });

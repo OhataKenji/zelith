@@ -163,15 +163,36 @@ pub fn invocation_test_log(
     if original_size == 0 {
         return Ok(Section::Ok { data });
     }
+    let original_size = format_test_log_size(original_size);
     let note = if data.is_empty() {
-        format!("Test log truncated: no complete lines fit (original size: {original_size} bytes).")
+        format!("Test log truncated: no complete lines fit (original size: {original_size}).")
     } else {
         format!(
-            "Test log truncated: showing {} bytes from the end (original size: {original_size} bytes).",
-            data.len()
+            "Test log truncated: showing last {} of {original_size}.",
+            format_test_log_size(data.len() as u64)
         )
     };
     Ok(Section::Incomplete { data, note })
+}
+
+fn format_test_log_size(bytes: u64) -> String {
+    const MIB: u64 = 1024 * 1024;
+    if bytes >= MIB {
+        return format!("{:.1} MiB", bytes as f64 / MIB as f64);
+    }
+    if bytes == 1 {
+        return "1 byte".into();
+    }
+    let digits = bytes.to_string();
+    let mut grouped = String::new();
+    for (index, digit) in digits.char_indices() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped.push_str(" bytes");
+    grouped
 }
 
 #[cfg(test)]
@@ -305,7 +326,8 @@ mod tests {
         let f = Fixture::new();
         let label = "//pkg:fail_test";
         let source = f.root.join("test.log");
-        let mut contents = vec![b'x'; store::events::TEST_LOG_LIMIT];
+        let mut contents =
+            vec![b'x'; store::events::TEST_LOG_LIMIT + store::events::TEST_LOG_LIMIT / 32];
         contents.extend_from_slice(b"\nFAIL: boom\n");
         fs::write(&source, &contents).unwrap();
         let mut receipt = store::events::Receipt::begin(&f.data, &f.stream).unwrap();
@@ -341,10 +363,18 @@ mod tests {
             invocation_test_log(&f.data, &f.ws, id, label).unwrap(),
             Section::Incomplete { data, note }
                 if data == "FAIL: boom\n"
-                    && note == format!(
-                        "Test log truncated: showing 11 bytes from the end (original size: {} bytes).",
-                        contents.len()
-                    )
+                    && note == "Test log truncated: showing last 11 bytes of 16.5 MiB."
         ));
+    }
+
+    #[test]
+    fn test_log_sizes_use_mib_or_grouped_bytes() {
+        assert_eq!(format_test_log_size(0), "0 bytes");
+        assert_eq!(format_test_log_size(1), "1 byte");
+        assert_eq!(format_test_log_size(1_024), "1,024 bytes");
+        assert_eq!(format_test_log_size(1_048_575), "1,048,575 bytes");
+        assert_eq!(format_test_log_size(1_048_576), "1.0 MiB");
+        assert_eq!(format_test_log_size(16_777_216), "16.0 MiB");
+        assert_eq!(format_test_log_size(17_300_000), "16.5 MiB");
     }
 }

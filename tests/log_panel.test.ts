@@ -53,11 +53,11 @@ test("LogPanel displays the available log and its section status", async (t) => 
       const html = output({
         status: "incomplete",
         data: "FAIL: boom",
-        note: "Test log truncated: showing 10 bytes from the end (original size: 17300000 bytes).",
+        note: "Test log truncated: showing last 10 bytes of 16.5 MiB.",
       });
       assert.match(
         html,
-        /class="notice notice--warning" role="status".*Test log truncated: showing 10 bytes from the end \(original size: 17300000 bytes\)\.[\s\S]*FAIL: boom/,
+        /class="notice notice--warning" role="status".*Test log truncated: showing last 10 bytes of 16\.5 MiB\.[\s\S]*FAIL: boom/,
       );
     });
 
