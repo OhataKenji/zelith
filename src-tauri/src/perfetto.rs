@@ -174,7 +174,9 @@ async fn trace(app: &AppHandle, token: Uuid) -> Response<Vec<u8>> {
     let Some(file) = pending.take(token) else {
         return empty(StatusCode::NOT_FOUND);
     };
-    match tauri::async_runtime::spawn_blocking(move || crate::profile::read(file)).await {
+    match tauri::async_runtime::spawn_blocking(move || crate::profile::read_for_perfetto(file))
+        .await
+    {
         Ok(Ok(bytes)) => reply(StatusCode::OK, bytes, Some("application/octet-stream")),
         _ => empty(StatusCode::NOT_FOUND),
     }

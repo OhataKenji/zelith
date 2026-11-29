@@ -1,18 +1,17 @@
-//! Bounded reads of the saved Bazel profiling trace. The gzip artifact is
-//! handed to the bundled Perfetto viewer verbatim, and a bounded pass over the
-//! same handle extracts the top critical-path steps before rewinding.
+//! Bounded reads of the saved Bazel profiling trace for the bundled Perfetto
+//! viewer and the critical-path summary.
 use std::cmp::Ordering;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
-use flate2::read::GzDecoder;
+use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::store;
 
-/// Compressed artifact bound. The viewer ingests the gzip directly, so the
-/// expanded JSON has no Rust-side transfer limit.
+/// Compressed artifact bound.
 pub const COMPRESSED_LIMIT: u64 = 64 * 1024 * 1024;
 const EXPANDED_SCAN_LIMIT: u64 = 128 * 1024 * 1024;
 const CRITICAL_PATH_LIMIT: usize = 5;
@@ -54,7 +53,7 @@ struct TraceFile {
 }
 
 /// Extract the top critical-path steps from an open `profile.json.gz` handle
-/// and rewind the handle to byte 0 so Perfetto can still stream it verbatim.
+/// and rewind the handle to byte 0 so the viewer can read it in full.
 /// Returns an empty summary on malformed or oversized expanded traces.
 pub fn critical_path(file: &mut File) -> io::Result<CriticalPathSummary> {
     let decoder = BufReader::new(
@@ -120,10 +119,44 @@ pub fn open(data: &Path, workspace: &Path, id: &str) -> io::Result<File> {
     Ok(file)
 }
 
-/// Read a granted artifact. The bounded read stays as a backstop if the file
-/// grew past the limit after `open`.
-pub fn read(file: File) -> io::Result<Vec<u8>> {
-    trace_bytes(file, COMPRESSED_LIMIT)
+/// Prepare a granted artifact for Perfetto without modifying the saved file.
+pub fn read_for_perfetto(file: File) -> io::Result<Vec<u8>> {
+    let bytes = trace_bytes(file, COMPRESSED_LIMIT)?;
+    Ok(rebase_for_perfetto(&bytes)?.unwrap_or(bytes))
+}
+
+fn rebase_for_perfetto(bytes: &[u8]) -> io::Result<Option<Vec<u8>>> {
+    let mut decoder = BufReader::new(GzDecoder::new(bytes).take(EXPANDED_SCAN_LIMIT + 1));
+    let Ok(mut trace) = serde_json::from_reader::<_, Value>(&mut decoder) else {
+        return Ok(None);
+    };
+    if decoder.get_ref().limit() == 0 {
+        return Ok(None);
+    }
+    let Some(events) = trace.get_mut("traceEvents").and_then(Value::as_array_mut) else {
+        return Ok(None);
+    };
+    // Perfetto drops events before zero. Move the entire timeline so gaps and
+    // durations stay the same, including the gap between startup and later work.
+    let min_ts = events
+        .iter()
+        .filter_map(|event| event.get("ts").and_then(Value::as_f64))
+        .fold(0.0, f64::min);
+    if min_ts >= 0.0 {
+        return Ok(None);
+    }
+    for event in events {
+        if let Some(ts) = event.get_mut("ts")
+            && let Some(time) = ts.as_f64()
+        {
+            *ts = Value::from(time - min_ts);
+        }
+    }
+
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    serde_json::to_writer(&mut encoder, &trace)?;
+    let rebased = encoder.finish()?;
+    Ok((rebased.len() as u64 <= COMPRESSED_LIMIT).then_some(rebased))
 }
 
 fn trace_bytes(input: impl Read, limit: u64) -> io::Result<Vec<u8>> {
@@ -158,7 +191,52 @@ mod tests {
         let expected = [0x1f, 0x8b, 0xff, 0x00];
         let (f, id) = fixture_with_profile(&expected);
         let file = open(&f.data, &f.ws, &id).unwrap();
-        assert_eq!(read(file).unwrap(), expected);
+        assert_eq!(read_for_perfetto(file).unwrap(), expected);
+    }
+
+    #[test]
+    fn read_for_perfetto_rebases_launch_blaze_and_leaves_saved_trace_unchanged() {
+        let original = include_bytes!("../tests/fixtures/invocation/ok/profile.json.gz");
+        let (f, id) = fixture_with_profile(original);
+        let file = open(&f.data, &f.ws, &id).unwrap();
+        let bytes = read_for_perfetto(file).unwrap();
+        let trace: Value = serde_json::from_reader(GzDecoder::new(&bytes[..])).unwrap();
+        let saved = open(&f.data, &f.ws, &id).unwrap();
+        assert_eq!(trace_bytes(saved, COMPRESSED_LIMIT).unwrap(), original);
+
+        let original: Value = serde_json::from_reader(GzDecoder::new(&original[..])).unwrap();
+        assert_eq!(trace["otherData"], original["otherData"]);
+        let events = trace["traceEvents"].as_array().unwrap();
+        let original_events = original["traceEvents"].as_array().unwrap();
+        assert_eq!(events.len(), original_events.len());
+        let launch = events
+            .iter()
+            .find(|event| event["name"] == "Launch Blaze")
+            .unwrap();
+        assert_eq!(launch["ts"].as_f64(), Some(0.0));
+        assert_eq!(launch["dur"], 26_000);
+        for (event, original) in events.iter().zip(original_events) {
+            assert_eq!(*event, expected_bazel_event(original.clone()));
+        }
+    }
+
+    fn expected_bazel_event(mut event: Value) -> Value {
+        if let Some(ts) = event.get("ts").and_then(Value::as_f64) {
+            event["ts"] = Value::from(ts + 26_000.0);
+        }
+        event
+    }
+
+    #[test]
+    fn read_for_perfetto_leaves_empty_trace_unchanged() {
+        use std::io::Write;
+
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+        encoder.write_all(br#"{ "traceEvents": [] }"#).unwrap();
+        let original = encoder.finish().unwrap();
+        let (f, id) = fixture_with_profile(&original);
+        let file = open(&f.data, &f.ws, &id).unwrap();
+        assert_eq!(read_for_perfetto(file).unwrap(), original);
     }
 
     #[test]
@@ -221,7 +299,7 @@ mod tests {
         assert_eq!(summary.steps.len(), 5);
         assert_eq!(summary.steps[0].name, "Slow //pkg:a");
         assert_eq!(summary.steps[0].target.as_deref(), Some("//pkg:a"));
-        assert_eq!(read(file).unwrap(), bytes);
+        assert_eq!(read_for_perfetto(file).unwrap(), bytes);
     }
 
     #[test]
@@ -233,6 +311,6 @@ mod tests {
             critical_path(&mut file).unwrap(),
             CriticalPathSummary::default()
         );
-        assert_eq!(read(file).unwrap(), bad);
+        assert_eq!(read_for_perfetto(file).unwrap(), bad);
     }
 }
