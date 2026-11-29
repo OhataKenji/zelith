@@ -1,22 +1,36 @@
 # Release guide
 
-## 初回設定
+通常リリースは[リリース](#リリース)から始める。初回のみ[初回設定](#初回設定)を先に完了する。
 
-### 1. Developer ID Application 証明書の作成と書き出し
+## 初回設定（所要時間: 約 15 分・初回のみ）
 
-1. Mac のキーチェーンアクセスで証明書署名要求（CSR）を作成します。
-2. Apple Developer の Certificates, IDs & Profiles で `Developer ID Application` 証明書を作成し（Account Holder 権限が必要）、CSR をアップロードして `.cer` をダウンロードします。
-3. ダウンロードした `.cer` を開き、キーチェーンアクセスの `login` キーチェーンに取り込みます。
-4. `login` キーチェーンの「自分の証明書」から Developer ID Application 証明書と秘密鍵を選び、パスワード付きの `.p12` としてリポジトリの外へ書き出します。
+### 1. Developer ID 証明書を `.p12` に書き出す（約 5 分）
 
-### 2. App Store Connect API キーの作成
+1. Mac の **キーチェーンアクセス** で CSR を作成する。
+2. [Apple Developer Certificates](https://developer.apple.com/account/resources/certificates/list) で `Developer ID Application` 証明書を作成する（Account Holder 権限が必要）。
+3. ダウンロードした `.cer` を開き、`login` キーチェーンへ取り込む。
+4. **自分の証明書** から証明書と秘密鍵を選び、パスワード付きの `.p12` としてリポジトリ外へ書き出す。
 
-1. App Store Connect の「ユーザーとアクセス → 統合 → App Store Connect API」で、アクセス権 `Developer` の API キーを作成します。
-2. 画面上部の Issuer ID、キー一覧の Key ID を控え、`.p8` 秘密鍵ファイルをリポジトリの外へダウンロードします（ダウンロードは一度のみ）。
+完了の目安: `/path/to/certificate.p12` がリポジトリ外にできている。
 
-### 3. GitHub Actions Secrets の登録
+### 2. App Store Connect API キーを作成する（約 3 分）
 
-リポジトリの Settings → Secrets and variables → Actions に次の Secrets を登録します。
+1. [App Store Connect → ユーザーとアクセス → 統合 → App Store Connect API](https://appstoreconnect.apple.com/access/integrations/api) を開く。
+2. アクセス権 `Developer` でキーを作成する。
+3. 画面上部の `Issuer ID` と一覧の `Key ID` を控え、`.p8` をリポジトリ外へダウンロードする（ダウンロードは一度のみ）。
+
+完了の目安: `Issuer ID`、`Key ID`、`AuthKey_XXXXXXXXXX.p8` が手元にそろっている。
+
+### 3. GitHub Actions Secrets を登録する（約 5 分）
+
+まず次のコマンドで 2 つ登録する（リポジトリ外に置いたファイルを指定）。
+
+```sh
+openssl base64 -A -in /path/to/certificate.p12 | gh secret set APPLE_CERTIFICATE --repo OhataKenji/zelith
+gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith < /path/to/AuthKey_XXXXXXXXXX.p8
+```
+
+残り 3 つを `Settings → Secrets and variables → Actions`（または `gh secret set`）で登録する。
 
 | Secret                       | 値                                    |
 | ---------------------------- | ------------------------------------- |
@@ -26,32 +40,36 @@
 | `APPLE_API_ISSUER`           | App Store Connect API の Issuer ID    |
 | `APPLE_API_KEY_P8`           | ダウンロードした `.p8` ファイルの内容 |
 
-GitHub CLI で証明書と `.p8` キーを登録する例です。
+完了の目安: Actions Secrets に上記 5 件がすべて登録されている。
+参考: [Tauri macOS 署名ガイド](https://v2.tauri.app/distribute/sign/macos/)
 
-```sh
-openssl base64 -A -in /path/to/certificate.p12 | gh secret set APPLE_CERTIFICATE --repo OhataKenji/zelith
-gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith < /path/to/AuthKey_XXXXXXXXXX.p8
-```
+## リリース（所要時間: 約 15〜20 分・ビルド待ち含む）
 
-詳細は[Tauri の macOS 署名ガイド](https://v2.tauri.app/distribute/sign/macos/)と[Apple の配布パッケージ作成・公証ガイド](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)を参照してください。
-
-## リリース
-
-1. `src-tauri/tauri.conf.json`と`src-tauri/Cargo.toml`のバージョンをそろえ、次のコマンドで更新した`Cargo.lock`と一緒に`main`へマージします。
+1. `src-tauri/tauri.conf.json` と `src-tauri/Cargo.toml` のバージョンをそろえる。
+2. `Cargo.lock` を更新して `main` へマージする。
 
    ```sh
    cargo update --manifest-path src-tauri/Cargo.toml --workspace
    ```
 
-2. リリースするコミットの `CI` と `Build` の成功を確認し、`Actions → Release → Run workflow`で`main`を選びます。
-   実行ごとに新しいドラフトを作成します。公開済みのタグは使えません。
-3. macOS（署名済み DMG / 公証済みアプリ）と Linux 2 環境のビルド・アップロードがすべて成功したことを確認します。
-   失敗した場合は、同じ実行で `Re-run failed jobs` を選び、同じドラフトへアップロードし直します。
-4. この実行で作成したドラフトのタグ対象が実行のコミット SHA と一致することを確認します。
-   そのドラフトの 5 ファイルを以下の手順で検証し、変更内容を追記して `Publish release` を押します。
+3. `main` コミットの `CI` と `Build` が緑なのを確認し、`Actions → Release → Run workflow` を `main` で実行する（公開済みタグは再使用不可）。
+4. macOS（署名済み DMG / 公証済みアプリ）と Linux 2 環境の成功を待つ（約 10 分）。失敗時は同じ実行で `Re-run failed jobs` を押す。
+5. ドラフトのタグ対象 SHA が実行コミットと一致するのを確認し、[パッケージの確認](#パッケージの確認)を終えてから変更内容を追記し、`Publish release` を押す。
 
-## パッケージの確認
+完了の目安: GitHub Releases に公開済みリリースと 5 ファイルが表示されている。
 
-- **macOS（Apple Silicon）:** ダウンロードした DMG が警告なく開けることを確認します（初回実リリース時に必ず確認）。DMG から Applications へコピーして Finder で初回起動し、インターネットからダウンロードしたアプリの通常確認ダイアログ（「開く」）だけで起動でき、Gatekeeper によるブロック（開発元未確認や「プライバシーとセキュリティ」での許可が必要になる状態）が起きないことを確認します。必要に応じて `xcrun stapler validate /Applications/Zelith.app` と `spctl --assess --type execute -vv /Applications/Zelith.app` でも署名・公証を確認できます。
-- **Linux（x86_64、ARM64）:** 各環境でAppImageに実行権限を付けて起動し、`.deb`もファイル名を指定してインストールし、起動します（`sudo apt install ./ファイル名.deb`）。
-- **全パッケージ:** Bazelの検出、ターゲット検索、ビルドとキャンセル、再起動後の履歴を確認します。
+## パッケージの確認（所要時間: 約 5 分）
+
+1. **macOS DMG（初回実リリース時に必ず確認）:** ダウンロードした DMG が警告なく開けることを確認する。
+2. **macOS 起動:** `Zelith.app` を Applications へコピーして Finder で起動する。通常の「開く」ダイアログだけで起動でき、Gatekeeper によるブロック（開発元未確認や「プライバシーとセキュリティ」での許可要求）が起きなければ合格。
+3. **macOS 署名確認（任意）:**
+
+   ```sh
+   xcrun stapler validate /Applications/Zelith.app
+   spctl --assess --type execute -vv /Applications/Zelith.app
+   ```
+
+4. **Linux（x86_64 / ARM64）:** AppImage に実行権限を付けて起動し、`.deb` を `sudo apt install ./ファイル名.deb` で入れて起動する。
+5. **共通動作:** Bazel 検出・ターゲット検索・ビルドとキャンセル・再起動後の履歴表示を確認する。
+
+完了の目安: 5 項目すべて問題なく動作した。次: ドラフト画面で変更内容を追記して `Publish release` を押す。
