@@ -29,7 +29,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_BODY: |
-            - macOS (Apple Silicon): signed and notarized DMG.
+            - macOS (Apple Silicon): signed DMG containing a notarized app.
             - Linux (x86_64 or ARM64): AppImage or `.deb`.
 
             Install Bazelisk or Bazel separately. Update Zelith manually.
@@ -45,120 +45,14 @@ jobs:
             -f tag_name="$tag" -f name="Zelith $tag" -f target_commitish="$GITHUB_SHA" \
             -f body="$RELEASE_BODY" -F draft=true --jq '"release_id=\(.id)"' >> "$GITHUB_OUTPUT"
 
-  build-macos:
-    needs: create-draft
-    runs-on: macos-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-tauri
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build, sign, notarize, and upload macOS DMG
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_ID: ${{ needs.create-draft.outputs.release_id }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-        run: |
-          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P8; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing required secret: $name"
-              exit 1
-            fi
-          done
-
-          cert_path="$RUNNER_TEMP/certificate.p12"
-          keychain_path="$RUNNER_TEMP/build.keychain-db"
-          api_key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
-          cleanup() {
-            security delete-keychain "$keychain_path" 2>/dev/null || true
-            rm -f "$cert_path" "$api_key_path"
-          }
-          trap cleanup EXIT
-
-          keychain_password=$(openssl rand -base64 32)
-          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$cert_path"
-          security create-keychain -p "$keychain_password" "$keychain_path"
-          security set-keychain-settings -lut 21600 "$keychain_path"
-          security unlock-keychain -p "$keychain_password" "$keychain_path"
-          security import "$cert_path" -f pkcs12 -t agg -P "$APPLE_CERTIFICATE_PASSWORD" \
-            -k "$keychain_path" -T /usr/bin/codesign -T /usr/bin/security
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path"
-          security list-keychains -d user -s "$keychain_path"
-          security default-keychain -s "$keychain_path"
-          rm -f "$cert_path"
-
-          identity=$(security find-identity -v -p codesigning "$keychain_path" \
-            | awk -F'"' '/Developer ID Application:/ { print $2; exit }')
-          if [[ -z "$identity" ]]; then
-            echo "::error::No valid Developer ID Application identity found in APPLE_CERTIFICATE."
-            exit 1
-          fi
-
-          (umask 077 && printf '%s\n' "$APPLE_API_KEY_P8" > "$api_key_path")
-
-          APPLE_SIGNING_IDENTITY="$identity" \
-            pnpm tauri build --target aarch64-apple-darwin --bundles dmg -- --locked
-
-          shopt -s nullglob
-          dmgs=(src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg)
-          if [[ ${#dmgs[@]} -ne 1 ]]; then
-            echo "::error::Expected 1 DMG artifact, found ${#dmgs[@]}."
-            exit 1
-          fi
-          dmg_path="${dmgs[0]}"
-          bundle_id=$(jq -er '.identifier | strings | select(length > 0)' src-tauri/tauri.conf.json)
-
-          codesign --force --sign "$identity" --keychain "$keychain_path" \
-            --timestamp --identifier "$bundle_id" "$dmg_path"
-          codesign --verify --strict --verbose=2 "$dmg_path"
-
-          notary_json=$(xcrun notarytool submit "$dmg_path" \
-            --key "$api_key_path" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" \
-            --output-format json --wait)
-          submission_id=$(printf '%s' "$notary_json" | jq -er '.id')
-          status=$(printf '%s' "$notary_json" | jq -er '.status')
-          echo "Notarization submission $submission_id finished with status: $status"
-          if [[ "$status" != "Accepted" ]]; then
-            xcrun notarytool log "$submission_id" \
-              --key "$api_key_path" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" || true
-            echo "::error::DMG notarization failed with status: $status"
-            exit 1
-          fi
-
-          xcrun stapler staple "$dmg_path"
-          xcrun stapler validate "$dmg_path"
-          spctl --assess --type open --context context:primary-signature -vv "$dmg_path"
-
-          dmg_name=$(basename "$dmg_path")
-          existing_asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" \
-            | jq -r --arg name "$dmg_name" '.[] | select(.name == $name) | .id')
-          if [[ -n "$existing_asset_id" ]]; then
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$existing_asset_id"
-          fi
-          encoded_name=$(jq -rn --arg v "$dmg_name" '$v | @uri')
-          gh api --method POST \
-            -H "Content-Type: application/octet-stream" \
-            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$encoded_name" \
-            --input "$dmg_path" >/dev/null
-
-  build-linux:
+  build-packages:
     needs: create-draft
     strategy:
       fail-fast: false
       matrix:
         include:
+          - platform: macos-latest
+            args: --target aarch64-apple-darwin --bundles dmg
           - platform: ubuntu-22.04
             args: --bundles appimage,deb
           - platform: ubuntu-22.04-arm
@@ -176,11 +70,32 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Write Apple API key
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          api_key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
+          echo "APPLE_API_KEY_PATH=$api_key_path" >> "$GITHUB_ENV"
+          (umask 077 && printf '%s\n' "$APPLE_API_KEY_P8" > "$api_key_path")
+
       - name: Build packages and upload to draft release
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && 'Developer ID Application' || '' }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_API_KEY: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_ISSUER: ${{ runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
         with:
           args: ${{ matrix.args }} -- --locked
           releaseId: ${{ needs.create-draft.outputs.release_id }}
           uploadUpdaterJson: false
+
+      - name: Clean up Apple API key
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: rm -f "${APPLE_API_KEY_PATH:-}" "$RUNNER_TEMP"/AuthKey_*.p8

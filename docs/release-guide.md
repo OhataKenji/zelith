@@ -45,13 +45,13 @@ gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith < /path/to/AuthKey_XXXXX
 
 2. リリースするコミットの `CI` と `Build` の成功を確認し、`Actions → Release → Run workflow`で`main`を選びます。
    実行ごとに新しいドラフトを作成します。公開済みのタグは使えません。
-3. macOS（署名・公証・staple 済み DMG）と Linux 2 環境のビルド・アップロードがすべて成功したことを確認します。
+3. macOS（署名済み DMG / 公証済みアプリ）と Linux 2 環境のビルド・アップロードがすべて成功したことを確認します。
    失敗した場合は、同じ実行で `Re-run failed jobs` を選び、同じドラフトへアップロードし直します。
 4. この実行で作成したドラフトのタグ対象が実行のコミット SHA と一致することを確認します。
    そのドラフトの 5 ファイルを以下の手順で検証し、変更内容を追記して `Publish release` を押します。
 
 ## パッケージの確認
 
-- **macOS（Apple Silicon）:** DMG から Applications へコピーし、Finder で初回起動します。インターネットからダウンロードしたアプリの通常確認ダイアログ（「開く」）だけで起動でき、Gatekeeper によるブロック（開発元未確認や「プライバシーとセキュリティ」での許可が必要になる状態）が起きないことを確認します。必要に応じて `xcrun stapler validate <DMG>` と `spctl --assess --type open --context context:primary-signature -vv <DMG>` でも署名・公証を確認できます。
+- **macOS（Apple Silicon）:** DMG から Applications へコピーし、Finder で初回起動します。インターネットからダウンロードしたアプリの通常確認ダイアログ（「開く」）だけで起動でき、Gatekeeper によるブロック（開発元未確認や「プライバシーとセキュリティ」での許可が必要になる状態）が起きないことを確認します。必要に応じて `xcrun stapler validate /Applications/Zelith.app` と `spctl --assess --type execute -vv /Applications/Zelith.app` でも署名・公証を確認できます。
 - **Linux（x86_64、ARM64）:** 各環境でAppImageに実行権限を付けて起動し、`.deb`もファイル名を指定してインストールし、起動します（`sudo apt install ./ファイル名.deb`）。
 - **全パッケージ:** Bazelの検出、ターゲット検索、ビルドとキャンセル、再起動後の履歴を確認します。
