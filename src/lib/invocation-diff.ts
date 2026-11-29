@@ -132,7 +132,7 @@ function testSummary(invocation: ComparisonInvocation): string | undefined {
   const tests = invocation.bep.data.tests;
   if (tests.length === 0) return undefined;
   const passed = tests.filter((t) => t.status === "PASSED").length;
-  const failed = tests.filter((t) => t.status !== "PASSED").map((t) => t.label);
+  const failed = tests.filter((t) => t.status !== "PASSED").map((t) => `${t.label} (${t.status})`);
   return failed.length === 0
     ? `${passed}/${tests.length} passed`
     : `${passed}/${tests.length} passed\n${failed.join("\n")}`;
@@ -176,6 +176,7 @@ export function comparisonRows(
     row("Invocation ID", (invocation) => invocation.record.id, left, right),
     row("Command", (invocation) => invocation.record.cmd, left, right),
     row("Pattern", (invocation) => invocation.record.pattern, left, right),
+    row("Workspace", (invocation) => invocation.record.workspace, left, right),
     row("Start date", (invocation) => invocation.record.startedAt, left, right, formatDate),
     row(
       "Explicit command line",

@@ -66,6 +66,7 @@ test("maps each facet to its record or BEP source", () => {
       ["Invocation ID", "run", "run"],
       ["Command", "build", "build"],
       ["Pattern", "//app:all", "//app:all"],
+      ["Workspace", "Not recorded", "Not recorded"],
       ["Start date", new Date(1000).toLocaleString(), new Date(1000).toLocaleString()],
       ["Explicit command line", "--cmd-explicit", "--cmd-explicit"],
       ["Full command line", "--cmd-full", "--cmd-full"],
@@ -74,9 +75,12 @@ test("maps each facet to its record or BEP source", () => {
     ],
   );
   assert.equal(row(rows, "Spawn cache hits").status, "unknown");
+  assert.equal(row(rows, "Workspace").status, "unknown");
   assert.ok(
     rows
-      .filter((candidate) => candidate.label !== "Spawn cache hits")
+      .filter(
+        (candidate) => candidate.label !== "Spawn cache hits" && candidate.label !== "Workspace",
+      )
       .every((candidate) => candidate.status === "same"),
   );
   assert.ok(
@@ -304,7 +308,7 @@ test("spawn cache hits, tests row, and previousSuccessfulInvocation", () => {
   const rows = comparisonRows(left, right);
   assert.equal(row(rows, "Spawn cache hits").left, "25% (1/4)");
   assert.equal(row(rows, "Spawn cache hits").right, "0 spawns");
-  assert.equal(row(rows, "Tests").left, "1/2 passed\n//app:b");
+  assert.equal(row(rows, "Tests").left, "1/2 passed\n//app:b (FAILED)");
   assert.equal(row(rows, "Tests").right, "2/2 passed");
 
   const history: InvocationRecord[] = [

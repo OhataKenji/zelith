@@ -64,9 +64,13 @@
       .map((rec) => {
         const label = `${rec.cmd ?? "?"} ${rec.pattern ?? rec.id} (${rec.id.slice(0, 8)})`;
         byLabel.set(label, rec.id);
-        const detail =
+        const status =
           rec.exitCode === 0 ? "ok" : rec.exitCode !== undefined ? `exit ${rec.exitCode}` : "";
-        return labelTarget(label, detail);
+        const secs =
+          rec.startedAt !== undefined && rec.finishedAt !== undefined && rec.finishedAt >= rec.startedAt
+            ? `${((rec.finishedAt - rec.startedAt) / 1000).toFixed(1)}s`
+            : "";
+        return labelTarget(label, [status, secs].filter(Boolean).join(" · "));
       });
     return { index: createIndex(targets), byLabel };
   });
@@ -143,6 +147,8 @@
               index={historyCandidates.index}
               value={input}
               oninput={handleInput}
+              onfocus={(e: FocusEvent & { currentTarget: HTMLInputElement }) =>
+                e.currentTarget.select()}
               disabled={comparison.kind === "loading" || !leftReady}
               placeholder="Search recent builds or paste invocation ID…"
             />
