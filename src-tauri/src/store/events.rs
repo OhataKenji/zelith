@@ -12,7 +12,7 @@ use prost::Message;
 use rusqlite::params;
 use rustix::fs::{Mode, OFlags};
 use std::fs::File;
-use std::io::{self, BufWriter, Read, Write};
+use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -21,6 +21,8 @@ use zstd::stream::write::Encoder;
 
 pub const FRAME_LIMIT: usize = 16 * 1024 * 1024;
 const PROFILE_STORAGE_LIMIT: usize = 512 * 1024 * 1024;
+pub const TEST_LOG_LIMIT: usize = 16 * 1024 * 1024;
+const TEST_LOGS_TOTAL_LIMIT: usize = 64 * 1024 * 1024;
 
 #[derive(Default)]
 struct Facts {
@@ -108,6 +110,7 @@ enum ReceiptSink {
         attempt: i64,
         dir: Dir,
         writer: Option<Encoder<'static, BufWriter<File>>>,
+        test_logs_bytes: usize,
     },
 }
 
@@ -149,6 +152,7 @@ impl Receipt {
                 attempt,
                 dir,
                 writer: Some(writer),
+                test_logs_bytes: 0,
             }
         } else {
             ReceiptSink::Replay
@@ -208,7 +212,17 @@ impl Receipt {
             }),
             _ => None,
         };
-        if let ReceiptSink::Recording { dir, writer, .. } = &mut self.sink {
+        // TODO: Add a user config option to collect test logs for all tests, not only failed ones.
+        let test_log = test_summary_log(&event)
+            .filter(|(_, _, passed)| !passed)
+            .map(|(label, uri, _)| (label, uri));
+        if let ReceiptSink::Recording {
+            dir,
+            writer,
+            test_logs_bytes,
+            ..
+        } = &mut self.sink
+        {
             let writer = writer.as_mut().expect("only finalization takes the writer");
             // Keep the decoded BuildEvent, including Progress stdout/stderr.
             let mut bytes = Vec::with_capacity(10);
@@ -219,6 +233,7 @@ impl Receipt {
             profile_uri
                 .map_or(Ok(()), |uri| copy_profile(uri, dir))
                 .unwrap_or_else(|e| log::warn!("Could not copy invocation profile: {e}"));
+            save_test_log(test_log, dir, test_logs_bytes);
         }
         let changed = matches!(event.payload, Some(Payload::Started(_)))
             || (!had_workspace && self.facts.workspace.is_some());
@@ -450,25 +465,97 @@ impl Receipt {
     }
 }
 
-/// Copy the local gzip referenced by BEP; readers wait for receipt completion.
-#[tracing::instrument(target = "zelith::operations", name = "bes.save.profile", skip_all)]
-fn copy_profile(uri: &str, dir: &Dir) -> io::Result<()> {
+fn test_summary_log(event: &bep::BuildEvent) -> Option<(&str, &str, bool)> {
+    let Id::TestSummary(id) = event.id.as_ref()?.id.as_ref()? else {
+        return None;
+    };
+    let Payload::TestSummary(summary) = event.payload.as_ref()? else {
+        return None;
+    };
+    let passed = summary.overall_status == 1;
+    let files = if passed {
+        &summary.passed
+    } else {
+        &summary.failed
+    };
+    let uri = files.iter().find_map(|f| match &f.file {
+        Some(bep::file::File::Uri(uri)) if uri.starts_with("file://") => Some(uri.as_str()),
+        _ => None,
+    })?;
+    Some((&id.label, uri, passed))
+}
+
+fn save_test_log(entry: Option<(&str, &str)>, dir: &Dir, used: &mut usize) {
+    let Some((label, uri)) = entry else {
+        return;
+    };
+    let cap = TEST_LOG_LIMIT.min(TEST_LOGS_TOTAL_LIMIT.saturating_sub(*used));
+    if cap == 0 {
+        return;
+    }
+    match write_test_log_file(label, uri, dir, cap) {
+        Ok(written) => *used += written,
+        Err(e) => log::warn!("Could not save test log: {e}"),
+    }
+}
+
+fn write_test_log_file(label: &str, uri: &str, dir: &Dir, cap: usize) -> io::Result<usize> {
+    let logs_dir = dir.child("test_logs", true)?;
+    let name = super::test_log_name(label);
+    if logs_dir.exists(&name)? {
+        return Ok(0);
+    }
+    let text = read_local_test_log(uri, cap)?;
+    let tmp = format!("{name}.tmp");
+    let mut encoder = Encoder::new(BufWriter::new(logs_dir.file(&tmp, true)?), 0)?;
+    encoder.write_all(text.as_bytes())?;
+    encoder.finish()?.flush()?;
+    logs_dir.rename(&tmp, &name)?;
+    Ok(text.len())
+}
+
+fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
     let path = Url::parse(uri)
         .ok()
         .filter(|url| url.scheme() == "file")
         .and_then(|url| url.to_file_path().ok())
-        .ok_or_else(|| io::Error::other("profile must reference a local file"))?;
-    // Allow profile symlinks, then check and read the same FD.
+        .ok_or_else(|| io::Error::other("artifact must reference a local file"))?;
+    // Allow symlinks, then check and read the same FD.
     // NONBLOCK prevents a FIFO source from hanging on open.
-    let source = File::from(rustix::fs::open(
+    let file = File::from(rustix::fs::open(
         &path,
         OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK,
         Mode::empty(),
     )?);
-    let metadata = source.metadata()?;
+    let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.uid() != rustix::process::geteuid().as_raw() {
-        return Err(io::Error::other("profile must be an owned regular file"));
+        return Err(io::Error::other("artifact must be an owned regular file"));
     }
+    Ok((file, metadata.len()))
+}
+
+fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<String> {
+    let (mut source, len) = open_local_artifact(uri)?;
+    let limit = max_bytes as u64;
+    if len > limit {
+        source.seek(SeekFrom::End(-(limit as i64)))?;
+    }
+    let mut bytes = Vec::new();
+    source.take(limit).read_to_end(&mut bytes)?;
+    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    if text.len() > max_bytes {
+        let start = (text.len() - max_bytes..=text.len())
+            .find(|&i| text.is_char_boundary(i))
+            .unwrap_or(text.len());
+        text.drain(..start);
+    }
+    Ok(text)
+}
+
+/// Copy the local gzip referenced by BEP; readers wait for receipt completion.
+#[tracing::instrument(target = "zelith::operations", name = "bes.save.profile", skip_all)]
+fn copy_profile(uri: &str, dir: &Dir) -> io::Result<()> {
+    let (source, _) = open_local_artifact(uri)?;
     let mut copy = dir.file("profile.json.gz", true)?;
     let size = io::copy(
         &mut source.take(PROFILE_STORAGE_LIMIT as u64 + 1),
@@ -1228,6 +1315,28 @@ mod tests {
         assert_eq!((ack.first, ack.last), (1, 2));
         assert!(read_record(&f.data, &f.ws, &f.stream.invocation_id).is_ok());
         assert_eq!(stored_repo_url(&f.data), None);
+    }
+
+    #[test]
+    fn test_logs_save_per_test_zstd_and_survive_source_deletion() {
+        let f = Fixture::new();
+        let src = f.root.join("test.log");
+        std::fs::write(&src, "FAIL: boom\n").unwrap();
+        let uri = Url::from_file_path(&src).unwrap().to_string();
+
+        let dir = Dir::root(&f.data).unwrap().child("tlogs", true).unwrap();
+        let mut used = 0;
+        save_test_log(Some(("//pkg:fail", &uri)), &dir, &mut used);
+        std::fs::remove_file(&src).unwrap();
+
+        let path = f
+            .data
+            .join("tlogs/test_logs")
+            .join(super::super::test_log_name("//pkg:fail"));
+        let raw = std::fs::read(path).unwrap();
+        let decoded = String::from_utf8(zstd::stream::decode_all(raw.as_slice()).unwrap()).unwrap();
+        assert_eq!(decoded, "FAIL: boom\n");
+        assert_eq!(used, "FAIL: boom\n".len());
     }
 
     fn ingest_metrics(

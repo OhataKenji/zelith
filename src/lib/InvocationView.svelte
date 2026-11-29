@@ -136,16 +136,20 @@
             <section class="invocation-section" aria-labelledby={active === "All" ? `invocation-heading-${section}` : `invocation-tab-${section}`}>
               {#if active === "All"}<h2 class="panel-heading" id="invocation-heading-{section}">{section}</h2>{/if}
               {#if section === "Targets"}
-                <TargetsPanel
-                  section={view.detail?.bep}
-                  index={targetIndex}
-                  {rerunFlags}
-                  {canRerunTest}
-                  {onselecttarget}
-                  onreruntest={!execution && sameWorkspace && shown?.cmd === "test" && onrerun
-                    ? (pattern, flags) => onrerun("test", pattern, flags)
-                    : undefined}
-                />
+                {#key `${view.state?.workspace ?? ""}:${shown.id}`}
+                  <TargetsPanel
+                    section={view.detail?.bep}
+                    index={targetIndex}
+                    workspace={view.state?.workspace ?? ""}
+                    invocationId={shown.id}
+                    {rerunFlags}
+                    {canRerunTest}
+                    {onselecttarget}
+                    onreruntest={!execution && sameWorkspace && shown?.cmd === "test" && onrerun
+                      ? (pattern, flags) => onrerun("test", pattern, flags)
+                      : undefined}
+                  />
+                {/key}
               {:else if section === "Logs"}
                 <LogPanel section={view.detail?.log} loading={view.detailLoading} />
               {:else if section === "Details"}

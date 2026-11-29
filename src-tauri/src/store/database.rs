@@ -328,6 +328,12 @@ pub(crate) fn event_artifact(
     attempt_artifact(data, ws, invocation_id, "bep.binpb.zst")
 }
 
+pub fn test_log(data: &Path, ws: &Path, invocation_id: &str, label: &str) -> io::Result<File> {
+    let (dir, _) = attempt_dir(data, ws, invocation_id, false).map_err(io::Error::from)?;
+    dir.child("test_logs", false)?
+        .artifact(&super::test_log_name(label))
+}
+
 /// Snapshot the current receipt and its checked FD before doing any parsing.
 fn attempt_artifact(
     data: &Path,
@@ -338,6 +344,16 @@ fn attempt_artifact(
     if !matches!(name, "bep.binpb.zst" | "profile.json.gz") {
         return Err(fail(ErrorKind::Invalid));
     }
+    let (dir, complete) = attempt_dir(data, ws, invocation_id, name == "profile.json.gz")?;
+    Ok((dir.artifact(name)?, complete))
+}
+
+fn attempt_dir(
+    data: &Path,
+    ws: &Path,
+    invocation_id: &str,
+    require_complete: bool,
+) -> Result<(Dir, bool), StoreError> {
     let ws = workspace_path(ws)?;
     let invocation_id = id(invocation_id)?;
     let store = Store::open(data)?;
@@ -346,15 +362,14 @@ fn attempt_artifact(
         params![ws.as_os_str().as_bytes(), &invocation_id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    if attempt == 0 || (name == "profile.json.gz" && !complete) {
+    if attempt == 0 || (require_complete && !complete) {
         return Err(fail(ErrorKind::Missing));
     }
-    let file = store
+    let dir = store
         .invocation_dir(&invocation_id, false)?
         .child("attempt", false)?
-        .child(&attempt.to_string(), false)?
-        .artifact(name)?;
-    Ok((file, complete))
+        .child(&attempt.to_string(), false)?;
+    Ok((dir, complete))
 }
 #[cfg(test)]
 mod tests {

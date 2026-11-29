@@ -1,11 +1,16 @@
 <script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
+  import { COMMANDS } from "../commands";
   import type { Bep, Section, TargetIndex } from "../types";
   import { sectionData, sectionMessage, sectionNoticeTone } from "../invocation";
+  import LogPanel from "./LogPanel.svelte";
   import Notice from "../Notice.svelte";
 
   let {
     section,
     index = null,
+    workspace = "",
+    invocationId = "",
     rerunFlags = "",
     canRerunTest,
     onselecttarget,
@@ -13,6 +18,8 @@
   }: {
     section: Section<Bep> | undefined;
     index?: TargetIndex | null;
+    workspace?: string;
+    invocationId?: string;
     rerunFlags?: string;
     canRerunTest?: (pattern: string) => boolean;
     onselecttarget?: (label: string) => void;
@@ -21,6 +28,18 @@
   const bep = $derived(sectionData(section));
   const labels = $derived(new Set((index?.targets ?? []).map((t) => t.label)));
   const stripMainRepo = (label: string) => (label.startsWith("@@//") ? label.slice(2) : label);
+  const canReadLog = $derived(Boolean(workspace && invocationId));
+
+  let openLabel = $state<string | null>(null);
+  const logPromise = $derived(
+    openLabel && canReadLog
+      ? invoke<Section<string>>(COMMANDS.getTestLog, {
+          workspace,
+          id: invocationId,
+          label: openLabel,
+        })
+      : null,
+  );
 </script>
 
 {#snippet targetLabel(label: string)}
@@ -34,10 +53,11 @@
   {/if}
 {/snippet}
 
-<h3 class="panel-subheading">Build results {#if bep}<span>{bep.targets.length}</span>{/if}</h3>
 {#if section && section.status !== "ok"}<Notice tone={sectionNoticeTone(section)}
     >{sectionMessage(section)}</Notice
   >{/if}
+
+<h3 class="panel-subheading">Build results {#if bep}<span>{bep.targets.length}</span>{/if}</h3>
 {#if bep}
   {#if bep.targets.length}
     <ul class="result-list">
@@ -64,30 +84,55 @@
     {@const hasFailedRerun = Boolean(
       onreruntest && bep.tests.some((test) => test.status !== "PASSED"),
     )}
-    <ul class="result-list">
+    <ul class="result-list test-result-list">
       {#each bep.tests as test}
         {@const pattern = stripMainRepo(test.label)}
         {@const disabled = canRerunTest ? !canRerunTest(pattern) : false}
+        {@const isOpen = openLabel === test.label}
         <li>
-          <div class="result-identity">{@render targetLabel(test.label)}</div>
-          <span class="result-status">{test.status}</span>
-          {#if hasFailedRerun}
-            <span class="result-action-slot">
-              {#if onreruntest && test.status !== "PASSED"}
-                <button
-                  type="button"
-                  class="button result-action"
-                  {disabled}
-                  aria-label={`Re-run ${test.label}`}
-                  title={disabled
-                    ? undefined
-                    : `Re-run: bazel test ${pattern}${rerunFlags ? ` ${rerunFlags}` : ""}`}
-                  onclick={() => onreruntest(pattern, rerunFlags)}
-                >
-                  Re-run
-                </button>
-              {/if}
-            </span>
+          <div class="test-row">
+            <span class:success={test.status === "PASSED"} class:failed={test.status !== "PASSED"}
+              >{test.status === "PASSED" ? "✓" : "✗"}</span
+            >
+            <div class="result-identity">{@render targetLabel(test.label)}</div>
+            {#if test.status !== "PASSED" && canReadLog}
+              <button
+                type="button"
+                class="button button-ghost result-action"
+                aria-expanded={isOpen}
+                onclick={() => (openLabel = isOpen ? null : test.label)}
+              >{isOpen ? "Hide log" : "View log"}</button>
+            {/if}
+            <span class="result-status">{test.status}</span>
+            {#if hasFailedRerun}
+              <span class="result-action-slot">
+                {#if onreruntest && test.status !== "PASSED"}
+                  <button
+                    type="button"
+                    class="button result-action"
+                    {disabled}
+                    aria-label={`Re-run ${test.label}`}
+                    title={disabled
+                      ? undefined
+                      : `Re-run: bazel test ${pattern}${rerunFlags ? ` ${rerunFlags}` : ""}`}
+                    onclick={() => onreruntest(pattern, rerunFlags)}
+                  >
+                    Re-run
+                  </button>
+                {/if}
+              </span>
+            {/if}
+          </div>
+          {#if isOpen && logPromise}
+            <div class="test-log-drawer" role="region" aria-label="Test log for {test.label}">
+              {#await logPromise}
+                <LogPanel section={undefined} loading={true} />
+              {:then result}
+                <LogPanel section={result} loading={false} />
+              {:catch error}
+                <LogPanel section={{ status: "read_error", note: String(error) }} loading={false} />
+              {/await}
+            </div>
           {/if}
         </li>
       {/each}

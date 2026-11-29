@@ -9,7 +9,7 @@ use crate::bep::{self, Bep};
 use crate::store::{self, InvocationRecord};
 use serde::Serialize;
 use std::fs::File;
-use std::io;
+use std::io::{self, Read};
 use std::path::Path;
 
 #[derive(Debug, Serialize)]
@@ -114,6 +114,48 @@ fn observation<T>(data: T, incomplete: bool, note: &str) -> Section<T> {
     }
 }
 
+/// Read the zstd-compressed `test.log` saved for one test target.
+#[tracing::instrument(target = "zelith::operations", name = "invocation.test_log", skip_all)]
+pub fn invocation_test_log(
+    data: &Path,
+    workspace: &Path,
+    id: &str,
+    label: &str,
+) -> io::Result<Section<String>> {
+    store::read_record(data, workspace, id)?;
+    let file = match store::test_log(data, workspace, id, label) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Section::Missing),
+        Err(error) => {
+            return Ok(Section::ReadError {
+                note: error.to_string(),
+            });
+        }
+        Ok(file) => file,
+    };
+    let mut decoder = match zstd::stream::read::Decoder::new(file) {
+        Ok(decoder) => decoder.take(store::events::TEST_LOG_LIMIT as u64 + 1),
+        Err(error) => {
+            return Ok(Section::ParseError {
+                note: error.to_string(),
+            });
+        }
+    };
+    let mut bytes = Vec::new();
+    if let Err(error) = decoder.read_to_end(&mut bytes) {
+        return Ok(Section::ParseError {
+            note: error.to_string(),
+        });
+    }
+    if bytes.len() > store::events::TEST_LOG_LIMIT {
+        return Ok(Section::ParseError {
+            note: "saved test log exceeds size limit".to_string(),
+        });
+    }
+    Ok(Section::Ok {
+        data: String::from_utf8_lossy(&bytes).into_owned(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,5 +249,29 @@ mod tests {
         let other = f.root.join("other");
         fs::create_dir(&other).unwrap();
         assert!(invocation_detail(&f.data, &other, id).is_err());
+        assert!(invocation_test_log(&f.data, &other, id, "//pkg:t").is_err());
+    }
+
+    #[test]
+    fn invocation_test_log_reads_per_test_zstd_and_reports_missing() {
+        let f = Fixture::new();
+        f.complete();
+        let id = &f.stream.invocation_id;
+        let logs_dir = f.dir().join("attempt/1/test_logs");
+        fs::create_dir_all(&logs_dir).unwrap();
+        fs::write(
+            logs_dir.join(store::test_log_name("//pkg:fail_test")),
+            zstd::stream::encode_all(b"FAIL: boom\n".as_slice(), 0).unwrap(),
+        )
+        .unwrap();
+
+        assert!(matches!(
+            invocation_test_log(&f.data, &f.ws, id, "//pkg:fail_test").unwrap(),
+            Section::Ok { ref data } if data == "FAIL: boom\n"
+        ));
+        assert!(matches!(
+            invocation_test_log(&f.data, &f.ws, id, "//pkg:missing").unwrap(),
+            Section::Missing
+        ));
     }
 }
