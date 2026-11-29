@@ -288,3 +288,22 @@ export interface InvocationDetail {
   log: Section<string>;
   bep: Section<Bep>;
 }
+
+/** One critical-path action extracted from a saved Bazel profile trace. */
+export interface CriticalPathStep {
+  name: string;
+  durationUs: number;
+  target?: string;
+}
+
+/** Top critical-path steps and total critical-path duration for one invocation. */
+export interface CriticalPathSummary {
+  totalUs: number;
+  steps: CriticalPathStep[];
+}
+
+/** Result of `prepare_invocation_timing`: Perfetto viewer URL plus Critical Path summary. */
+export interface InvocationTiming {
+  url: string;
+  criticalPath: CriticalPathSummary;
+}

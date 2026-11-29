@@ -84,7 +84,12 @@ const captured = new Map(history.map((h) => [h.record.id, h]));
 type AnalyticsSample = Pick<
   PreviewRecord,
   "cmd" | "pattern" | "workspace" | "startedAt" | "finishedAt" | "exitCode"
->;
+> & {
+  spawnCacheHits: number;
+  spawnTotal: number;
+  analysisMs: number;
+  executionMs: number;
+};
 
 function sampleDayCount(day: Date, ago: number): number {
   const weekend = day.getDay() === 0 || day.getDay() === 6;
@@ -109,17 +114,26 @@ function sampleAnalyticsActivity(
     for (let i = 0; i < count; i++) {
       const seed = seeds[(ago + i) % seeds.length];
       const startedAt = day.setHours(8, 35 * i + (ago % 23), 0, 0);
-      const elapsed = Math.round(
-        ((seed.finishedAt - seed.startedAt) * (65 + ((ago * 11 + i * 17) % 90))) / 100,
+      const elapsed = Math.max(
+        100,
+        Math.round(((seed.finishedAt - seed.startedAt) * (65 + ((ago * 11 + i * 17) % 90))) / 100),
       );
       const sequence = rows.length + 1;
+      const exitCode = sampleExitCode(sequence);
+      const spawnTotal = 40 + ((ago * 7 + i * 13) % 80);
+      const cachePct = exitCode === 0 ? 55 + ((ago * 9 + i * 5) % 40) : 15 + ((ago * 7) % 35);
+      const analysisMs = Math.max(50, Math.round(elapsed * (0.2 + ((ago + i) % 3) * 0.08)));
       rows.push({
         workspace,
         cmd: seed.cmd,
         pattern: seed.pattern,
         startedAt,
         finishedAt: startedAt + elapsed,
-        exitCode: sampleExitCode(sequence),
+        exitCode,
+        spawnCacheHits: Math.round((spawnTotal * cachePct) / 100),
+        spawnTotal,
+        analysisMs,
+        executionMs: Math.max(50, elapsed - analysisMs),
       });
     }
   }
@@ -545,7 +559,17 @@ export function installPreview() {
       const item = record && captured.get(record.id);
       // Mirrors the native missing-profile error so the viewer words it the same.
       if (!item) throw new Error("No saved timing profile is available for this invocation.");
-      return `${location.origin}/__perfetto/embed.html#trace/${item.record.id}/profile.json.gz`;
+      return {
+        url: `${location.origin}/__perfetto/embed.html#trace/${item.record.id}/profile.json.gz`,
+        criticalPath: {
+          totalUs: 2_384_585,
+          steps: [
+            { name: "Linking //rates:rate_server", durationUs: 1_027_091 },
+            { name: "Compiling //rates:tariff", durationUs: 762_104 },
+            { name: "Generating protobuf descriptor", durationUs: 595_390 },
+          ],
+        },
+      };
     },
     get_test_log: (payload) => {
       const workspace = String(payload?.workspace ?? "");

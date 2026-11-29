@@ -26,6 +26,10 @@ export interface DailyAnalytics {
     totalMs: number;
     p50Ms: number;
     p95Ms: number;
+    spawnCacheHits: number;
+    spawnTotal: number;
+    analysisMs: number;
+    executionMs: number;
   }>;
   patterns: Array<{
     pattern: string;

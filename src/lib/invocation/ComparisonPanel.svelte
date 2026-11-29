@@ -2,10 +2,16 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onDestroy } from "svelte";
   import { COMMANDS } from "../commands";
-  import { comparisonRows, type ComparisonInvocation } from "../invocation-diff";
+  import {
+    comparisonRows,
+    previousSuccessfulInvocation,
+    type ComparisonInvocation,
+  } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
-  import type { InvocationDetail } from "../types";
+  import { createIndex, labelTarget } from "../search";
+  import type { InvocationDetail, InvocationRecord } from "../types";
   import Notice from "../Notice.svelte";
+  import SearchInput from "../SearchInput.svelte";
 
   let {
     left,
@@ -13,6 +19,7 @@
     leftError,
     workspace,
     runningIds,
+    history = [],
     load,
   }: {
     left: InvocationDetail | null;
@@ -20,6 +27,7 @@
     leftError: string | null;
     workspace: string;
     runningIds: readonly string[];
+    history?: readonly InvocationRecord[];
     load?: (id: string) => Promise<InvocationDetail>;
   } = $props();
   const fetchDetail = $derived(
@@ -45,11 +53,31 @@
   const right = $derived(comparison.kind === "ready" ? comparison.right : null);
   const rightReady = $derived(right !== null && !runningIds.includes(right.record.id));
   const rightActive = $derived(right !== null && runningIds.includes(right.record.id));
+  const previousSuccess = $derived(
+    left ? previousSuccessfulInvocation(left.record, history, runningIds) : null,
+  );
+  const historyCandidates = $derived.by(() => {
+    const running = new Set(runningIds);
+    const byLabel = new Map<string, string>();
+    const targets = history
+      .filter((rec) => rec.id !== left?.record.id && !running.has(rec.id))
+      .map((rec) => {
+        const label = `${rec.cmd ?? "?"} ${rec.pattern ?? rec.id} (${rec.id.slice(0, 8)})`;
+        byLabel.set(label, rec.id);
+        const status =
+          rec.exitCode === 0 ? "ok" : rec.exitCode !== undefined ? `exit ${rec.exitCode}` : "";
+        const secs =
+          rec.startedAt !== undefined && rec.finishedAt !== undefined && rec.finishedAt >= rec.startedAt
+            ? `${((rec.finishedAt - rec.startedAt) / 1000).toFixed(1)}s`
+            : "";
+        return labelTarget(label, [status, secs].filter(Boolean).join(" · "));
+      });
+    return { index: createIndex(targets), byLabel };
+  });
   const rows = $derived(comparisonRows(leftReady ? left : null, rightReady ? right : null));
 
-  async function submit(event: SubmitEvent) {
-    event.preventDefault();
-    const id = input.trim();
+  async function loadComparison(rawId: string) {
+    const id = rawId.trim();
     if (!id || !leftReady || comparison.kind === "loading" || comparison.kind === "disposed") {
       return;
     }
@@ -71,6 +99,23 @@
       if (comparison === request) comparison = { kind: "failed", error: String(cause) };
     }
   }
+
+  function handleInput(value: string) {
+    const pickedId = historyCandidates.byLabel.get(value);
+    input = pickedId ?? value;
+    if (pickedId) void loadComparison(pickedId);
+  }
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    void loadComparison(input);
+  }
+
+  $effect(() => {
+    if (!leftReady || !previousSuccess || comparison.kind !== "idle") return;
+    input = previousSuccess.id;
+    void loadComparison(previousSuccess.id);
+  });
 </script>
 
 <div class="compare-scroll">
@@ -96,15 +141,16 @@
         <th scope="col" class="compare-side-head">
           <form class="compare-form" onsubmit={submit}>
             <label for="compare-invocation-id">Comparison invocation</label>
-            <input
+            <SearchInput
               id="compare-invocation-id"
               class="input compare-id-input"
-              type="text"
-              bind:value={input}
+              index={historyCandidates.index}
+              value={input}
+              oninput={handleInput}
+              onfocus={(e: FocusEvent & { currentTarget: HTMLInputElement }) =>
+                e.currentTarget.select()}
               disabled={comparison.kind === "loading" || !leftReady}
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="Enter an invocation ID and press Enter."
+              placeholder="Search recent builds or paste invocation ID…"
             />
           </form>
           {#if comparison.kind === "loading"}

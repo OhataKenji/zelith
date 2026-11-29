@@ -125,6 +125,7 @@
             leftError={view.detailError}
             workspace={view.state?.workspace ?? ""}
             runningIds={view.core?.invocations.map((entry) => entry.id) ?? []}
+            history={view.invocations}
           />
         {/key}
       {:else if active === "All" && view.detail?.bep.status === "pending"}
@@ -252,7 +253,12 @@
                   </p>
                 {:else if active === "Timing" && view.state}
                   {#key `${view.state.workspace}:${shown.id}`}
-                    <PerfettoView workspace={view.state.workspace} id={shown.id} />
+                    <PerfettoView
+                      workspace={view.state.workspace}
+                      id={shown.id}
+                      targets={targetIndex?.targets}
+                      onselecttarget={targetIndex ? onselecttarget : undefined}
+                    />
                   {/key}
                 {:else}
                   <p class="panel-empty">

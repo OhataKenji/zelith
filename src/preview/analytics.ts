@@ -6,6 +6,10 @@ type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt"> & {
   pattern: string;
   startedAt: number;
   workspace?: string;
+  spawnCacheHits?: number;
+  spawnTotal?: number;
+  analysisMs?: number;
+  executionMs?: number;
 };
 type ResolvedFilter = Partial<AnalyticsFilter> & { start: string; end: string };
 type Outcome = "ok" | "failed" | "interrupted" | "unknown";
@@ -17,6 +21,10 @@ interface DaySamples {
   unknown: number;
   workspaceCounts: Record<string, number>;
   durations: number[];
+  spawnCacheHits: number;
+  spawnTotal: number;
+  analysis: number[];
+  execution: number[];
 }
 
 function dayString(date: Date): string {
@@ -107,9 +115,19 @@ function emptyDays(first: number, spanDays: number): Map<string, DaySamples> {
       unknown: 0,
       workspaceCounts: {},
       durations: [],
+      spawnCacheHits: 0,
+      spawnTotal: 0,
+      analysis: [],
+      execution: [],
     });
   }
   return days;
+}
+
+function avg(values: readonly number[]): number {
+  return values.length > 0
+    ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
+    : 0;
 }
 
 function recordInvocation(
@@ -127,6 +145,10 @@ function recordInvocation(
   slot[outcome(inv)] += 1;
   const elapsed = duration(inv);
   if (elapsed !== null) slot.durations.push(elapsed);
+  slot.spawnCacheHits += inv.spawnCacheHits ?? 0;
+  slot.spawnTotal += inv.spawnTotal ?? 0;
+  if (inv.analysisMs !== undefined) slot.analysis.push(inv.analysisMs);
+  if (inv.executionMs !== undefined) slot.execution.push(inv.executionMs);
 }
 
 function dailyAnalytics(
@@ -148,6 +170,10 @@ function dailyAnalytics(
     interrupted: slot.interrupted,
     unknown: slot.unknown,
     workspaceCounts: slot.workspaceCounts,
+    spawnCacheHits: slot.spawnCacheHits,
+    spawnTotal: slot.spawnTotal,
+    analysisMs: avg(slot.analysis),
+    executionMs: avg(slot.execution),
     ...timing(slot.durations),
   }));
 }
