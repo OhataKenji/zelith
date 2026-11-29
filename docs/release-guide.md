@@ -10,8 +10,9 @@
 2. [Apple Developer Certificates](https://developer.apple.com/account/resources/certificates/list) で `Developer ID Application` 証明書を作成する（Account Holder 権限が必要）。
 3. ダウンロードした `.cer` を開き、`login` キーチェーンへ取り込む。
 4. **自分の証明書** から証明書と秘密鍵を選び、パスワード付きの `.p12` としてリポジトリ外へ書き出す。
+5. ターミナルで `security find-identity -v -p codesigning` を実行し、`"Developer ID Application: ..."` の証明書名を控える。
 
-完了の目安: `/path/to/certificate.p12` がリポジトリ外にできている。
+完了の目安: `/path/to/certificate.p12` と `Developer ID Application: ...` の証明書名が手元にある。
 
 ### 2. App Store Connect API キーを作成する（約 3 分）
 
@@ -30,17 +31,18 @@ openssl base64 -A -in /path/to/certificate.p12 | gh secret set APPLE_CERTIFICATE
 gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith < /path/to/AuthKey_XXXXXXXXXX.p8
 ```
 
-残り 3 つを `Settings → Secrets and variables → Actions`（または `gh secret set`）で登録する。
+残り 4 つを `Settings → Secrets and variables → Actions`（または `gh secret set`）で登録する。
 
-| Secret                       | 値                                    |
-| ---------------------------- | ------------------------------------- |
-| `APPLE_CERTIFICATE`          | `.p12` の Base64 文字列               |
-| `APPLE_CERTIFICATE_PASSWORD` | `.p12` 書き出し時に設定したパスワード |
-| `APPLE_API_KEY`              | App Store Connect API の Key ID       |
-| `APPLE_API_ISSUER`           | App Store Connect API の Issuer ID    |
-| `APPLE_API_KEY_P8`           | ダウンロードした `.p8` ファイルの内容 |
+| Secret                       | 値                                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `APPLE_CERTIFICATE`          | `.p12` の Base64 文字列                                                                                |
+| `APPLE_CERTIFICATE_PASSWORD` | `.p12` 書き出し時に設定したパスワード                                                                  |
+| `APPLE_SIGNING_IDENTITY`     | `security find-identity -v -p codesigning` の証明書名（例: `Developer ID Application: Name (TEAMID)`） |
+| `APPLE_API_KEY`              | App Store Connect API の Key ID                                                                        |
+| `APPLE_API_ISSUER`           | App Store Connect API の Issuer ID                                                                     |
+| `APPLE_API_KEY_P8`           | ダウンロードした `.p8` ファイルの内容                                                                  |
 
-完了の目安: Actions Secrets に上記 5 件がすべて登録されている。
+完了の目安: Actions Secrets に上記 6 件がすべて登録されている。
 参考: [Tauri macOS 署名ガイド](https://v2.tauri.app/distribute/sign/macos/)
 
 ## リリース（所要時間: 約 15〜20 分・ビルド待ち含む）
