@@ -209,7 +209,10 @@ impl Receipt {
             }),
             _ => None,
         };
-        let failed_log = failed_summary_log(&event);
+        // TODO: Add a user config option to collect test logs for all tests, not only failed ones.
+        let test_log = test_summary_log(&event)
+            .filter(|(_, _, passed)| !passed)
+            .map(|(label, uri, _)| (label, uri));
         if let ReceiptSink::Recording {
             dir,
             writer,
@@ -227,7 +230,7 @@ impl Receipt {
             profile_uri
                 .map_or(Ok(()), |uri| copy_profile(uri, dir))
                 .unwrap_or_else(|e| log::warn!("Could not copy invocation profile: {e}"));
-            collect_test_log(failed_log, test_logs);
+            collect_test_log(test_log, test_logs);
         }
         let changed = matches!(event.payload, Some(Payload::Started(_)))
             || (!had_workspace && self.facts.workspace.is_some());
@@ -399,32 +402,35 @@ impl Receipt {
                 .flush()?;
             if !test_logs.is_empty() {
                 save_test_logs(test_logs, dir)
-                    .unwrap_or_else(|e| log::warn!("Could not save failed test logs: {e}"));
+                    .unwrap_or_else(|e| log::warn!("Could not save test logs: {e}"));
             }
         }
         Ok(())
     }
 }
 
-fn failed_summary_log(event: &bep::BuildEvent) -> Option<(&str, &str)> {
+fn test_summary_log(event: &bep::BuildEvent) -> Option<(&str, &str, bool)> {
     let Id::TestSummary(id) = event.id.as_ref()?.id.as_ref()? else {
         return None;
     };
     let Payload::TestSummary(summary) = event.payload.as_ref()? else {
         return None;
     };
-    if summary.overall_status == 1 {
-        return None;
-    }
-    let uri = summary.failed.iter().find_map(|f| match &f.file {
+    let passed = summary.overall_status == 1;
+    let files = if passed {
+        &summary.passed
+    } else {
+        &summary.failed
+    };
+    let uri = files.iter().find_map(|f| match &f.file {
         Some(bep::file::File::Uri(uri)) => Some(uri.as_str()),
         _ => None,
     })?;
-    Some((&id.label, uri))
+    Some((&id.label, uri, passed))
 }
 
-fn collect_test_log(failed: Option<(&str, &str)>, out: &mut BTreeMap<String, String>) {
-    let Some((label, uri)) = failed else {
+fn collect_test_log(entry: Option<(&str, &str)>, out: &mut BTreeMap<String, String>) {
+    let Some((label, uri)) = entry else {
         return;
     };
     if out.contains_key(label)
@@ -436,7 +442,7 @@ fn collect_test_log(failed: Option<(&str, &str)>, out: &mut BTreeMap<String, Str
         Ok(text) => {
             out.insert(label.to_string(), text);
         }
-        Err(e) => log::warn!("Could not read failed test log: {e}"),
+        Err(e) => log::warn!("Could not read test log: {e}"),
     }
 }
 
@@ -1243,7 +1249,7 @@ mod tests {
     }
 
     #[test]
-    fn failed_test_logs_save_as_zstd_json_and_survive_source_deletion() {
+    fn test_logs_save_as_zstd_json_and_survive_source_deletion() {
         let f = Fixture::new();
         let src = f.root.join("test.log");
         std::fs::write(&src, "FAIL: boom\n").unwrap();

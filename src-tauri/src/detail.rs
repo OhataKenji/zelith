@@ -115,7 +115,7 @@ fn observation<T>(data: T, incomplete: bool, note: &str) -> Section<T> {
     }
 }
 
-/// Read the zstd-compressed `test.log` saved for one failed test target.
+/// Read the zstd-compressed `test.log` saved for one test target.
 #[tracing::instrument(target = "zelith::operations", name = "invocation.test_log", skip_all)]
 pub fn invocation_test_log(
     data: &Path,
