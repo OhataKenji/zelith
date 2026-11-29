@@ -44,12 +44,12 @@
   const targetIndex = $derived(sameWorkspace && view.core?.bazel ? view.snapshot : null);
   const runnerSummary = $derived(summarizeRunners(bep?.runnerCounts));
   const criticalPath = $derived(detail?.criticalPath);
-  const LABEL_RE = /(?:^|[\s'"([`])((?:@@?[A-Za-z0-9_.+~-]*)?\/\/[^\s'")\],.;]+)/;
+  const LABEL_RE = /(?:^|[\s'"([`])((?:@@?[A-Za-z0-9_.+~-]*)?\/\/[^\s'")\]]+)/;
 
   function criticalPathTarget(step: CriticalPathStep): string | null {
     const targets = targetIndex?.targets;
     if (!targets?.length) return null;
-    const raw = step.target ?? LABEL_RE.exec(step.name)?.[1];
+    const raw = step.target ?? LABEL_RE.exec(step.name)?.[1]?.replace(/[,.;]+$/, "");
     if (!raw) return null;
     let normalized = raw.replace(/^@@?\/\//, "//");
     if (!normalized.includes(":")) {
