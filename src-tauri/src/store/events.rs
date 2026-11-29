@@ -423,7 +423,7 @@ fn test_summary_log(event: &bep::BuildEvent) -> Option<(&str, &str, bool)> {
         &summary.failed
     };
     let uri = files.iter().find_map(|f| match &f.file {
-        Some(bep::file::File::Uri(uri)) => Some(uri.as_str()),
+        Some(bep::file::File::Uri(uri)) if uri.starts_with("file://") => Some(uri.as_str()),
         _ => None,
     })?;
     Some((&id.label, uri, passed))
@@ -433,17 +433,28 @@ fn collect_test_log(entry: Option<(&str, &str)>, out: &mut BTreeMap<String, Stri
     let Some((label, uri)) = entry else {
         return;
     };
-    if out.contains_key(label)
-        || out.values().map(String::len).sum::<usize>() >= TEST_LOGS_TOTAL_LIMIT
-    {
+    if out.contains_key(label) {
         return;
     }
-    match read_local_test_log(uri) {
-        Ok(text) => {
-            out.insert(label.to_string(), text);
-        }
-        Err(e) => log::warn!("Could not read test log: {e}"),
+    let used: usize = out.values().map(String::len).sum();
+    let remaining = TEST_LOGS_TOTAL_LIMIT.saturating_sub(used);
+    if remaining == 0 {
+        return;
     }
+    let mut text = match read_local_test_log(uri, TEST_LOG_LIMIT.min(remaining)) {
+        Ok(text) => text,
+        Err(e) => {
+            log::warn!("Could not read test log: {e}");
+            return;
+        }
+    };
+    if text.len() > remaining {
+        let start = (text.len() - remaining..=text.len())
+            .find(|&i| text.is_char_boundary(i))
+            .unwrap_or(text.len());
+        text.drain(..start);
+    }
+    out.insert(label.to_string(), text);
 }
 
 fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
@@ -466,9 +477,9 @@ fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
     Ok((file, metadata.len()))
 }
 
-fn read_local_test_log(uri: &str) -> io::Result<String> {
+fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<String> {
     let (mut source, len) = open_local_artifact(uri)?;
-    let limit = TEST_LOG_LIMIT as u64;
+    let limit = max_bytes as u64;
     if len > limit {
         source.seek(SeekFrom::End(-(limit as i64)))?;
     }
