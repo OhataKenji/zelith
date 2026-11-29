@@ -287,18 +287,4 @@ export interface InvocationDetail {
   record: InvocationRecord;
   log: Section<string>;
   bep: Section<Bep>;
-  criticalPath?: CriticalPathSummary;
-}
-
-/** One critical-path action extracted from a saved Bazel profile trace. */
-export interface CriticalPathStep {
-  name: string;
-  durationUs: number;
-  target?: string;
-}
-
-/** Top critical-path steps and total critical-path duration for one invocation. */
-export interface CriticalPathSummary {
-  totalUs: number;
-  steps: CriticalPathStep[];
 }

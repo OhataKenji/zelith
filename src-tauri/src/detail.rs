@@ -6,7 +6,6 @@
 //! The BES receiver writes these artifacts; this module only reads.
 
 use crate::bep::{self, Bep};
-use crate::profile::{self, CriticalPathSummary};
 use crate::store::{self, InvocationRecord};
 use serde::Serialize;
 use std::fs::File;
@@ -18,8 +17,6 @@ pub struct InvocationDetail {
     pub record: InvocationRecord,
     pub log: Section<String>,
     pub bep: Section<Bep>,
-    #[serde(rename = "criticalPath", skip_serializing_if = "Option::is_none")]
-    pub critical_path: Option<CriticalPathSummary>,
 }
 
 /// Observation availability is independent of the process exit code.
@@ -51,16 +48,7 @@ pub fn invocation_detail(data: &Path, workspace: &Path, id: &str) -> io::Result<
         }
         Ok((file, complete)) => event_sections(file, complete)?,
     };
-    let critical_path = profile::open(data, workspace, id)
-        .ok()
-        .map(profile::critical_path)
-        .filter(|summary| !summary.steps.is_empty());
-    Ok(InvocationDetail {
-        record,
-        log,
-        bep,
-        critical_path,
-    })
+    Ok(InvocationDetail { record, log, bep })
 }
 
 /// Log and build-result views of the open event artifact. A stream that fails
@@ -285,45 +273,5 @@ mod tests {
             invocation_test_log(&f.data, &f.ws, id, "//pkg:missing").unwrap(),
             Section::Missing
         ));
-    }
-
-    #[test]
-    fn invocation_detail_includes_critical_path_when_profile_present() {
-        use flate2::Compression;
-        use flate2::write::GzEncoder;
-        use std::io::Write;
-
-        let f = Fixture::new();
-        f.complete();
-        let id = &f.stream.invocation_id;
-        assert!(
-            invocation_detail(&f.data, &f.ws, id)
-                .unwrap()
-                .critical_path
-                .is_none()
-        );
-
-        let json = serde_json::json!({
-            "otherData": {},
-            "traceEvents": [
-                {"cat": "critical path component", "name": "action 'Link //pkg:app'", "ts": 10, "dur": 500, "args": {"target": "//pkg:app"}}
-            ]
-        });
-        let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
-        gz.write_all(json.to_string().as_bytes()).unwrap();
-        fs::write(
-            f.dir().join("attempt/1/profile.json.gz"),
-            gz.finish().unwrap(),
-        )
-        .unwrap();
-
-        let cp = invocation_detail(&f.data, &f.ws, id)
-            .unwrap()
-            .critical_path
-            .expect("critical path extracted");
-        assert_eq!(cp.total_us, 500.0);
-        assert_eq!(cp.steps.len(), 1);
-        assert_eq!(cp.steps[0].name, "Link //pkg:app");
-        assert_eq!(cp.steps[0].target.as_deref(), Some("//pkg:app"));
     }
 }

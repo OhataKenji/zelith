@@ -227,18 +227,6 @@ function getInvocation(workspace: string, id: unknown) {
     record,
     log: item ? { status: "ok" as const, data: item.log } : { status: "missing" as const },
     bep: item ? { status: "ok" as const, data: item.bep } : { status: "missing" as const },
-    ...(item
-      ? {
-          criticalPath: {
-            totalUs: 2_384_585,
-            steps: [
-              { name: "Linking //rates:rate_server", durationUs: 1_027_091 },
-              { name: "Compiling //rates:tariff", durationUs: 762_104 },
-              { name: "Generating protobuf descriptor", durationUs: 595_390 },
-            ],
-          },
-        }
-      : {}),
   };
 }
 
