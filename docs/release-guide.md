@@ -52,6 +52,6 @@ gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith < /path/to/AuthKey_XXXXX
 
 ## パッケージの確認
 
-- **macOS（Apple Silicon）:** DMG から Applications へコピーし、Finder で警告なく起動することを確認します。必要に応じて `xcrun stapler validate <DMG>` と `spctl --assess --type open --context context:primary-signature -vv <DMG>` でも署名・公証を確認できます。
+- **macOS（Apple Silicon）:** DMG から Applications へコピーし、Finder で初回起動します。インターネットからダウンロードしたアプリの通常確認ダイアログ（「開く」）だけで起動でき、Gatekeeper によるブロック（開発元未確認や「プライバシーとセキュリティ」での許可が必要になる状態）が起きないことを確認します。必要に応じて `xcrun stapler validate <DMG>` と `spctl --assess --type open --context context:primary-signature -vv <DMG>` でも署名・公証を確認できます。
 - **Linux（x86_64、ARM64）:** 各環境でAppImageに実行権限を付けて起動し、`.deb`もファイル名を指定してインストールし、起動します（`sudo apt install ./ファイル名.deb`）。
 - **全パッケージ:** Bazelの検出、ターゲット検索、ビルドとキャンセル、再起動後の履歴を確認します。

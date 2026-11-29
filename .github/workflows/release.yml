@@ -84,6 +84,7 @@ jobs:
           printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$cert_path"
           trap 'rm -f "$cert_path"' EXIT
 
+          echo "BUILD_KEYCHAIN_PATH=$keychain_path" >> "$GITHUB_ENV"
           security create-keychain -p "$keychain_password" "$keychain_path"
           security set-keychain-settings -lut 21600 "$keychain_path"
           security unlock-keychain -p "$keychain_password" "$keychain_path"
@@ -110,14 +111,11 @@ jobs:
             exit 1
           fi
 
+          echo "APPLE_API_KEY_PATH=$api_key_path" >> "$GITHUB_ENV"
           umask 077
           printf '%s\n' "$APPLE_API_KEY_P8" > "$api_key_path"
 
-          {
-            echo "APPLE_SIGNING_IDENTITY=$identity"
-            echo "BUILD_KEYCHAIN_PATH=$keychain_path"
-            echo "APPLE_API_KEY_PATH=$api_key_path"
-          } >> "$GITHUB_ENV"
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
 
       - name: Build signed macOS DMG
         run: pnpm tauri build --target aarch64-apple-darwin --bundles dmg -- --locked
@@ -183,12 +181,11 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if [[ -n "${BUILD_KEYCHAIN_PATH:-}" ]]; then
-            security delete-keychain "$BUILD_KEYCHAIN_PATH" || true
+          keychain_path="${BUILD_KEYCHAIN_PATH:-$RUNNER_TEMP/build.keychain-db}"
+          if [[ -e "$keychain_path" ]]; then
+            security delete-keychain "$keychain_path" || true
           fi
-          if [[ -n "${APPLE_API_KEY_PATH:-}" ]]; then
-            rm -f "$APPLE_API_KEY_PATH"
-          fi
+          rm -f "${APPLE_API_KEY_PATH:-}" "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP"/AuthKey_*.p8
 
   build-linux:
     needs: create-draft
