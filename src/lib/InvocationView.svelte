@@ -39,16 +39,11 @@
   const diagnostic = $derived(selected?.diagnostic ?? null);
   const detail = $derived(view.detail?.record.id === shown?.id ? view.detail : undefined);
   const bep = $derived(sectionData(detail?.bep));
-  const rerunFlags = $derived(
-    bep?.options ? formatOptions(stripZelithFlags(bep.options.explicitCmdLine)) : null,
-  );
   function triggerRerun(cmd: BazelCommand, pattern: string) {
-    onrerun?.(
-      cmd,
-      pattern,
-      rerunFlags ?? "",
-      rerunFlags === null ? MISSING_FLAGS_NOTICE : undefined,
-    );
+    const flags = bep?.options
+      ? formatOptions(stripZelithFlags(bep.options.explicitCmdLine))
+      : null;
+    onrerun?.(cmd, pattern, flags ?? "", flags === null ? MISSING_FLAGS_NOTICE : undefined);
   }
   // Target links navigate only when the shown record belongs to the
   // workspace whose snapshot is loaded.
@@ -81,7 +76,6 @@
     <InvocationHeader
       record={shown}
       {status}
-      rerunFlags={null}
       {canRerun}
       {onstop}
       onrerun={onrerun ? triggerRerun : undefined}
@@ -98,7 +92,6 @@
       record={shown}
       {status}
       {execution}
-      {rerunFlags}
       {canRerun}
       {onstop}
       onrerun={onrerun ? triggerRerun : undefined}
@@ -162,7 +155,6 @@
                     index={targetIndex}
                     workspace={view.state?.workspace ?? ""}
                     invocationId={shown.id}
-                    {rerunFlags}
                     {canRerunTest}
                     {onselecttarget}
                     onreruntest={!execution && sameWorkspace && shown?.cmd === "test" && onrerun

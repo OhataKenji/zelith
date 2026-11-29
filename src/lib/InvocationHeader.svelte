@@ -8,7 +8,6 @@
     record,
     status,
     execution,
-    rerunFlags = null,
     canRerun = false,
     onstop,
     onrerun,
@@ -17,7 +16,6 @@
     record: InvocationRecord;
     status: Status;
     execution?: OwnedInvocation;
-    rerunFlags?: string | null;
     canRerun?: boolean;
     onstop: (id: string) => void;
     onrerun?: (cmd: BazelCommand, pattern: string) => void;
@@ -26,13 +24,6 @@
 
   const rerun = $derived(rerunArgs(record));
   const rerunDisabled = $derived(!rerun || !canRerun);
-  const rerunTitle = $derived(
-    rerun && !rerunDisabled
-      ? rerunFlags === null
-        ? `Re-run: bazel ${rerun.cmd} ${rerun.pattern} (recorded flags unavailable)`
-        : `Re-run: bazel ${rerun.cmd} ${rerun.pattern}${rerunFlags ? ` ${rerunFlags}` : ""}`
-      : undefined,
-  );
   const titleText = $derived(`${record.cmd ? `${record.cmd} ` : ""}${record.pattern ?? record.id}`);
 </script>
 
@@ -60,7 +51,6 @@
           type="button"
           class="button button-primary"
           disabled={rerunDisabled}
-          title={rerunTitle}
           onclick={() => rerun && onrerun(rerun.cmd, rerun.pattern)}
         >
           Re-run…

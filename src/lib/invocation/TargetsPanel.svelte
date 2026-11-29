@@ -11,7 +11,6 @@
     index = null,
     workspace = "",
     invocationId = "",
-    rerunFlags = null,
     canRerunTest,
     onselecttarget,
     onreruntest,
@@ -20,7 +19,6 @@
     index?: TargetIndex | null;
     workspace?: string;
     invocationId?: string;
-    rerunFlags?: string | null;
     canRerunTest?: (pattern: string) => boolean;
     onselecttarget?: (label: string) => void;
     onreruntest?: (pattern: string) => void;
@@ -117,11 +115,6 @@
                     class="button result-action"
                     {disabled}
                     aria-label={`Re-run ${test.label}`}
-                    title={disabled
-                      ? undefined
-                      : rerunFlags === null
-                        ? `Re-run: bazel test ${pattern} (recorded flags unavailable)`
-                        : `Re-run: bazel test ${pattern}${rerunFlags ? ` ${rerunFlags}` : ""}`}
                     onclick={() => onreruntest(pattern)}
                   >
                     Re-run…
