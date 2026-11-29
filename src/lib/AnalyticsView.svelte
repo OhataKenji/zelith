@@ -114,6 +114,10 @@
       selectDay(day);
     }
   }
+  const compactCount = new Intl.NumberFormat("en", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  });
   type ChartKind = "count" | "total" | "duration" | "phase" | "cache";
   type AnalyticsDay = NonNullable<typeof data>["days"][number];
   function dayTip(kind: ChartKind, day: AnalyticsDay, index: number): string {
@@ -135,7 +139,7 @@
         const rate = cacheHitRate(day.spawnCacheHits, day.spawnTotal);
         if (rate === null) return "no spawn metrics";
         const executed = Math.max(0, day.spawnTotal - day.spawnCacheHits);
-        return `${day.spawnCacheHits} cached, ${executed} executed (${rate}% hit rate)`;
+        return `${day.spawnCacheHits} cached, ${executed} executed (${rate}% hit rate)${progress}`;
       },
     };
     return `${day.day}: ${detail[kind]()} — open in History`;
@@ -440,7 +444,7 @@
             {/if}
           {/each}
         {/snippet}
-        {@render chartSvg("Spawn cache per day", maxSpawns, "0", "cache", cacheChart)}
+        {@render chartSvg("Spawn cache per day", compactCount.format(maxSpawns), "0", "cache", cacheChart)}
         <p class="legend">
           <span><i class="sw sw-cached"></i>Cached</span>
           <span><i class="sw sw-executed"></i>Executed</span>
@@ -716,7 +720,7 @@
   }
 
   .bar-executed {
-    fill: var(--chart-bar, #0891b2);
+    fill: var(--input);
   }
 
   .sw-cached {
@@ -724,6 +728,6 @@
   }
 
   .sw-executed {
-    background: var(--chart-bar, #0891b2);
+    background: var(--input);
   }
 </style>
