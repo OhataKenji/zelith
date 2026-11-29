@@ -121,10 +121,6 @@
       ? `No ${historyFilter === "all" ? "" : `${historyFilter} `}invocations for ${historyDay} in recent history.`
       : `No ${historyFilter === "all" ? "" : `${historyFilter} `}invocations.`,
   );
-  const dayHidesSelection = $derived(
-    historyDay !== null &&
-      !filteredInvocations.some((row) => row.record.id === view.selectedInvocationId),
-  );
 
   function openRunDialog(cmd: BazelCommand, pattern: string, flags = "") {
     surface = { kind: "run", cmd, pattern, flags };
@@ -252,13 +248,6 @@
       session.selectInvocation(slowest.record.id);
     } else {
       session.showPage("history");
-    }
-  }
-
-  async function startInvocation(cmd: BazelCommand, pattern: string, flags = "") {
-    if (await session.start(cmd, pattern, flags)) {
-      historyDay = null;
-      if (historyFilter === "failed") historyFilter = "all";
     }
   }
 
@@ -510,7 +499,7 @@
                       wsRoot={st.workspace}
                       canRun={canSend(view, selectedTarget)}
                       onselect={selectTarget}
-                      onrun={startInvocation}
+                      onrun={session.start}
                       onopenflags={openRunDialog}
                       ontab={session.setTargetTab}
                       onapply={session.applyTargetFlags}
@@ -533,7 +522,7 @@
                     {pkg}
                     canRun={canSend(view, pkg.pattern)}
                     onselect={selectTarget}
-                    onrun={startInvocation}
+                    onrun={session.start}
                     onopenflags={openRunDialog}
                   />
                 {/key}
@@ -545,13 +534,7 @@
             <Notice tone="error" onaction={session.refresh}>{view.snapshotError}</Notice>
           {/if}
         {:else if view.page === "history"}
-          {#if dayHidesSelection}
-            <p class="workspace-empty dim">
-              {filteredInvocations.length === 0
-                ? historyEmpty
-                : "Select an invocation from the sidebar."}
-            </p>
-          {:else if invocation?.execution?.console}
+          {#if invocation?.execution?.console}
             {#key `${invocation.execution.workspace}:${invocation.execution.id}`}
               <div class="console-container">
                 {#await loadConsole() then { default: ConsoleView }}
@@ -563,13 +546,15 @@
                 {/await}
               </div>
             {/key}
+          {:else if historyDay !== null && filteredInvocations.length === 0}
+            <p class="workspace-empty dim">{historyEmpty}</p>
           {:else if view.selectedInvocationId}
             {#key view.selectedInvocationId}
               <InvocationView
                 {view}
                 reload={session.loadDetail}
                 onstop={session.stop}
-                onrerun={startInvocation}
+                onrerun={(cmd, pattern, flags) => session.start(cmd, pattern, flags)}
                 onopenflags={openRunDialog}
                 onselecttarget={selectTarget}
                 ontab={session.setInvocationTab}
@@ -640,7 +625,7 @@
         flags={surface.flags}
         {targetIndex}
         canRun={(pattern) => canSend(view, pattern)}
-        onrun={startInvocation}
+        onrun={(cmd, pattern, flags) => session.start(cmd, pattern, flags)}
         onclose={() => {
           if (surface?.kind === "run") surface = null;
         }}

@@ -903,30 +903,21 @@ export function createSession(
     publish();
   }
 
-  async function start(
-    cmd: BazelCommand,
-    pattern: string,
-    argumentsText: string,
-  ): Promise<boolean> {
+  async function start(cmd: BazelCommand, pattern: string, argumentsText: string) {
     const ws = state.workspace;
-    if (disposed || !ws || !canSend(sessionView(state), pattern)) return false;
+    if (disposed || !ws || !canSend(sessionView(state), pattern)) return;
     const token = {};
     state.startFeedback = token;
     state.error = null;
     publish();
     try {
       const id = await dispatchStart(ws.path, cmd, pattern, argumentsText);
-      if (id !== undefined && state.startFeedback === token) {
-        openInvocation(id, false);
-        return true;
-      }
-      return false;
+      if (id !== undefined && state.startFeedback === token) openInvocation(id, false);
     } catch (error) {
-      if (disposed) return false;
+      if (disposed) return;
       if (state.startFeedback === token) state.startFeedback = null;
       state.error = `Could not start bazel ${cmd} ${pattern} in ${ws.path}: ${String(error)}`;
       publish();
-      return false;
     }
   }
 
