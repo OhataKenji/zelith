@@ -255,6 +255,12 @@
     }
   }
 
+  function startInvocation(cmd: BazelCommand, pattern: string, flags = "") {
+    historyDay = null;
+    if (historyFilter === "failed") historyFilter = "all";
+    return session.start(cmd, pattern, flags);
+  }
+
   function selectPage(page: Page) {
     surface = null;
     session.showPage(page);
@@ -503,7 +509,7 @@
                       wsRoot={st.workspace}
                       canRun={canSend(view, selectedTarget)}
                       onselect={selectTarget}
-                      onrun={session.start}
+                      onrun={startInvocation}
                       onopenflags={openRunDialog}
                       ontab={session.setTargetTab}
                       onapply={session.applyTargetFlags}
@@ -526,7 +532,7 @@
                     {pkg}
                     canRun={canSend(view, pkg.pattern)}
                     onselect={selectTarget}
-                    onrun={session.start}
+                    onrun={startInvocation}
                     onopenflags={openRunDialog}
                   />
                 {/key}
@@ -562,7 +568,7 @@
                 {view}
                 reload={session.loadDetail}
                 onstop={session.stop}
-                onrerun={(cmd, pattern) => session.start(cmd, pattern)}
+                onrerun={(cmd, pattern) => startInvocation(cmd, pattern)}
                 onselecttarget={selectTarget}
                 ontab={session.setInvocationTab}
               />
@@ -632,7 +638,7 @@
         flags={surface.flags}
         {targetIndex}
         canRun={(pattern) => canSend(view, pattern)}
-        onrun={(cmd, pattern, flags) => session.start(cmd, pattern, flags)}
+        onrun={startInvocation}
         onclose={() => {
           if (surface?.kind === "run") surface = null;
         }}
