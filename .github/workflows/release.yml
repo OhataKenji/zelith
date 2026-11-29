@@ -29,7 +29,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_BODY: |
-            - macOS (Apple Silicon): signed DMG containing a notarized app.
+            - macOS (Apple Silicon): signed and notarized `.app.tar.gz`.
             - Linux (x86_64 or ARM64): AppImage or `.deb`.
 
             Install Bazelisk or Bazel separately. Update Zelith manually.
@@ -52,7 +52,7 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            args: --target aarch64-apple-darwin --bundles dmg
+            args: --target aarch64-apple-darwin --bundles app
           - platform: ubuntu-22.04
             args: --bundles appimage,deb
           - platform: ubuntu-22.04-arm
