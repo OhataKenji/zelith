@@ -348,7 +348,7 @@ fn attempt_artifact(
         params![ws.as_os_str().as_bytes(), &invocation_id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    if attempt == 0 || (name != "bep.binpb.zst" && !complete) {
+    if attempt == 0 || (name == "profile.json.gz" && !complete) {
         return Err(fail(ErrorKind::Missing));
     }
     let file = store

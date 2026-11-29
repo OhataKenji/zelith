@@ -176,6 +176,16 @@ impl Dir {
             Err(error) => Err(io::Error::from(error)),
         }
     }
+
+    pub(super) fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        rustix_fs::renameat(
+            &self.fd,
+            name(OsStr::new(from))?,
+            &self.fd,
+            name(OsStr::new(to))?,
+        )?;
+        self.sync()
+    }
 }
 
 #[cfg(test)]

@@ -437,19 +437,19 @@ fn collect_test_log(entry: Option<(&str, &str)>, out: &mut BTreeMap<String, Stri
         return;
     }
     let used: usize = out.values().map(String::len).sum();
-    let remaining = TEST_LOGS_TOTAL_LIMIT.saturating_sub(used);
-    if remaining == 0 {
+    let cap = TEST_LOG_LIMIT.min(TEST_LOGS_TOTAL_LIMIT.saturating_sub(used));
+    if cap == 0 {
         return;
     }
-    let mut text = match read_local_test_log(uri, TEST_LOG_LIMIT.min(remaining)) {
+    let mut text = match read_local_test_log(uri, cap) {
         Ok(text) => text,
         Err(e) => {
             log::warn!("Could not read test log: {e}");
             return;
         }
     };
-    if text.len() > remaining {
-        let start = (text.len() - remaining..=text.len())
+    if text.len() > cap {
+        let start = (text.len() - cap..=text.len())
             .find(|&i| text.is_char_boundary(i))
             .unwrap_or(text.len());
         text.drain(..start);
@@ -489,9 +489,10 @@ fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<String> {
 }
 
 fn save_test_logs(logs: &BTreeMap<String, String>, dir: &Dir) -> io::Result<()> {
-    let mut encoder = Encoder::new(BufWriter::new(dir.file("test_logs.json.zst", true)?), 0)?;
+    let mut encoder = Encoder::new(BufWriter::new(dir.file("test_logs.json.zst.tmp", true)?), 0)?;
     serde_json::to_writer(&mut encoder, logs)?;
-    encoder.finish()?.flush()
+    encoder.finish()?.flush()?;
+    dir.rename("test_logs.json.zst.tmp", "test_logs.json.zst")
 }
 
 /// Copy the local gzip referenced by BEP; readers wait for receipt completion.
