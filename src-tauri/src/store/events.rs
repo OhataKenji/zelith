@@ -441,20 +441,12 @@ fn collect_test_log(entry: Option<(&str, &str)>, out: &mut BTreeMap<String, Stri
     if cap == 0 {
         return;
     }
-    let mut text = match read_local_test_log(uri, cap) {
-        Ok(text) => text,
-        Err(e) => {
-            log::warn!("Could not read test log: {e}");
-            return;
+    match read_local_test_log(uri, cap) {
+        Ok(text) => {
+            out.insert(label.to_string(), text);
         }
-    };
-    if text.len() > cap {
-        let start = (text.len() - cap..=text.len())
-            .find(|&i| text.is_char_boundary(i))
-            .unwrap_or(text.len());
-        text.drain(..start);
+        Err(e) => log::warn!("Could not read test log: {e}"),
     }
-    out.insert(label.to_string(), text);
 }
 
 fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
@@ -485,7 +477,14 @@ fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<String> {
     }
     let mut bytes = Vec::new();
     source.take(limit).read_to_end(&mut bytes)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    if text.len() > max_bytes {
+        let start = (text.len() - max_bytes..=text.len())
+            .find(|&i| text.is_char_boundary(i))
+            .unwrap_or(text.len());
+        text.drain(..start);
+    }
+    Ok(text)
 }
 
 fn save_test_logs(logs: &BTreeMap<String, String>, dir: &Dir) -> io::Result<()> {
