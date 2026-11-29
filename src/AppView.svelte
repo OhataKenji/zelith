@@ -116,6 +116,15 @@
   const filteredInvocations = $derived(
     filterInvocations(view.invocationRows, historyFilter, historyDay),
   );
+  const historyEmpty = $derived(
+    historyDay
+      ? `No ${historyFilter === "all" ? "" : `${historyFilter} `}invocations for ${historyDay} in recent history.`
+      : `No ${historyFilter === "all" ? "" : `${historyFilter} `}invocations.`,
+  );
+  const dayHidesSelection = $derived(
+    historyDay !== null &&
+      !filteredInvocations.some((row) => row.record.id === view.selectedInvocationId),
+  );
 
   function openRunDialog(cmd: BazelCommand, pattern: string, flags = "") {
     surface = { kind: "run", cmd, pattern, flags };
@@ -436,11 +445,7 @@
               {#each filteredInvocations as row (row.record.id)}
                 {@render invocationRow(row)}
               {:else}
-                <li class="dim empty-row">
-                  {historyDay
-                    ? `No ${historyFilter === "all" ? "" : `${historyFilter} `}invocations for ${historyDay} in recent history.`
-                    : `No ${historyFilter === "all" ? "" : `${historyFilter} `}invocations.`}
-                </li>
+                <li class="dim empty-row">{historyEmpty}</li>
               {/each}
             </ul>
             {#if view.invocationsError}
@@ -533,7 +538,13 @@
             <Notice tone="error" onaction={session.refresh}>{view.snapshotError}</Notice>
           {/if}
         {:else if view.page === "history"}
-          {#if invocation?.execution?.console}
+          {#if dayHidesSelection}
+            <p class="workspace-empty dim">
+              {filteredInvocations.length === 0
+                ? historyEmpty
+                : "Select an invocation from the sidebar."}
+            </p>
+          {:else if invocation?.execution?.console}
             {#key `${invocation.execution.workspace}:${invocation.execution.id}`}
               <div class="console-container">
                 {#await loadConsole() then { default: ConsoleView }}
