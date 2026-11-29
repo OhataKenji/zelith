@@ -132,7 +132,10 @@ function testSummary(invocation: ComparisonInvocation): string | undefined {
   const tests = invocation.bep.data.tests;
   if (tests.length === 0) return undefined;
   const passed = tests.filter((t) => t.status === "PASSED").length;
-  const failed = tests.filter((t) => t.status !== "PASSED").map((t) => `${t.label} (${t.status})`);
+  const failed = tests
+    .filter((t) => t.status !== "PASSED")
+    .map((t) => `${t.label} (${t.status})`)
+    .sort();
   return failed.length === 0
     ? `${passed}/${tests.length} passed`
     : `${passed}/${tests.length} passed\n${failed.join("\n")}`;
