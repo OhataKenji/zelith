@@ -51,8 +51,11 @@
   const maxPhase = $derived(
     Math.max(1, ...(data?.days.map((d) => d.analysisMs + d.executionMs) ?? [])),
   );
+  const maxSpawns = $derived(
+    Math.max(1, ...(data?.days.map((d) => d.spawnTotal) ?? [])),
+  );
   const hasPhaseData = $derived(data?.days.some((d) => d.phaseTimed > 0) ?? false);
-  const hasCacheData = $derived(data?.days.some((d) => d.spawnTotal > 0) ?? false);
+  const hasSpawnData = $derived(data?.days.some((d) => d.spawnTotal > 0) ?? false);
   const width = $derived(
     Math.max(640, (data?.days.length ?? 0) * 24 + 60, chartWidth),
   );
@@ -130,9 +133,9 @@
           : "no phase metrics",
       cache: () => {
         const rate = cacheHitRate(day.spawnCacheHits, day.spawnTotal);
-        return rate !== null
-          ? `${rate}% spawn cache hits (${day.spawnCacheHits}/${day.spawnTotal})`
-          : "no cache metrics";
+        if (rate === null) return "no spawn metrics";
+        const executed = Math.max(0, day.spawnTotal - day.spawnCacheHits);
+        return `${day.spawnCacheHits} cached, ${executed} executed (${rate}% hit rate)`;
       },
     };
     return `${day.day}: ${detail[kind]()} — open in History`;
@@ -407,39 +410,41 @@
         </p>
       </section>
     {/if}
-    {#if hasCacheData}
+    {#if hasSpawnData}
       <section>
-        <h2>Cache hit rate</h2>
-        <p class="dim">Daily spawn cache hit percentage</p>
+        <h2>Spawn cache</h2>
+        <p class="dim">Daily cached vs executed spawns</p>
         {#snippet cacheChart()}
-          <line
-            class="grid-line"
-            x1="50"
-            y1={PLOT.baseline - PLOT.height / 2}
-            x2={width - 10}
-            y2={PLOT.baseline - PLOT.height / 2}
-          />
-          <text x="44" y={PLOT.baseline - PLOT.height / 2 + 4} text-anchor="end">50%</text>
-          {#each segments(
-            data.days.map((d) => cacheHitRate(d.spawnCacheHits, d.spawnTotal)),
-            100,
-            step,
-          ) as points}
-            <polyline class="line-cache" {points} />
-          {/each}
           {#each data.days as day, index}
-            {@const rate = cacheHitRate(day.spawnCacheHits, day.spawnTotal)}
-            {#if rate !== null}
-              <circle
-                class="dot-cache"
-                cx={PLOT.left + index * step + step / 2}
-                cy={PLOT.baseline - (rate / 100) * PLOT.height}
-                r="2.5"
+            {@const cached = Math.min(day.spawnCacheHits, day.spawnTotal)}
+            {@const executed = Math.max(0, day.spawnTotal - day.spawnCacheHits)}
+            {@const cachedH = (cached / maxSpawns) * PLOT.height}
+            {@const executedH = (executed / maxSpawns) * PLOT.height}
+            {#if cachedH > 0}
+              <rect
+                class="bar-cached"
+                x={PLOT.left + index * step}
+                y={PLOT.baseline - cachedH}
+                width={Math.max(1, step - 3)}
+                height={cachedH}
+              />
+            {/if}
+            {#if executedH > 0}
+              <rect
+                class="bar-executed"
+                x={PLOT.left + index * step}
+                y={PLOT.baseline - cachedH - executedH}
+                width={Math.max(1, step - 3)}
+                height={executedH}
               />
             {/if}
           {/each}
         {/snippet}
-        {@render chartSvg("Cache hit rate per day", "100%", "0%", "cache", cacheChart)}
+        {@render chartSvg("Spawn cache per day", maxSpawns, "0", "cache", cacheChart)}
+        <p class="legend">
+          <span><i class="sw sw-cached"></i>Cached</span>
+          <span><i class="sw sw-executed"></i>Executed</span>
+        </p>
       </section>
     {/if}
     {#if data.patterns.length}
@@ -690,11 +695,6 @@
     outline: none;
   }
 
-  .grid-line {
-    stroke: var(--hairline);
-    stroke-dasharray: 2 3;
-  }
-
   .bar-analysis {
     fill: var(--warning);
   }
@@ -711,13 +711,19 @@
     background: var(--chart-bar, #0891b2);
   }
 
-  .line-cache {
-    fill: none;
-    stroke: var(--chart-bar, #0891b2);
-    stroke-width: 2;
+  .bar-cached {
+    fill: var(--success);
   }
 
-  .dot-cache {
+  .bar-executed {
     fill: var(--chart-bar, #0891b2);
+  }
+
+  .sw-cached {
+    background: var(--success);
+  }
+
+  .sw-executed {
+    background: var(--chart-bar, #0891b2);
   }
 </style>
