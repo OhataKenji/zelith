@@ -255,10 +255,11 @@
     }
   }
 
-  function startInvocation(cmd: BazelCommand, pattern: string, flags = "") {
-    historyDay = null;
-    if (historyFilter === "failed") historyFilter = "all";
-    return session.start(cmd, pattern, flags);
+  async function startInvocation(cmd: BazelCommand, pattern: string, flags = "") {
+    if (await session.start(cmd, pattern, flags)) {
+      historyDay = null;
+      if (historyFilter === "failed") historyFilter = "all";
+    }
   }
 
   function selectPage(page: Page) {
