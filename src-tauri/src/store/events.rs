@@ -554,7 +554,13 @@ fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<(String, bool)
         let start = text.as_bytes()[floor..]
             .iter()
             .position(|&b| b == b'\n')
-            .map_or(text.len(), |i| floor + i + 1);
+            .map(|i| floor + i + 1)
+            .filter(|&i| i < text.len())
+            .unwrap_or_else(|| {
+                (floor..=text.len())
+                    .find(|&i| text.is_char_boundary(i))
+                    .unwrap_or(text.len())
+            });
         text.drain(..start);
     }
     Ok((text, truncated))
@@ -1371,7 +1377,10 @@ mod tests {
             read_local_test_log(&uri, text.len()).unwrap(),
             (text.into(), false)
         );
-        assert_eq!(read_local_test_log(&uri, 4).unwrap(), (String::new(), true));
+        assert_eq!(
+            read_local_test_log(&uri, 4).unwrap(),
+            ("ast\n".into(), true)
+        );
     }
 
     fn ingest_metrics(
