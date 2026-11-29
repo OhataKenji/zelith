@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { ArrowClockwise } from "phosphor-svelte";
   import Notice from "./Notice.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import type { HistoryFilter } from "./invocation";
@@ -223,10 +224,19 @@
 {/snippet}
 
 <section class="analytics">
-  <div class="view-head">
+  <header class="view-head">
     <h1 class="view-title">Analytics</h1>
-    <p class="dim hint">Click any day to inspect its slowest invocations in History.</p>
-  </div>
+    <button
+      type="button"
+      class="button button-ghost icon-button"
+      aria-label="Refresh analytics"
+      title="Refresh analytics"
+      aria-busy={view.loading}
+      onclick={() => controller?.load()}
+    >
+      <ArrowClockwise size={14} aria-hidden="true" />
+    </button>
+  </header>
   <div class="filters">
     <div class="date-filters">
       <label
@@ -299,9 +309,6 @@
         onchange={(e) =>
           filter({ pattern: e.currentTarget.value || null })}
       /></label
-    >
-    <button type="button" class="button" onclick={() => controller?.load()}
-      >Refresh</button
     >
   </div>
   {#if view.loading}<p role="status">Loading…</p>{/if}
@@ -670,10 +677,6 @@
 
   .target-link:hover {
     text-decoration: underline;
-  }
-
-  .hint {
-    margin: 4px 0 0;
   }
 
   .day-hit {
