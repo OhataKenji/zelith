@@ -416,6 +416,7 @@ tr.compare-changed > * {
 }
 
 .compare-id-input {
+  width: 100%;
   font-family: var(--mono);
   font-size: 12px;
 }
