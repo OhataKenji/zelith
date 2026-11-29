@@ -7,12 +7,19 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
   const { load, render } = await createSvelteHarness(t);
   const { default: TargetsPanel } = await load("/src/lib/invocation/TargetsPanel.svelte");
 
-  function output(targets: Bep["targets"]): string {
+  function output(
+    targets: Bep["targets"],
+    tests: Bep["tests"] = [],
+    extra: Record<string, unknown> = {},
+  ): string {
     const section: Section<Bep> = {
       status: "ok",
-      data: { targets, tests: [], truncated: false },
+      data: { targets, tests, truncated: false },
     };
-    return render(TargetsPanel, { props: { section } }).body.replace(/<!--[\s\S]*?-->/g, "");
+    return render(TargetsPanel, { props: { section, ...extra } }).body.replace(
+      /<!--[\s\S]*?-->/g,
+      "",
+    );
   }
 
   function rows(html: string): string[] {
@@ -55,7 +62,6 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
     assert.doesNotMatch(html, /<script>alert/);
     assert.match(html, /&lt;script>alert\(1\)&lt;\/script>/);
   });
-
   await t.test("failed test rows render a Re-run button inheriting explicit flags", () => {
     const section: Section<Bep> = {
       status: "ok",
@@ -87,5 +93,23 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
       html,
       /<button(?=[^>]*aria-label="Re-run \/\/pkg:slow_test")(?=[^>]*disabled)(?![^>]*title=)[^>]*>\s*Re-run\s*<\/button>/,
     );
+  });
+
+  await t.test("shows View log on failed tests when invocation context is present", () => {
+    const withContext = output(
+      [],
+      [
+        { label: "//pkg:fail_test", status: "FAILED" },
+        { label: "//pkg:pass_test", status: "PASSED" },
+      ],
+      { workspace: "/ws", invocationId: "inv-1" },
+    );
+    assert.deepEqual(rows(withContext), [
+      "✗ //pkg:fail_test View log FAILED",
+      "✓ //pkg:pass_test PASSED",
+    ]);
+
+    const withoutContext = output([], [{ label: "//pkg:fail_test", status: "FAILED" }]);
+    assert.deepEqual(rows(withoutContext), ["✗ //pkg:fail_test FAILED"]);
   });
 });

@@ -547,6 +547,19 @@ export function installPreview() {
       if (!item) throw new Error("No saved timing profile is available for this invocation.");
       return `${location.origin}/__perfetto/embed.html#trace/${item.record.id}/profile.json.gz`;
     },
+    get_test_log: (payload) => {
+      const workspace = String(payload?.workspace ?? "");
+      wsEntry(workspace);
+      const record = records.find((inv) => inv.id === payload?.id && inv.workspace === workspace);
+      if (!record) throw new Error("Preview invocation not found");
+      const label = String(payload?.label ?? "");
+      const test = captured.get(record.id)?.bep.tests.find((entry) => entry.label === label);
+      if (!test) return { status: "missing" as const };
+      return {
+        status: "ok" as const,
+        data: `exec \${PAGER:-/usr/bin/less} "$0" || exit 1\n-----------------------------------------------------------------------------\n${test.label}: ${test.status}\n`,
+      };
+    },
     // The app sends this command with the AnalyticsFilter shape.
     get_analytics: (payload) => {
       const workspace = String(payload?.workspace ?? "");

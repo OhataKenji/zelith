@@ -334,7 +334,10 @@ fn attempt_artifact(
     invocation_id: &str,
     name: &str,
 ) -> Result<(File, bool), StoreError> {
-    if !matches!(name, "bep.binpb.zst" | "profile.json.gz") {
+    if !matches!(
+        name,
+        "bep.binpb.zst" | "profile.json.gz" | "test_logs.json.zst"
+    ) {
         return Err(fail(ErrorKind::Invalid));
     }
     let ws = workspace_path(ws)?;
@@ -345,7 +348,7 @@ fn attempt_artifact(
         params![ws.as_os_str().as_bytes(), &invocation_id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    if attempt == 0 || (name == "profile.json.gz" && !complete) {
+    if attempt == 0 || (name != "bep.binpb.zst" && !complete) {
         return Err(fail(ErrorKind::Missing));
     }
     let file = store
