@@ -211,9 +211,106 @@
   height: clamp(180px, 32vh, 320px);
 }
 
+.invocation-panel.invocation-timing {
+  padding: 0;
+  overflow: hidden;
+}
+
+.invocation-timing > .panel-empty {
+  padding: 16px 24px;
+}
+
 .invocation-timing .perfetto-view {
   flex: 1;
   min-height: 0;
+}
+
+.critical-path {
+  margin-bottom: 18px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel);
+}
+
+.critical-path header,
+.critical-path button,
+.cp-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 6px;
+}
+
+.critical-path header {
+  padding-top: 0;
+}
+
+.critical-path h3 {
+  margin: 0;
+  font: 600 11px var(--font-sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.critical-path header span,
+.cp-dur {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font: 11px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.critical-path ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.critical-path button,
+.cp-row {
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
+  font: 12px var(--font-sans);
+  text-align: left;
+}
+
+.critical-path button {
+  cursor: pointer;
+}
+
+.critical-path button:hover {
+  background: var(--muted);
+}
+
+.critical-path button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.cp-name,
+.cp-target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-name {
+  min-width: 0;
+  flex: 1;
+}
+
+.cp-target {
+  flex-shrink: 0;
+  max-width: 40%;
+  font: 11px var(--mono);
+  color: var(--primary);
 }
 
 .panel-empty {

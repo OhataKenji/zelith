@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fmtMs } from "./analytics";
   import InvocationHeader from "./InvocationHeader.svelte";
   import { canSend, type SessionView } from "./session";
   import {
@@ -19,7 +20,7 @@
   import TargetsPanel from "./invocation/TargetsPanel.svelte";
   import { tabKeydown } from "./tabs";
   import { formatOptions } from "./invocation/options";
-  import type { BazelCommand } from "./types";
+  import type { BazelCommand, CriticalPathStep } from "./types";
 
   let { view, reload, onstop, onrerun, onopenflags, onselecttarget, ontab }: {
     view: SessionView;
@@ -42,6 +43,17 @@
   const sameWorkspace = $derived(Boolean(shown?.workspace && shown.workspace === view.state?.workspace));
   const targetIndex = $derived(sameWorkspace && view.core?.bazel ? view.snapshot : null);
   const runnerSummary = $derived(summarizeRunners(bep?.runnerCounts));
+  const criticalPath = $derived(detail?.criticalPath);
+  const LABEL_RE = /(?:@@?[A-Za-z0-9_.+~-]*)?\/\/[^\s'")]+/;
+
+  function criticalPathTarget(step: CriticalPathStep): string | null {
+    const targets = targetIndex?.targets;
+    if (!targets?.length) return null;
+    const raw = step.target ?? LABEL_RE.exec(step.name)?.[0];
+    if (!raw) return null;
+    const normalized = raw.replace(/^@@?\/\//, "//");
+    return targets.some((t) => t.label === normalized) ? normalized : null;
+  }
   const rerunCandidate = $derived(rerunArgs(shown));
   const canRerun = $derived(
     rerunCandidate !== null &&
@@ -172,6 +184,37 @@
                     </div>
                   </div>
                 {/if}
+                {#if criticalPath?.steps.length}
+                  <section class="critical-path" aria-label="Critical path">
+                    <header>
+                      <h3>Critical path</h3>
+                      <span>{fmtMs(criticalPath.totalUs / 1000)}</span>
+                    </header>
+                    <ol>
+                      {#each criticalPath.steps as step, index (`${index}:${step.name}`)}
+                        {@const targetLabel = onselecttarget ? criticalPathTarget(step) : null}
+                        <li>
+                          {#if targetLabel && onselecttarget}
+                            <button
+                              type="button"
+                              title={`${step.name} — Open ${targetLabel}`}
+                              onclick={() => onselecttarget(targetLabel)}
+                            >
+                              <span class="cp-name">{step.name}</span>
+                              <span class="cp-target">{targetLabel}</span>
+                              <span class="cp-dur">{fmtMs(step.durationUs / 1000)}</span>
+                            </button>
+                          {:else}
+                            <div class="cp-row" title={step.name}>
+                              <span class="cp-name">{step.name}</span>
+                              <span class="cp-dur">{fmtMs(step.durationUs / 1000)}</span>
+                            </div>
+                          {/if}
+                        </li>
+                      {/each}
+                    </ol>
+                  </section>
+                {/if}
                 <dl class="invocation-details">
                   <dt>Command</dt>
                   <dd>{#if shown.cmd}<code>{shown.cmd}</code>{:else}Not recorded{/if}</dd>
@@ -253,12 +296,7 @@
                   </p>
                 {:else if active === "Timing" && view.state}
                   {#key `${view.state.workspace}:${shown.id}`}
-                    <PerfettoView
-                      workspace={view.state.workspace}
-                      id={shown.id}
-                      targets={targetIndex?.targets}
-                      onselecttarget={targetIndex ? onselecttarget : undefined}
-                    />
+                    <PerfettoView workspace={view.state.workspace} id={shown.id} />
                   {/key}
                 {:else}
                   <p class="panel-empty">

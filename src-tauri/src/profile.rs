@@ -1,9 +1,9 @@
 //! Bounded reads of the saved Bazel profiling trace. The gzip artifact is
-//! handed to the bundled Perfetto viewer verbatim, and a bounded pass over the
-//! same handle extracts the top critical-path steps before rewinding.
+//! handed to the bundled Perfetto viewer verbatim, and a separate bounded pass
+//! extracts the top critical-path steps for the invocation details view.
 use std::cmp::Ordering;
 use std::fs::File;
-use std::io::{self, BufReader, Read, Seek, SeekFrom};
+use std::io::{self, BufReader, Read};
 use std::path::Path;
 
 use flate2::read::GzDecoder;
@@ -53,18 +53,15 @@ struct TraceFile {
     trace_events: Vec<TraceEvent>,
 }
 
-/// Extract the top critical-path steps from an open `profile.json.gz` handle
-/// and rewind the handle to byte 0 so Perfetto can still stream it verbatim.
+/// Extract the top critical-path steps from an open `profile.json.gz` handle.
 /// Returns an empty summary on malformed or oversized expanded traces.
-pub fn critical_path(file: &mut File) -> io::Result<CriticalPathSummary> {
+pub fn critical_path(file: File) -> io::Result<CriticalPathSummary> {
     let decoder = BufReader::new(
         GzDecoder::new(BufReader::new(file.take(COMPRESSED_LIMIT))).take(EXPANDED_SCAN_LIMIT),
     );
-    let summary = serde_json::from_reader::<_, TraceFile>(decoder)
+    Ok(serde_json::from_reader::<_, TraceFile>(decoder)
         .map(|trace| summarize_critical_path(trace.trace_events))
-        .unwrap_or_default();
-    file.seek(SeekFrom::Start(0))?;
-    Ok(summary)
+        .unwrap_or_default())
 }
 
 fn summarize_critical_path(events: Vec<TraceEvent>) -> CriticalPathSummary {
@@ -193,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn critical_path_extracts_top_five_and_rewinds_file() {
+    fn critical_path_extracts_top_five() {
         use flate2::Compression;
         use flate2::write::GzEncoder;
         use std::io::Write;
@@ -215,24 +212,19 @@ mod tests {
         let bytes = gz.finish().unwrap();
 
         let (f, id) = fixture_with_profile(&bytes);
-        let mut file = open(&f.data, &f.ws, &id).unwrap();
-        let summary = critical_path(&mut file).unwrap();
+        let file = open(&f.data, &f.ws, &id).unwrap();
+        let summary = critical_path(file).unwrap();
         assert_eq!(summary.total_us, 1650.0);
         assert_eq!(summary.steps.len(), 5);
         assert_eq!(summary.steps[0].name, "Slow //pkg:a");
         assert_eq!(summary.steps[0].target.as_deref(), Some("//pkg:a"));
-        assert_eq!(read(file).unwrap(), bytes);
     }
 
     #[test]
-    fn critical_path_returns_empty_on_invalid_gzip_and_rewinds() {
+    fn critical_path_returns_empty_on_invalid_gzip() {
         let bad = b"not gzip";
         let (f, id) = fixture_with_profile(bad);
-        let mut file = open(&f.data, &f.ws, &id).unwrap();
-        assert_eq!(
-            critical_path(&mut file).unwrap(),
-            CriticalPathSummary::default()
-        );
-        assert_eq!(read(file).unwrap(), bad);
+        let file = open(&f.data, &f.ws, &id).unwrap();
+        assert_eq!(critical_path(file).unwrap(), CriticalPathSummary::default());
     }
 }

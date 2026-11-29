@@ -3,11 +3,23 @@
 <title>Opening Perfetto</title>
 <script>
   try {
-    const key = "perfettoSettings";
-    const saved = JSON.parse(localStorage.getItem(key) ?? "{}");
+    const settingsKey = "perfettoSettings";
+    const savedSettings = JSON.parse(localStorage.getItem(settingsKey) ?? "{}");
     localStorage.setItem(
-      key,
-      JSON.stringify({ theme: "dark", timestampFormat: "seconds", ...saved }),
+      settingsKey,
+      JSON.stringify({ theme: "dark", timestampFormat: "seconds", ...savedSettings }),
+    );
+    // Bazel profiles always emit a negative-timestamp "Launch Blaze" event,
+    // which makes Perfetto's TraceInfoPage auto-open the Trace Doctor drawer
+    // with one-way links into #!/info/* that cannot return in embedded mode.
+    const flagsKey = "perfettoFeatureFlags";
+    const savedFlags = JSON.parse(localStorage.getItem(flagsKey) ?? "{}");
+    localStorage.setItem(
+      flagsKey,
+      JSON.stringify({
+        ...savedFlags,
+        "plugin_dev.perfetto.TraceInfoPage": "OVERRIDE_FALSE",
+      }),
     );
   } catch {
     /* A settings failure must not prevent opening the trace. */
