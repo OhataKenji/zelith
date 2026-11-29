@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { comparisonRows } from "../src/lib/invocation-diff.ts";
+import { comparisonRows, previousSuccessfulInvocation } from "../src/lib/invocation-diff.ts";
 import type { ComparisonInvocation, ComparisonPart } from "../src/lib/invocation-diff.ts";
 import type { Bep, InvocationRecord, Section } from "../src/lib/types.ts";
 
@@ -60,19 +60,29 @@ test("maps each facet to its record or BEP source", () => {
   assert.deepEqual(
     rows.map((candidate) => [candidate.label, candidate.left, candidate.right]),
     [
+      ["Duration", "1.500s", "1.500s"],
+      ["Spawn cache hits", "Not recorded", "Not recorded"],
+      ["Exit code", "0", "0"],
       ["Invocation ID", "run", "run"],
       ["Command", "build", "build"],
       ["Pattern", "//app:all", "//app:all"],
-      ["Exit code", "0", "0"],
+      ["Workspace", "Not recorded", "Not recorded"],
       ["Start date", new Date(1000).toLocaleString(), new Date(1000).toLocaleString()],
-      ["Duration", "1.500s", "1.500s"],
       ["Explicit command line", "--cmd-explicit", "--cmd-explicit"],
       ["Full command line", "--cmd-full", "--cmd-full"],
       ["Explicit startup options", "--startup-explicit", "--startup-explicit"],
       ["Full startup options", "--startup-full", "--startup-full"],
     ],
   );
-  assert.ok(rows.every((candidate) => candidate.status === "same"));
+  assert.equal(row(rows, "Spawn cache hits").status, "unknown");
+  assert.equal(row(rows, "Workspace").status, "unknown");
+  assert.ok(
+    rows
+      .filter(
+        (candidate) => candidate.label !== "Spawn cache hits" && candidate.label !== "Workspace",
+      )
+      .every((candidate) => candidate.status === "same"),
+  );
   assert.ok(
     rows.every(
       (candidate) =>
@@ -259,4 +269,54 @@ test("unloaded sides render placeholders without highlights", () => {
   assert.equal(rightMissing.left, "test");
   assert.ok(rightMissing.leftParts.every((part) => !part.changed));
   assert.ok(rightMissing.rightParts.every((part) => !part.changed));
+});
+
+test("spawn cache hits, tests row, and previousSuccessfulInvocation", () => {
+  const left = invocation(
+    { id: "cur", cmd: "test", pattern: "//app:t", exitCode: 3, startedAt: 3000 },
+    {
+      status: "ok",
+      data: {
+        targets: [],
+        tests: [
+          { label: "//app:a", status: "PASSED" },
+          { label: "//app:b", status: "FAILED" },
+        ],
+        truncated: false,
+        runnerCounts: [
+          { name: "remote cache hit", count: 1 },
+          { name: "linux-sandbox", count: 3 },
+        ],
+      },
+    },
+  );
+  const right = invocation(
+    { id: "prev", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2000 },
+    {
+      status: "ok",
+      data: {
+        targets: [],
+        tests: [
+          { label: "//app:a", status: "PASSED" },
+          { label: "//app:b", status: "PASSED" },
+        ],
+        truncated: false,
+        runnerCounts: [],
+      },
+    },
+  );
+  const rows = comparisonRows(left, right);
+  assert.equal(row(rows, "Spawn cache hits").left, "25% (1/4)");
+  assert.equal(row(rows, "Spawn cache hits").right, "0 spawns");
+  assert.equal(row(rows, "Tests").left, "1/2 passed\n//app:b (FAILED)");
+  assert.equal(row(rows, "Tests").right, "2/2 passed");
+
+  const history: InvocationRecord[] = [
+    { id: "cur", cmd: "test", pattern: "//app:t", exitCode: 3, startedAt: 3000 },
+    { id: "running", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2500 },
+    { id: "prev", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2000 },
+    { id: "other", cmd: "build", pattern: "//app:t", exitCode: 0, startedAt: 2900 },
+  ];
+  assert.equal(previousSuccessfulInvocation(left.record, history, ["running"])?.id, "prev");
+  assert.equal(previousSuccessfulInvocation({ id: "none", cmd: "test" }, history, []), null);
 });

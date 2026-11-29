@@ -569,7 +569,8 @@
                 {view}
                 reload={session.loadDetail}
                 onstop={session.stop}
-                onrerun={(cmd, pattern) => startInvocation(cmd, pattern)}
+                onrerun={startInvocation}
+                onopenflags={openRunDialog}
                 onselecttarget={selectTarget}
                 ontab={session.setInvocationTab}
               />

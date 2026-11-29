@@ -1,4 +1,5 @@
 import DiffMatchPatch from "diff-match-patch";
+import { summarizeRunners } from "./invocation.ts";
 import type { InvocationDetail, InvocationRecord } from "./types.ts";
 import { quoteShellArgument } from "./invocation/options.ts";
 
@@ -118,17 +119,68 @@ function row(
 const formatDate = (value: number) => new Date(value).toLocaleString();
 const formatDuration = (value: number) => `${(value / 1000).toFixed(3)}s`;
 
+function spawnCacheHits(invocation: ComparisonInvocation): string | undefined {
+  if (invocation.bep.status !== "ok") return undefined;
+  const counts = invocation.bep.data.runnerCounts;
+  if (counts === undefined) return undefined;
+  const summary = summarizeRunners(counts);
+  return summary === null ? "0 spawns" : `${summary.hitPct}% (${summary.cached}/${summary.total})`;
+}
+
+function testSummary(invocation: ComparisonInvocation): string | undefined {
+  if (invocation.bep.status !== "ok") return undefined;
+  const tests = invocation.bep.data.tests;
+  if (tests.length === 0) return undefined;
+  const passed = tests.filter((t) => t.status === "PASSED").length;
+  const failed = tests
+    .filter((t) => t.status !== "PASSED")
+    .map((t) => `${t.label} (${t.status})`)
+    .sort();
+  return failed.length === 0
+    ? `${passed}/${tests.length} passed`
+    : `${passed}/${tests.length} passed\n${failed.join("\n")}`;
+}
+
+/** Finds the latest settled successful invocation matching command and pattern before `current`. */
+export function previousSuccessfulInvocation(
+  current: InvocationRecord,
+  history: readonly InvocationRecord[],
+  runningIds: readonly string[],
+): InvocationRecord | null {
+  if (!current.pattern) return null;
+  const running = new Set(runningIds);
+  return (
+    history.find(
+      (rec) =>
+        rec.id !== current.id &&
+        !running.has(rec.id) &&
+        rec.exitCode === 0 &&
+        rec.cmd === current.cmd &&
+        rec.pattern === current.pattern &&
+        (current.startedAt === undefined ||
+          rec.startedAt === undefined ||
+          rec.startedAt <= current.startedAt),
+    ) ?? null
+  );
+}
+
 export function comparisonRows(
   left: ComparisonInvocation | null,
   right: ComparisonInvocation | null,
 ): ComparisonRow[] {
+  const hasTests =
+    (left !== null && testSummary(left) !== undefined) ||
+    (right !== null && testSummary(right) !== undefined);
   return [
+    row("Duration", (invocation) => duration(invocation.record), left, right, formatDuration),
+    row("Spawn cache hits", spawnCacheHits, left, right),
+    row("Exit code", (invocation) => invocation.record.exitCode, left, right),
+    ...(hasTests ? [row("Tests", testSummary, left, right)] : []),
     row("Invocation ID", (invocation) => invocation.record.id, left, right),
     row("Command", (invocation) => invocation.record.cmd, left, right),
     row("Pattern", (invocation) => invocation.record.pattern, left, right),
-    row("Exit code", (invocation) => invocation.record.exitCode, left, right),
+    row("Workspace", (invocation) => invocation.record.workspace, left, right),
     row("Start date", (invocation) => invocation.record.startedAt, left, right, formatDate),
-    row("Duration", (invocation) => duration(invocation.record), left, right, formatDuration),
     row(
       "Explicit command line",
       (invocation) => bepOptions(invocation)?.explicitCmdLine,
