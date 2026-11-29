@@ -448,15 +448,6 @@ tr.compare-changed > * {
   width: clamp(100%, 320px, 200%);
 }
 
-.compare-form .search-dropdown .match {
-  flex-wrap: wrap;
-  gap: 2px 8px;
-}
-
-.compare-form .search-dropdown .match > span:first-child {
-  white-space: normal;
-}
-
 .compare-id-input {
   width: 100%;
   font-family: var(--mono);

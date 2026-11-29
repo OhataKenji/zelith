@@ -20,9 +20,10 @@
 
 .search-dropdown .match {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
   width: 100%;
   margin: 0;
   border: 0;
@@ -33,14 +34,8 @@
   font: inherit;
   font-size: 12px;
   text-align: left;
+  overflow-wrap: anywhere;
   cursor: pointer;
-}
-
-.search-dropdown .match > span:first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .search-dropdown .match > .label {
