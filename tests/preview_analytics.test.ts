@@ -31,7 +31,6 @@ test("pattern selection limits daily counts but preserves the ranking and untime
       p95Ms: 900,
       spawnCacheHits: 0,
       spawnTotal: 0,
-      phaseTimed: 0,
       analysisMs: 0,
       executionMs: 0,
     },
@@ -49,7 +48,6 @@ test("pattern selection limits daily counts but preserves the ranking and untime
       p95Ms: 0,
       spawnCacheHits: 0,
       spawnTotal: 0,
-      phaseTimed: 0,
       analysisMs: 0,
       executionMs: 0,
     },
@@ -249,7 +247,6 @@ test("previewAnalytics averages analysis and execution phases independently per 
     { start: "2026-03-30", end: "2026-03-30" },
     NOW,
   );
-  assert.equal(result.days[0].phaseTimed, 3);
   assert.equal(result.days[0].analysisMs, 1600);
   assert.equal(result.days[0].executionMs, 5600);
 });

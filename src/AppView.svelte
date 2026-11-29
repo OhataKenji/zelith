@@ -226,17 +226,13 @@
         selectTarget(action.label);
         break;
       case "invocation":
-        selectInvocation(action.id);
+        if (!filteredInvocations.some((row) => row.record.id === action.id)) {
+          historyFilter = "all";
+          historyDay = null;
+        }
+        session.selectInvocation(action.id);
         break;
     }
-  }
-
-  function selectInvocation(id: string) {
-    if (!filteredInvocations.some((row) => row.record.id === id)) {
-      historyFilter = "all";
-      historyDay = null;
-    }
-    session.selectInvocation(id);
   }
 
   function openHistoryDay(day: string, filter: HistoryFilter = "all") {

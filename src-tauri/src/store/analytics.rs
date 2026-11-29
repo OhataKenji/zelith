@@ -41,8 +41,6 @@ pub struct Day {
     pub spawn_cache_hits: i64,
     /// Total spawns across invocations with runner counts; 0 when none exist.
     pub spawn_total: i64,
-    /// Invocations carrying at least one recorded phase duration.
-    pub phase_timed: i64,
     /// Average analysis phase duration (ms) across invocations with analysis metrics.
     pub analysis_ms: i64,
     /// Average execution phase duration (ms) across invocations with execution metrics.
@@ -205,7 +203,6 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
                 p95_ms: 0,
                 spawn_cache_hits: 0,
                 spawn_total: 0,
-                phase_timed: 0,
                 analysis_ms: 0,
                 execution_ms: 0,
                 workspace_counts: BTreeMap::new(),
@@ -276,9 +273,8 @@ fn aggregate(
                 p95_ms: r.get(9)?,
                 spawn_cache_hits: r.get(10)?,
                 spawn_total: r.get(11)?,
-                phase_timed: r.get(12)?,
-                analysis_ms: r.get(13)?,
-                execution_ms: r.get(14)?,
+                analysis_ms: r.get(12)?,
+                execution_ms: r.get(13)?,
                 workspace_counts: BTreeMap::new(),
             })
         },
@@ -373,7 +369,6 @@ fn days_sql() -> String {
                 COUNT(ms) AS timed,COALESCE(SUM(ms),0) AS total_ms,
                 COALESCE(SUM(spawn_cache_hits),0) AS spawn_cache_hits,
                 COALESCE(SUM(spawn_total),0) AS spawn_total,
-                COUNT(COALESCE(analysis_ms,execution_ms)) AS phase_timed,
                 COALESCE(CAST(ROUND(AVG(analysis_ms)) AS INTEGER),0) AS analysis_ms,
                 COALESCE(CAST(ROUND(AVG(execution_ms)) AS INTEGER),0) AS execution_ms
             FROM matched GROUP BY day
@@ -392,8 +387,7 @@ fn days_sql() -> String {
         SELECT daily.day,daily.count,daily.ok,daily.failed,daily.interrupted,
             daily.unknown,daily.timed,daily.total_ms,
             COALESCE(ranked.p50,0),COALESCE(ranked.p95,0),
-            daily.spawn_cache_hits,daily.spawn_total,
-            daily.phase_timed,daily.analysis_ms,daily.execution_ms
+            daily.spawn_cache_hits,daily.spawn_total,daily.analysis_ms,daily.execution_ms
         FROM daily LEFT JOIN ranked USING(day)"
     )
 }
@@ -1487,10 +1481,7 @@ mod tests {
                 ..Filter::default()
             })
             .days[0];
-        assert_eq!(
-            (day.spawn_cache_hits, day.spawn_total, day.phase_timed),
-            (100, 150, 3)
-        );
+        assert_eq!((day.spawn_cache_hits, day.spawn_total), (100, 150));
         // avg analysis = (300 + 4000 + 500) / 3 = 1600; avg execution = (1200 + 10000) / 2 = 5600
         assert_eq!((day.analysis_ms, day.execution_ms), (1600, 5600));
     }

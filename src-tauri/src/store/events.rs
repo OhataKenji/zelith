@@ -259,7 +259,13 @@ impl Receipt {
             self.observe_action_summary(summary);
         }
         if let Some(timing) = &metrics.timing_metrics {
-            self.observe_timing(timing);
+            // Proto3 int64 defaults to 0 when Bazel omits a phase (e.g. failed before execution).
+            self.facts.analysis_ms = Some(timing.analysis_phase_time_in_ms)
+                .filter(|&ms| ms > 0)
+                .or(self.facts.analysis_ms);
+            self.facts.execution_ms = Some(timing.execution_phase_time_in_ms)
+                .filter(|&ms| ms > 0)
+                .or(self.facts.execution_ms);
         }
     }
 
@@ -283,16 +289,6 @@ impl Receipt {
         if total > 0 {
             self.facts.spawn_cache_hits = Some(cached);
             self.facts.spawn_total = Some(total);
-        }
-    }
-
-    fn observe_timing(&mut self, timing: &bep::build_metrics::TimingMetrics) {
-        // Proto3 int64 defaults to 0 when Bazel omits a phase (e.g. failed before execution).
-        if timing.analysis_phase_time_in_ms > 0 {
-            self.facts.analysis_ms = Some(timing.analysis_phase_time_in_ms);
-        }
-        if timing.execution_phase_time_in_ms > 0 {
-            self.facts.execution_ms = Some(timing.execution_phase_time_in_ms);
         }
     }
 

@@ -28,7 +28,6 @@ export interface DailyAnalytics {
     p95Ms: number;
     spawnCacheHits: number;
     spawnTotal: number;
-    phaseTimed: number;
     analysisMs: number;
     executionMs: number;
   }>;
@@ -63,11 +62,6 @@ export function emptyAnalytics(): AnalyticsView {
     loading: false,
     error: null,
   };
-}
-
-/** Returns integer spawn cache hit percentage (0-100), or null when no spawn data exists. */
-export function cacheHitRate(spawnCacheHits: number, spawnTotal: number): number | null {
-  return spawnTotal > 0 ? Math.round((spawnCacheHits / spawnTotal) * 100) : null;
 }
 
 /** Explains reversed dates; missing dates still use the core's defaults. */

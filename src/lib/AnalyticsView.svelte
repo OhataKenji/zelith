@@ -5,7 +5,6 @@
   import type { HistoryFilter } from "./invocation";
   import {
     analyticsDateError,
-    cacheHitRate,
     createAnalytics,
     emptyAnalytics,
     fmtMs,
@@ -54,7 +53,9 @@
   const maxSpawns = $derived(
     Math.max(1, ...(data?.days.map((d) => d.spawnTotal) ?? [])),
   );
-  const hasPhaseData = $derived(data?.days.some((d) => d.phaseTimed > 0) ?? false);
+  const hasPhaseData = $derived(
+    data?.days.some((d) => d.analysisMs > 0 || d.executionMs > 0) ?? false,
+  );
   const hasSpawnData = $derived(data?.days.some((d) => d.spawnTotal > 0) ?? false);
   const width = $derived(
     Math.max(640, (data?.days.length ?? 0) * 24 + 60, chartWidth),
@@ -132,12 +133,12 @@
       duration: () =>
         day.timed ? `p50 ${fmtMs(day.p50Ms)}, p95 ${fmtMs(day.p95Ms)}` : "no timed invocations",
       phase: () =>
-        day.phaseTimed > 0
+        day.analysisMs > 0 || day.executionMs > 0
           ? `avg analysis ${fmtMs(day.analysisMs)}, avg execution ${fmtMs(day.executionMs)}`
           : "no phase metrics",
       cache: () => {
-        const rate = cacheHitRate(day.spawnCacheHits, day.spawnTotal);
-        if (rate === null) return "no spawn metrics";
+        if (day.spawnTotal <= 0) return "no spawn metrics";
+        const rate = Math.round((day.spawnCacheHits / day.spawnTotal) * 100);
         const executed = Math.max(0, day.spawnTotal - day.spawnCacheHits);
         return `${day.spawnCacheHits} cached, ${executed} executed (${rate}% hit rate)${progress}`;
       },
@@ -145,6 +146,38 @@
     return `${day.day}: ${detail[kind]()} — open in History`;
   }
 </script>
+
+{#snippet stackedBars(
+  days: AnalyticsDay[],
+  maxVal: number,
+  bottom: (d: AnalyticsDay) => number,
+  top: (d: AnalyticsDay) => number,
+  bottomClass: string,
+  topClass: string,
+)}
+  {#each days as day, index}
+    {@const botH = (bottom(day) / maxVal) * PLOT.height}
+    {@const topH = (top(day) / maxVal) * PLOT.height}
+    {#if botH > 0}
+      <rect
+        class={bottomClass}
+        x={PLOT.left + index * step}
+        y={PLOT.baseline - botH}
+        width={Math.max(1, step - 3)}
+        height={botH}
+      />
+    {/if}
+    {#if topH > 0}
+      <rect
+        class={topClass}
+        x={PLOT.left + index * step}
+        y={PLOT.baseline - botH - topH}
+        width={Math.max(1, step - 3)}
+        height={topH}
+      />
+    {/if}
+  {/each}
+{/snippet}
 
 {#snippet chartSvg(
   label: string,
@@ -384,28 +417,14 @@
         <h2>Phase duration</h2>
         <p class="dim">Average analysis vs execution phase time per invocation</p>
         {#snippet phaseChart()}
-          {#each data.days as day, index}
-            {@const execH = (day.executionMs / maxPhase) * PLOT.height}
-            {@const analysisH = (day.analysisMs / maxPhase) * PLOT.height}
-            {#if execH > 0}
-              <rect
-                class="bar-execution"
-                x={PLOT.left + index * step}
-                y={PLOT.baseline - execH}
-                width={Math.max(1, step - 3)}
-                height={execH}
-              />
-            {/if}
-            {#if analysisH > 0}
-              <rect
-                class="bar-analysis"
-                x={PLOT.left + index * step}
-                y={PLOT.baseline - execH - analysisH}
-                width={Math.max(1, step - 3)}
-                height={analysisH}
-              />
-            {/if}
-          {/each}
+          {@render stackedBars(
+            data.days,
+            maxPhase,
+            (d) => d.executionMs,
+            (d) => d.analysisMs,
+            "bar-execution",
+            "bar-analysis",
+          )}
         {/snippet}
         {@render chartSvg("Phase duration per day", fmtMs(maxPhase), "0", "phase", phaseChart)}
         <p class="legend">
@@ -419,30 +438,14 @@
         <h2>Spawn cache</h2>
         <p class="dim">Daily cached vs executed spawns</p>
         {#snippet cacheChart()}
-          {#each data.days as day, index}
-            {@const cached = Math.min(day.spawnCacheHits, day.spawnTotal)}
-            {@const executed = Math.max(0, day.spawnTotal - day.spawnCacheHits)}
-            {@const cachedH = (cached / maxSpawns) * PLOT.height}
-            {@const executedH = (executed / maxSpawns) * PLOT.height}
-            {#if cachedH > 0}
-              <rect
-                class="bar-cached"
-                x={PLOT.left + index * step}
-                y={PLOT.baseline - cachedH}
-                width={Math.max(1, step - 3)}
-                height={cachedH}
-              />
-            {/if}
-            {#if executedH > 0}
-              <rect
-                class="bar-executed"
-                x={PLOT.left + index * step}
-                y={PLOT.baseline - cachedH - executedH}
-                width={Math.max(1, step - 3)}
-                height={executedH}
-              />
-            {/if}
-          {/each}
+          {@render stackedBars(
+            data.days,
+            maxSpawns,
+            (d) => Math.min(d.spawnCacheHits, d.spawnTotal),
+            (d) => Math.max(0, d.spawnTotal - d.spawnCacheHits),
+            "bar-cached",
+            "bar-executed",
+          )}
         {/snippet}
         {@render chartSvg("Spawn cache per day", compactCount.format(maxSpawns), "0", "cache", cacheChart)}
         <p class="legend">
@@ -572,8 +575,6 @@
     fill: var(--foreground);
     font-size: 11px;
   }
-
-  /* Shares the timeline trace palette (timeline.ts eventColors). */
 
   rect {
     fill: var(--chart-bar, #0891b2);

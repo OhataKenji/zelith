@@ -23,11 +23,8 @@ interface DaySamples {
   durations: number[];
   spawnCacheHits: number;
   spawnTotal: number;
-  phaseTimed: number;
-  analysisSum: number;
-  analysisCount: number;
-  executionSum: number;
-  executionCount: number;
+  analysis: number[];
+  execution: number[];
 }
 
 function dayString(date: Date): string {
@@ -120,29 +117,17 @@ function emptyDays(first: number, spanDays: number): Map<string, DaySamples> {
       durations: [],
       spawnCacheHits: 0,
       spawnTotal: 0,
-      phaseTimed: 0,
-      analysisSum: 0,
-      analysisCount: 0,
-      executionSum: 0,
-      executionCount: 0,
+      analysis: [],
+      execution: [],
     });
   }
   return days;
 }
 
-function recordMetrics(slot: DaySamples, inv: AnalyticsRecord) {
-  if (inv.spawnCacheHits !== undefined) slot.spawnCacheHits += inv.spawnCacheHits;
-  if (inv.spawnTotal !== undefined) slot.spawnTotal += inv.spawnTotal;
-  if (inv.analysisMs === undefined && inv.executionMs === undefined) return;
-  slot.phaseTimed += 1;
-  if (inv.analysisMs !== undefined) {
-    slot.analysisSum += inv.analysisMs;
-    slot.analysisCount += 1;
-  }
-  if (inv.executionMs !== undefined) {
-    slot.executionSum += inv.executionMs;
-    slot.executionCount += 1;
-  }
+function avg(values: readonly number[]): number {
+  return values.length > 0
+    ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
+    : 0;
 }
 
 function recordInvocation(
@@ -160,7 +145,10 @@ function recordInvocation(
   slot[outcome(inv)] += 1;
   const elapsed = duration(inv);
   if (elapsed !== null) slot.durations.push(elapsed);
-  recordMetrics(slot, inv);
+  slot.spawnCacheHits += inv.spawnCacheHits ?? 0;
+  slot.spawnTotal += inv.spawnTotal ?? 0;
+  if (inv.analysisMs !== undefined) slot.analysis.push(inv.analysisMs);
+  if (inv.executionMs !== undefined) slot.execution.push(inv.executionMs);
 }
 
 function dailyAnalytics(
@@ -184,9 +172,8 @@ function dailyAnalytics(
     workspaceCounts: slot.workspaceCounts,
     spawnCacheHits: slot.spawnCacheHits,
     spawnTotal: slot.spawnTotal,
-    phaseTimed: slot.phaseTimed,
-    analysisMs: slot.analysisCount > 0 ? Math.round(slot.analysisSum / slot.analysisCount) : 0,
-    executionMs: slot.executionCount > 0 ? Math.round(slot.executionSum / slot.executionCount) : 0,
+    analysisMs: avg(slot.analysis),
+    executionMs: avg(slot.execution),
     ...timing(slot.durations),
   }));
 }

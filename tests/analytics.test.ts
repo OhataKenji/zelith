@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   analyticsDateError,
-  cacheHitRate,
   createAnalytics,
   emptyAnalytics,
   fmtMs,
@@ -63,7 +62,6 @@ const RESULT: DailyAnalytics = {
       p95Ms: 3000,
       spawnCacheHits: 90,
       spawnTotal: 100,
-      phaseTimed: 2,
       analysisMs: 800,
       executionMs: 4200,
     },
@@ -86,7 +84,6 @@ function day(count: number, extra: Partial<DailyAnalytics["days"][number]> = {})
     p95Ms: 0,
     spawnCacheHits: 0,
     spawnTotal: 0,
-    phaseTimed: 0,
     analysisMs: 0,
     executionMs: 0,
     ...extra,
@@ -316,10 +313,4 @@ test("workspace selection is sent, retained on refresh, and candidates survive r
   });
   next.calls[0].resolve({ ...RESULT, workspaces });
   await fresh;
-});
-
-test("cacheHitRate returns null without actions and rounds percentages", () => {
-  assert.equal(cacheHitRate(0, 0), null);
-  assert.equal(cacheHitRate(95, 100), 95);
-  assert.equal(cacheHitRate(1, 3), 33);
 });
