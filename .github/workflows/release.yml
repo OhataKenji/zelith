@@ -18,6 +18,7 @@ jobs:
       contents: write
     outputs:
       release_id: ${{ steps.draft.outputs.release_id }}
+      tag: ${{ steps.draft.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,7 +30,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_BODY: |
-            - macOS (Apple Silicon): DMG (ad-hoc signed, not notarized).
+            - macOS (Apple Silicon): DMG (Developer ID signed and notarized).
             - Linux (x86_64 or ARM64): AppImage or `.deb`.
 
             Install Bazelisk or Bazel separately. Update Zelith manually.
@@ -40,6 +41,18 @@ jobs:
           if [[ -n "$existing_tag" ]]; then
             echo "::error::Tag $tag already exists. Use a new version."
             exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          drafts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -cs --arg tag "$tag" '
+            [ .[][] | select(.draft and .tag_name == $tag) ]')
+          if [[ "$drafts" != '[]' ]]; then
+            if ! release_id=$(jq -er --arg sha "$GITHUB_SHA" '
+              select(length == 1 and .[0].target_commitish == $sha) | .[0].id' <<< "$drafts"); then
+              echo "::error::Tag $tag has a conflicting draft release."
+              exit 1
+            fi
+            echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
             -f tag_name="$tag" -f name="Zelith $tag" -f target_commitish="$GITHUB_SHA" \
@@ -70,12 +83,72 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build packages and upload to draft release
+      - name: Build Linux packages and upload to draft release
+        if: runner.os == 'Linux'
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
         with:
           args: ${{ matrix.args }} -- --locked
           releaseId: ${{ needs.create-draft.outputs.release_id }}
           uploadUpdaterJson: false
+
+      - name: Build signed DMG
+        if: runner.os == 'macOS'
+        id: macos
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: Developer ID Application
+        with:
+          args: ${{ matrix.args }} -- --locked
+
+      # Submit the finished DMG once, with the signed app inside.
+      - name: Notarize and validate DMG
+        if: runner.os == 'macOS'
+        id: notarize
+        shell: bash
+        env:
+          ARTIFACT_PATHS: ${{ steps.macos.outputs.artifactPaths }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          : "${APPLE_ID:?Set the APPLE_ID secret}"
+          : "${APPLE_PASSWORD:?Set the APPLE_PASSWORD secret}"
+          : "${APPLE_TEAM_ID:?Set the APPLE_TEAM_ID secret}"
+          dmg=$(jq -er 'map(select(endswith(".dmg"))) | select(length == 1) | .[0]' <<< "$ARTIFACT_PATHS")
+          codesign --verify --strict -R "anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists" "$dmg"
+          result=$(xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" \
+            --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --output-format json)
+          if ! jq -e '.status == "Accepted"' <<< "$result" > /dev/null; then
+            jq '{id, status, message}' <<< "$result"
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
+
+      - name: Upload notarized DMG to draft release
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-draft.outputs.tag }}
+          DMG: ${{ steps.notarize.outputs.dmg }}
+        run: gh release upload --repo "$GITHUB_REPOSITORY" "$TAG" "$DMG" --clobber
+
+  publish:
+    needs: [create-draft, build-packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.create-draft.outputs.release_id }}
+        run: |
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            -F draft=false --jq .html_url
