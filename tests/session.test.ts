@@ -1,7 +1,13 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
-import { canSend, createSession, emptyView, type Transport } from "../src/lib/session.ts";
+import {
+  canSend,
+  createSession,
+  emptyView,
+  MAX_COMPARE_BASELINES,
+  type Transport,
+} from "../src/lib/session.ts";
 import type { Page } from "../src/lib/pages.ts";
 import type {
   AppState,
@@ -2688,4 +2694,92 @@ test("Invocation active tab survives page navigation and resets on workspace swi
   });
   await settle();
   assert.equal(h.view.invocationTab, "All");
+});
+
+test("Compare baseline persists across tab, page, invocation, and workspace switches with LRU eviction", async () => {
+  const h = harness(
+    Promise.resolve(coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] })),
+  );
+  await initReady(h);
+
+  h.session.showPage("history");
+  h.session.selectInvocation("inv-1");
+  h.session.setInvocationTab("Compare");
+  assert.equal(h.view.compareTargetId, null);
+
+  // Manual selection is remembered and survives tab & page round trips.
+  h.session.rememberCompareTarget(WS, "inv-1", "base-a");
+  assert.equal(h.view.compareTargetId, "base-a");
+
+  h.session.setInvocationTab("Timing");
+  h.session.setInvocationTab("Targets");
+  h.session.setInvocationTab("Compare");
+  assert.equal(h.view.compareTargetId, "base-a");
+
+  h.session.showPage("analytics");
+  h.session.showPage("history");
+  assert.equal(h.view.compareTargetId, "base-a");
+
+  // Switching invocations keeps independent baselines per invocation.
+  h.session.selectInvocation("inv-2");
+  assert.equal(h.view.compareTargetId, null);
+  h.session.rememberCompareTarget(WS, "inv-2", "base-b");
+  assert.equal(h.view.compareTargetId, "base-b");
+
+  h.session.selectInvocation("inv-1");
+  assert.equal(h.view.compareTargetId, "base-a");
+
+  // Switching workspaces isolates keys by workspace and preserves prior workspace baselines.
+  void h.session.openWorkspace(OTHER, { include: ["//..."] });
+  pendingRequest(h, "open_workspace").reply.resolve({
+    workspace: OTHER,
+    state: coreState({ revision: 3, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
+  });
+  await settle();
+  h.session.selectInvocation("inv-1");
+  assert.equal(h.view.compareTargetId, null);
+  h.session.rememberCompareTarget(OTHER, "inv-1", "other-base");
+  assert.equal(h.view.compareTargetId, "other-base");
+
+  void h.session.openWorkspace(WS, { include: ["//..."] });
+  lastPendingRequest(h, "open_workspace").reply.resolve({
+    workspace: WS,
+    state: coreState({ revision: 4, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
+  });
+  await settle();
+  h.session.selectInvocation("inv-1");
+  assert.equal(h.view.compareTargetId, "base-a");
+
+  // LRU eviction: fill to capacity, promote entry 0 to MRU without extra publish, then overflow.
+  const h2 = harness(Promise.resolve(coreState({ revision: 2, workspaces: [wsEntry(WS)] })));
+  await initReady(h2);
+  h2.session.showPage("history");
+  for (let i = 0; i < MAX_COMPARE_BASELINES; i += 1) {
+    h2.session.rememberCompareTarget(WS, `id-${i}`, `target-${i}`);
+  }
+  h2.session.selectInvocation("id-0");
+  assert.equal(h2.view.compareTargetId, "target-0");
+  const publishesBeforePromote = h2.selections.length;
+  h2.session.rememberCompareTarget(WS, "id-0", "target-0");
+  assert.equal(h2.selections.length, publishesBeforePromote);
+
+  // Inserting one more evicts id-1 (oldest), while promoted id-0 survives.
+  h2.session.rememberCompareTarget(WS, "id-overflow", "target-overflow");
+  h2.session.selectInvocation("id-0");
+  assert.equal(h2.view.compareTargetId, "target-0");
+  h2.session.selectInvocation("id-1");
+  assert.equal(h2.view.compareTargetId, null);
+  h2.session.selectInvocation("id-overflow");
+  assert.equal(h2.view.compareTargetId, "target-overflow");
+
+  // Empty inputs and post-dispose calls are ignored.
+  h2.session.rememberCompareTarget("", "id-0", "bad");
+  h2.session.rememberCompareTarget(WS, "", "bad");
+  h2.session.rememberCompareTarget(WS, "id-0", "");
+  h2.session.selectInvocation("id-0");
+  assert.equal(h2.view.compareTargetId, "target-0");
+
+  h2.session.dispose();
+  h2.session.rememberCompareTarget(WS, "id-0", "after-dispose");
+  assert.equal(h2.view.compareTargetId, "target-0");
 });

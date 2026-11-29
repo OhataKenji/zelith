@@ -558,6 +558,7 @@
                 onopenflags={openRunDialog}
                 onselecttarget={selectTarget}
                 ontab={session.setInvocationTab}
+                onremembercompare={session.rememberCompareTarget}
               />
             {/key}
           {:else}

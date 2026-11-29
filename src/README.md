@@ -43,6 +43,10 @@ keep their state in their views.
   stale replies cannot land. Other workspaces do not wait. History notifications
   coalesce into one follow-up.
 - The Timing tab loads the profile on demand; the session does not cache it.
+- Comparison's transient fetch/input state stays in `ComparisonPanel`; manually
+  chosen baseline IDs are kept in `session.ts` in a bounded LRU cache keyed by
+  workspace and invocation ID so tab, page, invocation, and workspace round
+  trips restore the active baseline.
 - The selected workspace keeps the module graph, selection, and explanation across
   page navigation. Switching workspaces discards them. Search and depth filters
   are local to the Modules page and reset when you leave it.

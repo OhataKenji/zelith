@@ -88,6 +88,13 @@ interface Initialization {
   unlistens: Array<() => void>;
 }
 
+/** Maximum number of `(workspace, invocationId) -> baselineId` entries retained per session. */
+export const MAX_COMPARE_BASELINES = 64;
+
+function compareKey(workspace: string, invocationId: string): string {
+  return `${workspace}\0${invocationId}`;
+}
+
 interface SessionState {
   core: AppState | null;
   workspace: Workspace | null;
@@ -99,6 +106,10 @@ interface SessionState {
   /** Saved detail for the selected history invocation; its identity is the
    * race token that orphans in-flight reads on scope changes. */
   saved: Reader<InvocationDetail>;
+  /** Session-scoped LRU cache of manually chosen Compare baselines keyed by
+   * `(workspace, invocationId)` so tab/page/invocation/workspace round trips
+   * preserve the active comparison. */
+  compareTargets: Map<string, string>;
 }
 
 function cachedState<T>(value: T | null): ReadState<T> {
@@ -134,6 +145,7 @@ function initialState(page: Page): SessionState {
     startFeedback: null,
     error: null,
     saved: savedReader(),
+    compareTargets: new Map(),
   };
 }
 
@@ -291,6 +303,10 @@ function sessionView(state: SessionState) {
     targetPhaseError: readError(target?.phase.state),
     modules: ws?.modules.state ?? null,
     invocationTab: ws?.invocationTab ?? "All",
+    compareTargetId:
+      ws !== null && state.selectedInvocationId !== null
+        ? (state.compareTargets.get(compareKey(ws.path, state.selectedInvocationId)) ?? null)
+        : null,
     starting: state.startFeedback !== null,
     error: state.error,
     invocations: history,
@@ -794,6 +810,25 @@ export function createSession(
     publish();
   }
 
+  function rememberCompareTarget(workspace: string, invocationId: string, targetId: string) {
+    if (disposed || !workspace || !invocationId || !targetId) return;
+    const key = compareKey(workspace, invocationId);
+    const previous = state.compareTargets.get(key);
+    state.compareTargets.delete(key);
+    state.compareTargets.set(key, targetId);
+    if (state.compareTargets.size > MAX_COMPARE_BASELINES) {
+      const oldest = state.compareTargets.keys().next().value;
+      if (oldest !== undefined) state.compareTargets.delete(oldest);
+    }
+    if (
+      previous !== targetId &&
+      state.workspace?.path === workspace &&
+      state.selectedInvocationId === invocationId
+    ) {
+      publish();
+    }
+  }
+
   function showPage(page: Page) {
     if (disposed) return;
     const changed = state.page !== page || state.startFeedback !== null;
@@ -1063,6 +1098,7 @@ export function createSession(
     explainModule: () => state.workspace?.modules.explain(),
     selectInvocation,
     setInvocationTab,
+    rememberCompareTarget,
     showPage,
     loadDetail: readSavedDetail,
     loadInvocations: requestHistory,
