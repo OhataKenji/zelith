@@ -328,10 +328,21 @@ pub(crate) fn event_artifact(
     attempt_artifact(data, ws, invocation_id, "bep.binpb.zst")
 }
 
-pub fn test_log(data: &Path, ws: &Path, invocation_id: &str, label: &str) -> io::Result<File> {
+pub fn test_log(
+    data: &Path,
+    ws: &Path,
+    invocation_id: &str,
+    label: &str,
+) -> io::Result<(File, bool)> {
     let (dir, _) = attempt_dir(data, ws, invocation_id, false).map_err(io::Error::from)?;
-    dir.child("test_logs", false)?
-        .artifact(&super::test_log_name(label))
+    let logs = dir.child("test_logs", false)?;
+    match logs.artifact(&super::test_log_name(label, false)) {
+        Ok(file) => Ok((file, false)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            Ok((logs.artifact(&super::test_log_name(label, true))?, true))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Snapshot the current receipt and its checked FD before doing any parsing.

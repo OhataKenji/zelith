@@ -501,15 +501,15 @@ fn save_test_log(entry: Option<(&str, &str)>, dir: &Dir, used: &mut usize) {
 
 fn write_test_log_file(label: &str, uri: &str, dir: &Dir, cap: usize) -> io::Result<usize> {
     let logs_dir = dir.child("test_logs", true)?;
-    let name = super::test_log_name(label);
-    if logs_dir.exists(&name)? {
+    if logs_dir.exists(&super::test_log_name(label, false))?
+        || logs_dir.exists(&super::test_log_name(label, true))?
+    {
         return Ok(0);
     }
-    let (text, original_size) = read_local_test_log(uri, cap)?;
+    let (text, truncated) = read_local_test_log(uri, cap)?;
+    let name = super::test_log_name(label, truncated);
     let tmp = format!("{name}.tmp");
     let mut encoder = Encoder::new(BufWriter::new(logs_dir.file(&tmp, true)?), 0)?;
-    // The decompressed log starts with the original size, or zero if complete.
-    encoder.write_all(&original_size.unwrap_or(0).to_le_bytes())?;
     encoder.write_all(text.as_bytes())?;
     encoder.finish()?.flush()?;
     logs_dir.rename(&tmp, &name)?;
@@ -536,51 +536,28 @@ fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
     Ok((file, metadata.len()))
 }
 
-fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<(String, Option<u64>)> {
+fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<(String, bool)> {
     let (mut source, len) = open_local_artifact(uri)?;
     let limit = max_bytes as u64;
-    let clipped = len > limit;
-    if clipped {
-        source.seek(SeekFrom::Start(len - limit - 1))?;
+    let mut truncated = len > limit;
+    if truncated {
+        source.seek(SeekFrom::End(-(limit as i64)))?;
     }
     let mut bytes = Vec::new();
-    source
-        .take(limit + u64::from(clipped))
-        .read_to_end(&mut bytes)?;
-    let start = if clipped && !bytes.is_empty() {
-        line_start_at_or_after(&bytes, 1)
-    } else {
-        0
-    };
-    let text = String::from_utf8_lossy(&bytes[start..]);
-    let excess = text.len().saturating_sub(max_bytes);
-    let start = line_start_at_or_after(text.as_bytes(), excess);
-    Ok((
-        text[start..].to_owned(),
-        (clipped || excess > 0).then_some(len),
-    ))
-}
-
-fn line_start_at_or_after(bytes: &[u8], offset: usize) -> usize {
-    if offset == 0 {
-        return 0;
+    source.take(limit).read_to_end(&mut bytes)?;
+    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    if text.len() > max_bytes {
+        truncated = true;
     }
-    if bytes[offset - 1] == b'\n' {
-        return offset;
-    }
-    let after_break = if bytes[offset - 1] == b'\r' {
-        offset
-    } else {
-        let Some(newline) = bytes[offset..]
+    if truncated {
+        let floor = text.len().saturating_sub(max_bytes);
+        let start = text.as_bytes()[floor..]
             .iter()
-            .position(|&byte| matches!(byte, b'\r' | b'\n'))
-        else {
-            return bytes.len();
-        };
-        offset + newline + 1
-    };
-    after_break
-        + usize::from(bytes[after_break - 1] == b'\r' && bytes.get(after_break) == Some(&b'\n'))
+            .position(|&b| b == b'\n')
+            .map_or(text.len(), |i| floor + i + 1);
+        text.drain(..start);
+    }
+    Ok((text, truncated))
 }
 
 /// Copy the local gzip referenced by BEP; readers wait for receipt completion.
@@ -1363,50 +1340,38 @@ mod tests {
         let path = f
             .data
             .join("tlogs/test_logs")
-            .join(super::super::test_log_name("//pkg:fail"));
+            .join(super::super::test_log_name("//pkg:fail", false));
         let raw = std::fs::read(path).unwrap();
-        let decoded = zstd::stream::decode_all(raw.as_slice()).unwrap();
-        let (original_size, decoded) = decoded.split_at(size_of::<u64>());
-        assert_eq!(original_size, &0u64.to_le_bytes());
-        let decoded = String::from_utf8(decoded.to_vec()).unwrap();
+        let decoded = String::from_utf8(zstd::stream::decode_all(raw.as_slice()).unwrap()).unwrap();
         assert_eq!(decoded, "FAIL: boom\n");
         assert_eq!(used, "FAIL: boom\n".len());
     }
 
     #[test]
-    fn test_log_budget_clipping_records_original_size_and_keeps_line_boundaries() {
+    fn test_log_truncation_marks_file_and_starts_at_line_boundary() {
         let f = Fixture::new();
         let src = f.root.join("test.log");
         let text = "first\r\nlast\n";
         std::fs::write(&src, text).unwrap();
         let uri = Url::from_file_path(&src).unwrap().to_string();
         let dir = Dir::root(&f.data).unwrap().child("tlogs", true).unwrap();
-        let mut used = TEST_LOGS_TOTAL_LIMIT - 6;
+        let mut used = TEST_LOGS_TOTAL_LIMIT - 8;
         save_test_log(Some(("//pkg:fail", &uri)), &dir, &mut used);
 
         let path = f
             .data
             .join("tlogs/test_logs")
-            .join(super::super::test_log_name("//pkg:fail"));
+            .join(super::super::test_log_name("//pkg:fail", true));
         let raw = std::fs::File::open(path).unwrap();
-        let decoded = zstd::stream::decode_all(raw).unwrap();
-        let (original_size, tail) = decoded.split_at(size_of::<u64>());
-        assert_eq!(original_size, &(text.len() as u64).to_le_bytes());
-        assert_eq!(tail, b"last\n");
-        assert_eq!(used, TEST_LOGS_TOTAL_LIMIT - 1);
+        let decoded = String::from_utf8(zstd::stream::decode_all(raw).unwrap()).unwrap();
+        assert_eq!(decoded, "last\n");
+        assert_eq!(used, TEST_LOGS_TOTAL_LIMIT - 3);
 
         assert_eq!(
             read_local_test_log(&uri, text.len()).unwrap(),
-            (text.into(), None)
+            (text.into(), false)
         );
-        assert_eq!(
-            read_local_test_log(&uri, 5).unwrap(),
-            ("last\n".into(), Some(text.len() as u64))
-        );
-        assert_eq!(
-            read_local_test_log(&uri, 4).unwrap(),
-            (String::new(), Some(text.len() as u64))
-        );
+        assert_eq!(read_local_test_log(&uri, 4).unwrap(), (String::new(), true));
     }
 
     fn ingest_metrics(

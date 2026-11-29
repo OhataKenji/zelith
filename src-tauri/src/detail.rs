@@ -125,30 +125,25 @@ pub fn invocation_test_log(
     label: &str,
 ) -> io::Result<Section<String>> {
     store::read_record(data, workspace, id)?;
-    let file = match store::test_log(data, workspace, id, label) {
+    let (file, truncated) = match store::test_log(data, workspace, id, label) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Section::Missing),
         Err(error) => {
             return Ok(Section::ReadError {
                 note: error.to_string(),
             });
         }
-        Ok(file) => file,
+        Ok(entry) => entry,
     };
     let mut decoder = match zstd::stream::read::Decoder::new(file) {
-        Ok(decoder) => decoder,
+        Ok(decoder) => decoder.take(store::events::TEST_LOG_LIMIT as u64 + 1),
         Err(error) => {
             return Ok(Section::ParseError {
                 note: error.to_string(),
             });
         }
     };
-    let mut original_size = [0; size_of::<u64>()];
     let mut bytes = Vec::new();
-    if let Err(error) = decoder.read_exact(&mut original_size).and_then(|()| {
-        decoder
-            .take(store::events::TEST_LOG_LIMIT as u64 + 1)
-            .read_to_end(&mut bytes)
-    }) {
+    if let Err(error) = decoder.read_to_end(&mut bytes) {
         return Ok(Section::ParseError {
             note: error.to_string(),
         });
@@ -158,41 +153,11 @@ pub fn invocation_test_log(
             note: "saved test log exceeds size limit".to_string(),
         });
     }
-    let data = String::from_utf8_lossy(&bytes).into_owned();
-    let original_size = u64::from_le_bytes(original_size);
-    if original_size == 0 {
-        return Ok(Section::Ok { data });
-    }
-    let original_size = format_test_log_size(original_size);
-    let note = if data.is_empty() {
-        format!("Test log truncated: no complete lines fit (original size: {original_size}).")
-    } else {
-        format!(
-            "Test log truncated: showing last {} of {original_size}.",
-            format_test_log_size(data.len() as u64)
-        )
-    };
-    Ok(Section::Incomplete { data, note })
-}
-
-fn format_test_log_size(bytes: u64) -> String {
-    const MIB: u64 = 1024 * 1024;
-    if bytes >= MIB {
-        return format!("{:.1} MiB", bytes as f64 / MIB as f64);
-    }
-    if bytes == 1 {
-        return "1 byte".into();
-    }
-    let digits = bytes.to_string();
-    let mut grouped = String::new();
-    for (index, digit) in digits.char_indices() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    grouped.push_str(" bytes");
-    grouped
+    Ok(observation(
+        String::from_utf8_lossy(&bytes).into_owned(),
+        truncated,
+        "Test log truncated; showing the tail",
+    ))
 }
 
 #[cfg(test)]
@@ -300,14 +265,8 @@ mod tests {
         let logs_dir = f.dir().join("attempt/1/test_logs");
         fs::create_dir_all(&logs_dir).unwrap();
         fs::write(
-            logs_dir.join(store::test_log_name("//pkg:fail_test")),
-            zstd::stream::encode_all(
-                0u64.to_le_bytes()
-                    .as_slice()
-                    .chain(b"FAIL: boom\n".as_slice()),
-                0,
-            )
-            .unwrap(),
+            logs_dir.join(store::test_log_name("//pkg:fail_test", false)),
+            zstd::stream::encode_all(b"FAIL: boom\n".as_slice(), 0).unwrap(),
         )
         .unwrap();
 
@@ -362,19 +321,7 @@ mod tests {
         assert!(matches!(
             invocation_test_log(&f.data, &f.ws, id, label).unwrap(),
             Section::Incomplete { data, note }
-                if data == "FAIL: boom\n"
-                    && note == "Test log truncated: showing last 11 bytes of 16.5 MiB."
+                if data == "FAIL: boom\n" && note == "Test log truncated; showing the tail"
         ));
-    }
-
-    #[test]
-    fn test_log_sizes_use_mib_or_grouped_bytes() {
-        assert_eq!(format_test_log_size(0), "0 bytes");
-        assert_eq!(format_test_log_size(1), "1 byte");
-        assert_eq!(format_test_log_size(1_024), "1,024 bytes");
-        assert_eq!(format_test_log_size(1_048_575), "1,048,575 bytes");
-        assert_eq!(format_test_log_size(1_048_576), "1.0 MiB");
-        assert_eq!(format_test_log_size(16_777_216), "16.0 MiB");
-        assert_eq!(format_test_log_size(17_300_000), "16.5 MiB");
     }
 }
