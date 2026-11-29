@@ -118,75 +118,73 @@
   });
 </script>
 
-<div class="compare-scroll">
-  <table class="compare-table" aria-label="Invocation comparison">
-    <thead>
-      <tr>
-        <td class="compare-item-head"></td>
-        <th scope="col" class="compare-side-head">
-          Current invocation
-          {#if leftLoading}
-            <p class="compare-status" role="status">Loading…</p>
-          {:else if leftError}
-            <p class="field-error">{leftError}</p>
-          {:else if leftActive}
-            <p class="compare-status">
-              Comparison is available after the invocation finishes.
-            </p>
-          {/if}
-          {#if left && left.bep.status !== "ok"}
-            <Notice tone={sectionNoticeTone(left.bep)}>{sectionMessage(left.bep)}</Notice>
-          {/if}
-        </th>
-        <th scope="col" class="compare-side-head">
-          <form class="compare-form" onsubmit={submit}>
-            <label for="compare-invocation-id">Comparison invocation</label>
-            <SearchInput
-              id="compare-invocation-id"
-              class="input compare-id-input"
-              index={historyCandidates.index}
-              value={input}
-              oninput={handleInput}
-              onfocus={(e: FocusEvent & { currentTarget: HTMLInputElement }) =>
-                e.currentTarget.select()}
-              disabled={comparison.kind === "loading" || !leftReady}
-              placeholder="Search recent builds or paste invocation ID…"
-            />
-          </form>
-          {#if comparison.kind === "loading"}
-            <p class="compare-status" role="status">Loading…</p>
-          {:else if comparison.kind === "failed" && comparison.error}
-            <Notice tone="error">{comparison.error}</Notice>
-          {/if}
-          {#if rightActive}
-            <p class="compare-status">
-              Comparison is available after the invocation finishes.
-            </p>
-          {/if}
-          {#if right && right.bep.status !== "ok"}
-            <Notice tone={sectionNoticeTone(right.bep)}>{sectionMessage(right.bep)}</Notice>
-          {/if}
-        </th>
+<table class="compare-table" aria-label="Invocation comparison">
+  <thead>
+    <tr>
+      <td class="compare-item-head"></td>
+      <th scope="col" class="compare-side-head">
+        Current invocation
+        {#if leftLoading}
+          <p class="compare-status" role="status">Loading…</p>
+        {:else if leftError}
+          <p class="field-error">{leftError}</p>
+        {:else if leftActive}
+          <p class="compare-status">
+            Comparison is available after the invocation finishes.
+          </p>
+        {/if}
+        {#if left && left.bep.status !== "ok"}
+          <Notice tone={sectionNoticeTone(left.bep)}>{sectionMessage(left.bep)}</Notice>
+        {/if}
+      </th>
+      <th scope="col" class="compare-side-head">
+        <form class="compare-form" onsubmit={submit}>
+          <label for="compare-invocation-id">Comparison invocation</label>
+          <SearchInput
+            id="compare-invocation-id"
+            class="input compare-id-input"
+            index={historyCandidates.index}
+            value={input}
+            oninput={handleInput}
+            onfocus={(e: FocusEvent & { currentTarget: HTMLInputElement }) =>
+              e.currentTarget.select()}
+            disabled={comparison.kind === "loading" || !leftReady}
+            placeholder="Search recent builds or paste invocation ID…"
+          />
+        </form>
+        {#if comparison.kind === "loading"}
+          <p class="compare-status" role="status">Loading…</p>
+        {:else if comparison.kind === "failed" && comparison.error}
+          <Notice tone="error">{comparison.error}</Notice>
+        {/if}
+        {#if rightActive}
+          <p class="compare-status">
+            Comparison is available after the invocation finishes.
+          </p>
+        {/if}
+        {#if right && right.bep.status !== "ok"}
+          <Notice tone={sectionNoticeTone(right.bep)}>{sectionMessage(right.bep)}</Notice>
+        {/if}
+      </th>
+    </tr>
+  </thead>
+  <tbody>
+    {#each rows as compareRow (compareRow.label)}
+      <tr class:compare-changed={compareRow.status === "changed"}>
+        <th scope="row" class="compare-item">{compareRow.label}</th>
+        <td class="compare-value"
+          ><code
+            >{#each compareRow.leftParts as part}{#if part.changed}<del class="compare-removed"
+                >{part.text}</del
+              >{:else}{part.text}{/if}{/each}</code
+          ></td>
+        <td class="compare-value"
+          ><code
+            >{#each compareRow.rightParts as part}{#if part.changed}<ins class="compare-added"
+                >{part.text}</ins
+              >{:else}{part.text}{/if}{/each}</code
+          ></td>
       </tr>
-    </thead>
-    <tbody>
-      {#each rows as compareRow (compareRow.label)}
-        <tr class:compare-changed={compareRow.status === "changed"}>
-          <th scope="row" class="compare-item">{compareRow.label}</th>
-          <td class="compare-value"
-            ><code
-              >{#each compareRow.leftParts as part}{#if part.changed}<del class="compare-removed"
-                  >{part.text}</del
-                >{:else}{part.text}{/if}{/each}</code
-            ></td>
-          <td class="compare-value"
-            ><code
-              >{#each compareRow.rightParts as part}{#if part.changed}<ins class="compare-added"
-                  >{part.text}</ins
-                >{:else}{part.text}{/if}{/each}</code
-            ></td>
-        </tr>
-      {/each}
-    </tbody>
-  </table>
-</div>
+    {/each}
+  </tbody>
+</table>
