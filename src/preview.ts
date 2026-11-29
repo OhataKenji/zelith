@@ -15,6 +15,7 @@ import type {
   InvocationRecord,
   ModulesSnapshot,
   OwnedInvocation,
+  Section,
   Target,
   TargetAction,
   TargetActions,
@@ -41,6 +42,7 @@ interface CapturedInvocation {
   };
   log: string;
   bep: Bep;
+  testLogs?: Record<string, Section<string>>;
 }
 
 /** The captured workspace: real `bazel query`/`mod graph`/`aquery`/`cquery`
@@ -59,6 +61,33 @@ interface WorkspaceCapture {
 
 const WORKSPACE = "/demo/parcel-desk";
 const history: CapturedInvocation[] = JSON.parse(historyRaw);
+const captured = new Map(history.map((h) => [h.record.id, h]));
+const failedTest = "//dispatch:quote_contract_test";
+const failedTestTail =
+  "Checking contract quote for parcel 42\nExpected: 1299 cents\nActual: 1499 cents\nFAIL: quote differs from the contract rate\n";
+history.push({
+  record: {
+    id: "00000000-0000-4000-8000-000000000004",
+    cmd: "test",
+    pattern: failedTest,
+    startedAt: 25000,
+    finishedAt: 28000,
+    exitCode: 3,
+  },
+  log: `${failedTest} FAILED\n`,
+  bep: {
+    targets: [{ label: failedTest, ok: true }],
+    tests: [{ label: failedTest, status: "FAILED" }],
+    truncated: false,
+  },
+  testLogs: {
+    [failedTest]: {
+      status: "incomplete",
+      data: failedTestTail,
+      note: `Test log truncated: showing ${failedTestTail.length} bytes from the end (original size: 17300000 bytes).`,
+    },
+  },
+});
 const capture: WorkspaceCapture = JSON.parse(workspaceRaw);
 const queries: QueryPreset[] = JSON.parse(queriesRaw);
 const NOW = Date.now();
@@ -79,7 +108,7 @@ const records: PreviewRecord[] = history
     finishedAt: r.finishedAt + shift,
   }))
   .toSorted((a, b) => b.startedAt - a.startedAt);
-const captured = new Map(history.map((h) => [h.record.id, h]));
+const invocationDetails = new Map(history.map((h) => [h.record.id, h]));
 
 type AnalyticsSample = Pick<
   PreviewRecord,
@@ -143,7 +172,7 @@ function sampleAnalyticsActivity(
 // Deterministic synthetic rows for the Analytics chart only; History and
 // Timing keep serving just the captured invocations.
 const analyticsSamples = sampleAnalyticsActivity(
-  history.map(({ record }) => record),
+  [...captured.values()].map(({ record }) => record),
   WORKSPACE,
   NOW,
 );
@@ -223,7 +252,7 @@ function writeConsole(workspace: string, id: string, data: unknown) {
 function getInvocation(workspace: string, id: unknown) {
   const record = records.find((inv) => inv.id === id && inv.workspace === workspace);
   if (!record) throw new Error("Preview invocation not found");
-  const item = captured.get(record.id);
+  const item = invocationDetails.get(record.id);
   return {
     record,
     log: item ? { status: "ok" as const, data: item.log } : { status: "missing" as const },
@@ -568,7 +597,10 @@ export function installPreview() {
       const record = records.find((inv) => inv.id === payload?.id && inv.workspace === workspace);
       if (!record) throw new Error("Preview invocation not found");
       const label = String(payload?.label ?? "");
-      const test = captured.get(record.id)?.bep.tests.find((entry) => entry.label === label);
+      const item = invocationDetails.get(record.id);
+      const savedLog = item?.testLogs?.[label];
+      if (savedLog) return savedLog;
+      const test = item?.bep.tests.find((entry) => entry.label === label);
       if (!test) return { status: "missing" as const };
       return {
         status: "ok" as const,

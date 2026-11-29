@@ -49,6 +49,18 @@ test("LogPanel displays the available log and its section status", async (t) => 
       assert.match(html, /aria-label="Invocation output"/);
     });
 
+    await t.test("a truncated test log shows its warning above the retained tail", () => {
+      const html = output({
+        status: "incomplete",
+        data: "FAIL: boom",
+        note: "Test log truncated: showing 10 bytes from the end (original size: 17300000 bytes).",
+      });
+      assert.match(
+        html,
+        /class="notice notice--warning" role="status".*Test log truncated: showing 10 bytes from the end \(original size: 17300000 bytes\)\.[\s\S]*FAIL: boom/,
+      );
+    });
+
     await t.test("complete logs have no warning", () => {
       const html = output({ status: "ok", data: "complete output" });
       assert.match(html, /complete output/);

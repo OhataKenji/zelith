@@ -135,15 +135,20 @@ pub fn invocation_test_log(
         Ok(file) => file,
     };
     let mut decoder = match zstd::stream::read::Decoder::new(file) {
-        Ok(decoder) => decoder.take(store::events::TEST_LOG_LIMIT as u64 + 1),
+        Ok(decoder) => decoder,
         Err(error) => {
             return Ok(Section::ParseError {
                 note: error.to_string(),
             });
         }
     };
+    let mut original_size = [0; size_of::<u64>()];
     let mut bytes = Vec::new();
-    if let Err(error) = decoder.read_to_end(&mut bytes) {
+    if let Err(error) = decoder.read_exact(&mut original_size).and_then(|()| {
+        decoder
+            .take(store::events::TEST_LOG_LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)
+    }) {
         return Ok(Section::ParseError {
             note: error.to_string(),
         });
@@ -153,14 +158,26 @@ pub fn invocation_test_log(
             note: "saved test log exceeds size limit".to_string(),
         });
     }
-    Ok(Section::Ok {
-        data: String::from_utf8_lossy(&bytes).into_owned(),
-    })
+    let data = String::from_utf8_lossy(&bytes).into_owned();
+    let original_size = u64::from_le_bytes(original_size);
+    if original_size == 0 {
+        return Ok(Section::Ok { data });
+    }
+    let note = if data.is_empty() {
+        format!("Test log truncated: no complete lines fit (original size: {original_size} bytes).")
+    } else {
+        format!(
+            "Test log truncated: showing {} bytes from the end (original size: {original_size} bytes).",
+            data.len()
+        )
+    };
+    Ok(Section::Incomplete { data, note })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::bep as wire;
     use crate::store::events::test_support::Fixture;
     use std::fs;
     #[test]
@@ -263,7 +280,13 @@ mod tests {
         fs::create_dir_all(&logs_dir).unwrap();
         fs::write(
             logs_dir.join(store::test_log_name("//pkg:fail_test")),
-            zstd::stream::encode_all(b"FAIL: boom\n".as_slice(), 0).unwrap(),
+            zstd::stream::encode_all(
+                0u64.to_le_bytes()
+                    .as_slice()
+                    .chain(b"FAIL: boom\n".as_slice()),
+                0,
+            )
+            .unwrap(),
         )
         .unwrap();
 
@@ -274,6 +297,54 @@ mod tests {
         assert!(matches!(
             invocation_test_log(&f.data, &f.ws, id, "//pkg:missing").unwrap(),
             Section::Missing
+        ));
+    }
+
+    #[test]
+    fn invocation_test_log_reports_truncation_and_returns_the_tail() {
+        let f = Fixture::new();
+        let label = "//pkg:fail_test";
+        let source = f.root.join("test.log");
+        let mut contents = vec![b'x'; store::events::TEST_LOG_LIMIT];
+        contents.extend_from_slice(b"\nFAIL: boom\n");
+        fs::write(&source, &contents).unwrap();
+        let mut receipt = store::events::Receipt::begin(&f.data, &f.stream).unwrap();
+        receipt.append(&f.ordered(1, f.started())).unwrap();
+        let summary = wire::BuildEvent {
+            id: Some(wire::BuildEventId {
+                id: Some(wire::build_event_id::Id::TestSummary(
+                    wire::build_event_id::TestSummaryId {
+                        label: label.into(),
+                        ..Default::default()
+                    },
+                )),
+            }),
+            payload: Some(wire::build_event::Payload::TestSummary(wire::TestSummary {
+                overall_status: wire::TestStatus::Failed as i32,
+                failed: vec![wire::File {
+                    file: Some(wire::file::File::Uri(
+                        url::Url::from_file_path(&source).unwrap().to_string(),
+                    )),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        receipt.append(&f.ordered(2, summary)).unwrap();
+        receipt.append(&f.ordered(3, f.finished())).unwrap();
+        receipt.finish().unwrap();
+        fs::remove_file(&source).unwrap();
+
+        let id = &f.stream.invocation_id;
+        assert!(matches!(
+            invocation_test_log(&f.data, &f.ws, id, label).unwrap(),
+            Section::Incomplete { data, note }
+                if data == "FAIL: boom\n"
+                    && note == format!(
+                        "Test log truncated: showing 11 bytes from the end (original size: {} bytes).",
+                        contents.len()
+                    )
         ));
     }
 }

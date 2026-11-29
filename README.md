@@ -81,6 +81,8 @@ Use the visual query builder to write `query`, `cquery`, and `aquery` expression
 
 Follow builds across worktrees. If you started a build in Zelith, you can stop it from any worktree. After a run, check its logs and test results. Use **Timing** to see what took time or **Compare** to see which flags changed between runs.
 
+Open **View log** next to a failed test to see its saved output. Zelith saves up to 16 MiB per test log and 64 MiB per invocation. If a saved log is truncated, the viewer shows a notice and starts the retained tail at a line boundary.
+
 ![A rate_server build with a nine-second phase selected on the main thread](docs/screenshots/history-timing.png)
 
 ### Analytics
