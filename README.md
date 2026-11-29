@@ -29,7 +29,7 @@
 
 Choose a package from [GitHub Releases](https://github.com/OhataKenji/zelith/releases):
 
-- macOS (Apple Silicon): `.app.tar.gz` (extract and move `Zelith.app` to Applications)
+- macOS (Apple Silicon): DMG
 - Linux (x86_64 or ARM64): AppImage or `.deb`
 
 #### Option 2: Build from source
