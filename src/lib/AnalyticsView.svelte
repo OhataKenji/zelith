@@ -48,7 +48,7 @@
     Math.max(1, ...(data?.days.map((d) => d.p95Ms) ?? [])),
   );
   const maxPhase = $derived(
-    Math.max(1, ...(data?.days.map((d) => d.analysisMs + d.executionMs) ?? [])),
+    Math.max(1, ...(data?.days.map((d) => Math.max(d.analysisMs, d.executionMs)) ?? [])),
   );
   const maxSpawns = $derived(
     Math.max(1, ...(data?.days.map((d) => d.spawnTotal) ?? [])),
@@ -132,10 +132,13 @@
       total: () => `${fmtMs(day.totalMs)}${progress}`,
       duration: () =>
         day.timed ? `p50 ${fmtMs(day.p50Ms)}, p95 ${fmtMs(day.p95Ms)}` : "no timed invocations",
-      phase: () =>
-        day.analysisMs > 0 || day.executionMs > 0
-          ? `avg analysis ${fmtMs(day.analysisMs)}, avg execution ${fmtMs(day.executionMs)}`
-          : "no phase metrics",
+      phase: () => {
+        const parts = [
+          day.analysisMs > 0 ? `avg analysis ${fmtMs(day.analysisMs)}` : null,
+          day.executionMs > 0 ? `avg execution ${fmtMs(day.executionMs)}` : null,
+        ].filter(Boolean);
+        return parts.length > 0 ? parts.join(", ") : "no phase metrics";
+      },
       cache: () => {
         if (day.spawnTotal <= 0) return "no spawn metrics";
         const rate = Math.round((day.spawnCacheHits / day.spawnTotal) * 100);
@@ -147,33 +150,22 @@
   }
 </script>
 
-{#snippet stackedBars(
-  days: AnalyticsDay[],
+{#snippet lineSeries(
+  values: Array<number | null>,
   maxVal: number,
-  bottom: (d: AnalyticsDay) => number,
-  top: (d: AnalyticsDay) => number,
-  bottomClass: string,
-  topClass: string,
+  lineClass: string,
+  dotClass: string,
 )}
-  {#each days as day, index}
-    {@const botH = (bottom(day) / maxVal) * PLOT.height}
-    {@const topH = (top(day) / maxVal) * PLOT.height}
-    {#if botH > 0}
-      <rect
-        class={bottomClass}
-        x={PLOT.left + index * step}
-        y={PLOT.baseline - botH}
-        width={Math.max(1, step - 3)}
-        height={botH}
-      />
-    {/if}
-    {#if topH > 0}
-      <rect
-        class={topClass}
-        x={PLOT.left + index * step}
-        y={PLOT.baseline - botH - topH}
-        width={Math.max(1, step - 3)}
-        height={topH}
+  {#each segments(values, maxVal, step) as points}
+    <polyline class={lineClass} {points} />
+  {/each}
+  {#each values as value, index}
+    {#if value !== null}
+      <circle
+        class={dotClass}
+        cx={PLOT.left + index * step + step / 2}
+        cy={PLOT.baseline - (value / maxVal) * PLOT.height}
+        r="2.5"
       />
     {/if}
   {/each}
@@ -375,36 +367,18 @@
       <h2>Duration</h2>
       <p class="dim">Per-day invocation duration percentiles</p>
       {#snippet durationChart()}
-        {#each segments(
+        {@render lineSeries(
           data.days.map((d) => (d.timed ? d.p95Ms : null)),
           maxP95,
-          step,
-        ) as points}
-          <polyline class="line-p95" {points} />
-        {/each}
-        {#each segments(
+          "line-p95",
+          "dot-p95",
+        )}
+        {@render lineSeries(
           data.days.map((d) => (d.timed ? d.p50Ms : null)),
           maxP95,
-          step,
-        ) as points}
-          <polyline class="line-p50" {points} />
-        {/each}
-        {#each data.days as day, index}
-          {#if day.timed}
-            <circle
-              class="dot-p95"
-              cx={PLOT.left + index * step + step / 2}
-              cy={PLOT.baseline - (day.p95Ms / maxP95) * PLOT.height}
-              r="2.5"
-            />
-            <circle
-              class="dot-p50"
-              cx={PLOT.left + index * step + step / 2}
-              cy={PLOT.baseline - (day.p50Ms / maxP95) * PLOT.height}
-              r="2.5"
-            />
-          {/if}
-        {/each}
+          "line-p50",
+          "dot-p50",
+        )}
       {/snippet}
       {@render chartSvg("Per-day invocation duration percentiles", fmtMs(maxP95), "0", "duration", durationChart)}
       <p class="legend">
@@ -415,15 +389,19 @@
     {#if hasPhaseData}
       <section>
         <h2>Phase duration</h2>
-        <p class="dim">Average analysis vs execution phase time per invocation</p>
+        <p class="dim">Average analysis and execution phase time (independent averages)</p>
         {#snippet phaseChart()}
-          {@render stackedBars(
-            data.days,
+          {@render lineSeries(
+            data.days.map((d) => (d.executionMs > 0 ? d.executionMs : null)),
             maxPhase,
-            (d) => d.executionMs,
-            (d) => d.analysisMs,
-            "bar-execution",
-            "bar-analysis",
+            "line-execution",
+            "dot-execution",
+          )}
+          {@render lineSeries(
+            data.days.map((d) => (d.analysisMs > 0 ? d.analysisMs : null)),
+            maxPhase,
+            "line-analysis",
+            "dot-analysis",
           )}
         {/snippet}
         {@render chartSvg("Phase duration per day", fmtMs(maxPhase), "0", "phase", phaseChart)}
@@ -438,14 +416,28 @@
         <h2>Spawn cache</h2>
         <p class="dim">Daily cached vs executed spawns</p>
         {#snippet cacheChart()}
-          {@render stackedBars(
-            data.days,
-            maxSpawns,
-            (d) => Math.min(d.spawnCacheHits, d.spawnTotal),
-            (d) => Math.max(0, d.spawnTotal - d.spawnCacheHits),
-            "bar-cached",
-            "bar-executed",
-          )}
+          {#each data.days as day, index}
+            {@const cachedH = (Math.min(day.spawnCacheHits, day.spawnTotal) / maxSpawns) * PLOT.height}
+            {@const execH = (Math.max(0, day.spawnTotal - day.spawnCacheHits) / maxSpawns) * PLOT.height}
+            {#if cachedH > 0}
+              <rect
+                class="bar-cached"
+                x={PLOT.left + index * step}
+                y={PLOT.baseline - cachedH}
+                width={Math.max(1, step - 3)}
+                height={cachedH}
+              />
+            {/if}
+            {#if execH > 0}
+              <rect
+                class="bar-executed"
+                x={PLOT.left + index * step}
+                y={PLOT.baseline - cachedH - execH}
+                width={Math.max(1, step - 3)}
+                height={execH}
+              />
+            {/if}
+          {/each}
         {/snippet}
         {@render chartSvg("Spawn cache per day", compactCount.format(maxSpawns), "0", "cache", cacheChart)}
         <p class="legend">
@@ -700,11 +692,24 @@
     outline: none;
   }
 
-  .bar-analysis {
+  .line-analysis {
+    fill: none;
+    stroke: var(--warning);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
+  }
+
+  .line-execution {
+    fill: none;
+    stroke: var(--chart-bar, #0891b2);
+    stroke-width: 2;
+  }
+
+  .dot-analysis {
     fill: var(--warning);
   }
 
-  .bar-execution {
+  .dot-execution {
     fill: var(--chart-bar, #0891b2);
   }
 
