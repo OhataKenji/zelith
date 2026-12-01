@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   formatOptions,
+  MISSING_FLAGS_NOTICE,
   quoteShellArgument,
+  rerunPrompt,
   stripZelithFlags,
 } from "../src/lib/invocation/options.ts";
 
@@ -50,5 +52,18 @@ test("strips only Zelith-injected flags while keeping user and external flags", 
       "--bes_timeout=5s",
       "--experimental_build_event_upload_strategy=local",
     ],
+  );
+});
+
+test("rerunPrompt distinguishes missing options from known-empty and user flags", () => {
+  assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: MISSING_FLAGS_NOTICE });
+  assert.deepEqual(rerunPrompt({ explicitCmdLine: [] }), { flags: "" });
+  assert.deepEqual(
+    rerunPrompt({ explicitCmdLine: ["--color=yes", "--curses=no", "--tool_tag=zelith"] }),
+    { flags: "" },
+  );
+  assert.deepEqual(
+    rerunPrompt({ explicitCmdLine: ["--color=yes", "--config=asan", "--test_env=FOO=bar baz"] }),
+    { flags: "--config=asan --test_env='FOO=bar baz'" },
   );
 });

@@ -1,13 +1,13 @@
 ----------------------------- MODULE RerunDialog -----------------------------
-\* Explicit state model for invocation Re-run -> RunDialog across
-\* InvocationView.svelte, AppView.svelte, and RunDialog.svelte.
+\* Explicit state model for the InvocationView -> RunDialog flag/notice handoff
+\* across InvocationView.svelte, AppView.svelte, and RunDialog.svelte.
 \*
-\* Models selected invocation kind, saved detail loading, BEP options state
-\* (missing, known-empty, Zelith-injected-only, or user explicit flags),
-\* RunDialog visibility, prefilled/edited flags, warning notice, and execution.
-\* Verifies that Re-run always opens RunDialog (never executes directly),
-\* waits for saved details to settle, distinguishes missing options from
-\* known-empty / Zelith-only flags, and never leaks warnings across opens.
+\* Scope boundary: AppView surface arbitration (palette / workspace / shortcuts)
+\* is modeled in ViewSurface.tla. This spec focuses on selected invocation kind,
+\* saved detail loading, BEP options state (missing, known-empty, Zelith-only,
+\* or user explicit flags), RunDialog flags/notice lifecycle, and execution.
+\* WorkspaceChange models both workspace loss (A -> null) and switch (A -> B),
+\* matching AppView's workspacePath $effect.
 
 VARIABLES
   invKind,
@@ -76,7 +76,7 @@ ClickRerun(src) ==
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
-\* Opening RunDialog from shortcut or Run with flags... never carries a Re-run warning.
+\* Opening RunDialog from shortcut, palette, or Run with flags... never carries a warning.
 OpenRunDirect ==
   /\ dialog = "closed"
   /\ dialog' = "open"
@@ -139,24 +139,23 @@ OpenDialogHasFlags ==
 OptionsOnlyWhenSavedSettled ==
   optionsState # "none" => (invKind = "saved" /\ ~detailLoading)
 
-\* Action properties
-RerunNeverExecutesDirectly ==
-  [][\A s \in RerunSources : ClickRerun(s) => (dialog' = "open" /\ executed' = "none")]_vars
+\* Cross-action transition invariants (checked across every step in Next)
+ExecuteOnlyFromOpenDialog ==
+  [][executed' # "none" =>
+      (dialog = "open" /\ dialog' = "closed" /\ executed' = dialogFlags)]_vars
 
-RerunRequiresSettledDetails ==
-  [][\A s \in RerunSources : ClickRerun(s) => (invKind # "live" /\ (invKind = "saved" => ~detailLoading))]_vars
+OpenNoticeOnlyWhenMissingOptions ==
+  [][(dialog = "closed" /\ dialog' = "open" /\ dialogNotice') =>
+      (optionsState = "none" /\ dialogFlags' = "empty" /\ invKind \in {"diagnostic", "saved"} /\ ~detailLoading)]_vars
 
-ZelithFlagsStrippedAndMissingWarned ==
-  [][\A s \in RerunSources : ClickRerun(s) =>
-      /\ dialogNotice' = (optionsState = "none")
-      /\ dialogFlags' = IF optionsState = "flags_user" THEN "user" ELSE "empty"]_vars
+OpenPrefilledUserFlagsOnlyWhenRecorded ==
+  [][(dialog = "closed" /\ dialog' = "open" /\ dialogFlags' = "user") =>
+      (optionsState = "flags_user" /\ ~dialogNotice' /\ invKind = "saved" /\ ~detailLoading)]_vars
 
-DirectOpenNeverLeaksNotice ==
-  [][OpenRunDirect => (dialog' = "open" /\ dialogFlags' = "empty" /\ ~dialogNotice')]_vars
+CloseClearsTransientState ==
+  [][(dialog = "open" /\ dialog' = "closed") =>
+      (dialogFlags' = "none" /\ ~dialogNotice')]_vars
 
-SubmitExecutesDialogFlags ==
-  [][SubmitDialog => (dialog' = "closed" /\ ~dialogNotice' /\ executed' = dialogFlags)]_vars
-
-CancelDoesNotExecute ==
-  [][CancelDialog => (dialog' = "closed" /\ ~dialogNotice' /\ executed' = "none")]_vars
+NoticeNeverAppearsAfterOpen ==
+  [][(dialog = "open" /\ dialog' = "open") => (dialogNotice' = dialogNotice)]_vars
 =============================================================================

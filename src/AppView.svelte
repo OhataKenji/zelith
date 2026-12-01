@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import {
     ArrowClockwise,
     ChartBar,
@@ -136,12 +137,17 @@
     }
   }
 
-  // A switch error belongs to the workspace it failed on: the next attempt or
-  // an actual workspace change clears it — unrelated state publishes do not.
+  // A workspace switch or loss clears workspace-scoped state and transient
+  // surfaces; an explicit workspace prompt keeps its path for the next attempt.
   const workspacePath = $derived(st?.workspace ?? null);
   $effect(() => {
     void workspacePath;
     switchError = null;
+    untrack(() => {
+      if (surface?.kind === "run" || surface?.kind === "palette") {
+        surface = null;
+      }
+    });
   });
 
   // A repeated ⌘O keeps the path already typed; explicit workspace picks
@@ -181,14 +187,6 @@
         break;
     }
   }
-
-  // Losing the workspace clears transient surfaces only; an explicit prompt
-  // keeps its chosen path for the next workspace.
-  $effect(() => {
-    if (st === null && (surface?.kind === "run" || surface?.kind === "palette")) {
-      surface = null;
-    }
-  });
 
   function onPaletteSelect(action: PaletteAction) {
     switch (action.kind) {

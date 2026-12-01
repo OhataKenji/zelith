@@ -18,11 +18,8 @@
   import PerfettoView from "./PerfettoView.svelte";
   import TargetsPanel from "./invocation/TargetsPanel.svelte";
   import { tabKeydown } from "./tabs";
-  import { formatOptions, stripZelithFlags } from "./invocation/options";
+  import { formatOptions, rerunPrompt } from "./invocation/options";
   import type { BazelCommand } from "./types";
-
-  const MISSING_FLAGS_NOTICE =
-    "Recorded flags are unavailable for this invocation. Review or enter flags before running.";
 
   let { view, reload, onstop, onrerun, onselecttarget, ontab, oncompare }: {
     view: SessionView;
@@ -40,10 +37,8 @@
   const detail = $derived(view.detail?.record.id === shown?.id ? view.detail : undefined);
   const bep = $derived(sectionData(detail?.bep));
   function triggerRerun(cmd: BazelCommand, pattern: string) {
-    const flags = bep?.options
-      ? formatOptions(stripZelithFlags(bep.options.explicitCmdLine))
-      : null;
-    onrerun?.(cmd, pattern, flags ?? "", flags === null ? MISSING_FLAGS_NOTICE : undefined);
+    const { flags, notice } = rerunPrompt(bep?.options);
+    onrerun?.(cmd, pattern, flags, notice);
   }
   // Target links navigate only when the shown record belongs to the
   // workspace whose snapshot is loaded.
