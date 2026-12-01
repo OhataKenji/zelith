@@ -77,17 +77,25 @@ test("command and outcome selection apply to both daily results and ranking", ()
   );
 });
 
-test("unknown outcomes and commands outside build and test are counted and filterable", () => {
+test("default command filter covers build/test/run while * and explicit cmds include others", () => {
   const records = [
     { cmd: "run", pattern: "//a/... //b/...", startedAt: NOW, exitCode: 0 },
     { cmd: "coverage", pattern: "", startedAt: NOW },
+    { cmd: "query", pattern: "//a/...", startedAt: NOW, exitCode: 0 },
   ];
-  const all = previewAnalytics(records, PERIOD, NOW);
-  assert.equal(all.days[0].count, 2);
+  const core = previewAnalytics(records, PERIOD, NOW);
+  assert.equal(core.days[0].count, 1);
+  assert.equal(core.days[0].ok, 1);
+  assert.equal(core.patterns.length, 1);
+  const all = previewAnalytics(records, { ...PERIOD, cmd: "*" }, NOW);
+  assert.equal(all.days[0].count, 3);
   assert.equal(all.days[0].unknown, 1);
-  assert.equal(all.patterns.length, 1);
+  assert.equal(all.patterns.length, 2);
   assert.equal(previewAnalytics(records, { ...PERIOD, cmd: "coverage" }, NOW).days[0].count, 1);
-  assert.equal(previewAnalytics(records, { ...PERIOD, outcome: "unknown" }, NOW).days[0].count, 1);
+  assert.equal(
+    previewAnalytics(records, { ...PERIOD, cmd: "*", outcome: "unknown" }, NOW).days[0].count,
+    1,
+  );
   assert.equal(previewAnalytics(records, { ...PERIOD, pattern: "//a/..." }, NOW).days[0].count, 0);
   assert.equal(
     previewAnalytics(records, { ...PERIOD, pattern: "//a/... //b/..." }, NOW).days[0].count,

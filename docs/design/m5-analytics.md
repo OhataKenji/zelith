@@ -19,7 +19,7 @@ flowchart LR
 
 ## 表示と操作
 
-- filterは期間(既定30日、1〜366日)、cmd、outcome(ok/failed/interrupted/unknown)、target pattern列(完全一致)。
+- filterは期間(既定30日、1〜366日)、cmd(既定は`build`/`test`/`run`、`*`で全command)、outcome(ok/failed/interrupted/unknown)、target pattern列(完全一致)。
 - 画面見出しは「Analytics」、グラフ見出しは「Invocations」「Total duration」「Duration」「Target patterns」とする。
 - Invocationsは日別件数をok/failed/interrupted/unknownの積み上げ棒で表示する。
 - Total durationは日別の合計実行時間、Durationは日別のp50/p95所要時間を表示する。
