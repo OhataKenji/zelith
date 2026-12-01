@@ -573,9 +573,8 @@ export function createSession(
   /** Claims History's first default-visible (`build`/`test`/`run`) row while unselected. */
   function claimFirstInvocation() {
     if (state.page !== "history" || state.selectedInvocationId !== null) return;
-    const rows = invocationRows(state);
     state.selectedInvocationId =
-      (rows.find((row) => isCoreCommand(row.record.cmd)) ?? rows[0])?.record.id ?? null;
+      invocationRows(state).find((row) => isCoreCommand(row.record.cmd))?.record.id ?? null;
   }
 
   function acceptHistory(ws: Workspace, result: InvocationHistory, selectedId: string | null) {
