@@ -1,127 +1,70 @@
 ---------------------------- MODULE ReleaseFlow ----------------------------
-\* Explicit state model for .github/workflows/release.yml:
-\* - create-draft: rejects already-published tags and creates one draft bound
-\*   to the dispatched commit SHA before any build job starts.
-\* - build-macos / build-linux: upload in parallel to that exact releaseId,
-\*   supporting job failures and "Re-run failed jobs".
-\* - macOS API key lifecycle: validates secrets before writing a fixed-path
-\*   .p8 file, and always() removes it on success, failure, or cancellation.
-EXTENDS FiniteSets, Naturals
+\* Explicit state model for the macOS App Store Connect .p8 key lifecycle in
+\* .github/workflows/release.yml (`publish-tauri` on macos-latest):
+\* - Validates all 6 APPLE_* secrets fail-fast before writing the key.
+\* - Writes the key to the fixed path $RUNNER_TEMP/apple-api-key.p8 with
+\*   umask 077 and exports APPLE_API_KEY_PATH via GITHUB_ENV.
+\* - Deletes the key file in an `if: always()` step on success, failure, or
+\*   cancellation.
+\* Draft release creation and asset upload are delegated to
+\* `tauri-apps/tauri-action` (single-job example workflow shape).
 
-CONSTANTS Jobs, Shas, DraftIds
-
-VARIABLES published, runSha, draftState, draftId, draftSha,
-          jobState, jobTarget,
-          secretsPresent, keyStep, keyFile, keyEnv
-
-vars == <<published, runSha, draftState, draftId, draftSha,
-          jobState, jobTarget,
-          secretsPresent, keyStep, keyFile, keyEnv>>
+VARIABLES secretsPresent, step, keyEnv, keyFile, built
+vars == <<secretsPresent, step, keyEnv, keyFile, built>>
 
 Init ==
-  /\ published \in BOOLEAN
-  /\ runSha \in Shas
-  /\ draftState = "pending"
-  /\ draftId = 0
-  /\ draftSha = "none"
-  /\ jobState = [j \in Jobs |-> "idle"]
-  /\ jobTarget = [j \in Jobs |-> 0]
   /\ secretsPresent \in BOOLEAN
-  /\ keyStep = "init"
-  /\ keyFile = "absent"
+  /\ step = "init"
   /\ keyEnv = FALSE
-
-\* --- create-draft job ---
-
-RejectPublishedTag ==
-  /\ draftState = "pending"
-  /\ published
-  /\ draftState' = "rejected"
-  /\ UNCHANGED <<published, runSha, draftId, draftSha,
-                 jobState, jobTarget,
-                 secretsPresent, keyStep, keyFile, keyEnv>>
-
-CreateDraft(d) ==
-  /\ draftState = "pending"
-  /\ ~published
-  /\ d \in DraftIds
-  /\ draftState' = "created"
-  /\ draftId' = d
-  /\ draftSha' = runSha
-  /\ UNCHANGED <<published, runSha, jobState, jobTarget,
-                 secretsPresent, keyStep, keyFile, keyEnv>>
-
-\* --- build-macos / build-linux jobs (needs: create-draft) ---
-
-UploadToDraft(j) ==
-  /\ draftState = "created"
-  /\ jobState[j] = "idle"
-  /\ (j = "macos" => keyStep = "building")
-  /\ jobState' = [jobState EXCEPT ![j] = "uploaded"]
-  /\ jobTarget' = [jobTarget EXCEPT ![j] = draftId]
-  /\ UNCHANGED <<published, runSha, draftState, draftId, draftSha,
-                 secretsPresent, keyStep, keyFile, keyEnv>>
-
-FailJob(j) ==
-  /\ draftState = "created"
-  /\ jobState[j] = "idle"
-  /\ jobState' = [jobState EXCEPT ![j] = "failed"]
-  /\ UNCHANGED <<published, runSha, draftState, draftId, draftSha,
-                 jobTarget, secretsPresent, keyStep, keyFile, keyEnv>>
-
-RerunFailedJob(j) ==
-  /\ draftState = "created"
-  /\ jobState[j] = "failed"
-  /\ jobState' = [jobState EXCEPT ![j] = "idle"]
-  /\ UNCHANGED <<published, runSha, draftState, draftId, draftSha,
-                 jobTarget, secretsPresent, keyStep, keyFile, keyEnv>>
-
-\* --- build-macos .p8 API key lifecycle ---
+  /\ keyFile = "absent"
+  /\ built = FALSE
 
 FailMissingSecrets ==
-  /\ draftState = "created"
-  /\ keyStep = "init"
+  /\ step = "init"
   /\ ~secretsPresent
-  /\ keyStep' = "cleaning"
-  /\ UNCHANGED <<published, runSha, draftState, draftId, draftSha,
-                 jobState, jobTarget, secretsPresent, keyFile, keyEnv>>
+  /\ step' = "cleaning"
+  /\ UNCHANGED <<secretsPresent, keyEnv, keyFile, built>>
 
-WriteApiKey ==
-  /\ draftState = "created"
-  /\ keyStep = "init"
+ExportKeyEnv ==
+  /\ step = "init"
   /\ secretsPresent
   /\ keyEnv' = TRUE
-  /\ keyFile' = "present"
-  /\ keyStep' = "building"
-  /\ UNCHANGED <<published, runSha, draftState, draftId, draftSha,
-                 jobState, jobTarget, secretsPresent>>
+  /\ step' = "env_set"
+  /\ UNCHANGED <<secretsPresent, keyFile, built>>
 
-EnterCleanup ==
-  /\ keyStep = "building"
-  /\ keyStep' = "cleaning"
-  /\ UNCHANGED <<published, runSha, draftState, draftId, draftSha,
-                 jobState, jobTarget, secretsPresent, keyFile, keyEnv>>
+WriteKeyFile ==
+  /\ step = "env_set"
+  /\ keyFile' = "present"
+  /\ step' = "building"
+  /\ UNCHANGED <<secretsPresent, keyEnv, built>>
+
+CompleteBuild ==
+  /\ step = "building"
+  /\ built' = TRUE
+  /\ step' = "cleaning"
+  /\ UNCHANGED <<secretsPresent, keyEnv, keyFile>>
+
+FailOrCancel ==
+  /\ step \in {"env_set", "building"}
+  /\ step' = "cleaning"
+  /\ UNCHANGED <<secretsPresent, keyEnv, keyFile, built>>
 
 FinishCleanup ==
-  /\ keyStep = "cleaning"
+  /\ step = "cleaning"
   /\ keyFile' = "absent"
-  /\ keyStep' = "done"
-  /\ UNCHANGED <<published, runSha, draftState, draftId, draftSha,
-                 jobState, jobTarget, secretsPresent, keyEnv>>
+  /\ step' = "done"
+  /\ UNCHANGED <<secretsPresent, keyEnv, built>>
 
 Quiescent ==
-  /\ \/ draftState = "rejected"
-     \/ (draftState = "created" /\ keyStep = "done" /\
-         \A j \in Jobs : jobState[j] \in {"uploaded", "failed"})
+  /\ step = "done"
   /\ UNCHANGED vars
 
 Next ==
-  \/ RejectPublishedTag
-  \/ \E d \in DraftIds : CreateDraft(d)
-  \/ \E j \in Jobs : UploadToDraft(j) \/ FailJob(j) \/ RerunFailedJob(j)
   \/ FailMissingSecrets
-  \/ WriteApiKey
-  \/ EnterCleanup
+  \/ ExportKeyEnv
+  \/ WriteKeyFile
+  \/ CompleteBuild
+  \/ FailOrCancel
   \/ FinishCleanup
   \/ Quiescent
 
@@ -132,27 +75,20 @@ Spec ==
 
 \* --- Safety invariants ---
 
-NoDraftForPublishedTag ==
-  published => draftState # "created"
-
-SingleDraftBoundToRunSha ==
-  draftState = "created" => (draftId \in DraftIds /\ draftSha = runSha)
-
-AllUploadsTargetRunDraft ==
-  \A j \in Jobs :
-    jobState[j] = "uploaded" => (draftState = "created" /\ jobTarget[j] = draftId)
-
-MacUploadRequiresSecrets ==
-  jobState["macos"] = "uploaded" => (secretsPresent /\ keyEnv)
+BuildRequiresSecretsAndKey ==
+  built => (secretsPresent /\ keyEnv)
 
 NoKeyWithoutSecrets ==
   ~secretsPresent => keyFile = "absent"
 
+KeyFileRequiresEnv ==
+  keyFile = "present" => keyEnv
+
 NoLeakedKeyAtDone ==
-  keyStep = "done" => keyFile = "absent"
+  step = "done" => keyFile = "absent"
 
 \* --- Liveness property ---
 
 CleanupAlwaysRemovesKey ==
-  (keyStep = "cleaning") ~> (keyStep = "done" /\ keyFile = "absent")
+  (step = "cleaning") ~> (step = "done" /\ keyFile = "absent")
 =============================================================================

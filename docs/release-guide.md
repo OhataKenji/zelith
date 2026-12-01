@@ -54,9 +54,9 @@ gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith < /path/to/AuthKey_XXXXX
    cargo update --manifest-path src-tauri/Cargo.toml --workspace
    ```
 
-3. `main` コミットの `CI` と `Build` が緑なのを確認し、`Actions → Release → Run workflow` を `main` で実行する（実行ごとに新しいドラフトを作成。公開済みタグは再使用不可）。
-4. macOS（署名済み DMG / 公証済みアプリ）と Linux 2 環境の成功を待つ（約 10 分）。失敗時は同じ実行で `Re-run failed jobs` を押す（同じドラフトへアップロードし直す）。
-5. 作成されたドラフト（`Zelith vX.Y.Z`）のタグ対象 SHA が実行コミットと一致するのを確認し、5 ファイルで[パッケージの確認](#パッケージの確認)を終えてから変更内容を追記し、`Publish release` を押す。
+3. `main` コミットの `CI` と `Build` が緑なのを確認し、`Actions → Release → Run workflow` を `main` で実行する。
+4. macOS（署名済み DMG / 公証済みアプリ）と Linux 2 環境の成功を待つ（約 10 分）。失敗時は同じ実行で `Re-run failed jobs` を押す。
+5. 作成されたドラフト（`Zelith vX.Y.Z`）のタグ対象 SHA が実行コミットと一致し、5 ファイルが揃っていることを確認したうえで[パッケージの確認](#パッケージの確認)を終えてから変更内容を追記し、`Publish release` を押す。
 
 完了の目安: GitHub Releases に公開済みリリースと 5 ファイルが表示されている。
 
