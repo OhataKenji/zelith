@@ -1,70 +1,51 @@
 ---------------------------- MODULE ReleaseFlow ----------------------------
 \* Explicit state model for the macOS App Store Connect .p8 key lifecycle in
 \* .github/workflows/release.yml (`publish-tauri` on macos-latest):
-\* - Validates all 6 APPLE_* secrets fail-fast before writing the key.
-\* - Writes the key to the fixed path $RUNNER_TEMP/apple-api-key.p8 with
-\*   umask 077 and exports APPLE_API_KEY_PATH via GITHUB_ENV.
-\* - Deletes the key file in an `if: always()` step on success, failure, or
-\*   cancellation.
-\* Draft release creation and asset upload are delegated to
-\* `tauri-apps/tauri-action` (single-job example workflow shape).
+\* - Exports APPLE_API_KEY_PATH via GITHUB_ENV before writing the key to the
+\*   fixed path $RUNNER_TEMP/apple-api-key.p8 with umask 077.
+\* - Runs tauri-action (which fails on empty APPLE_* env vars via
+\*   tauri-bundler's var_os checks) and deletes the key in an `if: always()`
+\*   step on success, failure, or cancellation.
 
-VARIABLES secretsPresent, step, keyEnv, keyFile, built
-vars == <<secretsPresent, step, keyEnv, keyFile, built>>
+VARIABLES step, keyEnv, keyFile
+vars == <<step, keyEnv, keyFile>>
 
 Init ==
-  /\ secretsPresent \in BOOLEAN
   /\ step = "init"
   /\ keyEnv = FALSE
   /\ keyFile = "absent"
-  /\ built = FALSE
-
-FailMissingSecrets ==
-  /\ step = "init"
-  /\ ~secretsPresent
-  /\ step' = "cleaning"
-  /\ UNCHANGED <<secretsPresent, keyEnv, keyFile, built>>
 
 ExportKeyEnv ==
   /\ step = "init"
-  /\ secretsPresent
   /\ keyEnv' = TRUE
   /\ step' = "env_set"
-  /\ UNCHANGED <<secretsPresent, keyFile, built>>
+  /\ UNCHANGED keyFile
 
 WriteKeyFile ==
   /\ step = "env_set"
   /\ keyFile' = "present"
   /\ step' = "building"
-  /\ UNCHANGED <<secretsPresent, keyEnv, built>>
+  /\ UNCHANGED keyEnv
 
-CompleteBuild ==
-  /\ step = "building"
-  /\ built' = TRUE
-  /\ step' = "cleaning"
-  /\ UNCHANGED <<secretsPresent, keyEnv, keyFile>>
-
-FailOrCancel ==
+FinishOrAbort ==
   /\ step \in {"env_set", "building"}
   /\ step' = "cleaning"
-  /\ UNCHANGED <<secretsPresent, keyEnv, keyFile, built>>
+  /\ UNCHANGED <<keyEnv, keyFile>>
 
 FinishCleanup ==
   /\ step = "cleaning"
   /\ keyFile' = "absent"
   /\ step' = "done"
-  /\ UNCHANGED <<secretsPresent, keyEnv, built>>
+  /\ UNCHANGED keyEnv
 
 Quiescent ==
   /\ step = "done"
   /\ UNCHANGED vars
 
 Next ==
-  \/ FailMissingSecrets
   \/ ExportKeyEnv
   \/ WriteKeyFile
-  \/ CompleteBuild
-  \/ FailOrCancel
+  \/ FinishOrAbort
   \/ FinishCleanup
   \/ Quiescent
 
@@ -74,12 +55,6 @@ Spec ==
   /\ WF_vars(FinishCleanup)
 
 \* --- Safety invariants ---
-
-BuildRequiresSecretsAndKey ==
-  built => (secretsPresent /\ keyEnv)
-
-NoKeyWithoutSecrets ==
-  ~secretsPresent => keyFile = "absent"
 
 KeyFileRequiresEnv ==
   keyFile = "present" => keyEnv
