@@ -31,7 +31,7 @@
     runningIds: readonly string[];
     history?: readonly InvocationRecord[];
     rememberedId?: string | null;
-    onremember?: (id: string) => void;
+    onremember?: (workspace: string, invocationId: string, targetId: string) => void;
     load?: (id: string) => Promise<InvocationDetail>;
   } = $props();
   const fetchDetail = $derived(
@@ -82,7 +82,7 @@
 
   async function loadComparison(rawId: string, remember: boolean) {
     const id = rawId.trim();
-    if (!id || !leftReady || comparison.kind === "loading" || comparison.kind === "disposed") {
+    if (!id || !leftReady || !left || comparison.kind === "loading" || comparison.kind === "disposed") {
       return;
     }
     if (runningIds.includes(id)) {
@@ -92,13 +92,15 @@
       };
       return;
     }
+    const ownerWorkspace = workspace;
+    const ownerId = left.record.id;
     const request = { kind: "loading" } as const;
     comparison = request;
     try {
       const detail = await fetchDetail(id);
       if (comparison === request) {
         comparison = { kind: "ready", right: { record: detail.record, bep: detail.bep } };
-        if (remember) onremember?.(detail.record.id);
+        if (remember) onremember?.(ownerWorkspace, ownerId, detail.record.id);
       }
     } catch (cause) {
       if (comparison === request) comparison = { kind: "failed", error: String(cause) };

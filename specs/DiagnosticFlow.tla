@@ -234,6 +234,15 @@ FinishRun(i) ==
   /\ running' = running \ {i}
   /\ UNCHANGED <<ws, page, selected, tab, detail, compare, compareTarget, compareRemember, remembered>>
 
+\* A late callback from a prior (workspace, invocation) arriving before unmount
+\* is rejected by session.setCompareTarget's active-owner guard.
+StaleCompareCallback(w, i, target) ==
+  /\ w \in Ws
+  /\ i \in Inv
+  /\ target \in Inv
+  /\ (w # ws \/ i # selected)
+  /\ UNCHANGED vars
+
 Next ==
   \/ \E w \in Ws : SwitchWorkspace(w)
   \/ \E p \in Pages : OpenPage(p)
@@ -247,6 +256,7 @@ Next ==
   \/ \E i \in Inv : StartCompare(i)
   \/ FinishCompare(TRUE)
   \/ FinishCompare(FALSE)
+  \/ \E w \in Ws, i \in Inv, target \in Inv : StaleCompareCallback(w, i, target)
   \/ \E i \in Inv : StartRun(i)
   \/ \E i \in Inv : FinishRun(i)
 
@@ -286,4 +296,9 @@ AutoCompareNeverOverridesRemembered ==
 
 FailurePreservesRemembered ==
   [][compare = "loading" /\ compare' = "failed" => remembered' = remembered]_vars
+
+OnlyActiveFinishUpdatesRemembered ==
+  [][remembered' # remembered =>
+      compare = "loading" /\ compare' = "ready" /\ compareRemember /\
+      page = "history" /\ tab = "compare" /\ selected # None]_vars
 =============================================================================

@@ -29,7 +29,7 @@
     onopenflags?: (cmd: BazelCommand, pattern: string, flags: string) => void;
     onselecttarget?: (label: string) => void;
     ontab?: (tab: InvocationTab) => void;
-    oncompare?: (targetId: string) => void;
+    oncompare?: (workspace: string, invocationId: string, targetId: string) => void;
   } = $props();
   const selected = $derived(view.invocation);
   const shown = $derived(selected ? (view.detail?.record ?? selected.record) : undefined);

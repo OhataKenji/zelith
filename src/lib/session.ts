@@ -810,11 +810,16 @@ export function createSession(
     publish();
   }
 
-  function setCompareTarget(targetId: string) {
-    const ws = state.workspace;
-    const id = state.selectedInvocationId;
-    if (disposed || !ws || !id || !targetId) return;
-    const key = compareKey(ws.path, id);
+  function setCompareTarget(workspace: string, invocationId: string, targetId: string) {
+    if (
+      disposed ||
+      !targetId ||
+      state.workspace?.path !== workspace ||
+      state.selectedInvocationId !== invocationId
+    ) {
+      return;
+    }
+    const key = compareKey(workspace, invocationId);
     const previous = state.compareTargets.get(key);
     state.compareTargets.delete(key);
     state.compareTargets.set(key, targetId);
