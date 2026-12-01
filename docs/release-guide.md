@@ -42,7 +42,7 @@ gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith < /path/to/AuthKey_XXXXX
 | `APPLE_API_ISSUER`           | App Store Connect API の Issuer ID                                                                     |
 | `APPLE_API_KEY_P8`           | ダウンロードした `.p8` ファイルの内容                                                                  |
 
-完了の目安: Actions Secrets に上記 6 件がすべて登録されている。
+完了の目安: Actions Secrets に上記 6 件がすべて登録され、手元の `.p12` / `.p8` ファイルを安全な場所へ退避または削除済み。
 参考: [Tauri macOS 署名ガイド](https://v2.tauri.app/distribute/sign/macos/)
 
 ## リリース（所要時間: 約 15〜20 分・ビルド待ち含む）
@@ -54,9 +54,9 @@ gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith < /path/to/AuthKey_XXXXX
    cargo update --manifest-path src-tauri/Cargo.toml --workspace
    ```
 
-3. `main` コミットの `CI` と `Build` が緑なのを確認し、`Actions → Release → Run workflow` を `main` で実行する。
-4. macOS（署名済み DMG / 公証済みアプリ）と Linux 2 環境の成功を待つ（約 10 分）。失敗時は同じ実行で `Re-run failed jobs` を押す。
-5. 作成されたドラフト（`Zelith vX.Y.Z`）の 5 ファイルで[パッケージの確認](#パッケージの確認)を終えてから変更内容を追記し、`Publish release` を押す。
+3. `main` コミットの `CI` と `Build` が緑なのを確認し、`Actions → Release → Run workflow` を `main` で実行する（実行ごとに新しいドラフトを作成。公開済みタグは再使用不可）。
+4. macOS（署名済み DMG / 公証済みアプリ）と Linux 2 環境の成功を待つ（約 10 分）。失敗時は同じ実行で `Re-run failed jobs` を押す（同じドラフトへアップロードし直す）。
+5. 作成されたドラフト（`Zelith vX.Y.Z`）のタグ対象 SHA が実行コミットと一致するのを確認し、5 ファイルで[パッケージの確認](#パッケージの確認)を終えてから変更内容を追記し、`Publish release` を押す。
 
 完了の目安: GitHub Releases に公開済みリリースと 5 ファイルが表示されている。
 
@@ -74,4 +74,4 @@ gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith < /path/to/AuthKey_XXXXX
 4. **Linux（x86_64 / ARM64）:** AppImage に実行権限を付けて起動し、`.deb` を `sudo apt install ./ファイル名.deb` で入れて起動する。
 5. **共通動作:** Bazel 検出・ターゲット検索・ビルドとキャンセル・再起動後の履歴表示を確認する。
 
-完了の目安: 5 項目すべて問題なく動作した。次: ドラフト画面で変更内容を追記して `Publish release` を押す。
+完了の目安: 必須項目（任意の確認を除く）がすべて問題なく動作した。次: ドラフト画面で変更内容を追記して `Publish release` を押す。
