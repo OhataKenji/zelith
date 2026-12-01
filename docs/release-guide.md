@@ -22,16 +22,17 @@
 
 完了の目安: `Issuer ID`、`Key ID`、`AuthKey_XXXXXXXXXX.p8` が手元にそろっている。
 
-### 3. GitHub Actions Secrets を登録する（約 5 分）
+### 3. GitHub Environment と Secrets を登録する（約 5 分）
 
-まず次のコマンドで 2 つ登録する（リポジトリ外に置いたファイルを指定）。
+1. `Settings → Environments → New environment` で `macos-release` を作成し、`Deployment branches and tags` を `Selected branches and tags` → `main` に制限する（Linux ランナーへ Apple Secrets を渡さないため、Repository secrets ではなく Environment secrets のみに置く）。
+2. 次のコマンドで 2 つを `macos-release` へ登録する（リポジトリ外に置いたファイルを指定）。
 
 ```sh
-openssl base64 -A -in /path/to/certificate.p12 | gh secret set APPLE_CERTIFICATE --repo OhataKenji/zelith
-gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith < /path/to/AuthKey_XXXXXXXXXX.p8
+openssl base64 -A -in /path/to/certificate.p12 | gh secret set APPLE_CERTIFICATE --repo OhataKenji/zelith --env macos-release
+gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith --env macos-release < /path/to/AuthKey_XXXXXXXXXX.p8
 ```
 
-残り 4 つを `Settings → Secrets and variables → Actions`（または `gh secret set`）で登録する。
+3. 残り 4 つを `Settings → Environments → macos-release → Environment secrets`（または `gh secret set ... --env macos-release`）で登録する。
 
 | Secret                       | 値                                                                                                     |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -42,7 +43,7 @@ gh secret set APPLE_API_KEY_P8 --repo OhataKenji/zelith < /path/to/AuthKey_XXXXX
 | `APPLE_API_ISSUER`           | App Store Connect API の Issuer ID                                                                     |
 | `APPLE_API_KEY_P8`           | ダウンロードした `.p8` ファイルの内容                                                                  |
 
-完了の目安: Actions Secrets に上記 6 件がすべて登録され、手元の `.p12` / `.p8` ファイルを安全な場所へ退避または削除済み。
+完了の目安: `macos-release` Environment（`main` 限定）に上記 6 件がすべて登録され、Repository secrets には重複がなく、手元の `.p12` / `.p8` ファイルを安全な場所へ退避または削除済み。
 参考: [Tauri macOS 署名ガイド](https://v2.tauri.app/distribute/sign/macos/)
 
 ## リリース（所要時間: 約 15〜20 分・ビルド待ち含む）

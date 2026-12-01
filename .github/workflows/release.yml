@@ -21,11 +21,13 @@ jobs:
         include:
           - platform: macos-latest
             args: --target aarch64-apple-darwin --bundles dmg
+            environment: macos-release
           - platform: ubuntu-22.04
             args: --bundles appimage,deb
           - platform: ubuntu-22.04-arm
             args: --bundles appimage,deb
     runs-on: ${{ matrix.platform }}
+    environment: ${{ matrix.environment }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
