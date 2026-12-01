@@ -680,14 +680,25 @@ mod tests {
         });
         assert_eq!(total(&unknown), 1);
         assert!(unknown.patterns.is_empty());
+    }
 
-        for cmd in ["coverage", "query", "run"] {
-            let only = f.query(Filter {
-                cmd: Some(cmd.into()),
-                ..f.filter()
-            });
-            assert_eq!(total(&only), 1, "cmd={cmd}");
-        }
+    #[test]
+    fn explicit_cmd_and_invalid_wildcard_are_handled() {
+        let f = Fixture::new();
+        f.insert("2026-03-07 10:00:00", "run", Some(0));
+        f.insert("2026-03-07 11:00:00", "coverage", None);
+        f.insert("2026-03-07 12:00:00", "query", Some(0));
+
+        let counts: Vec<i64> = ["coverage", "query", "run"]
+            .into_iter()
+            .map(|cmd| {
+                total(&f.query(Filter {
+                    cmd: Some(cmd.into()),
+                    ..f.filter()
+                }))
+            })
+            .collect();
+        assert_eq!(counts, [1, 1, 1]);
 
         assert!(
             query(
