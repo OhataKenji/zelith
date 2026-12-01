@@ -21,7 +21,27 @@ export interface InvocationRow {
   diagnostic?: ProcessDiagnostic;
 }
 
-export type HistoryFilter = "all" | "failed" | "running";
+export type HistoryStatus = "all" | "failed" | "running";
+export type HistoryCommands = "core" | "all";
+
+/** Explicit History filter state verified in `specs/HistoryFilter.tla`. */
+export interface HistoryFilter {
+  readonly status: HistoryStatus;
+  readonly commands: HistoryCommands;
+  readonly day: string | null;
+}
+
+export const DEFAULT_HISTORY_FILTER: HistoryFilter = {
+  status: "all",
+  commands: "core",
+  day: null,
+};
+
+const CORE_COMMANDS = new Set(["build", "test", "run"]);
+
+export function isCoreCommand(cmd: string | undefined): boolean {
+  return cmd !== undefined && CORE_COMMANDS.has(cmd);
+}
 
 export const INVOCATION_SECTIONS = ["Targets", "Details", "Logs", "Timing"] as const;
 export const INVOCATION_TABS = ["All", ...INVOCATION_SECTIONS, "Compare"] as const;
@@ -32,9 +52,34 @@ export function rowStatus({ record, execution, diagnostic }: InvocationRow): Inv
 }
 
 export function matchesHistoryFilter(row: InvocationRow, filter: HistoryFilter): boolean {
-  if (filter === "all") return true;
+  if (filter.commands === "core" && !isCoreCommand(row.record.cmd)) return false;
+  if (filter.day !== null && localDay(row.record.startedAt) !== filter.day) return false;
+  if (filter.status === "all") return true;
   const { kind } = rowStatus(row);
-  return filter === "running" ? kind === "running" || kind === "stopping" : kind === "failed";
+  return filter.status === "running"
+    ? kind === "running" || kind === "stopping"
+    : kind === "failed";
+}
+
+function rowDuration(row: InvocationRow): number {
+  const { startedAt, finishedAt } = row.record;
+  return startedAt !== undefined && finishedAt !== undefined
+    ? Math.max(0, finishedAt - startedAt)
+    : -1;
+}
+
+export function filterInvocations(rows: InvocationRow[], filter: HistoryFilter): InvocationRow[] {
+  const matching = rows.filter((row) => matchesHistoryFilter(row, filter));
+  return filter.day === null
+    ? matching
+    : matching.toSorted((a, b) => rowDuration(b) - rowDuration(a));
+}
+
+export function historyEmptyMessage(filter: HistoryFilter): string {
+  const status = filter.status === "all" ? "" : `${filter.status} `;
+  const scope = filter.commands === "core" ? "build/test/run " : "";
+  const day = filter.day ? ` for ${filter.day} in recent history` : "";
+  return `No ${status}${scope}invocations${day}.`;
 }
 
 /** Formats a unix millisecond timestamp as a local YYYY-MM-DD calendar day. */

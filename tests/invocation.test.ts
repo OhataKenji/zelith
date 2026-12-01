@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_HISTORY_FILTER,
+  filterInvocations,
+  historyEmptyMessage,
   invocationStatus,
+  isCoreCommand,
   localDay,
   matchesHistoryFilter,
   sectionData,
@@ -88,16 +92,51 @@ test("History filters distinguish process failures, running owners and saved res
     { record: { ...RECORD, exitCode: 8 } },
   ];
   assert.deepEqual(
-    rows.filter((row) => matchesHistoryFilter(row, "all")),
+    rows.filter((row) => matchesHistoryFilter(row, DEFAULT_HISTORY_FILTER)),
     rows,
   );
   assert.deepEqual(
-    rows.filter((row) => matchesHistoryFilter(row, "failed")),
+    rows.filter((row) =>
+      matchesHistoryFilter(row, { ...DEFAULT_HISTORY_FILTER, status: "failed" }),
+    ),
     [rows[0], rows[4]],
   );
   assert.deepEqual(
-    rows.filter((row) => matchesHistoryFilter(row, "running")),
+    rows.filter((row) =>
+      matchesHistoryFilter(row, { ...DEFAULT_HISTORY_FILTER, status: "running" }),
+    ),
     [rows[2], rows[3]],
+  );
+});
+
+test("History default filter keeps build/test/run, hides query commands, and sorts day views by duration", () => {
+  assert.equal(isCoreCommand("build"), true);
+  assert.equal(isCoreCommand("test"), true);
+  assert.equal(isCoreCommand("run"), true);
+  assert.equal(isCoreCommand("query"), false);
+  assert.equal(isCoreCommand("cquery"), false);
+  assert.equal(isCoreCommand(undefined), false);
+
+  const day = new Date(2026, 10, 1, 12, 0, 0).getTime();
+  const rows = [
+    { record: { ...RECORD, id: "q", cmd: "query", startedAt: day, finishedAt: day + 500 } },
+    { record: { ...RECORD, id: "fast", cmd: "build", startedAt: day, finishedAt: day + 100 } },
+    { record: { ...RECORD, id: "slow", cmd: "test", startedAt: day, finishedAt: day + 900 } },
+  ];
+  assert.deepEqual(
+    filterInvocations(rows, DEFAULT_HISTORY_FILTER).map((r) => r.record.id),
+    ["fast", "slow"],
+  );
+  assert.deepEqual(
+    filterInvocations(rows, { status: "all", commands: "all", day: "2026-11-01" }).map(
+      (r) => r.record.id,
+    ),
+    ["slow", "q", "fast"],
+  );
+  assert.equal(historyEmptyMessage(DEFAULT_HISTORY_FILTER), "No build/test/run invocations.");
+  assert.equal(
+    historyEmptyMessage({ status: "failed", commands: "all", day: "2026-11-01" }),
+    "No failed invocations for 2026-11-01 in recent history.",
   );
 });
 

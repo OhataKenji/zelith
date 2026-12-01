@@ -2787,3 +2787,14 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
   h2.session.setCompareTarget(WS, "id-0", "after-dispose");
   assert.equal(h2.view.compareTargetId, "target-0");
 });
+
+test("History auto-selection skips query rows and picks the first build/test/run row", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [
+    { id: "q-1", workspace: WS, cmd: "query", pattern: "//...", startedAt: 20, exitCode: 0 },
+    { id: "b-1", workspace: WS, cmd: "build", pattern: "//:app", startedAt: 10, exitCode: 0 },
+  ]);
+  h.session.showPage("history");
+  assert.equal(h.view.selectedInvocationId, "b-1");
+});

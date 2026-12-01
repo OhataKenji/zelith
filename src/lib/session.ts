@@ -1,5 +1,5 @@
 import { COMMANDS } from "./commands.ts";
-import type { InvocationRow, InvocationTab } from "./invocation.ts";
+import { isCoreCommand, type InvocationRow, type InvocationTab } from "./invocation.ts";
 import { createModules } from "./modules.ts";
 import type { Page } from "./pages.ts";
 import { targetError } from "./target.ts";
@@ -570,10 +570,12 @@ export function createSession(
     if (after !== null) refreshSnapshot();
   }
 
-  /** Claims History's first row while the page sits unselected. */
+  /** Claims History's first default-visible (`build`/`test`/`run`) row while unselected. */
   function claimFirstInvocation() {
     if (state.page !== "history" || state.selectedInvocationId !== null) return;
-    state.selectedInvocationId = invocationRows(state)[0]?.record.id ?? null;
+    const rows = invocationRows(state);
+    state.selectedInvocationId =
+      (rows.find((row) => isCoreCommand(row.record.cmd)) ?? rows[0])?.record.id ?? null;
   }
 
   function acceptHistory(ws: Workspace, result: InvocationHistory, selectedId: string | null) {

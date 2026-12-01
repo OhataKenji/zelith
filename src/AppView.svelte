@@ -12,10 +12,12 @@
   import { canSend } from "./lib/session";
   import type { createSession, SessionView } from "./lib/session";
   import {
-    localDay,
-    matchesHistoryFilter,
+    DEFAULT_HISTORY_FILTER,
+    filterInvocations,
+    historyEmptyMessage,
     rowStatus,
     type HistoryFilter,
+    type HistoryStatus,
     type InvocationRow,
   } from "./lib/invocation";
   import { buildTree, packageContents } from "./lib/model";
@@ -62,8 +64,7 @@
 
   let opening = $state(false);
   let switchError = $state<string | null>(null);
-  let historyFilter = $state<HistoryFilter>("all");
-  let historyDay = $state<string | null>(null);
+  let historyFilter = $state<HistoryFilter>(DEFAULT_HISTORY_FILTER);
 
   // One surface owns the overlay layer at a time: the workspace prompt, the
   // command palette, or the run dialog. `opening` stays independent.
@@ -93,34 +94,8 @@
     analytics: ChartBar,
   } satisfies Record<Page, typeof Folders>;
 
-  function rowDuration(row: InvocationRow): number {
-    const { startedAt, finishedAt } = row.record;
-    return startedAt !== undefined && finishedAt !== undefined
-      ? Math.max(0, finishedAt - startedAt)
-      : -1;
-  }
-
-  function filterInvocations(
-    rows: InvocationRow[],
-    filter: HistoryFilter,
-    day: string | null,
-  ): InvocationRow[] {
-    const matching = rows.filter(
-      (row) =>
-        matchesHistoryFilter(row, filter) &&
-        (day === null || localDay(row.record.startedAt) === day),
-    );
-    return day === null ? matching : matching.toSorted((a, b) => rowDuration(b) - rowDuration(a));
-  }
-
-  const filteredInvocations = $derived(
-    filterInvocations(view.invocationRows, historyFilter, historyDay),
-  );
-  const historyEmpty = $derived(
-    historyDay
-      ? `No ${historyFilter === "all" ? "" : `${historyFilter} `}invocations for ${historyDay} in recent history.`
-      : `No ${historyFilter === "all" ? "" : `${historyFilter} `}invocations.`,
-  );
+  const filteredInvocations = $derived(filterInvocations(view.invocationRows, historyFilter));
+  const historyEmpty = $derived(historyEmptyMessage(historyFilter));
 
   function openRunDialog(cmd: BazelCommand, pattern: string, flags = "") {
     surface = { kind: "run", cmd, pattern, flags };
@@ -163,7 +138,7 @@
   $effect(() => {
     void workspacePath;
     switchError = null;
-    historyDay = null;
+    historyFilter = DEFAULT_HISTORY_FILTER;
   });
 
   // ⌘K/Ctrl+K toggles only while the palette or nothing owns the keyboard.
@@ -232,18 +207,17 @@
         break;
       case "invocation":
         if (!filteredInvocations.some((row) => row.record.id === action.id)) {
-          historyFilter = "all";
-          historyDay = null;
+          historyFilter = { status: "all", commands: "all", day: null };
         }
         session.selectInvocation(action.id);
         break;
     }
   }
 
-  function openHistoryDay(day: string, filter: HistoryFilter = "all") {
-    historyDay = day;
-    historyFilter = filter;
-    const slowest = filterInvocations(view.invocationRows, filter, day)[0];
+  function openHistoryDay(day: string, status: HistoryStatus = "all") {
+    const next: HistoryFilter = { status, commands: "all", day };
+    historyFilter = next;
+    const slowest = filterInvocations(view.invocationRows, next)[0];
     if (slowest) {
       session.selectInvocation(slowest.record.id);
     } else {
@@ -406,34 +380,56 @@
         <aside class="sidebar">
           <div class="sidebar-head">
             <span>Invocations</span>
-            {#if historyDay}
+            {#if historyFilter.day}
               <button
                 type="button"
                 class="day-chip"
                 title="Clear day filter"
-                aria-label={`Clear day filter ${historyDay}`}
-                onclick={() => (historyDay = null)}>{historyDay} ×</button
+                aria-label={`Clear day filter ${historyFilter.day}`}
+                onclick={() => (historyFilter = { ...historyFilter, day: null })}
+                >{historyFilter.day} ×</button
               >
             {/if}
           </div>
-          <div class="sidebar-filter">
-            <span class="dim">Filter</span>
-            <div class="sub-switch">
-              <button
-                type="button"
-                class:active={historyFilter === "all"}
-                onclick={() => (historyFilter = "all")}>All</button
-              >
-              <button
-                type="button"
-                class:active={historyFilter === "failed"}
-                onclick={() => (historyFilter = "failed")}>Failed</button
-              >
-              <button
-                type="button"
-                class:active={historyFilter === "running"}
-                onclick={() => (historyFilter = "running")}>Running</button
-              >
+          <div class="sidebar-filters">
+            <div class="sidebar-filter">
+              <span class="dim">Cmd</span>
+              <div class="sub-switch">
+                <button
+                  type="button"
+                  class:active={historyFilter.commands === "core"}
+                  onclick={() => (historyFilter = { ...historyFilter, commands: "core" })}
+                  >build/test/run</button
+                >
+                <button
+                  type="button"
+                  class:active={historyFilter.commands === "all"}
+                  onclick={() => (historyFilter = { ...historyFilter, commands: "all" })}
+                  >All</button
+                >
+              </div>
+            </div>
+            <div class="sidebar-filter">
+              <span class="dim">Filter</span>
+              <div class="sub-switch">
+                <button
+                  type="button"
+                  class:active={historyFilter.status === "all"}
+                  onclick={() => (historyFilter = { ...historyFilter, status: "all" })}>All</button
+                >
+                <button
+                  type="button"
+                  class:active={historyFilter.status === "failed"}
+                  onclick={() => (historyFilter = { ...historyFilter, status: "failed" })}
+                  >Failed</button
+                >
+                <button
+                  type="button"
+                  class:active={historyFilter.status === "running"}
+                  onclick={() => (historyFilter = { ...historyFilter, status: "running" })}
+                  >Running</button
+                >
+              </div>
             </div>
           </div>
           <div class="sidebar-body">
@@ -546,7 +542,7 @@
                 {/await}
               </div>
             {/key}
-          {:else if historyDay !== null && filteredInvocations.length === 0}
+          {:else if historyFilter.day !== null && filteredInvocations.length === 0}
             <p class="workspace-empty dim">{historyEmpty}</p>
           {:else if view.selectedInvocationId}
             {#key view.selectedInvocationId}

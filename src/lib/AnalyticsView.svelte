@@ -3,7 +3,7 @@
   import { ArrowClockwise } from "phosphor-svelte";
   import Notice from "./Notice.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import type { HistoryFilter } from "./invocation";
+  import type { HistoryStatus } from "./invocation";
   import {
     analyticsDateError,
     createAnalytics,
@@ -22,7 +22,7 @@
   let { workspace, invocations, onselectday }: {
     workspace: string;
     invocations: InvocationRecord[];
-    onselectday?: (day: string, filter: HistoryFilter) => void;
+    onselectday?: (day: string, filter: HistoryStatus) => void;
   } = $props();
   let view = $state.raw(emptyAnalytics());
   let controller = $state<ReturnType<typeof createAnalytics> | null>(null);
