@@ -26,6 +26,7 @@ pub struct InvocationDetail {
 pub enum Section<T> {
     Ok { data: T },
     Incomplete { data: T, note: String },
+    Truncated { data: T, note: String },
     Missing,
     Pending,
     ParseError { note: String },
@@ -153,11 +154,15 @@ pub fn invocation_test_log(
             note: "saved test log exceeds size limit".to_string(),
         });
     }
-    Ok(observation(
-        String::from_utf8_lossy(&bytes).into_owned(),
-        truncated,
-        "Test log truncated; showing the tail",
-    ))
+    let data = String::from_utf8_lossy(&bytes).into_owned();
+    Ok(if truncated {
+        Section::Truncated {
+            data,
+            note: "Showing the tail — log exceeded the 16 MiB storage limit.".into(),
+        }
+    } else {
+        Section::Ok { data }
+    })
 }
 
 #[cfg(test)]
@@ -320,8 +325,9 @@ mod tests {
         let id = &f.stream.invocation_id;
         assert!(matches!(
             invocation_test_log(&f.data, &f.ws, id, label).unwrap(),
-            Section::Incomplete { data, note }
-                if data == "FAIL: boom\n" && note == "Test log truncated; showing the tail"
+            Section::Truncated { data, note }
+                if data == "FAIL: boom\n"
+                    && note == "Showing the tail — log exceeded the 16 MiB storage limit."
         ));
     }
 }

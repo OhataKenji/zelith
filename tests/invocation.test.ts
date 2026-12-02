@@ -212,6 +212,14 @@ test("section notices distinguish broken reads, partial data, and absent records
     sectionNoticeTone({ status: "incomplete", data: "partial", note: "truncated" }),
     "warning",
   );
+  assert.equal(
+    sectionNoticeTone({ status: "truncated", data: "tail", note: "Showing the tail." }),
+    "info",
+  );
+  assert.equal(
+    sectionMessage({ status: "truncated", data: "tail", note: "Showing the tail." }),
+    "Showing the tail.",
+  );
   assert.equal(sectionNoticeTone({ status: "missing" }), "neutral");
   assert.equal(sectionNoticeTone({ status: "not_available", note: "still running" }), "neutral");
   assert.equal(sectionNoticeTone({ status: "ok", data: "complete" }), "neutral");

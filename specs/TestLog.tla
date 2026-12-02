@@ -45,7 +45,7 @@ Skip(t) ==
 Read(t) ==
     /\ readSection' = [readSection EXCEPT ![t] =
            IF fullFile[t] THEN "ok"
-           ELSE IF truncFile[t] THEN "incomplete"
+           ELSE IF truncFile[t] THEN "truncated"
            ELSE "missing"]
     /\ UNCHANGED <<fullFile, truncFile, savedLen, used>>
 
@@ -58,7 +58,7 @@ SavedBounded == \A t \in Tests : savedLen[t] <= LogLimit
 SectionMatchesDisk ==
     \A t \in Tests :
         /\ (readSection[t] = "ok" => fullFile[t])
-        /\ (readSection[t] = "incomplete" => truncFile[t])
+        /\ (readSection[t] = "truncated" => truncFile[t])
 
 WriteOnce ==
     [][\A t \in Tests :

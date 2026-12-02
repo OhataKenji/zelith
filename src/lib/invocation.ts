@@ -204,13 +204,17 @@ export function sectionData<T>(section: Section<T> | undefined): T | null {
 }
 
 /** Chooses a notice tone without treating unavailable records as failures. */
-export function sectionNoticeTone(section: Section<unknown>): "error" | "warning" | "neutral" {
+export function sectionNoticeTone(
+  section: Section<unknown>,
+): "error" | "warning" | "info" | "neutral" {
   switch (section.status) {
     case "parse_error":
     case "read_error":
       return "error";
     case "incomplete":
       return "warning";
+    case "truncated":
+      return "info";
     case "ok":
     case "missing":
     case "pending":
@@ -226,6 +230,8 @@ export function sectionMessage(section: Section<unknown>): string {
       return "ok";
     case "incomplete":
       return `incomplete — ${section.note}`;
+    case "truncated":
+      return section.note;
     case "missing":
       return "missing — no record";
     case "pending":

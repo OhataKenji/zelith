@@ -242,6 +242,12 @@ button:disabled {
   border-color: var(--warning);
 }
 
+.notice--info {
+  color: var(--info);
+  background: var(--info-muted);
+  border-color: var(--info);
+}
+
 .field-error {
   margin: 2px 0 0;
   font-size: 11.5px;

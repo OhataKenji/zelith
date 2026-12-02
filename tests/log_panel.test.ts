@@ -49,6 +49,18 @@ test("LogPanel displays the available log and its section status", async (t) => 
       assert.match(html, /aria-label="Invocation output"/);
     });
 
+    await t.test("truncated logs show an info notice without an error prefix", () => {
+      const html = output({
+        status: "truncated",
+        data: "tail line",
+        note: "Showing the tail — log exceeded the 16 MiB storage limit.",
+      });
+      assert.match(html, /Showing the tail — log exceeded the 16 MiB storage limit\./);
+      assert.doesNotMatch(html, /incomplete —/);
+      assert.match(html, /tail line/);
+      assert.match(html, /class="notice notice--info" role="status"/);
+    });
+
     await t.test("complete logs have no warning", () => {
       const html = output({ status: "ok", data: "complete output" });
       assert.match(html, /complete output/);
