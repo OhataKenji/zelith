@@ -75,13 +75,11 @@ fn spawn_bazel(
         return Err("workspace is not open".to_string());
     }
     let bazel = state.bazel.as_ref().ok_or("no bazel")?;
+    let endpoint = receiver_endpoint(&state)?;
     let id = uuid::Uuid::new_v4().to_string();
     let command_args = match &output {
         Output::Terminal(_) => argv(cmd, args, &id),
-        Output::Pipes => {
-            let endpoint = receiver_endpoint(&state)?;
-            query_argv(cmd, args, endpoint, &id)
-        }
+        Output::Pipes => query_argv(cmd, args, endpoint, &id),
     };
     let mut command = Command::new(bazel);
     command.current_dir(workspace).args(command_args);
