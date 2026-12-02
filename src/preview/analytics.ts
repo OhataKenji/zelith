@@ -1,5 +1,5 @@
 import type { AnalyticsFilter, DailyAnalytics } from "../lib/analytics.ts";
-import { isCoreCommand } from "../lib/invocation.ts";
+import { isCoreCommand, recordedOutcome } from "../lib/invocation.ts";
 import type { InvocationRecord } from "../lib/types.ts";
 
 type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt"> & {
@@ -13,7 +13,6 @@ type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt"> & {
   executionMs?: number;
 };
 type ResolvedFilter = Partial<AnalyticsFilter> & { start: string; end: string };
-type Outcome = "ok" | "failed" | "interrupted" | "unknown";
 interface DaySamples {
   count: number;
   ok: number;
@@ -73,19 +72,13 @@ function resolveFilter(requested: Partial<AnalyticsFilter>, now: number) {
   return { filter, first, spanDays };
 }
 
-function outcome(inv: AnalyticsRecord): Outcome {
-  if (inv.exitCode === undefined) return "unknown";
-  if (inv.exitCode === 0) return "ok";
-  return inv.exitCode === 8 ? "interrupted" : "failed";
-}
-
 function matchesPeriod(inv: AnalyticsRecord, filter: ResolvedFilter): boolean {
   const day = dayString(new Date(inv.startedAt));
   return (
     day >= filter.start &&
     day <= filter.end &&
     (filter.cmd == null ? isCoreCommand(inv.cmd) : filter.cmd === "*" || inv.cmd === filter.cmd) &&
-    (filter.outcome == null || outcome(inv) === filter.outcome) &&
+    (filter.outcome == null || recordedOutcome(inv.exitCode) === filter.outcome) &&
     (filter.workspaceId == null || inv.workspace === filter.workspaceId)
   );
 }
@@ -143,7 +136,7 @@ function recordInvocation(
   if (inv.workspace !== undefined) {
     slot.workspaceCounts[inv.workspace] = (slot.workspaceCounts[inv.workspace] ?? 0) + 1;
   }
-  slot[outcome(inv)] += 1;
+  slot[recordedOutcome(inv.exitCode)] += 1;
   const elapsed = duration(inv);
   if (elapsed !== null) slot.durations.push(elapsed);
   slot.spawnCacheHits += inv.spawnCacheHits ?? 0;

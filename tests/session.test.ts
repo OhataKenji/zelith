@@ -963,6 +963,54 @@ test("Running shows same-origin owners before BEP and reconciles their records b
   assert.equal(requestCount(h, "get_invocation"), 1);
 });
 
+test("stopping a sibling build while opening Compare keeps late saved data with its owner", async () => {
+  const sibling = owned(OTHER_RECORD.id, OTHER);
+  const state = coreState({
+    workspaces: [wsEntry(WS, { repositoryGroup: 0 }), wsEntry(OTHER, { repositoryGroup: 0 })],
+    invocations: [sibling],
+  });
+  const h = harness(Promise.resolve(state));
+  await initReady(h);
+  await loadHistory(h, [COMPLETED_RECORD]);
+  h.session.selectInvocation(sibling.id);
+  h.session.stop(sibling.id);
+  const stop = pendingRequest(h, "stop_invocation");
+  assert.deepEqual(stop.args, { workspace: OTHER, id: sibling.id });
+  stop.reply.resolve(undefined);
+  h.session.loadInvocations();
+  h.emit("app-state", { ...state, revision: 2, invocations: [] });
+
+  // While the stopped row has no saved record, Compare another completed
+  // build. A late list cannot restore the stopped console or change tabs.
+  h.session.selectInvocation(COMPLETED_RECORD.id);
+  h.session.setInvocationTab("Compare");
+  const localDetail = pendingRequest(h, "get_invocation");
+  const savedSibling = { ...OTHER_RECORD, finishedAt: 3, exitCode: 8 };
+  await loadHistory(h, [savedSibling, COMPLETED_RECORD]);
+  assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
+  assert.equal(h.view.invocationTab, "Compare");
+  assert.equal(h.view.invocation?.execution, undefined);
+
+  // Open the now-recorded sibling on Compare before the older detail
+  // request returns. Only the sibling reply may populate this panel.
+  h.session.selectInvocation(sibling.id);
+  h.session.setInvocationTab("Compare");
+  const siblingDetail = lastPendingRequest(h, "get_invocation");
+  assert.deepEqual(siblingDetail.args, { workspace: WS, id: sibling.id });
+  localDetail.reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.record.id, undefined);
+  h.session.setCompareTarget(WS, COMPLETED_RECORD.id, "wrong-panel");
+  assert.equal(h.view.compareTargetId, null);
+  siblingDetail.reply.resolve({ ...COMPLETED, record: savedSibling });
+  await settle();
+  assert.equal(h.view.detail?.record.workspace, OTHER);
+  assert.equal(h.view.detail?.record.id, sibling.id);
+  assert.equal(h.view.invocationTab, "Compare");
+  h.session.setCompareTarget(WS, sibling.id, COMPLETED_RECORD.id);
+  assert.equal(h.view.compareTargetId, COMPLETED_RECORD.id);
+});
+
 test("history refresh preserves a newly selected shared run through release", async () => {
   const execution = owned("b-run", OTHER, { cmd: "run" });
   const state = coreState({ workspaces: [wsEntry(WS), wsEntry(OTHER)], invocations: [execution] });
@@ -2562,6 +2610,45 @@ test("showPage(history) auto-selects the first invocation row", async () => {
   await settle();
   assert.equal(h.view.selectedInvocationId, RECORD.id);
   assert.equal(requestCount(h, "get_invocation"), 1);
+});
+
+test("History selects a matching invocation when filters change and waits on an empty filter", async () => {
+  const h = harness();
+  await initReady(h);
+  const failed = { ...COMPLETED_RECORD, id: "failed", exitCode: 1 };
+  await loadHistory(h, [COMPLETED_RECORD, failed]);
+  h.session.showPage("history");
+  assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
+
+  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "failed" });
+  assert.equal(h.view.selectedInvocationId, failed.id);
+  assert.equal(h.view.invocation?.record.id, failed.id);
+
+  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "running" });
+  assert.equal(h.view.selectedInvocationId, null);
+  h.session.showPage("targets");
+  h.session.showPage("history");
+  assert.equal(h.view.invocation, null);
+  assert.equal(h.view.selectedInvocationId, null);
+});
+
+test("Running selects the remaining execution after the selected process exits", async () => {
+  const h = harness(Promise.resolve(READY), "history");
+  await initReady(h);
+  await loadHistory(h, [COMPLETED_RECORD]);
+  const first = owned(RECORD.id, WS);
+  const second = owned("other-build", WS);
+  h.emit("app-state", coreState({ revision: 2, invocations: [first, second] }));
+  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "running" });
+  assert.equal(h.view.selectedInvocationId, first.id);
+
+  h.emit("app-state", coreState({ revision: 3, invocations: [second] }));
+  assert.equal(h.view.selectedInvocationId, second.id);
+  assert.equal(h.view.invocation?.execution?.id, second.id);
+
+  h.emit("app-state", coreState({ revision: 4, invocations: [] }));
+  assert.equal(h.view.selectedInvocationId, null);
+  assert.equal(h.view.invocation, null);
 });
 
 test("history updates on the history page claim the first row once", async () => {

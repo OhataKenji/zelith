@@ -1,5 +1,12 @@
 import { COMMANDS } from "./commands.ts";
-import { isCoreCommand, type InvocationRow, type InvocationTab } from "./invocation.ts";
+import {
+  DEFAULT_HISTORY_FILTER,
+  nextHistorySelection,
+  matchesHistoryFilter,
+  type HistoryFilter,
+  type InvocationRow,
+  type InvocationTab,
+} from "./invocation.ts";
 import { createModules } from "./modules.ts";
 import type { Page } from "./pages.ts";
 import { targetError } from "./target.ts";
@@ -69,6 +76,7 @@ interface Workspace {
   modules: ReturnType<typeof createModules>;
   /** Active sub-tab in InvocationView; workspace-scoped, resets on workspace switch. */
   invocationTab: InvocationTab;
+  historyFilter: HistoryFilter;
   history: InvocationRecord[];
   historyError: string | null;
   historyRead: "idle" | "reading" | "queued";
@@ -291,6 +299,7 @@ function sessionView(state: SessionState) {
     workspaceInfoLoading: ws?.info.state.phase === "loading",
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
+    historyFilter: ws?.historyFilter ?? DEFAULT_HISTORY_FILTER,
     snapshot: ws?.snapshot ?? null,
     snapshotLoading: ws !== null && ws.refresh !== null,
     snapshotError: ws?.snapshotError ?? null,
@@ -570,11 +579,29 @@ export function createSession(
     if (after !== null) refreshSnapshot();
   }
 
-  /** Claims History's first default-visible (`build`/`test`/`run`) row while unselected. */
-  function claimFirstInvocation() {
-    if (state.page !== "history" || state.selectedInvocationId !== null) return;
-    state.selectedInvocationId =
-      invocationRows(state).find((row) => isCoreCommand(row.record.cmd))?.record.id ?? null;
+  function reconcileHistorySelection(keepLookup = true): boolean {
+    const ws = state.workspace;
+    if (!ws || state.page !== "history") return false;
+    const id = nextHistorySelection(
+      invocationRows(state),
+      ws.historyFilter,
+      state.selectedInvocationId,
+      keepLookup,
+    );
+    if (id === state.selectedInvocationId) return false;
+    state.selectedInvocationId = id;
+    ws.invocationTab = "All";
+    state.saved = savedReader();
+    ensureSaved();
+    return true;
+  }
+
+  function setHistoryFilter(filter: HistoryFilter) {
+    const ws = state.workspace;
+    if (disposed || !ws) return;
+    ws.historyFilter = filter;
+    reconcileHistorySelection(false);
+    publish();
   }
 
   function acceptHistory(ws: Workspace, result: InvocationHistory, selectedId: string | null) {
@@ -584,7 +611,7 @@ export function createSession(
       // diagnostics still refresh and saved readers reconcile once.
       ws.diagnostics = result.diagnostics;
       ws.historyError = result.saved.Err;
-      claimFirstInvocation();
+      reconcileHistorySelection();
       reconcileSaved(wasEligible);
       return;
     }
@@ -613,10 +640,11 @@ export function createSession(
     ws.diagnostics = result.diagnostics;
     ws.history = records;
     ws.historyError = null;
-    // An unselected history page claims its first row; reconcileSaved below
-    // starts the saved readers exactly once for the new selection.
-    claimFirstInvocation();
-    if (changed || detailMismatch || (next && detail.phase !== "failed" && awaitingEvents))
+    const selectionChanged = reconcileHistorySelection();
+    if (
+      !selectionChanged &&
+      (changed || detailMismatch || (next && detail.phase !== "failed" && awaitingEvents))
+    )
       refreshSavedFromHistory();
     reconcileSaved(wasEligible);
   }
@@ -744,6 +772,7 @@ export function createSession(
       targetFlags: "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       invocationTab: "All",
+      historyFilter: DEFAULT_HISTORY_FILTER,
       history: [],
       historyError: null,
       historyRead: "idle",
@@ -762,8 +791,19 @@ export function createSession(
     if (state.selectedInvocationId !== id && state.workspace) state.workspace.invocationTab = "All";
   }
 
+  function revealInvocation(id: string, fallback: HistoryFilter) {
+    const ws = state.workspace;
+    if (!ws) return;
+    const row = invocationRows(state).find((entry) => entry.record.id === id);
+    if (!row || !matchesHistoryFilter(row, ws.historyFilter)) ws.historyFilter = fallback;
+  }
+
   function openInvocation(id: string, lookup: boolean) {
     if (disposed) return;
+    revealInvocation(
+      id,
+      lookup ? { status: "all", commands: "all", day: null } : DEFAULT_HISTORY_FILTER,
+    );
     const previousId = selectedInvocationId(state);
     resetInvocationTab(id);
     state.page = "history";
@@ -838,7 +878,7 @@ export function createSession(
     state.startFeedback = null;
     if (changed) {
       // Claim History's first row before the frame so it never flashes empty.
-      claimFirstInvocation();
+      reconcileHistorySelection();
       publish();
       if (page === "history") ensureSaved();
     }
@@ -933,9 +973,7 @@ export function createSession(
         !discoveryReady(before) && discoveryReady(snapshot),
       );
     }
-    // A live invocation arriving while History sits unselected claims the
-    // first row; reconcileSaved starts its readers once.
-    claimFirstInvocation();
+    reconcileHistorySelection();
     reconcileSaved(wasEligible);
     publish();
   }
@@ -1099,6 +1137,7 @@ export function createSession(
     selectModule: (key: string | null) => state.workspace?.modules.select(key),
     explainModule: () => state.workspace?.modules.explain(),
     selectInvocation,
+    setHistoryFilter,
     setInvocationTab,
     setCompareTarget,
     showPage,

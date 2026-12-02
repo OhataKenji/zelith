@@ -54,10 +54,10 @@ async function fetchOne([name, expected]) {
 }
 
 const results = { cached: 0, fetched: 0 };
-const queue = [...entries];
+const pending = entries.values();
 await Promise.all(
   Array.from({ length: CONCURRENCY }, async () => {
-    for (let item = queue.shift(); item; item = queue.shift()) {
+    for (const item of pending) {
       results[await fetchOne(item)] += 1;
     }
   }),

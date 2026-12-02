@@ -238,6 +238,17 @@ test("AppView shows lookup states without invocation tabs when the record is una
     assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);
   });
 
+  await t.test("a completed build drops out of Running details when its process exits", () => {
+    const record = { id: "pending", cmd: "build", pattern: "//app:app", exitCode: 0 };
+    const html = output({
+      historyFilter: { status: "running", commands: "core", day: null },
+      invocation: { record },
+      invocationRows: [{ record }],
+    });
+    assert.match(html, /No running build\/test\/run invocations/);
+    assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);
+  });
+
   await t.test("history loading shows a pending state instead of not-found", () => {
     const html = output({ historyLoading: true });
     assert.match(html, /Loading invocation…/);

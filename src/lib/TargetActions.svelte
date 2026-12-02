@@ -36,8 +36,9 @@
     }
     open[producer] = true;
     highlighted = producer;
+    const row = details[producer];
     await tick();
-    details[producer]?.scrollIntoView({ block: "nearest" });
+    if (highlighted === producer && row?.isConnected) row.scrollIntoView({ block: "nearest" });
   }
 
   function actionMeta(action: TargetAction): { text: string; title: string } | null {

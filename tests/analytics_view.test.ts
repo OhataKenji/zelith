@@ -27,7 +27,7 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
 
     function output(): string {
       return render(AnalyticsView, {
-        props: { workspace: "/workspace", invocations: [] },
+        props: { workspace: "/workspace", active: true, invocations: [] },
       }).body.replace(/<!--[\s\S]*?-->/g, "");
     }
 

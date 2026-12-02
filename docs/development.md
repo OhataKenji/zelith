@@ -34,6 +34,8 @@ mise run fmt             # auto-format (oxfmt + cargo fmt)
 
 All of the above run in CI (`.github/workflows/`).
 
+To check the finite-state models with TLC, follow [Run the models](../specs/README.md#run-the-models).
+
 The modules graph parser is tested against a fixture captured from a real
 `bazel mod graph --output=json` run (`src-tauri/tests/fixtures/`). `bazel mod
 explain` needs an explicit `--depth`: its default view hides transitive

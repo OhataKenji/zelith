@@ -25,7 +25,7 @@ flowchart LR
 - Total durationは日別の合計実行時間、Durationは日別のp50/p95所要時間を表示する。
 - Target patternsはtarget_pattern列別の合計時間ランキング(上位10)を一覧にする。複数patternは結合した列全体で集計し、行の選択でpattern列フィルタを切り替える。
 - SVGで日付と値の軸、期間を表示する。当日は「集計途中」と示す。
-- 日別ブラウズと選択日の履歴取得は行わない。実行詳細はsidebarのInvocationsから開く。
+- グラフの日付を選ぶと、Historyでその日の保存済み実行を所要時間の長い順に表示する。グラフのcmd、workspace、outcome、target pattern列を引き継ぐ。対象はHistoryが読み込んだ直近の記録に限る。日付を解除するとworkspace、outcome、target pattern列の絞り込みも解除する。cmdはHistoryで個別に変更できる。
 - zoom、crosshair、範囲選択、chartライブラリは追加しない。
 
 ## 集計ルール

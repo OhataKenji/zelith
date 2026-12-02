@@ -1,7 +1,7 @@
 # Zelith の全体構成
 
 _OhataKenji_
-_Last update: 2026/11/28_
+_Last update: 2026/12/03_
 
 Zelith は Bazel の対象を探し、実行し、結果を調べるローカルの GUI です。
 Bazel がコマンドと排他を扱い、Zelith が起動したプロセスと観測した記録を管理します。
@@ -48,17 +48,24 @@ flowchart LR
 
 ### コンポーネント
 
-必要最小限の 4 コンポーネントに境界を保ち、派生ビューや中間キャッシュ層を増やしません。
+実行中のプロセスと保存されたビルド結果は別々に変化します。UI は所有元の workspace と invocation ID で両者を照合します。
 
-| コンポーネント                              | 責務                                                                                     |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| [UI セッション](../../src/README.md)        | 選択と読取の状態を持ち、コアの実行状態と保存済みの履歴を ID と workspace で照合する      |
-| [実行の所有](../../src-tauri/src/runner.rs) | Zelith が起動したプロセスを管理し、端末入出力と停止を操作する                            |
-| [Bazel への問い合わせ](./target-loading.md) | 対象一覧、対象の詳細、利用者が指定した query を Bazel から取得する                       |
-| [履歴](../../src-tauri/src/store.rs)        | BES に届いた事実を SQLite と生成果物に保存し、履歴・詳細・比較・Analytics を都度読み取る |
+```mermaid
+flowchart LR
+    UI["UI セッション<br/>選択・読取・画面の寿命"]
+    ASK["Bazel 問い合わせ<br/>探索・詳細・query"]
+    RUN["実行管理<br/>起動・PTY・停止・回収"]
+    BES["履歴<br/>BES 受信・保存・読取"]
+    UI -->|"探索・query"| ASK
+    ASK -->|"追跡対象のコマンド"| RUN
+    UI -->|"build / test / run・停止"| RUN
+    RUN -->|"実行状態の通知"| UI
+    BES -->|"保存の通知・履歴・集計"| UI
+```
 
-保存済み invocation を読むコマンドは `src-tauri/src/lib.rs` の `saved_invocation_scope` で UUID・登録済み workspace・保存先を共通検証し、SQLite 側の所有権判定は `src-tauri/src/store/database.rs` の `WORKSPACE_SCOPE` を単一の定義にします。
-状態遷移の明示モデルと TLA+ 検証の一覧は [specs/README.md](../../specs/README.md) に置き、Analytics → History → 詳細・比較の診断導線（[`DiagnosticFlow.tla`](../../specs/DiagnosticFlow.tla)）を含めて全ケース検証します。
+実行管理がプロセスを回収した後に、履歴が BES の記録を公開することがあります。反対に、`bazel run` では実行中にビルド結果が届きます。UI セッションは現在の絞り込みと所有元から、一覧・選択・詳細を更新します。状態を保持する場所とイベントの対応は[状態モデル索引](../../specs/README.md)にまとめています。
+
+保存済み invocation の IPC は `saved_invocation_scope` で UUID・登録済み workspace・保存先を検証します。SQLite の可視範囲は `WORKSPACE_SCOPE` が決めます。
 
 ## 実行と観測
 

@@ -1237,7 +1237,7 @@ mod tests {
         let parsed = crate::bep::parse_zstd(file, length);
         assert!(parsed.bep.truncated);
         assert!(parsed.bep.options.is_none());
-        assert!(!parsed.invalid);
+        assert_eq!(parsed.failure, None);
     }
 
     #[test]

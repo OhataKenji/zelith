@@ -204,12 +204,17 @@ pub struct TestSummary {
 pub const DISPLAY_LIMIT: usize = 8 * 1024 * 1024;
 pub const LOG_LIMIT: usize = 2 * 1024 * 1024;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EventFailure {
+    Parse,
+    Read,
+}
+
 #[derive(Default)]
 pub struct Parsed {
     pub bep: Bep,
     pub log: String,
-    pub invalid: bool,
-    pub read_error: bool,
+    pub failure: Option<EventFailure>,
     pub events: usize,
 }
 
@@ -231,12 +236,14 @@ pub fn parse_zstd<R: Read>(input: R, length: u64) -> Parsed {
                 truncated: true,
                 ..Bep::default()
             },
-            invalid: true,
+            failure: Some(EventFailure::Parse),
             ..Parsed::default()
         },
     };
     // A zstd checksum/frame failure is invalid data, not a disk read failure.
-    parsed.read_error &= compressed.failed;
+    if parsed.failure == Some(EventFailure::Read) && !compressed.failed {
+        parsed.failure = Some(EventFailure::Parse);
+    }
     parsed
 }
 
@@ -256,12 +263,12 @@ pub fn parse_detail<R: Read>(mut input: R, mut remaining: u64) -> Parsed {
         project(event, &mut delta);
         merge_bounded(&mut parsed.bep, delta, &mut display_size);
     }
-    parsed.bep.truncated |= parsed.invalid;
+    parsed.bep.truncated |= parsed.failure.is_some();
     parsed
 }
 
 /// The next frame's event. `None` ends the scan: a clean end of stream
-/// leaves `parsed.invalid` clear, anything else sets it.
+/// leaves `failure` empty; a malformed frame or an I/O error records its cause.
 fn next_event<R: Read>(
     input: &mut R,
     remaining: &mut u64,
@@ -269,20 +276,23 @@ fn next_event<R: Read>(
 ) -> Option<BuildEvent> {
     let length = declared_len(input, remaining, parsed)?;
     if length > u64::from(MAX_FRAME_SIZE) || length > *remaining {
-        parsed.invalid = true;
+        parsed.failure = Some(EventFailure::Parse);
         return None;
     }
     let mut bytes = vec![0; length as usize];
     if let Err(error) = input.read_exact(&mut bytes) {
-        parsed.invalid = true;
-        parsed.read_error = error.kind() != io::ErrorKind::UnexpectedEof;
+        parsed.failure = Some(if error.kind() == io::ErrorKind::UnexpectedEof {
+            EventFailure::Parse
+        } else {
+            EventFailure::Read
+        });
         return None;
     }
     *remaining -= length;
     if let Ok(event) = BuildEvent::decode(bytes.as_slice()) {
         Some(event)
     } else {
-        parsed.invalid = true;
+        parsed.failure = Some(EventFailure::Parse);
         None
     }
 }
@@ -297,14 +307,13 @@ fn declared_len<R: Read>(input: &mut R, remaining: &mut u64, parsed: &mut Parsed
             Ok(_) => break,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(_) => {
-                parsed.invalid = true;
-                parsed.read_error = true;
+                parsed.failure = Some(EventFailure::Read);
                 return None;
             }
         }
     }
     let Some(rest) = remaining.checked_sub(1) else {
-        parsed.invalid = true;
+        parsed.failure = Some(EventFailure::Parse);
         return None;
     };
     *remaining = rest;
@@ -314,16 +323,18 @@ fn declared_len<R: Read>(input: &mut R, remaining: &mut u64, parsed: &mut Parsed
         failed: false,
     };
     let length = frame_length(&mut delimiter, first[0]);
-    parsed.read_error = delimiter.failed;
-    let Some(rest) = remaining.checked_sub(delimiter.count) else {
-        parsed.invalid = true;
-        return None;
-    };
-    *remaining = rest;
-    if length.is_none() {
-        parsed.invalid = true;
+    let valid_length = remaining.checked_sub(delimiter.count).and_then(|rest| {
+        *remaining = rest;
+        length
+    });
+    if valid_length.is_none() {
+        parsed.failure = Some(if delimiter.failed {
+            EventFailure::Read
+        } else {
+            EventFailure::Parse
+        });
     }
-    length
+    valid_length
 }
 
 struct CountingRead<R> {
@@ -1147,7 +1158,7 @@ mod tests {
     fn one_scan_bounds_the_bep_display_and_marks_it_truncated() {
         let stream = over_limit_stream();
         let parsed = parse_detail(stream.as_slice(), stream.len() as u64);
-        assert!(!parsed.invalid);
+        assert_eq!(parsed.failure, None);
         assert!(parsed.bep.truncated);
         assert!(serde_json::to_vec(&parsed.bep).unwrap().len() <= DISPLAY_LIMIT);
         assert!(parsed.bep.options.is_none());
@@ -1165,7 +1176,7 @@ mod tests {
     #[test]
     fn frame_length_cannot_allocate_past_the_file_snapshot() {
         let parsed = parse_detail([0x80, 0x80, 0x80, 0x04].as_slice(), 4);
-        assert!(parsed.invalid);
+        assert_eq!(parsed.failure, Some(EventFailure::Parse));
         assert_eq!(parsed.events, 0);
     }
 
@@ -1527,7 +1538,7 @@ mod zstd_tests {
         let parsed = parse_zstd(encoded.as_slice(), encoded.len() as u64);
         assert_eq!(parsed.log, "output");
         assert_eq!(parsed.events, 1);
-        assert!(!parsed.invalid);
+        assert_eq!(parsed.failure, None);
     }
 
     #[test]
@@ -1537,7 +1548,7 @@ mod zstd_tests {
         encoded.extend(b"later invalid zstd");
         let parsed = parse_zstd(encoded.as_slice(), length);
         assert_eq!(parsed.log, "output");
-        assert!(!parsed.invalid);
+        assert_eq!(parsed.failure, None);
     }
 
     #[test]
@@ -1547,7 +1558,7 @@ mod zstd_tests {
         encoded.truncate(encoded.len() - 1);
         let parsed = parse_zstd(encoded.as_slice(), encoded.len() as u64);
         assert_eq!(parsed.log, "output");
-        assert!(parsed.invalid);
+        assert_eq!(parsed.failure, Some(EventFailure::Parse));
     }
 
     #[test]
@@ -1558,14 +1569,13 @@ mod zstd_tests {
         encoded[last] ^= 1;
         let parsed = parse_zstd(encoded.as_slice(), encoded.len() as u64);
         assert_eq!(parsed.log, "output");
-        assert!(parsed.invalid);
+        assert_eq!(parsed.failure, Some(EventFailure::Parse));
     }
 
     #[test]
     fn physical_input_failure_is_a_read_error() {
         let parsed = parse_zstd(FailingRead, 1);
-        assert!(parsed.invalid);
-        assert!(parsed.read_error);
+        assert_eq!(parsed.failure, Some(EventFailure::Read));
     }
 
     #[test]

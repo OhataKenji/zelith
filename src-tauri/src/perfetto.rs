@@ -40,22 +40,30 @@ const VIEWER_CSP: &str = "default-src 'self'; connect-src 'self' blob:; worker-s
 /// current, and `take` consumes a matching token without holding the lock
 /// during the read.
 #[derive(Default)]
-pub struct PendingTrace(Mutex<Option<(Uuid, Option<File>)>>);
+pub struct PendingTrace(Mutex<TraceGrant>);
+
+#[derive(Default)]
+enum TraceGrant {
+    #[default]
+    Empty,
+    Opening(Uuid),
+    Ready(Uuid, File),
+}
 
 impl PendingTrace {
     /// Claim the grant slot for a new selection, replacing any previous one.
     pub fn begin(&self) -> Uuid {
         let token = Uuid::new_v4();
-        *self.0.lock().expect("pending trace lock poisoned") = Some((token, None));
+        *self.0.lock().expect("pending trace lock poisoned") = TraceGrant::Opening(token);
         token
     }
 
     /// Install the opened artifact while `token` still holds the slot.
     pub fn finish(&self, token: Uuid, file: File) -> bool {
         let mut grant = self.0.lock().expect("pending trace lock poisoned");
-        match grant.as_mut() {
-            Some((issued, slot)) if *issued == token => {
-                *slot = Some(file);
+        match &*grant {
+            TraceGrant::Opening(issued) if *issued == token => {
+                *grant = TraceGrant::Ready(token, file);
                 true
             }
             _ => false,
@@ -66,10 +74,14 @@ impl PendingTrace {
     /// get `None`.
     pub fn take(&self, token: Uuid) -> Option<File> {
         let mut grant = self.0.lock().expect("pending trace lock poisoned");
-        if matches!(grant.as_ref(), Some((issued, _)) if *issued == token) {
-            grant.take().and_then(|(_, file)| file)
-        } else {
-            None
+        match &*grant {
+            TraceGrant::Opening(issued) | TraceGrant::Ready(issued, _) if *issued == token => {
+                match std::mem::take(&mut *grant) {
+                    TraceGrant::Ready(_, file) => Some(file),
+                    _ => None,
+                }
+            }
+            _ => None,
         }
     }
 }
@@ -247,9 +259,18 @@ mod tests {
         // An arbitrary token neither consumes nor reveals the grant.
         assert!(pending.take(Uuid::new_v4()).is_none());
         assert!(pending.finish(second, opened_file()));
+        assert!(!pending.finish(second, opened_file()));
         assert!(pending.take(second).is_some());
         // Consumed grants cannot be replayed.
         assert!(pending.take(second).is_none());
+    }
+
+    #[test]
+    fn taking_an_unfinished_token_spends_the_reservation() {
+        let pending = PendingTrace::default();
+        let early = pending.begin();
+        assert!(pending.take(early).is_none());
+        assert!(!pending.finish(early, opened_file()));
     }
 
     #[test]
