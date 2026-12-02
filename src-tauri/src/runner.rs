@@ -7,7 +7,7 @@
 //! Only the invocation's own entry may be signalled; descendants are not
 //! supervised.
 
-use crate::runargs::{argv, parse_arguments, query_argv, validate_cmd, validate_pattern};
+use crate::runargs::{argv, parse_arguments, validate_cmd, validate_pattern};
 use crate::state::{
     ActiveInvocation, Core, CoreState, OwnedInvocation, ProcessDiagnostic, ProcessGroup, now_millis,
 };
@@ -77,12 +77,11 @@ fn spawn_bazel(
     let bazel = state.bazel.as_ref().ok_or("no bazel")?;
     let endpoint = receiver_endpoint(&state)?;
     let id = uuid::Uuid::new_v4().to_string();
-    let command_args = match &output {
-        Output::Terminal(_) => argv(cmd, args, &id),
-        Output::Pipes => query_argv(cmd, args, endpoint, &id),
-    };
+    let bes = matches!(output, Output::Pipes).then_some(endpoint);
     let mut command = Command::new(bazel);
-    command.current_dir(workspace).args(command_args);
+    command
+        .current_dir(workspace)
+        .args(argv(cmd, args, bes, &id));
     let (child, capture) = spawn(
         &mut state,
         &mut command,
@@ -1099,7 +1098,7 @@ mod tests {
                 .current_dir(ws)
                 .args(["--batch", "--nosystem_rc", "--nohome_rc"])
                 .arg(format!("--output_user_root={}", root.display()))
-                .args(query_argv(cmd, &[pattern.into()], &self.endpoint, id));
+                .args(argv(cmd, &[pattern.into()], Some(&self.endpoint), id));
             command
         }
     }
@@ -1613,7 +1612,7 @@ mod tests {
             "//a:\u{ad}b",
         ] {
             assert!(validate_pattern(pattern).is_ok(), "{pattern:?}");
-            assert_eq!(argv("build", &[pattern.into()], "abc")[2], pattern);
+            assert_eq!(argv("build", &[pattern.into()], None, "abc")[2], pattern);
         }
     }
 

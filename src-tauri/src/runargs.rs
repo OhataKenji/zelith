@@ -17,39 +17,27 @@ pub fn parse_arguments(input: &str) -> Result<Vec<String>, String> {
     shlex::split(input).ok_or_else(|| "Unclosed quote or trailing escape in arguments".to_string())
 }
 
-/// Builds the Bazel command line for a user invocation (`build`/`test`/`run`).
-/// Only `--noblock_for_lock` (startup lock guard) and `--invocation_id={id}`
-/// (live-console/BES correlation, placed before any `--` separator) are added;
-/// BES, color, and tool-tag flags are passed explicitly by the caller so the
-/// launch pad runs exactly what the user sees and edits.
-pub fn argv(cmd: &str, arguments: &[String], id: &str) -> Vec<String> {
+/// Builds the Bazel command line for one invocation (`build`/`test`/`run` or
+/// internal `query`). Only `--noblock_for_lock` (startup lock guard) and
+/// `--invocation_id={id}` (live-console/BES correlation) are always placed
+/// before any `--` separator; pass `endpoint = Some(...)` only for internal
+/// queries that must attach Zelith's BES observation flags.
+pub fn argv(cmd: &str, arguments: &[String], endpoint: Option<&str>, id: &str) -> Vec<String> {
     let split = arguments
         .iter()
         .position(|a| a == "--")
         .unwrap_or(arguments.len());
     let mut args = vec!["--noblock_for_lock".into(), cmd.into()];
     args.extend_from_slice(&arguments[..split]);
+    if let Some(endpoint) = endpoint {
+        args.extend([
+            format!("--bes_backend={endpoint}"),
+            "--bes_proxy=".into(),
+            "--bes_upload_mode=wait_for_upload_complete".into(),
+            "--tool_tag=zelith".into(),
+        ]);
+    }
     args.push(format!("--invocation_id={id}"));
-    args.extend_from_slice(&arguments[split..]);
-    args
-}
-
-/// Builds the Bazel command line for an internal query (`spawn_query`),
-/// placing Zelith's BES and invocation identity flags before any `--` separator.
-pub fn query_argv(cmd: &str, arguments: &[String], endpoint: &str, id: &str) -> Vec<String> {
-    let split = arguments
-        .iter()
-        .position(|a| a == "--")
-        .unwrap_or(arguments.len());
-    let mut args = vec!["--noblock_for_lock".into(), cmd.into()];
-    args.extend_from_slice(&arguments[..split]);
-    args.extend([
-        format!("--bes_backend={endpoint}"),
-        "--bes_proxy=".into(),
-        "--bes_upload_mode=wait_for_upload_complete".into(),
-        format!("--invocation_id={id}"),
-        "--tool_tag=zelith".into(),
-    ]);
     args.extend_from_slice(&arguments[split..]);
     args
 }
@@ -90,7 +78,6 @@ pub fn validate_pattern(pattern: &str) -> Result<(), String> {
 mod tests {
     use super::argv;
     use super::parse_arguments;
-    use super::query_argv;
 
     #[test]
     fn shell_words_preserve_quotes_empty_values_and_escapes() {
@@ -153,7 +140,7 @@ mod tests {
     fn user_argv_adds_only_lock_and_invocation_id_before_separator() {
         let arguments =
             parse_arguments("--invocation_id=app //:app --config dev -- 'two words'").unwrap();
-        let args = argv("run", &arguments, "id");
+        let args = argv("run", &arguments, None, "id");
         assert_eq!(
             args,
             [
@@ -173,7 +160,7 @@ mod tests {
     #[test]
     fn query_argv_attaches_bes_flags_before_separator() {
         let arguments = parse_arguments("//:app -- 'two words'").unwrap();
-        let args = query_argv("query", &arguments, "grpc://127.0.0.1:12345", "id");
+        let args = argv("query", &arguments, Some("grpc://127.0.0.1:12345"), "id");
         assert_eq!(
             args,
             [
@@ -183,8 +170,8 @@ mod tests {
                 "--bes_backend=grpc://127.0.0.1:12345",
                 "--bes_proxy=",
                 "--bes_upload_mode=wait_for_upload_complete",
-                "--invocation_id=id",
                 "--tool_tag=zelith",
+                "--invocation_id=id",
                 "--",
                 "two words",
             ]
@@ -193,7 +180,7 @@ mod tests {
 
     #[test]
     fn profiling_follows_bazel_configuration() {
-        let args = argv("build", &[], "id");
+        let args = argv("build", &[], None, "id");
         assert!(!args.iter().any(|arg| arg.contains("profile")));
     }
 }
