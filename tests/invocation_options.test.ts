@@ -5,7 +5,7 @@ import {
   MISSING_FLAGS_NOTICE,
   quoteShellArgument,
   rerunPrompt,
-  stripZelithFlags,
+  zelithRunFlags,
 } from "../src/lib/invocation/options.ts";
 
 test("quotes every argv token without changing its shell argument boundary", () => {
@@ -29,41 +29,31 @@ test("quotes shell metacharacters and leaves empty option lists empty", () => {
   assert.equal(formatOptions([]), "");
 });
 
-test("strips only Zelith-injected flags while keeping user and external flags", () => {
-  assert.deepEqual(
-    stripZelithFlags([
-      "--color=yes",
-      "--curses=no",
-      "--config=asan",
-      "--color=no",
-      "--curses=yes",
-      "--bes_backend=grpc://127.0.0.1:4718",
-      "--bes_proxy=",
-      "--bes_upload_mode=wait_for_upload_complete",
-      "--invocation_id=abc-123",
-      "--tool_tag=zelith",
-      "--bes_timeout=5s",
-      "--experimental_build_event_upload_strategy=local",
-    ]),
-    [
-      "--config=asan",
-      "--color=no",
-      "--curses=yes",
-      "--bes_timeout=5s",
-      "--experimental_build_event_upload_strategy=local",
-    ],
+test("zelithRunFlags builds explicit color and BES flags for launch pad and direct runs", () => {
+  assert.equal(
+    zelithRunFlags("grpc://127.0.0.1:4718"),
+    "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 --bes_proxy= --bes_upload_mode=wait_for_upload_complete --tool_tag=zelith",
   );
+  assert.equal(zelithRunFlags(null), "--color=yes --curses=no");
 });
 
-test("rerunPrompt distinguishes missing options from known-empty and user flags", () => {
+test("rerunPrompt keeps recorded flags verbatim except --invocation_id and warns when missing", () => {
   assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: MISSING_FLAGS_NOTICE });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: [] }), { flags: "" });
   assert.deepEqual(
-    rerunPrompt({ explicitCmdLine: ["--color=yes", "--curses=no", "--tool_tag=zelith"] }),
-    { flags: "" },
-  );
-  assert.deepEqual(
-    rerunPrompt({ explicitCmdLine: ["--color=yes", "--config=asan", "--test_env=FOO=bar baz"] }),
-    { flags: "--config=asan --test_env='FOO=bar baz'" },
+    rerunPrompt({
+      explicitCmdLine: [
+        "--color=yes",
+        "--curses=no",
+        "--bes_backend=grpc://127.0.0.1:4718",
+        "--invocation_id=abc-123",
+        "--config=asan",
+        "--test_env=FOO=bar baz",
+      ],
+    }),
+    {
+      flags:
+        "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 --config=asan --test_env='FOO=bar baz'",
+    },
   );
 });

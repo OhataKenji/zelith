@@ -1,11 +1,14 @@
 ----------------------------- MODULE RerunDialog -----------------------------
-\* Explicit state model for the InvocationView -> RunDialog flag/notice handoff
-\* across InvocationView.svelte, AppView.svelte, and RunDialog.svelte.
+\* Explicit state model for RunDialog (launch pad), Re-run flag/notice handoff,
+\* and direct Target/Package runs across InvocationView.svelte, AppView.svelte,
+\* RunDialog.svelte, and runner.rs.
 \*
 \* Scope boundary: AppView surface arbitration (palette / workspace / shortcuts)
 \* is modeled in ViewSurface.tla. This spec focuses on selected invocation kind,
-\* saved detail loading, BEP options state (missing, known-empty, Zelith-only,
-\* or user explicit flags), RunDialog flags/notice lifecycle, and execution.
+\* saved detail loading, BEP options state (missing, known-empty, or recorded
+\* explicit flags), explicit flag prefill (Zelith defaults on direct launch pad
+\* open; recorded flags on Re-run), user edits (including removing BES flags),
+\* and execution with no hidden BES/color flag injection.
 \* WorkspaceChange models both workspace loss (A -> null) and switch (A -> B),
 \* matching AppView's workspacePath $effect.
 
@@ -21,9 +24,10 @@ VARIABLES
 vars == <<invKind, detailLoading, optionsState, dialog, dialogFlags, dialogNotice, executed>>
 
 InvKinds == {"none", "live", "diagnostic", "saved"}
-OptionsStates == {"none", "empty", "flags_only_zelith", "flags_user"}
+OptionsStates == {"none", "empty", "recorded"}
 DialogStates == {"closed", "open"}
-FlagValues == {"none", "empty", "user"}
+FlagValues == {"none", "empty", "zelith", "recorded"}
+OpenFlagValues == {"empty", "zelith", "recorded"}
 RerunSources == {"header", "failed_test"}
 
 TypeOK ==
@@ -71,23 +75,31 @@ ClickRerun(src) ==
      THEN (invKind = "diagnostic") \/ (invKind = "saved" /\ ~detailLoading)
      ELSE (invKind = "saved" /\ ~detailLoading)
   /\ dialog' = "open"
-  /\ dialogFlags' = IF optionsState = "flags_user" THEN "user" ELSE "empty"
+  /\ dialogFlags' = IF optionsState = "recorded" THEN "recorded" ELSE "empty"
   /\ dialogNotice' = (optionsState = "none")
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
-\* Opening RunDialog from shortcut, palette, or Run with flags... never carries a warning.
+\* Opening RunDialog from shortcut, palette, or Target/Package Edit flags...
+\* prefills Zelith's explicit BES/color flags and never carries a warning.
 OpenRunDirect ==
   /\ dialog = "closed"
   /\ dialog' = "open"
-  /\ dialogFlags' = "empty"
+  /\ dialogFlags' = "zelith"
   /\ dialogNotice' = FALSE
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
+\* Direct one-click Target/Package Build/Test/Run passes explicit Zelith flags.
+DirectTargetRun ==
+  /\ dialog = "closed"
+  /\ executed' = "zelith"
+  /\ UNCHANGED <<invKind, detailLoading, optionsState, dialog, dialogFlags, dialogNotice>>
+
+\* In the launch pad, the user can edit or clear any flags (including BES flags).
 EditFlags(f) ==
   /\ dialog = "open"
-  /\ f \in {"empty", "user"}
+  /\ f \in OpenFlagValues
   /\ dialogFlags' = f
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState, dialog, dialogNotice>>
@@ -100,6 +112,7 @@ CancelDialog ==
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
+\* Submitting the launch pad executes exactly the flags shown in the dialog.
 SubmitDialog ==
   /\ dialog = "open"
   /\ dialog' = "closed"
@@ -122,7 +135,8 @@ Next ==
   \/ \E o \in OptionsStates : FinishDetail(o)
   \/ \E s \in RerunSources : ClickRerun(s)
   \/ OpenRunDirect
-  \/ \E f \in {"empty", "user"} : EditFlags(f)
+  \/ DirectTargetRun
+  \/ \E f \in OpenFlagValues : EditFlags(f)
   \/ CancelDialog
   \/ SubmitDialog
   \/ WorkspaceChange
@@ -134,23 +148,27 @@ ClosedDialogClean ==
   dialog = "closed" => (dialogFlags = "none" /\ ~dialogNotice)
 
 OpenDialogHasFlags ==
-  dialog = "open" => dialogFlags \in {"empty", "user"}
+  dialog = "open" => dialogFlags \in OpenFlagValues
 
 OptionsOnlyWhenSavedSettled ==
   optionsState # "none" => (invKind = "saved" /\ ~detailLoading)
 
 \* Cross-action transition invariants (checked across every step in Next)
-ExecuteOnlyFromOpenDialog ==
+ExecuteMatchesSource ==
   [][executed' # "none" =>
-      (dialog = "open" /\ dialog' = "closed" /\ executed' = dialogFlags)]_vars
+      \/ (dialog = "open" /\ dialog' = "closed" /\ executed' = dialogFlags)
+      \/ (dialog = "closed" /\ dialog' = "closed" /\ executed' = "zelith")]_vars
 
 OpenNoticeOnlyWhenMissingOptions ==
   [][(dialog = "closed" /\ dialog' = "open" /\ dialogNotice') =>
       (optionsState = "none" /\ dialogFlags' = "empty" /\ invKind \in {"diagnostic", "saved"} /\ ~detailLoading)]_vars
 
-OpenPrefilledUserFlagsOnlyWhenRecorded ==
-  [][(dialog = "closed" /\ dialog' = "open" /\ dialogFlags' = "user") =>
-      (optionsState = "flags_user" /\ ~dialogNotice' /\ invKind = "saved" /\ ~detailLoading)]_vars
+OpenPrefilledRecordedFlagsOnlyWhenRecorded ==
+  [][(dialog = "closed" /\ dialog' = "open" /\ dialogFlags' = "recorded") =>
+      (optionsState = "recorded" /\ ~dialogNotice' /\ invKind = "saved" /\ ~detailLoading)]_vars
+
+OpenDirectPrefillsZelithFlagsWithoutNotice ==
+  [][(dialog = "closed" /\ dialog' = "open" /\ dialogFlags' = "zelith") => ~dialogNotice']_vars
 
 CloseClearsTransientState ==
   [][(dialog = "open" /\ dialog' = "closed") =>

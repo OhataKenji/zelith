@@ -7,7 +7,7 @@
 //! Only the invocation's own entry may be signalled; descendants are not
 //! supervised.
 
-use crate::runargs::{argv, parse_arguments, validate_cmd, validate_pattern};
+use crate::runargs::{argv, parse_arguments, query_argv, validate_cmd, validate_pattern};
 use crate::state::{
     ActiveInvocation, Core, CoreState, OwnedInvocation, ProcessDiagnostic, ProcessGroup, now_millis,
 };
@@ -75,12 +75,16 @@ fn spawn_bazel(
         return Err("workspace is not open".to_string());
     }
     let bazel = state.bazel.as_ref().ok_or("no bazel")?;
-    let endpoint = receiver_endpoint(&state)?;
     let id = uuid::Uuid::new_v4().to_string();
+    let command_args = match &output {
+        Output::Terminal(_) => argv(cmd, args, &id),
+        Output::Pipes => {
+            let endpoint = receiver_endpoint(&state)?;
+            query_argv(cmd, args, endpoint, &id)
+        }
+    };
     let mut command = Command::new(bazel);
-    command
-        .current_dir(workspace)
-        .args(argv(cmd, args, endpoint, &id));
+    command.current_dir(workspace).args(command_args);
     let (child, capture) = spawn(
         &mut state,
         &mut command,
@@ -175,8 +179,7 @@ pub fn start(
 ) -> Result<String, String> {
     validate_cmd(cmd)?;
     validate_pattern(pattern)?;
-    // Keep injected flags in lockstep with stripZelithFlags in src/lib/invocation/options.ts.
-    let mut args = vec!["--color=yes".into(), "--curses=no".into(), pattern.into()];
+    let mut args = vec![pattern.into()];
     args.extend(parse_arguments(arguments)?);
     let log = crate::terminal::session_log().map_err(|e| e.to_string())?;
     // Its own process group: a stop reaches bazel and whatever it started.
@@ -1098,7 +1101,7 @@ mod tests {
                 .current_dir(ws)
                 .args(["--batch", "--nosystem_rc", "--nohome_rc"])
                 .arg(format!("--output_user_root={}", root.display()))
-                .args(argv(cmd, &[pattern.into()], &self.endpoint, id));
+                .args(query_argv(cmd, &[pattern.into()], &self.endpoint, id));
             command
         }
     }
@@ -1612,10 +1615,7 @@ mod tests {
             "//a:\u{ad}b",
         ] {
             assert!(validate_pattern(pattern).is_ok(), "{pattern:?}");
-            assert_eq!(
-                argv("build", &[pattern.into()], "grpc://127.0.0.1:12345", "abc")[2],
-                pattern
-            );
+            assert_eq!(argv("build", &[pattern.into()], "abc")[2], pattern);
         }
     }
 

@@ -19,6 +19,7 @@
     rowStatus,
     type InvocationRow,
   } from "./lib/invocation";
+  import { zelithRunFlags } from "./lib/invocation/options";
   import { buildTree, packageContents } from "./lib/model";
   import type { PaletteAction } from "./lib/palette";
   import { pages, type Page } from "./lib/pages";
@@ -102,7 +103,16 @@
         : historyFilter.day === null || filteredInvocations.length > 0),
   );
 
-  function openRunDialog(cmd: BazelCommand, pattern: string, flags = "", notice?: string) {
+  function startWithZelithFlags(cmd: BazelCommand, pattern: string) {
+    session.start(cmd, pattern, zelithRunFlags(core?.besEndpoint ?? null));
+  }
+
+  function openRunDialog(
+    cmd: BazelCommand,
+    pattern: string,
+    flags = zelithRunFlags(core?.besEndpoint ?? null),
+    notice?: string,
+  ) {
     surface = { kind: "run", cmd, pattern, flags, notice };
   }
 
@@ -493,7 +503,7 @@
                       wsRoot={st.workspace}
                       canRun={canSend(view, selectedTarget)}
                       onselect={selectTarget}
-                      onrun={session.start}
+                      onrun={startWithZelithFlags}
                       onopenflags={openRunDialog}
                       ontab={session.setTargetTab}
                       onapply={session.applyTargetFlags}
@@ -516,7 +526,7 @@
                     {pkg}
                     canRun={canSend(view, pkg.pattern)}
                     onselect={selectTarget}
-                    onrun={session.start}
+                    onrun={startWithZelithFlags}
                     onopenflags={openRunDialog}
                   />
                 {/key}

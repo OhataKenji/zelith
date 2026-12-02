@@ -17,11 +17,26 @@ pub fn parse_arguments(input: &str) -> Result<Vec<String>, String> {
     shlex::split(input).ok_or_else(|| "Unclosed quote or trailing escape in arguments".to_string())
 }
 
-/// Places Zelith's BES and invocation identity flags after caller arguments
-/// (and before any `--` separator) so re-runs carrying raw BEP
-/// `explicit_cmd_line` still stream to the live receiver under a fresh id.
-/// Keep these flags in lockstep with `stripZelithFlags` in `src/lib/invocation/options.ts`.
-pub fn argv(cmd: &str, arguments: &[String], endpoint: &str, id: &str) -> Vec<String> {
+/// Builds the Bazel command line for a user invocation (`build`/`test`/`run`).
+/// Only `--noblock_for_lock` (startup lock guard) and `--invocation_id={id}`
+/// (live-console/BES correlation, placed before any `--` separator) are added;
+/// BES, color, and tool-tag flags are passed explicitly by the caller so the
+/// launch pad runs exactly what the user sees and edits.
+pub fn argv(cmd: &str, arguments: &[String], id: &str) -> Vec<String> {
+    let split = arguments
+        .iter()
+        .position(|a| a == "--")
+        .unwrap_or(arguments.len());
+    let mut args = vec!["--noblock_for_lock".into(), cmd.into()];
+    args.extend_from_slice(&arguments[..split]);
+    args.push(format!("--invocation_id={id}"));
+    args.extend_from_slice(&arguments[split..]);
+    args
+}
+
+/// Builds the Bazel command line for an internal query (`spawn_query`),
+/// placing Zelith's BES and invocation identity flags before any `--` separator.
+pub fn query_argv(cmd: &str, arguments: &[String], endpoint: &str, id: &str) -> Vec<String> {
     let split = arguments
         .iter()
         .position(|a| a == "--")
@@ -75,6 +90,7 @@ pub fn validate_pattern(pattern: &str) -> Result<(), String> {
 mod tests {
     use super::argv;
     use super::parse_arguments;
+    use super::query_argv;
 
     #[test]
     fn shell_words_preserve_quotes_empty_values_and_escapes() {
@@ -134,10 +150,10 @@ mod tests {
     }
 
     #[test]
-    fn observation_flags_override_caller_arguments_before_separator() {
+    fn user_argv_adds_only_lock_and_invocation_id_before_separator() {
         let arguments =
             parse_arguments("--invocation_id=app //:app --config dev -- 'two words'").unwrap();
-        let args = argv("run", &arguments, "grpc://127.0.0.1:12345", "id");
+        let args = argv("run", &arguments, "id");
         assert_eq!(
             args,
             [
@@ -147,6 +163,23 @@ mod tests {
                 "//:app",
                 "--config",
                 "dev",
+                "--invocation_id=id",
+                "--",
+                "two words",
+            ]
+        );
+    }
+
+    #[test]
+    fn query_argv_attaches_bes_flags_before_separator() {
+        let arguments = parse_arguments("//:app -- 'two words'").unwrap();
+        let args = query_argv("query", &arguments, "grpc://127.0.0.1:12345", "id");
+        assert_eq!(
+            args,
+            [
+                "--noblock_for_lock",
+                "query",
+                "//:app",
                 "--bes_backend=grpc://127.0.0.1:12345",
                 "--bes_proxy=",
                 "--bes_upload_mode=wait_for_upload_complete",
@@ -160,7 +193,7 @@ mod tests {
 
     #[test]
     fn profiling_follows_bazel_configuration() {
-        let args = argv("build", &[], "grpc://127.0.0.1:12345", "id");
+        let args = argv("build", &[], "id");
         assert!(!args.iter().any(|arg| arg.contains("profile")));
     }
 }
