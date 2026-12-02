@@ -382,15 +382,12 @@
   padding: 12px 24px 0;
 }
 
-.compare-scroll {
-  overflow-x: auto;
-}
-
 .compare-table {
+  flex: none;
   width: 100%;
-  min-width: 640px;
   border-collapse: collapse;
   table-layout: fixed;
+  overflow-wrap: anywhere;
 }
 
 .compare-table th,
@@ -434,7 +431,6 @@
 
 .compare-value code {
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 tr.compare-changed > * {
@@ -445,6 +441,11 @@ tr.compare-changed > * {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.compare-form .search-dropdown {
+  left: auto;
+  width: clamp(100%, 320px, 200%);
 }
 
 .compare-id-input {
