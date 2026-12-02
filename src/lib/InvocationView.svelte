@@ -253,12 +253,7 @@
                   </p>
                 {:else if active === "Timing" && view.state}
                   {#key `${view.state.workspace}:${shown.id}`}
-                    <PerfettoView
-                      workspace={view.state.workspace}
-                      id={shown.id}
-                      targets={targetIndex?.targets}
-                      onselecttarget={targetIndex ? onselecttarget : undefined}
-                    />
+                    <PerfettoView workspace={view.state.workspace} id={shown.id} />
                   {/key}
                 {:else}
                   <p class="panel-empty">

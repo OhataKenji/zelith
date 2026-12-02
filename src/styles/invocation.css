@@ -211,6 +211,15 @@
   height: clamp(180px, 32vh, 320px);
 }
 
+.invocation-panel.invocation-timing {
+  padding: 0;
+  overflow: hidden;
+}
+
+.invocation-timing .panel-empty {
+  padding: 16px 24px;
+}
+
 .invocation-timing .perfetto-view {
   flex: 1;
   min-height: 0;
@@ -471,5 +480,13 @@ tr.compare-changed > * {
 
   .invocation-panel {
     padding: 0 16px 16px;
+  }
+
+  .invocation-panel.invocation-timing {
+    padding: 0;
+  }
+
+  .invocation-timing .panel-empty {
+    padding: 16px;
   }
 }
