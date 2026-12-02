@@ -167,13 +167,23 @@
   color: var(--foreground);
 }
 
+.sidebar-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 12px 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+
 .sidebar-filter {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px 8px;
-  border-bottom: 1px solid var(--hairline);
   font-size: 11px;
+}
+
+.sidebar-filter > .dim {
+  min-width: 30px;
 }
 
 .sidebar-body {

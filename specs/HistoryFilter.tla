@@ -1,0 +1,84 @@
+---- MODULE HistoryFilter ----
+\* Explicit state machine for History's filter controls (`src/lib/invocation.ts`
+\* and `src/AppView.svelte`). History defaults to build/test/run ("core"), can
+\* toggle between "core" and "all" commands independently of status/day, reveals
+\* all rows when the command palette selects a hidden invocation, opens a day
+\* from Analytics, and resets to default when the workspace changes.
+
+CONSTANTS Days, None
+
+VARIABLES status, commands, day
+
+vars == <<status, commands, day>>
+
+Statuses == {"all", "failed", "running"}
+CommandScopes == {"core", "all"}
+
+TypeOK ==
+  /\ status \in Statuses
+  /\ commands \in CommandScopes
+  /\ day \in Days \cup {None}
+
+Init ==
+  /\ status = "all"
+  /\ commands = "core"
+  /\ day = None
+
+SetStatus(s) ==
+  /\ s \in Statuses
+  /\ status' = s
+  /\ UNCHANGED <<commands, day>>
+
+SetCommands(c) ==
+  /\ c \in CommandScopes
+  /\ commands' = c
+  /\ UNCHANGED <<status, day>>
+
+OpenFromAnalytics(d, s) ==
+  /\ d \in Days
+  /\ s \in {"all", "failed"}
+  /\ status' = s
+  /\ commands' = "all"
+  /\ day' = d
+
+ClearDay ==
+  /\ day' = None
+  /\ UNCHANGED <<status, commands>>
+
+RevealAll ==
+  /\ status' = "all"
+  /\ commands' = "all"
+  /\ day' = None
+
+ResetWorkspace ==
+  /\ status' = "all"
+  /\ commands' = "core"
+  /\ day' = None
+
+Next ==
+  \/ \E s \in Statuses : SetStatus(s)
+  \/ \E c \in CommandScopes : SetCommands(c)
+  \/ \E d \in Days, s \in {"all", "failed"} : OpenFromAnalytics(d, s)
+  \/ ClearDay
+  \/ RevealAll
+  \/ ResetWorkspace
+
+Spec == Init /\ [][Next]_vars
+
+\* RevealAll clears every filter so any hidden invocation is visible.
+RevealShowsEverything ==
+  [][RevealAll => (status' = "all" /\ commands' = "all" /\ day' = None)]_vars
+
+\* Clearing the day preserves status and command scope.
+ClearDayPreservesOthers ==
+  [][ClearDay => (status' = status /\ commands' = commands)]_vars
+
+\* Changing status preserves command scope and day.
+StatusPreservesOthers ==
+  [][(\E s \in Statuses : SetStatus(s)) => (commands' = commands /\ day' = day)]_vars
+
+\* Changing command scope preserves status and day.
+CommandsPreservesOthers ==
+  [][(\E c \in CommandScopes : SetCommands(c)) => (status' = status /\ day' = day)]_vars
+
+====
