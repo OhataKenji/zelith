@@ -70,9 +70,9 @@ pub struct Analytics {
     pub workspaces: Vec<Workspace>,
 }
 
-// Local-date and outcome rules apply to the common invocation table.
+// Local-date, default core command (`build`/`test`/`run`, or `*` for all), and outcome rules.
 const MATCH: &str = "started_at_ms >= :start AND started_at_ms < :end
-    AND (:cmd IS NULL OR cmd=:cmd)
+    AND ((:cmd IS NULL AND cmd IN ('build','test','run')) OR :cmd = '*' OR cmd = :cmd)
     AND (:outcome IS NULL OR
         CASE WHEN exit_code IS NULL THEN 'unknown' WHEN exit_code=0 THEN 'ok' WHEN exit_code=8 THEN 'interrupted'
         ELSE 'failed' END = :outcome)
@@ -157,10 +157,14 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
     )?;
     // Reject oversized requests explicitly; never silently truncate their data.
     if !(1.0..=366.0).contains(&span)
-        || filter
-            .cmd
-            .as_deref()
-            .is_some_and(|s| s.is_empty() || s.len() > 64 || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+        || filter.cmd.as_deref().is_some_and(|s| {
+            s != "*"
+                && (s.is_empty()
+                    || s.len() > 64
+                    || !s
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+        })
         || filter
             .outcome
             .as_deref()
@@ -634,10 +638,11 @@ mod tests {
     }
 
     #[test]
-    fn all_commands_and_unknown_outcomes_are_counted_without_a_pattern() {
+    fn default_cmd_is_core_and_star_includes_all_commands() {
         let f = Fixture::new();
         f.insert("2026-03-07 10:00:00", "run", Some(0));
         let pending = f.insert("2026-03-07 11:00:00", "coverage", None);
+        f.insert("2026-03-07 12:00:00", "query", Some(0));
         Store::open(&f.data)
             .unwrap()
             .conn
@@ -647,28 +652,65 @@ mod tests {
             )
             .unwrap();
 
-        let all = f.query(f.filter());
+        let default = f.query(f.filter());
+        assert_eq!(
+            (
+                default.days[0].count,
+                default.days[0].ok,
+                default.days[0].unknown
+            ),
+            (1, 1, 0)
+        );
+        assert_eq!(default.patterns.len(), 1);
+
+        let all = f.query(Filter {
+            cmd: Some("*".into()),
+            ..f.filter()
+        });
         assert_eq!(
             (all.days[0].count, all.days[0].ok, all.days[0].unknown),
-            (2, 1, 1)
+            (3, 2, 1)
         );
         assert_eq!(all.patterns.len(), 1);
+
         let unknown = f.query(Filter {
+            cmd: Some("*".into()),
             outcome: Some("unknown".into()),
             ..f.filter()
         });
         assert_eq!(total(&unknown), 1);
         assert!(unknown.patterns.is_empty());
-        let coverage = f.query(Filter {
-            cmd: Some("coverage".into()),
-            ..f.filter()
-        });
-        assert_eq!(total(&coverage), 1);
-        let run = f.query(Filter {
-            cmd: Some("run".into()),
-            ..f.filter()
-        });
-        assert_eq!(total(&run), 1);
+    }
+
+    #[test]
+    fn explicit_cmd_and_invalid_wildcard_are_handled() {
+        let f = Fixture::new();
+        f.insert("2026-03-07 10:00:00", "run", Some(0));
+        f.insert("2026-03-07 11:00:00", "coverage", None);
+        f.insert("2026-03-07 12:00:00", "query", Some(0));
+
+        let counts: Vec<i64> = ["coverage", "query", "run"]
+            .into_iter()
+            .map(|cmd| {
+                total(&f.query(Filter {
+                    cmd: Some(cmd.into()),
+                    ..f.filter()
+                }))
+            })
+            .collect();
+        assert_eq!(counts, [1, 1, 1]);
+
+        assert!(
+            query(
+                &f.data,
+                &f.ws,
+                Filter {
+                    cmd: Some("**".into()),
+                    ..f.filter()
+                }
+            )
+            .is_err()
+        );
     }
 
     #[test]

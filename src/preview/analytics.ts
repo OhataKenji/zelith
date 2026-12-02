@@ -1,4 +1,5 @@
 import type { AnalyticsFilter, DailyAnalytics } from "../lib/analytics.ts";
+import { isCoreCommand } from "../lib/invocation.ts";
 import type { InvocationRecord } from "../lib/types.ts";
 
 type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt"> & {
@@ -62,7 +63,7 @@ function resolveFilter(requested: Partial<AnalyticsFilter>, now: number) {
   // Mirror the backend contract: reject, never silently truncate.
   if (
     !(spanDays >= 1 && spanDays <= 366) ||
-    (filter.cmd != null && !/^[a-zA-Z0-9_-]{1,64}$/.test(filter.cmd)) ||
+    (filter.cmd != null && filter.cmd !== "*" && !/^[a-zA-Z0-9_-]{1,64}$/.test(filter.cmd)) ||
     (filter.outcome != null &&
       !["ok", "failed", "interrupted", "unknown"].includes(filter.outcome)) ||
     (filter.pattern != null && new TextEncoder().encode(filter.pattern).length > 64 * 1024)
@@ -83,7 +84,7 @@ function matchesPeriod(inv: AnalyticsRecord, filter: ResolvedFilter): boolean {
   return (
     day >= filter.start &&
     day <= filter.end &&
-    (filter.cmd == null || inv.cmd === filter.cmd) &&
+    (filter.cmd == null ? isCoreCommand(inv.cmd) : filter.cmd === "*" || inv.cmd === filter.cmd) &&
     (filter.outcome == null || outcome(inv) === filter.outcome) &&
     (filter.workspaceId == null || inv.workspace === filter.workspaceId)
   );

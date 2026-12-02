@@ -280,11 +280,21 @@
     <label
       >Command <input
         type="text"
+        list="analytics-commands"
         aria-label="Command"
-        placeholder="All commands"
+        placeholder="build, test, run"
+        title="Defaults to build, test, run. Enter * for all commands or a specific command."
         value={view.filter.cmd ?? ""}
-        onchange={(e) => filter({ cmd: e.currentTarget.value || null })}
-      /></label
+        onchange={(e) => filter({ cmd: e.currentTarget.value.trim() || null })}
+      /><datalist id="analytics-commands">
+        <option value="*">All commands</option>
+        <option value="build"></option>
+        <option value="test"></option>
+        <option value="run"></option>
+        <option value="query"></option>
+        <option value="cquery"></option>
+        <option value="aquery"></option>
+      </datalist></label
     >
     <label
       >Result <select
