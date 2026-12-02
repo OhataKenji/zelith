@@ -79,6 +79,12 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
     assert.doesNotMatch(inputTag(html), /\bdisabled\b/);
   });
 
+  await t.test("renders cleanly with a remembered baseline prop", () => {
+    const html = output({ rememberedId: "prev-chosen-id", onremember: () => {} });
+    assert.match(inputTag(html), /id="compare-invocation-id"/);
+    assert.doesNotMatch(inputTag(html), /\bdisabled\b/);
+  });
+
   await t.test("escapes option values in the rendered HTML", () => {
     const html = output({
       left: detail(

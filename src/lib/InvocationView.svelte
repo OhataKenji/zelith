@@ -21,7 +21,7 @@
   import { formatOptions } from "./invocation/options";
   import type { BazelCommand } from "./types";
 
-  let { view, reload, onstop, onrerun, onopenflags, onselecttarget, ontab }: {
+  let { view, reload, onstop, onrerun, onopenflags, onselecttarget, ontab, oncompare }: {
     view: SessionView;
     reload: () => void;
     onstop: (id: string) => void;
@@ -29,6 +29,7 @@
     onopenflags?: (cmd: BazelCommand, pattern: string, flags: string) => void;
     onselecttarget?: (label: string) => void;
     ontab?: (tab: InvocationTab) => void;
+    oncompare?: (workspace: string, invocationId: string, targetId: string) => void;
   } = $props();
   const selected = $derived(view.invocation);
   const shown = $derived(selected ? (view.detail?.record ?? selected.record) : undefined);
@@ -126,6 +127,8 @@
             workspace={view.state?.workspace ?? ""}
             runningIds={view.core?.invocations.map((entry) => entry.id) ?? []}
             history={view.invocations}
+            rememberedId={view.compareTargetId}
+            onremember={oncompare}
           />
         {/key}
       {:else if active === "All" && view.detail?.bep.status === "pending"}
