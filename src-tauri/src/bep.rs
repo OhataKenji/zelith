@@ -4,9 +4,10 @@
 //! the display model. The source file remains intact, including fields this
 //! projection does not know about.
 
-use crate::protocol::bep::BuildEvent;
 use crate::protocol::bep::build_event::Payload;
 use crate::protocol::bep::build_event_id::Id;
+use crate::protocol::bep::{BuildEvent, BuildMetrics};
+use crate::protocol::generated::blaze::action_cache_statistics::MissReason;
 use crate::protocol::generated::command_line::command_line_section::SectionType;
 use crate::protocol::generated::command_line::{
     CommandLine, CommandLineSection, Option as CommandLineOption,
@@ -18,12 +19,69 @@ use std::io::{self, Read};
 const MAX_FRAME_SIZE: u32 = 16 * 1024 * 1024;
 // Bound decompression memory: the decoder may reference 8 MiB of history.
 const MAX_WINDOW_LOG: u32 = 23;
+// Bound distinct miss reasons per frame (Bazel defines ~14 known variants).
+const MAX_MISS_REASONS: usize = 32;
 
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RunnerCount {
+pub struct NamedCount {
     pub name: String,
     pub count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalActionCache {
+    pub hits: u32,
+    pub misses: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub miss_reasons: Vec<NamedCount>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReusedArtifacts {
+    pub files: u32,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CounterPair {
+    pub hits: u64,
+    pub misses: u64,
+}
+
+/// Bazel-reported cache counters from BEP `BuildMetrics`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheMetrics {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_action_cache: Option<LocalActionCache>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reused_artifacts: Option<ReusedArtifacts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_analysis_cache: Option<CounterPair>,
+}
+
+impl CacheMetrics {
+    fn is_empty(&self) -> bool {
+        self.local_action_cache.is_none()
+            && self.reused_artifacts.is_none()
+            && self.remote_analysis_cache.is_none()
+    }
+
+    fn merge_from(&mut self, other: Self) {
+        if let Some(v) = other.local_action_cache {
+            self.local_action_cache = Some(v);
+        }
+        if let Some(v) = other.reused_artifacts {
+            self.reused_artifacts = Some(v);
+        }
+        if let Some(v) = other.remote_analysis_cache {
+            self.remote_analysis_cache = Some(v);
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
@@ -38,7 +96,9 @@ pub struct Bep {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub canonical_command_line: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub runner_counts: Option<Vec<RunnerCount>>,
+    pub runner_counts: Option<Vec<NamedCount>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_metrics: Option<CacheMetrics>,
     pub truncated: bool,
 }
 
@@ -130,10 +190,15 @@ pub struct TargetResult {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TestSummary {
     pub label: String,
     /// `overall_status` as Bazel names it, e.g. `PASSED` or `FAILED`.
     pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_num_cached: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_run_count: Option<u32>,
 }
 
 pub const DISPLAY_LIMIT: usize = 8 * 1024 * 1024;
@@ -350,7 +415,16 @@ fn merge_bounded(bep: &mut Bep, delta: Bep, size: &mut usize) {
         24,
         size,
     );
-    bep.truncated |= !replace(&mut bep.runner_counts, delta.runner_counts, 16, size);
+    let keep_existing_runners = matches!(&delta.runner_counts, Some(counts) if counts.is_empty())
+        && bep.runner_counts.as_ref().is_some_and(|c| !c.is_empty());
+    if !keep_existing_runners {
+        bep.truncated |= !replace(&mut bep.runner_counts, delta.runner_counts, 16, size);
+    }
+    if let Some(incoming) = delta.cache_metrics {
+        let mut merged = bep.cache_metrics.clone().unwrap_or_default();
+        merged.merge_from(incoming);
+        bep.truncated |= !replace(&mut bep.cache_metrics, Some(merged), 16, size);
+    }
 }
 fn append_tail(log: &mut String, value: &str) {
     if value.len() >= LOG_LIMIT {
@@ -411,6 +485,92 @@ pub(crate) fn test_status(status: i32) -> &'static str {
     }
 }
 
+fn project_miss_reasons(
+    details: &[crate::protocol::generated::blaze::action_cache_statistics::MissDetail],
+) -> Vec<NamedCount> {
+    let mut aggregated: Vec<(i32, u32)> = Vec::new();
+    for detail in details {
+        let Ok(count) = u32::try_from(detail.count) else {
+            continue;
+        };
+        if count == 0 {
+            continue;
+        }
+        if let Some((_, existing)) = aggregated.iter_mut().find(|(r, _)| *r == detail.reason) {
+            *existing = existing.saturating_add(count);
+        } else if aggregated.len() < MAX_MISS_REASONS {
+            aggregated.push((detail.reason, count));
+        }
+    }
+    aggregated
+        .into_iter()
+        .map(|(reason, count)| {
+            let name = MissReason::try_from(reason)
+                .map(|variant| variant.as_str_name().to_string())
+                .unwrap_or_else(|_| format!("Unknown ({reason})"));
+            NamedCount { name, count }
+        })
+        .collect()
+}
+
+fn project_cache_metrics(metrics: &BuildMetrics) -> Option<CacheMetrics> {
+    let mut out = CacheMetrics::default();
+    if let Some(stats) = metrics
+        .action_summary
+        .as_ref()
+        .and_then(|s| s.action_cache_statistics.as_ref())
+        && let (Ok(hits), Ok(misses)) = (u32::try_from(stats.hits), u32::try_from(stats.misses))
+    {
+        out.local_action_cache = Some(LocalActionCache {
+            hits,
+            misses,
+            miss_reasons: project_miss_reasons(&stats.miss_details),
+        });
+    }
+    if let Some(files) = metrics
+        .artifact_metrics
+        .as_ref()
+        .and_then(|a| a.output_artifacts_from_action_cache.as_ref())
+        && let (Ok(count), Ok(bytes)) = (
+            u32::try_from(files.count),
+            u64::try_from(files.size_in_bytes),
+        )
+    {
+        out.reused_artifacts = Some(ReusedArtifacts {
+            files: count,
+            bytes,
+        });
+    }
+    if let Some(remote) = &metrics.remote_analysis_cache_statistics
+        && let (Ok(hits), Ok(misses)) = (
+            u64::try_from(remote.cache_hits),
+            u64::try_from(remote.cache_misses),
+        )
+    {
+        out.remote_analysis_cache = Some(CounterPair { hits, misses });
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+fn project_build_metrics(metrics: &BuildMetrics, bep: &mut Bep) {
+    if let Some(summary) = &metrics.action_summary {
+        bep.runner_counts = Some(
+            summary
+                .runner_count
+                .iter()
+                .filter_map(|rc| {
+                    let count = u32::try_from(rc.count).ok()?;
+                    (!rc.name.is_empty()).then(|| NamedCount {
+                        name: rc.name.clone(),
+                        count,
+                    })
+                })
+                .collect(),
+        );
+    }
+    bep.cache_metrics = project_cache_metrics(metrics);
+}
+
 fn project(event: BuildEvent, bep: &mut Bep) {
     if let Some(Payload::StructuredCommandLine(command_line)) = &event.payload {
         project_command_line(command_line, bep);
@@ -423,21 +583,8 @@ fn project(event: BuildEvent, bep: &mut Bep) {
             explicit_cmd_line: options.explicit_cmd_line.clone(),
         });
     }
-    if let Some(Payload::BuildMetrics(metrics)) = &event.payload
-        && let Some(summary) = &metrics.action_summary
-    {
-        let counts: Vec<RunnerCount> = summary
-            .runner_count
-            .iter()
-            .filter_map(|rc| {
-                let count = u32::try_from(rc.count).ok()?;
-                (!rc.name.is_empty()).then(|| RunnerCount {
-                    name: rc.name.clone(),
-                    count,
-                })
-            })
-            .collect();
-        bep.runner_counts = Some(counts);
+    if let Some(Payload::BuildMetrics(metrics)) = &event.payload {
+        project_build_metrics(metrics, bep);
     }
     let Some(id) = event.id.and_then(|id| id.id) else {
         return;
@@ -466,6 +613,8 @@ fn project(event: BuildEvent, bep: &mut Bep) {
             bep.tests.push(TestSummary {
                 label: id.label,
                 status: test_status(summary.overall_status).to_string(),
+                total_num_cached: u32::try_from(summary.total_num_cached).ok(),
+                total_run_count: u32::try_from(summary.total_run_count).ok(),
             });
         }
         _ => {}
@@ -618,7 +767,9 @@ mod tests {
             parsed.tests,
             [TestSummary {
                 label: "//pkg:test".into(),
-                status: "FAILED".into()
+                status: "FAILED".into(),
+                total_num_cached: Some(0),
+                total_run_count: Some(0),
             }]
         );
         assert!(!parsed.truncated);
@@ -843,6 +994,8 @@ mod tests {
             [TestSummary {
                 label: "//pkg:t".into(),
                 status: "PASSED".into(),
+                total_num_cached: Some(0),
+                total_run_count: Some(0),
             }]
         );
         assert!(!parsed.truncated);
@@ -1033,6 +1186,307 @@ mod tests {
             ]
         );
     }
+
+    fn metrics_frame(metrics: BuildMetrics) -> Vec<u8> {
+        event(BuildEvent {
+            payload: Some(Payload::BuildMetrics(metrics)),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn projects_and_merges_cache_metrics() {
+        use crate::protocol::bep::build_metrics::artifact_metrics::FilesMetric;
+        use crate::protocol::bep::build_metrics::{
+            ActionSummary, ArtifactMetrics, RemoteAnalysisCacheStatistics,
+        };
+        use crate::protocol::generated::blaze::ActionCacheStatistics;
+        use crate::protocol::generated::blaze::action_cache_statistics::MissDetail;
+
+        let mut stream = metrics_frame(BuildMetrics {
+            action_summary: Some(ActionSummary {
+                action_cache_statistics: Some(ActionCacheStatistics {
+                    hits: 3,
+                    misses: 1,
+                    miss_details: vec![
+                        MissDetail {
+                            reason: MissReason::DigestMismatch as i32,
+                            count: 1,
+                        },
+                        MissDetail {
+                            reason: MissReason::NotCached as i32,
+                            count: 0,
+                        },
+                        MissDetail {
+                            reason: 99,
+                            count: 2,
+                        },
+                        MissDetail {
+                            reason: MissReason::NotCached as i32,
+                            count: -1,
+                        },
+                    ],
+                    ..Default::default()
+                }),
+                runner_count: vec![
+                    crate::protocol::bep::build_metrics::action_summary::RunnerCount {
+                        name: "darwin-sandbox".into(),
+                        count: 4,
+                        exec_kind: String::new(),
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        stream.extend(metrics_frame(BuildMetrics {
+            action_summary: Some(ActionSummary::default()),
+            artifact_metrics: Some(ArtifactMetrics {
+                output_artifacts_from_action_cache: Some(FilesMetric {
+                    count: 7,
+                    size_in_bytes: 1_024,
+                }),
+                ..Default::default()
+            }),
+            remote_analysis_cache_statistics: Some(RemoteAnalysisCacheStatistics {
+                cache_hits: 5,
+                cache_misses: 0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }));
+
+        let parsed = parse(stream.as_slice());
+        assert_eq!(
+            parsed.runner_counts,
+            Some(vec![NamedCount {
+                name: "darwin-sandbox".into(),
+                count: 4,
+            }])
+        );
+        assert_eq!(
+            parsed.cache_metrics,
+            Some(CacheMetrics {
+                local_action_cache: Some(LocalActionCache {
+                    hits: 3,
+                    misses: 1,
+                    miss_reasons: vec![
+                        NamedCount {
+                            name: "DIGEST_MISMATCH".into(),
+                            count: 1,
+                        },
+                        NamedCount {
+                            name: "Unknown (99)".into(),
+                            count: 2,
+                        },
+                    ],
+                }),
+                reused_artifacts: Some(ReusedArtifacts {
+                    files: 7,
+                    bytes: 1_024,
+                }),
+                remote_analysis_cache: Some(CounterPair { hits: 5, misses: 0 }),
+            })
+        );
+    }
+
+    #[test]
+    fn miss_reasons_deduplicate_saturate_and_respect_cap() {
+        use crate::protocol::bep::build_metrics::ActionSummary;
+        use crate::protocol::generated::blaze::ActionCacheStatistics;
+        use crate::protocol::generated::blaze::action_cache_statistics::MissDetail;
+
+        let mut details = vec![
+            MissDetail {
+                reason: MissReason::DigestMismatch as i32,
+                count: i32::MAX,
+            },
+            MissDetail {
+                reason: MissReason::DigestMismatch as i32,
+                count: 5,
+            },
+        ];
+        for i in 100..(100 + MAX_MISS_REASONS as i32 + 10) {
+            details.push(MissDetail {
+                reason: i,
+                count: 1,
+            });
+        }
+        let parsed = parse(
+            metrics_frame(BuildMetrics {
+                action_summary: Some(ActionSummary {
+                    action_cache_statistics: Some(ActionCacheStatistics {
+                        hits: 1,
+                        misses: 2,
+                        miss_details: details,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+            .as_slice(),
+        );
+        let reasons = &parsed
+            .cache_metrics
+            .unwrap()
+            .local_action_cache
+            .unwrap()
+            .miss_reasons;
+        assert_eq!(reasons.len(), MAX_MISS_REASONS);
+        assert_eq!(reasons[0].name, "DIGEST_MISMATCH");
+        assert_eq!(reasons[0].count, (i32::MAX as u32).saturating_add(5));
+    }
+
+    #[test]
+    fn cache_metrics_budget_exhaustion_keeps_previous_and_marks_truncated() {
+        let mut bep = Bep::default();
+        let mut size = json_size(&bep);
+        let initial = CacheMetrics {
+            local_action_cache: Some(LocalActionCache {
+                hits: 1,
+                misses: 0,
+                miss_reasons: vec![],
+            }),
+            ..Default::default()
+        };
+        merge_bounded(
+            &mut bep,
+            Bep {
+                cache_metrics: Some(initial.clone()),
+                ..Default::default()
+            },
+            &mut size,
+        );
+        assert!(!bep.truncated);
+
+        // Exhaust remaining budget so adding reused_artifacts does not fit.
+        size = DISPLAY_LIMIT;
+        merge_bounded(
+            &mut bep,
+            Bep {
+                cache_metrics: Some(CacheMetrics {
+                    reused_artifacts: Some(ReusedArtifacts {
+                        files: 9,
+                        bytes: 4096,
+                    }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            &mut size,
+        );
+        assert!(bep.truncated);
+        assert_eq!(bep.cache_metrics, Some(initial));
+    }
+
+    #[test]
+    fn runner_counts_transition_none_empty_nonempty_empty() {
+        use crate::protocol::bep::build_metrics::ActionSummary;
+        use crate::protocol::bep::build_metrics::action_summary::RunnerCount as ProtoRunner;
+
+        let mut stream = Vec::new();
+        stream.extend(metrics_frame(BuildMetrics {
+            action_summary: Some(ActionSummary::default()),
+            ..Default::default()
+        }));
+        assert_eq!(parse(stream.as_slice()).runner_counts, Some(vec![]));
+
+        stream.extend(metrics_frame(BuildMetrics {
+            action_summary: Some(ActionSummary {
+                runner_count: vec![ProtoRunner {
+                    name: "local".into(),
+                    count: 2,
+                    exec_kind: String::new(),
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }));
+        stream.extend(metrics_frame(BuildMetrics {
+            action_summary: Some(ActionSummary::default()),
+            ..Default::default()
+        }));
+        assert_eq!(
+            parse(stream.as_slice()).runner_counts,
+            Some(vec![NamedCount {
+                name: "local".into(),
+                count: 2,
+            }])
+        );
+    }
+
+    #[test]
+    fn cache_metrics_drop_negative_or_empty_values() {
+        use crate::protocol::bep::build_metrics::artifact_metrics::FilesMetric;
+        use crate::protocol::bep::build_metrics::{
+            ActionSummary, ArtifactMetrics, RemoteAnalysisCacheStatistics,
+        };
+        use crate::protocol::generated::blaze::ActionCacheStatistics;
+
+        let negative = parse(
+            metrics_frame(BuildMetrics {
+                action_summary: Some(ActionSummary {
+                    action_cache_statistics: Some(ActionCacheStatistics {
+                        hits: -1,
+                        misses: 0,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                artifact_metrics: Some(ArtifactMetrics {
+                    output_artifacts_from_action_cache: Some(FilesMetric {
+                        count: 1,
+                        size_in_bytes: -1,
+                    }),
+                    ..Default::default()
+                }),
+                remote_analysis_cache_statistics: Some(RemoteAnalysisCacheStatistics {
+                    cache_hits: -1,
+                    cache_misses: 0,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+            .as_slice(),
+        );
+        assert_eq!(negative.cache_metrics, None);
+        assert_eq!(
+            parse(metrics_frame(BuildMetrics::default()).as_slice()).cache_metrics,
+            None
+        );
+    }
+
+    #[test]
+    fn test_summary_projects_cached_and_run_counts() {
+        let parsed = parse(
+            event(BuildEvent {
+                id: Some(BuildEventId {
+                    id: Some(Id::TestSummary(TestSummaryId {
+                        label: "//pkg:t".into(),
+                        ..Default::default()
+                    })),
+                }),
+                payload: Some(Payload::TestSummary(ProtoTestSummary {
+                    overall_status: 1,
+                    total_num_cached: 2,
+                    total_run_count: 4,
+                    ..Default::default()
+                })),
+                ..Default::default()
+            })
+            .as_slice(),
+        );
+        assert_eq!(
+            parsed.tests,
+            [TestSummary {
+                label: "//pkg:t".into(),
+                status: "PASSED".into(),
+                total_num_cached: Some(2),
+                total_run_count: Some(4),
+            }]
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1157,11 +1611,11 @@ mod zstd_tests {
         assert_eq!(
             parsed.runner_counts,
             Some(vec![
-                RunnerCount {
+                NamedCount {
                     name: "disk cache hit".into(),
                     count: 12,
                 },
-                RunnerCount {
+                NamedCount {
                     name: "darwin-sandbox".into(),
                     count: 4,
                 },

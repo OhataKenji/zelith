@@ -260,16 +260,47 @@ export interface WorkspaceInfo {
   entries: BazelInfoEntry[];
 }
 
-/** Per-runner action execution counts from BEP `BuildMetrics.action_summary`. */
-export interface RunnerCount {
+/** Named non-negative counter from BEP `BuildMetrics` (runner counts or cache miss reasons). */
+export interface NamedCount {
   name: string;
   count: number;
+}
+
+/** Local action cache counters and non-zero miss breakdown from BEP `ActionCacheStatistics`. */
+export interface LocalActionCache {
+  hits: number;
+  misses: number;
+  missReasons?: NamedCount[];
+}
+
+/** Output artifacts reused from the action cache. */
+export interface ReusedArtifacts {
+  files: number;
+  bytes: number;
+}
+
+/** Hit/miss counter pair (e.g. remote analysis cache). */
+export interface CounterPair {
+  hits: number;
+  misses: number;
+}
+
+/** Bazel-reported cache counters from BEP `BuildMetrics`. */
+export interface CacheMetrics {
+  localActionCache?: LocalActionCache;
+  reusedArtifacts?: ReusedArtifacts;
+  remoteAnalysisCache?: CounterPair;
 }
 
 /** Parsed build-event data retained for inspection in the invocation view. */
 export interface Bep {
   targets: Array<{ label: string; ok: boolean; aspect?: string; configuration?: string }>;
-  tests: Array<{ label: string; status: string }>;
+  tests: Array<{
+    label: string;
+    status: string;
+    totalNumCached?: number;
+    totalRunCount?: number;
+  }>;
   originalCommandLine?: string;
   canonicalCommandLine?: string;
   options?: {
@@ -278,7 +309,8 @@ export interface Bep {
     cmdLine: string[];
     explicitCmdLine: string[];
   };
-  runnerCounts?: RunnerCount[];
+  runnerCounts?: NamedCount[];
+  cacheMetrics?: CacheMetrics;
   truncated: boolean;
 }
 

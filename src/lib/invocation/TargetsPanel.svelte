@@ -103,6 +103,11 @@
                 onclick={() => (openLabel = isOpen ? null : test.label)}
               >{isOpen ? "Hide log" : "View log"}</button>
             {/if}
+            {#if test.totalNumCached}
+              <span class="result-cache-badge"
+                >{test.totalNumCached === 1 ? "cached" : `${test.totalNumCached} cached`}</span
+              >
+            {/if}
             <span class="result-status">{test.status}</span>
             {#if hasFailedRerun}
               <span class="result-action-slot">

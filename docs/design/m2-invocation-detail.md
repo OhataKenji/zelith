@@ -11,7 +11,7 @@ phase の区切りとスレッド上の event を示し、観測できる範囲�
 
 ### Non Goals
 
-- action の一覧、target と action の往復、再利用や cache hit の表示
+- action の一覧、target と action の往復、再利用率の推定表示
 - exec log の取得と parse、実行されなかった action の推定
 - action の内部ログ(stdout/stderr)の再生
 - remote cache と remote execution の詳細な内訳
@@ -32,8 +32,9 @@ Bazel 8 の既定の Skymeld では analysis と execution が重なり、profil
 
 再利用は profile から分類しない。
 Bazel 8.7.0 の spike では、hit と miss のどちらにも `check cache hit` event が現れた。
-内部の event 名や後続 event からの推定は、今版の可視化には持ち込まない。
-Bazel server、解析済みの情報、既存出力の維持も速度に関わるが、各層の再利用率は表示しない([BuildBuddy Remote Runners](https://www.buildbuddy.io/docs/remote-runner-introduction/))。
+内部の event 名や後続 event からの推定は、可視化には持ち込まない。
+Details 欄は BEP が記録した cache 関連の値をそのまま表示する（local action cache の hit/miss と non-zero の miss 理由、action cache から復元された output artifact の件数とサイズ、runner ごとの action 数、test cache の集計、remote analysis cache の hit/miss）。未記録の項目は表示せず、test ごとの cache 済み件数は Targets 欄の行に表示する。
+remote AC/CAS/転送の統計は BEP に含まれないため表示しない。Bazel server、解析済みの情報、既存出力の維持も速度に関わるが、それらの層の再利用率は表示しない([BuildBuddy Remote Runners](https://www.buildbuddy.io/docs/remote-runner-introduction/))。
 
 ## Overview
 
@@ -140,7 +141,7 @@ Skymeld で analysis と execution が重なることを注記する。
 ## Alternatives Considered
 
 - **exec log で action 一覧を出す**：action と target の対応を詳しく出せるが、mock に対応する画面がなく、flag と parser が増える。オーナーの判断により採用しない
-- **BEP や profile から再利用を出す**：BEP の cache 統計は件数だけで、profile の event 名からの判別は内部実装の推定になる。再利用の表示を採用しない
+- **profile の event 名から再利用を推定する**：内部実装への依存になるため採用しない。BEP が記録する cache 統計は Details 欄へそのまま表示する
 - **aquery で実行されなかった action を分類する**：設定の再現と別呼び出しの結果との照合が必要になる。今版では profile の可視化に絞る
 - **SQLite に parse 結果を保存する**：再表示を速くできるが、生 file と保存値の整合を管理する必要がある。今版は表示のたびに parse する
 

@@ -9,9 +9,9 @@
     sectionData,
     sectionMessage,
     sectionNoticeTone,
-    summarizeRunners,
     type InvocationTab,
   } from "./invocation";
+  import BuildMetricsDetails from "./invocation/BuildMetricsDetails.svelte";
   import ComparisonPanel from "./invocation/ComparisonPanel.svelte";
   import LogPanel from "./invocation/LogPanel.svelte";
   import Notice from "./Notice.svelte";
@@ -42,7 +42,6 @@
   // workspace whose snapshot is loaded.
   const sameWorkspace = $derived(Boolean(shown?.workspace && shown.workspace === view.state?.workspace));
   const targetIndex = $derived(sameWorkspace && view.core?.bazel ? view.snapshot : null);
-  const runnerSummary = $derived(summarizeRunners(bep?.runnerCounts));
   const rerunCandidate = $derived(rerunArgs(shown));
   const canRerun = $derived(
     rerunCandidate !== null &&
@@ -156,25 +155,6 @@
               {:else if section === "Logs"}
                 <LogPanel section={view.detail?.log} loading={view.detailLoading} />
               {:else if section === "Details"}
-                {#if runnerSummary}
-                  <div class="cache-summary">
-                    <div class="cache-summary-head">
-                      <h3 class="panel-subheading">Spawn Cache Hits (BEP)</h3>
-                      <span class="mono">{runnerSummary.cached} / {runnerSummary.total} cached ({runnerSummary.hitPct}%)</span>
-                    </div>
-                    <div class="cache-bar" aria-hidden="true">
-                      <div class="cache-bar-hit" style:width={`${runnerSummary.hitPct}%`}></div>
-                      <div class="cache-bar-exec" style:width={`${100 - runnerSummary.hitPct}%`}></div>
-                    </div>
-                    <div class="cache-legend">
-                      {#each runnerSummary.runners as r (r.name)}
-                        <span class="mono">
-                          <i class="cache-sw" class:hit={r.cached}></i>{r.name}: {r.count}
-                        </span>
-                      {/each}
-                    </div>
-                  </div>
-                {/if}
                 <dl class="invocation-details">
                   <dt>Command</dt>
                   <dd>{#if shown.cmd}<code>{shown.cmd}</code>{:else}Not recorded{/if}</dd>
@@ -199,6 +179,12 @@
                       {((shown.finishedAt - shown.startedAt) / 1000).toFixed(3)}s
                     </dd>{/if}
                 </dl>
+                {#if detail && detail.bep.status !== "ok"}
+                  <Notice tone={sectionNoticeTone(detail.bep)} announce={active !== "All"}
+                    >{sectionMessage(detail.bep)}</Notice
+                  >
+                {/if}
+                <BuildMetricsDetails {bep} loading={view.detailLoading} />
                 <h3 class="panel-subheading">Options</h3>
                 {#if bep?.options}
                   <section class="invocation-command-block">
@@ -211,10 +197,8 @@
                   </section>
                 {:else if view.detailLoading}
                   <p class="panel-empty">Loading options…</p>
-                {:else if view.detail}
-                  <Notice tone={sectionNoticeTone(view.detail.bep.status === "ok" ? { status: "missing" } : view.detail.bep)} announce={active !== "All"}
-                    >{sectionMessage(view.detail.bep.status === "ok" ? { status: "missing" } : view.detail.bep)}</Notice
-                  >
+                {:else if detail?.bep.status === "ok"}
+                  <p class="panel-empty">Command options were not recorded in the build events.</p>
                 {/if}
                 <h3 class="panel-subheading">Command lines</h3>
                 <details class="invocation-collapsible">
