@@ -232,6 +232,28 @@
   margin: 0;
 }
 
+.build-metrics-group h4 {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.build-metrics-list {
+  grid-template-columns: minmax(170px, 210px) minmax(0, 1fr);
+}
+
+.build-metrics-list dt,
+.build-metrics-list dd {
+  padding: 7px 0;
+}
+
+.build-metrics-list dt {
+  overflow-wrap: break-word;
+}
+
+.build-metrics-list dt.build-metrics-subkey {
+  padding-left: 12px;
+}
+
 .log-panel {
   flex: 1;
   min-height: 150px;
@@ -308,6 +330,15 @@
 .result-list li > span:last-child,
 .result-status {
   flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.result-cache-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-md);
+  background: var(--muted);
   color: var(--muted-foreground);
   font-size: 11px;
 }

@@ -112,4 +112,22 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
     const withoutContext = output([], [{ label: "//pkg:fail_test", status: "FAILED" }]);
     assert.deepEqual(rows(withoutContext), ["✗ //pkg:fail_test FAILED"]);
   });
+
+  await t.test("shows cached indicator on cached test rows", () => {
+    const html = output(
+      [],
+      [
+        { label: "//pkg:single", status: "PASSED", totalNumCached: 1, totalRunCount: 1 },
+        { label: "//pkg:retried", status: "PASSED", totalNumCached: 1, totalRunCount: 2 },
+        { label: "//pkg:sharded", status: "PASSED", totalNumCached: 2, totalRunCount: 4 },
+        { label: "//pkg:fresh", status: "PASSED", totalNumCached: 0, totalRunCount: 1 },
+      ],
+    );
+    assert.deepEqual(rows(html), [
+      "✓ //pkg:single cached PASSED",
+      "✓ //pkg:retried cached PASSED",
+      "✓ //pkg:sharded 2 cached PASSED",
+      "✓ //pkg:fresh PASSED",
+    ]);
+  });
 });
