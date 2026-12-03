@@ -2568,7 +2568,7 @@ test("drilldown sends the shared filter, ignores pre-drilldown rows, and preserv
   h.session.openHistoryDay("2026-11-01");
   await loadHistory(h, [RECORD]);
   assert.equal(h.view.page, "history");
-  assert.deepEqual(h.view.historyRows, []);
+  assert.equal(h.view.historyRows.length, 0);
   assert.equal(h.view.selectedInvocationId, null);
   assert.deepEqual(lastPendingRequest(h, "list_invocations").args, {
     workspace: WS,
