@@ -13,6 +13,7 @@ export const COMMANDS = {
   refresh: "refresh",
   listInvocations: "list_invocations",
   getInvocation: "get_invocation",
+  previousSuccessfulInvocation: "previous_successful_invocation",
   prepareInvocationTiming: "prepare_invocation_timing",
   getTestLog: "get_test_log",
   getAnalytics: "get_analytics",

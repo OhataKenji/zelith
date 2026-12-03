@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { comparisonRows, previousSuccessfulInvocation } from "../src/lib/invocation-diff.ts";
+import { comparisonRows, invocationIsRunning } from "../src/lib/invocation-diff.ts";
 import type { ComparisonInvocation, ComparisonPart } from "../src/lib/invocation-diff.ts";
 import type { Bep, InvocationRecord, Section } from "../src/lib/types.ts";
 
@@ -271,7 +271,7 @@ test("unloaded sides render placeholders without highlights", () => {
   assert.ok(rightMissing.rightParts.every((part) => !part.changed));
 });
 
-test("spawn cache hits, tests row, and previousSuccessfulInvocation", () => {
+test("spawn cache hits and tests row", () => {
   const left = invocation(
     { id: "cur", cmd: "test", pattern: "//app:t", exitCode: 3, startedAt: 3000 },
     {
@@ -310,14 +310,14 @@ test("spawn cache hits, tests row, and previousSuccessfulInvocation", () => {
   assert.equal(row(rows, "Spawn cache hits").right, "0 spawns");
   assert.equal(row(rows, "Tests").left, "1/2 passed\n//app:b (FAILED)");
   assert.equal(row(rows, "Tests").right, "2/2 passed");
+});
 
-  const history: InvocationRecord[] = [
-    { id: "cur", cmd: "test", pattern: "//app:t", exitCode: 3, startedAt: 3000 },
-    { id: "older", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 1000 },
-    { id: "running", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2500 },
-    { id: "prev", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2000 },
-    { id: "other", cmd: "build", pattern: "//app:t", exitCode: 0, startedAt: 2900 },
-  ];
-  assert.equal(previousSuccessfulInvocation(left.record, history, ["running"])?.id, "prev");
-  assert.equal(previousSuccessfulInvocation({ id: "none", cmd: "test" }, history, []), null);
+test("running state is matched by both invocation ID and workspace", () => {
+  const record = { id: "shared", workspace: "/sibling" };
+  const running = [{ id: "shared", workspace: "/current" }];
+  assert.equal(invocationIsRunning(record, running), false);
+  assert.equal(
+    invocationIsRunning(record, [...running, { id: "shared", workspace: "/sibling" }]),
+    true,
+  );
 });

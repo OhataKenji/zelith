@@ -1,6 +1,6 @@
 import DiffMatchPatch from "diff-match-patch";
 import { summarizeRunners } from "./invocation.ts";
-import type { InvocationDetail, InvocationRecord } from "./types.ts";
+import type { InvocationDetail, InvocationRecord, OwnedInvocation } from "./types.ts";
 import { quoteShellArgument } from "./invocation/options.ts";
 
 export type ComparisonInvocation = Pick<InvocationDetail, "record" | "bep">;
@@ -141,28 +141,14 @@ function testSummary(invocation: ComparisonInvocation): string | undefined {
     : `${passed}/${tests.length} passed\n${failed.join("\n")}`;
 }
 
-/** Finds the latest settled successful invocation matching command and pattern before `current`. */
-export function previousSuccessfulInvocation(
-  current: InvocationRecord,
-  history: readonly InvocationRecord[],
-  runningIds: readonly string[],
-): InvocationRecord | null {
-  if (!current.pattern) return null;
-  const running = new Set(runningIds);
-  return (
-    history
-      .toSorted((a, b) => (b.startedAt ?? -1) - (a.startedAt ?? -1))
-      .find(
-        (rec) =>
-          rec.id !== current.id &&
-          !running.has(rec.id) &&
-          rec.exitCode === 0 &&
-          rec.cmd === current.cmd &&
-          rec.pattern === current.pattern &&
-          (current.startedAt === undefined ||
-            rec.startedAt === undefined ||
-            rec.startedAt <= current.startedAt),
-      ) ?? null
+export function invocationIsRunning(
+  record: Pick<InvocationRecord, "id" | "workspace">,
+  running: readonly Pick<OwnedInvocation, "id" | "workspace">[],
+  fallbackWorkspace = "",
+): boolean {
+  const workspace = record.workspace ?? fallbackWorkspace;
+  return running.some(
+    (execution) => execution.id === record.id && execution.workspace === workspace,
   );
 }
 

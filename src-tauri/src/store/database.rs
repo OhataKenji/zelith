@@ -1,5 +1,5 @@
 use super::securefs::Dir;
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::fs::File;
@@ -243,6 +243,39 @@ pub fn read_record(
         params![ws.as_os_str().as_bytes(), id(invocation_id)?],
         row_record,
     )?)
+}
+
+pub(crate) fn previous_successful_id(
+    data: &Path,
+    ws: &Path,
+    invocation_id: &str,
+    running: &[String],
+) -> Result<Option<String>, StoreError> {
+    let ws = workspace_path(ws)?;
+    let store = Store::open(data)?;
+    let running = serde_json::to_string(running).map_err(|_| fail(ErrorKind::Invalid))?;
+    Ok(store
+        .conn
+        .query_row(
+            &format!(
+                "WITH compared AS (
+                    SELECT r.cmd,r.target_pattern,r.started_at_ms {WORKSPACE_SCOPE} AND r.id=?2
+                )
+                SELECT r.id {WORKSPACE_SCOPE} AND r.id<>?2 AND r.exit_code=0
+                  AND r.cmd IS (SELECT cmd FROM compared)
+                  AND r.target_pattern=(SELECT target_pattern FROM compared)
+                  AND (SELECT target_pattern FROM compared) IS NOT NULL
+                  AND (SELECT target_pattern FROM compared)<>''
+                  AND r.target_pattern<>''
+                  AND ((SELECT started_at_ms FROM compared) IS NULL
+                       OR r.started_at_ms IS NULL OR r.started_at_ms<=(SELECT started_at_ms FROM compared))
+                  AND r.id NOT IN (SELECT value FROM json_each(?3))
+                ORDER BY r.started_at_ms DESC,r.id LIMIT 1"
+            ),
+            params![ws.as_os_str().as_bytes(), id(invocation_id)?, running],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 pub(crate) fn persisted_ids<'a>(
@@ -585,6 +618,51 @@ mod tests {
                 .unwrap_err()
                 .kind(),
             io::ErrorKind::PermissionDenied
+        );
+    }
+    #[test]
+    fn comparison_baseline_uses_latest_matching_success_and_rejects_empty_patterns() {
+        let f = Fixture::new();
+        f.complete();
+        let store = Store::open(&f.data).unwrap();
+        let ws = workspace_id(&store, &f.ws);
+        let current = uuid::Uuid::new_v4().to_string();
+        for (id, command, pattern, started, finished, exit_code) in [
+            (current.as_str(), "build", "//:app", 500, 501, 1),
+            ("longest", "build", "//:app", 100, 480, 0),
+            ("latest", "build", "//:app", 200, 201, 0),
+            ("running", "build", "//:app", 300, 301, 0),
+            ("wrong-command", "test", "//:app", 400, 401, 0),
+            ("future", "build", "//:app", 600, 601, 0),
+            ("empty-pattern", "build", "", 450, 451, 0),
+        ] {
+            store
+                .conn
+                .execute(
+                    "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms,finished_at_ms,exit_code)
+                     VALUES (?1,?2,?3,?4,?5,?6,?7)",
+                    params![id, ws, command, pattern, started, finished, exit_code],
+                )
+                .unwrap();
+        }
+        let empty = uuid::Uuid::new_v4().to_string();
+        store
+            .conn
+            .execute(
+                "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms,finished_at_ms,exit_code)
+                 VALUES (?1,?2,'build','',700,701,1)",
+                params![empty, ws],
+            )
+            .unwrap();
+        drop(store);
+
+        assert_eq!(
+            previous_successful_id(&f.data, &f.ws, &current, &["running".into()]).unwrap(),
+            Some("latest".into())
+        );
+        assert_eq!(
+            previous_successful_id(&f.data, &f.ws, &empty, &[]).unwrap(),
+            None
         );
     }
     #[test]

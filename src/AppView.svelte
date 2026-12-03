@@ -203,7 +203,7 @@
         selectTarget(action.label);
         break;
       case "invocation":
-        session.selectInvocation(action.id);
+        session.selectInvocation(action.id, action.workspace);
         break;
     }
   }
@@ -224,9 +224,9 @@
   {@const { record, execution } = row}
   {@const startedAt = new Date(record.startedAt ?? NaN)}
   {@const status = rowStatus(row)}
-  {@const active = view.page === "history" && view.selectedInvocationId === record.id}
-  {@const owner = execution?.workspace}
-  {@const workspace = owner ?? record.workspace}
+  {@const owner = record.workspace ?? execution?.workspace}
+  {@const workspace = owner ?? view.state?.workspace ?? ""}
+  {@const active = view.page === "history" && view.selectedInvocationId === record.id && view.selectedInvocationWorkspace === workspace}
   <li>
     <button
       class="invocation-row"
@@ -234,7 +234,7 @@
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
       aria-current={active ? "true" : undefined}
-      onclick={() => session.selectInvocation(record.id)}
+      onclick={() => session.selectInvocation(record.id, workspace)}
     >
       <span class="invocation-label">
         <InvocationStatus {...status} compact />
@@ -383,7 +383,7 @@
           </div>
           <div class="sidebar-body">
             <ul class="list">
-              {#each view.historyRows as row (row.record.id)}
+              {#each view.historyRows as row (`${row.record.workspace ?? row.execution?.workspace ?? ""}:${row.record.id}`)}
                 {@render invocationRow(row)}
               {:else}
                 <li class="dim empty-row">{view.historyLoading ? "Loading invocations…" : historyEmpty}</li>
