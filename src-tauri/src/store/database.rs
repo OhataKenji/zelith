@@ -1,3 +1,4 @@
+use super::analytics;
 use super::securefs::Dir;
 use rusqlite::{Connection, OpenFlags, params};
 use serde::{Deserialize, Serialize};
@@ -244,25 +245,129 @@ pub fn read_record(
         row_record,
     )?)
 }
-/// List the newest records and any pinned IDs in the same repository scope.
+/// One page of filtered history records, plus unfiltered recent+pinned rows on page 0.
+pub struct InvocationPage {
+    pub records: Vec<InvocationRecord>,
+    pub has_more: bool,
+    /// Unfiltered recent records (+ pinned IDs) for Compare, palette, and off-window lookup.
+    pub recent: Option<Vec<InvocationRecord>>,
+}
+
+fn date_filter<'a>(
+    conn: &Connection,
+    filter: &'a analytics::Filter,
+) -> Result<Option<(i64, i64, &'a str, &'a str)>, StoreError> {
+    let (first, last) = match (filter.start.as_deref(), filter.end.as_deref()) {
+        (None, None) => return Ok(None),
+        (Some(start), Some(end)) if start > end => return Err(fail(ErrorKind::Invalid)),
+        (Some(start), Some(end)) => (start, end),
+        (Some(day), None) | (None, Some(day)) => (day, day),
+    };
+    analytics::valid_day(conn, first)?;
+    if last != first {
+        analytics::valid_day(conn, last)?;
+    }
+    let (start_ms, end_ms) = analytics::bounds(conn, first, last)?;
+    Ok(Some((start_ms, end_ms, first, last)))
+}
+
+/// List one page of records matching the shared Analytics/History filter, plus
+/// unfiltered recent (+ pinned) records on page 0 when filtered or pinned.
 pub fn list(
     data: &Path,
     ws: &Path,
     pinned_ids: &[String],
-) -> Result<Vec<InvocationRecord>, StoreError> {
+    filter: &analytics::Filter,
+    offset: usize,
+) -> Result<InvocationPage, StoreError> {
+    analytics::validate_common(filter)?;
     let ws = workspace_path(ws)?;
     let store = Store::open(data)?;
-    let pinned_ids = serde_json::to_string(pinned_ids).expect("serialize pinned invocation IDs");
-    Ok(store
+    let dates = date_filter(&store.conn, filter)?;
+    let ws_bytes = ws.as_os_str().as_bytes();
+    if let Some(selected) = &filter.workspace_id {
+        let in_scope: bool = store.conn.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM workspace w
+                JOIN workspace current ON current.canonical_path=?1
+                WHERE (w.id=current.id OR w.repo_url=current.repo_url) AND w.id=?2
+            )",
+            params![ws_bytes, selected],
+            |r| r.get(0),
+        )?;
+        if !in_scope {
+            return Err(fail(ErrorKind::Invalid));
+        }
+    }
+    let limit = i64::try_from(LIST_LIMIT + 1).map_err(|_| fail(ErrorKind::Invalid))?;
+    let offset_i64 = i64::try_from(offset).map_err(|_| fail(ErrorKind::Invalid))?;
+    let (date_clause, order_by) = if dates.is_some() {
+        (
+            format!("AND {}", analytics::DATE_MATCH),
+            "CASE WHEN r.finished_at_ms IS NOT NULL AND r.started_at_ms IS NOT NULL \
+             THEN r.finished_at_ms - r.started_at_ms ELSE -1 END DESC, r.started_at_ms DESC, r.id",
+        )
+    } else {
+        (String::new(), "r.started_at_ms DESC, r.id")
+    };
+    let sql = format!(
+        "SELECT {RECORD_COLS} {WORKSPACE_SCOPE}
+         AND {}
+         AND (:pattern IS NULL OR r.target_pattern = :pattern)
+         AND (:selected_workspace IS NULL OR r.workspace_id = :selected_workspace)
+         {date_clause}
+         ORDER BY {order_by}
+         LIMIT :limit OFFSET :offset",
+        analytics::CMD_AND_OUTCOME
+    );
+    let mut query_params: Vec<(&str, &dyn rusqlite::ToSql)> = vec![
+        ("?1", &ws_bytes),
+        (":cmd", &filter.cmd),
+        (":outcome", &filter.outcome),
+        (":pattern", &filter.pattern),
+        (":selected_workspace", &filter.workspace_id),
+        (":limit", &limit),
+        (":offset", &offset_i64),
+    ];
+    if let Some((start_ms, end_ms, first_day, last_day)) = &dates {
+        query_params.extend_from_slice(&[
+            (":start", start_ms),
+            (":end", end_ms),
+            (":first_day", first_day),
+            (":last_day", last_day),
+        ]);
+    }
+    let mut records: Vec<InvocationRecord> = store
         .conn
-        .prepare(&format!(
-            "WITH recent AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE} ORDER BY r.started_at_ms DESC,r.id LIMIT {LIST_LIMIT})
-             SELECT * FROM recent
-             UNION SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id IN (SELECT value FROM json_each(?2))
-             ORDER BY started_at_ms DESC,id"
-        ))?
-        .query_map(params![ws.as_os_str().as_bytes(), pinned_ids], row_record)?
-        .collect::<Result<_, _>>()?)
+        .prepare(&sql)?
+        .query_map(query_params.as_slice(), row_record)?
+        .collect::<Result<_, _>>()?;
+    let has_more = records.len() > LIST_LIMIT;
+    if has_more {
+        records.truncate(LIST_LIMIT);
+    }
+    let recent = if offset == 0 && (!filter.is_unfiltered() || !pinned_ids.is_empty()) {
+        let pinned_json = serde_json::to_string(pinned_ids).expect("serialize pinned IDs");
+        Some(
+            store
+                .conn
+                .prepare(&format!(
+                    "WITH recent AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE} ORDER BY r.started_at_ms DESC,r.id LIMIT {LIST_LIMIT})
+                     SELECT * FROM recent
+                     UNION SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id IN (SELECT value FROM json_each(?2))
+                     ORDER BY started_at_ms DESC,id"
+                ))?
+                .query_map(params![ws_bytes, pinned_json], row_record)?
+                .collect::<Result<_, _>>()?,
+        )
+    } else {
+        None
+    };
+    Ok(InvocationPage {
+        records,
+        has_more,
+        recent,
+    })
 }
 
 pub fn frequent_workspaces(data: &Path) -> Result<Vec<PathBuf>, StoreError> {
@@ -389,6 +494,15 @@ mod tests {
     use crate::store::events::test_support::Fixture;
     use std::fs;
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    fn list_all(
+        data: &Path,
+        ws: &Path,
+        pinned: &[String],
+    ) -> Result<Vec<InvocationRecord>, StoreError> {
+        let page = list(data, ws, pinned, &analytics::Filter::all(), 0)?;
+        Ok(page.recent.unwrap_or(page.records))
+    }
 
     #[test]
     fn frequent_workspaces_ranks_paths_within_the_latest_hundred_invocations() {
@@ -535,7 +649,7 @@ mod tests {
         let invocation_id = &f.stream.invocation_id;
         let other = f.root.join("other");
         fs::create_dir(&other).unwrap();
-        assert!(list(&f.data, &other, &[]).unwrap().is_empty());
+        assert!(list_all(&f.data, &other, &[]).unwrap().is_empty());
         assert_eq!(
             read_record(&f.data, &other, invocation_id)
                 .unwrap_err()
@@ -551,8 +665,8 @@ mod tests {
         let alias = f.root.join("alias");
         symlink(&f.ws, &alias).unwrap();
         assert_eq!(
-            list(&f.data, &alias, &[]).unwrap(),
-            list(&f.data, &f.ws, &[]).unwrap()
+            list_all(&f.data, &alias, &[]).unwrap(),
+            list_all(&f.data, &f.ws, &[]).unwrap()
         );
     }
     #[test]
@@ -577,7 +691,7 @@ mod tests {
         let f = Fixture::new();
         f.complete();
         fs::remove_dir_all(f.dir()).unwrap();
-        assert_eq!(list(&f.data, &f.ws, &[]).unwrap().len(), 1);
+        assert_eq!(list_all(&f.data, &f.ws, &[]).unwrap().len(), 1);
     }
     fn workspace_id(store: &Store, ws: &Path) -> String {
         store
@@ -632,7 +746,7 @@ mod tests {
         ];
         let recent_ids = insert_recent_window(&store, &ids);
         drop(store);
-        let recent = list(&f.data, &f.ws, &[]).unwrap();
+        let recent = list_all(&f.data, &f.ws, &[]).unwrap();
         assert!(recent.iter().map(|r| &r.id).eq(recent_ids.iter().rev()));
 
         let selected_id = &f.stream.invocation_id;
@@ -643,7 +757,7 @@ mod tests {
             recent_ids.last().unwrap().clone(),
             live_id.clone(),
         ];
-        let invocations = list(&f.data, &f.ws, &pinned).unwrap();
+        let invocations = list_all(&f.data, &f.ws, &pinned).unwrap();
         assert_eq!(&invocations[..LIST_LIMIT], recent.as_slice());
         let mut expected = [selected_id, live_id];
         expected.sort();
@@ -667,21 +781,33 @@ mod tests {
         let recorded = f.stream.invocation_id.clone();
         cache_diagnostic(&core, &ws, &recorded);
 
-        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()));
+        let all_cmds = || analytics::Filter {
+            cmd: Some("*".into()),
+            ..Default::default()
+        };
+        let history =
+            crate::load_invocation_history(&core, &ws, None, all_cmds(), 0, Ok(f.data.clone()));
         let saved = history.saved.unwrap();
         assert_eq!(saved.len(), LIST_LIMIT);
         assert!(saved.iter().all(|record| record.id.starts_with("recent-")));
         assert!(history.diagnostics.is_empty());
         assert!(core.state.lock().unwrap().diagnostics.is_empty());
 
-        // The selected pin still surfaces the same record.
-        let history =
-            crate::load_invocation_history(&core, &ws, Some(recorded.clone()), Ok(f.data.clone()));
-        let saved = history.saved.unwrap();
-        assert!(saved.iter().any(|record| record.id == recorded));
+        // The selected pin still surfaces the same record via `recent` without polluting the page.
+        let history = crate::load_invocation_history(
+            &core,
+            &ws,
+            Some(recorded.clone()),
+            all_cmds(),
+            0,
+            Ok(f.data.clone()),
+        );
+        let recent = history.recent.unwrap();
+        assert!(recent.iter().any(|record| record.id == recorded));
         assert!(history.diagnostics.is_empty());
 
-        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()));
+        let history =
+            crate::load_invocation_history(&core, &ws, None, all_cmds(), 0, Ok(f.data.clone()));
         assert!(history.diagnostics.is_empty());
     }
 
@@ -696,7 +822,18 @@ mod tests {
         let sibling_id = sibling.stream.invocation_id.clone();
         cache_diagnostic(&core, &ws, &sibling_id);
 
-        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()));
+        let all_cmds = analytics::Filter {
+            cmd: Some("*".into()),
+            ..Default::default()
+        };
+        let history = crate::load_invocation_history(
+            &core,
+            &ws,
+            None,
+            all_cmds.clone(),
+            0,
+            Ok(f.data.clone()),
+        );
         assert!(history.saved.is_ok());
         assert_eq!(history.diagnostics.len(), 1);
         assert_eq!(history.diagnostics[0].id, sibling_id);
@@ -706,6 +843,8 @@ mod tests {
             &core,
             &ws,
             None,
+            all_cmds,
+            0,
             Err("specific path error".to_string()),
         );
         assert_eq!(
@@ -740,8 +879,8 @@ mod tests {
             .to_string_lossy()
             .into_owned();
 
-        let from_first = list(&f.data, &f.ws, &[]).unwrap();
-        let from_second = list(&f.data, &sibling.ws, &[]).unwrap();
+        let from_first = list_all(&f.data, &f.ws, &[]).unwrap();
+        let from_second = list_all(&f.data, &sibling.ws, &[]).unwrap();
         assert_eq!(from_first, from_second);
         assert_eq!(from_first.len(), 2);
         assert_eq!(
@@ -793,8 +932,8 @@ mod tests {
         let other_id = other.stream.invocation_id.clone();
 
         assert_eq!(
-            list(&f.data, &f.ws, std::slice::from_ref(&other_id)).unwrap(),
-            list(&f.data, &f.ws, &[]).unwrap(),
+            list_all(&f.data, &f.ws, std::slice::from_ref(&other_id)).unwrap(),
+            list_all(&f.data, &f.ws, &[]).unwrap(),
         );
         assert_eq!(
             read_record(&f.data, &f.ws, &other_id).unwrap_err().kind,
@@ -816,8 +955,8 @@ mod tests {
         plain.complete();
         other_plain.complete();
 
-        assert_eq!(list(&f.data, &f.ws, &[]).unwrap().len(), 1);
-        let plain_list = list(&f.data, &plain.ws, &[]).unwrap();
+        assert_eq!(list_all(&f.data, &f.ws, &[]).unwrap().len(), 1);
+        let plain_list = list_all(&f.data, &plain.ws, &[]).unwrap();
         assert_eq!(plain_list.len(), 1);
         assert_eq!(plain_list[0].id, plain.stream.invocation_id);
         assert_eq!(
@@ -861,7 +1000,132 @@ mod tests {
 
     fn read_history_repeatedly(f: &Fixture) {
         for _ in 0..10 {
-            assert_eq!(list(&f.data, &f.ws, &[]).unwrap().len(), 1);
+            assert_eq!(list_all(&f.data, &f.ws, &[]).unwrap().len(), 1);
         }
+    }
+
+    fn insert_row(
+        store: &Store,
+        ws_id: &str,
+        id: &str,
+        cmd: &str,
+        pattern: &str,
+        timing: (i64, i64),
+        exit: Option<i32>,
+    ) {
+        store
+            .conn
+            .execute(
+                "INSERT INTO invocation (id,workspace_id,cmd,target_pattern,started_at_ms,finished_at_ms,exit_code)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7)",
+                params![id, ws_id, cmd, pattern, timing.0, timing.0 + timing.1, exit],
+            )
+            .unwrap();
+    }
+
+    fn seed_filter_fixture(f: &Fixture) -> (String, String) {
+        f.complete();
+        let store = Store::open(&f.data).unwrap();
+        let ws_id = workspace_id(&store, &f.ws);
+        store.conn.execute("DELETE FROM invocation", []).unwrap();
+        let old_ms: i64 = 1_709_640_000_000;
+        let old_day: String = store
+            .conn
+            .query_row(
+                "SELECT date(?1 / 1000,'unixepoch','localtime')",
+                [old_ms],
+                |r| r.get(0),
+            )
+            .unwrap();
+        insert_row(
+            &store,
+            &ws_id,
+            "old-slow",
+            "test",
+            "//old:t",
+            (old_ms, 50_000),
+            Some(3),
+        );
+        insert_row(
+            &store,
+            &ws_id,
+            "old-fast",
+            "test",
+            "//old:t",
+            (old_ms + 1_000, 50),
+            Some(3),
+        );
+        insert_row(
+            &store,
+            &ws_id,
+            "query-new",
+            "query",
+            "//a:lib",
+            (1_740_000_999_000, 50),
+            Some(0),
+        );
+        for i in 0..(LIST_LIMIT as i64 + 5) {
+            insert_row(
+                &store,
+                &ws_id,
+                &format!("b-{i:03}"),
+                "build",
+                "//a:lib",
+                (1_740_000_000_000 + i * 1_000, 50),
+                Some(0),
+            );
+        }
+        (ws_id, old_day)
+    }
+
+    #[test]
+    fn list_defaults_to_core_commands_and_paginates() {
+        let f = Fixture::new();
+        seed_filter_fixture(&f);
+        let page0 = list(&f.data, &f.ws, &[], &analytics::Filter::default(), 0).unwrap();
+        assert_eq!(page0.records.len(), LIST_LIMIT);
+        assert!(page0.has_more);
+        assert!(
+            page0
+                .records
+                .iter()
+                .all(|r| r.cmd.as_deref() != Some("query"))
+        );
+        let page1 = list(
+            &f.data,
+            &f.ws,
+            &[],
+            &analytics::Filter::default(),
+            LIST_LIMIT,
+        )
+        .unwrap();
+        assert_eq!(page1.records.len(), 7);
+        assert!(!page1.has_more);
+        let all = list(&f.data, &f.ws, &[], &analytics::Filter::all(), 0).unwrap();
+        assert_eq!(all.records[0].id, "query-new");
+    }
+
+    #[test]
+    fn list_fetches_old_day_with_shared_filter_ordered_by_duration_desc() {
+        let f = Fixture::new();
+        let (ws_id, old_day) = seed_filter_fixture(&f);
+        let by_day = list(
+            &f.data,
+            &f.ws,
+            &[],
+            &analytics::Filter {
+                start: Some(old_day.clone()),
+                end: Some(old_day),
+                cmd: Some("test".into()),
+                outcome: Some("failed".into()),
+                pattern: Some("//old:t".into()),
+                workspace_id: Some(ws_id),
+            },
+            0,
+        )
+        .unwrap();
+        let ids: Vec<_> = by_day.records.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, vec!["old-slow", "old-fast"]);
+        assert!(!by_day.has_more);
     }
 }

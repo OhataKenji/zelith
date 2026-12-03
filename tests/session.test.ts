@@ -8,6 +8,7 @@ import {
   MAX_COMPARE_BASELINES,
   type Transport,
 } from "../src/lib/session.ts";
+import { DEFAULT_HISTORY_FILTER } from "../src/lib/invocation.ts";
 import type { Page } from "../src/lib/pages.ts";
 import type {
   AppState,
@@ -1027,6 +1028,15 @@ test("history refresh preserves a newly selected shared run through release", as
   assert.deepEqual(lastPendingRequest(h, "list_invocations").args, {
     workspace: WS,
     selectedId: record.id,
+    filter: {
+      start: null,
+      end: null,
+      cmd: null,
+      outcome: null,
+      pattern: null,
+      workspaceId: null,
+    },
+    offset: 0,
   });
 
   h.emit("app-state", { ...state, revision: state.revision + 1, invocations: [] });
@@ -2516,7 +2526,19 @@ test("selecting an off-window id pins it through a selected-id history read", as
   assert.equal(h.view.historyLoading, true);
   assert.equal(h.view.selectedInvocationId, OFF_WINDOW_ID);
   const pinned = lastPendingRequest(h, "list_invocations");
-  assert.deepEqual(pinned.args, { workspace: WS, selectedId: OFF_WINDOW_ID });
+  assert.deepEqual(pinned.args, {
+    workspace: WS,
+    selectedId: OFF_WINDOW_ID,
+    filter: {
+      start: null,
+      end: null,
+      cmd: null,
+      outcome: null,
+      pattern: null,
+      workspaceId: null,
+    },
+    offset: 0,
+  });
   pinned.reply.resolve(history([RECORD, offWindowRecord()]));
   await settle();
   assert.equal(h.view.historyLoading, false);
@@ -2554,7 +2576,19 @@ test("selecting off-window while history is busy pins it on the follow-up read",
   await loadHistory(h, [RECORD]);
   const pinned = lastPendingRequest(h, "list_invocations");
   assert.equal(requestCount(h, "list_invocations"), 2);
-  assert.deepEqual(pinned.args, { workspace: WS, selectedId: OFF_WINDOW_ID });
+  assert.deepEqual(pinned.args, {
+    workspace: WS,
+    selectedId: OFF_WINDOW_ID,
+    filter: {
+      start: null,
+      end: null,
+      cmd: null,
+      outcome: null,
+      pattern: null,
+      workspaceId: null,
+    },
+    offset: 0,
+  });
   pinned.reply.resolve(history([RECORD, offWindowRecord()]));
   await settle();
   assert.equal(h.view.invocation?.record.id, OFF_WINDOW_ID);
@@ -2598,12 +2632,21 @@ test("an empty chart day clears a pinned lookup before opening History", async (
   h.session.selectInvocation(OFF_WINDOW_ID);
   await loadHistory(h, [COMPLETED_RECORD]);
   h.session.showPage("analytics");
-  const day = { date: "1999-01-01", workspace: null, outcome: null, pattern: null };
-  h.session.openHistoryDay({ ...h.view.historyFilter, day });
+  h.session.openHistoryDay({
+    query: { ...h.view.historyFilter.query, start: "1999-01-01", end: "1999-01-01" },
+    runningOnly: false,
+    workspaceLabel: null,
+  });
+  await loadHistory(h, []);
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, null);
   assert.equal(requestCount(h, "get_invocation"), 0);
-  h.session.setHistoryFilter({ ...h.view.historyFilter, day: null });
+  h.session.setHistoryFilter({
+    query: { ...h.view.historyFilter.query, start: null, end: null },
+    runningOnly: false,
+    workspaceLabel: null,
+  });
+  await loadHistory(h, [COMPLETED_RECORD]);
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
 });
 
@@ -2617,9 +2660,18 @@ test("a chart day selects the longest matching build even when a shorter one was
   h.session.selectInvocation(short.id);
   h.session.showPage("analytics");
   h.session.openHistoryDay({
-    ...h.view.historyFilter,
-    day: { date: "2026-11-01", workspace: WS, outcome: "ok", pattern: null },
+    query: {
+      ...h.view.historyFilter.query,
+      start: "2026-11-01",
+      end: "2026-11-01",
+      workspaceId: "ws-id",
+      outcome: "ok",
+    },
+    runningOnly: false,
+    workspaceLabel: WS,
   });
+  // SQLite orders date-filtered pages by duration DESC, so `long` is first.
+  await loadHistory(h, [long, short]);
   assert.equal(h.view.selectedInvocationId, long.id);
   assert.equal(lastPendingRequest(h, "get_invocation").args?.id, long.id);
 });
@@ -2630,7 +2682,17 @@ test("a start reply displays its live row even before the state event arrives", 
     await initReady(h);
     await loadSnapshot(h);
     await loadHistory(h, []);
-    h.session.setHistoryFilter({ status, commands: "all", day: null });
+    const initialFilter = {
+      query: {
+        ...DEFAULT_HISTORY_FILTER.query,
+        cmd: "*",
+        outcome: status === "failed" ? ("failed" as const) : null,
+      },
+      runningOnly: status === "running",
+      workspaceLabel: null,
+    };
+    h.session.setHistoryFilter(initialFilter);
+    await loadHistory(h, []);
     h.session.start("build", "//app:first");
     await settle();
     pendingRequest(h, "start_invocation").reply.resolve({
@@ -2641,9 +2703,7 @@ test("a start reply displays its live row even before the state event arrives", 
     assert.equal(h.view.invocation?.execution?.id, "new");
     assert.deepEqual(
       h.view.historyFilter,
-      status === "failed"
-        ? { status: "all", commands: "core", day: null }
-        : { status, commands: "all", day: null },
+      status === "failed" ? DEFAULT_HISTORY_FILTER : initialFilter,
     );
     h.emit("app-state", coreState({ revision: 2, invocations: [owned("sibling", WS)] }));
     h.session.loadInvocations();
@@ -2660,7 +2720,12 @@ test("Running follows a remaining build after exit arrives before the launch rep
   await loadSnapshot(h);
   await loadHistory(h, []);
   h.session.showPage("history");
-  h.session.setHistoryFilter({ status: "running", commands: "all", day: null });
+  h.session.setHistoryFilter({
+    query: { ...DEFAULT_HISTORY_FILTER.query, cmd: "*" },
+    runningOnly: true,
+    workspaceLabel: null,
+  });
+  await loadHistory(h, []);
   h.session.start("build", "//app:first");
   await settle();
   const sibling = owned("other", WS);
@@ -2682,15 +2747,23 @@ test("opening the same saved build from Analytics retries failed detail", async 
   const h = harness();
   await initReady(h);
   const startedAt = new Date(2026, 10, 1, 12).getTime();
-  await loadHistory(h, [{ ...COMPLETED_RECORD, startedAt, finishedAt: startedAt + 100 }]);
+  const record = { ...COMPLETED_RECORD, startedAt, finishedAt: startedAt + 100 };
+  await loadHistory(h, [record]);
   h.session.selectInvocation(COMPLETED_RECORD.id);
   pendingRequest(h, "get_invocation").reply.reject(new Error("temporary"));
   await settle();
   h.session.showPage("analytics");
   h.session.openHistoryDay({
-    ...h.view.historyFilter,
-    day: { date: "2026-11-01", workspace: WS, outcome: null, pattern: null },
+    query: {
+      ...h.view.historyFilter.query,
+      start: "2026-11-01",
+      end: "2026-11-01",
+      workspaceId: "ws-id",
+    },
+    runningOnly: false,
+    workspaceLabel: WS,
   });
+  await loadHistory(h, [record]);
   assert.equal(requestCount(h, "get_invocation"), 2);
   assert.equal(h.view.detailError, null);
   lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
@@ -2727,11 +2800,20 @@ test("History selects a matching invocation when filters change and waits on an 
   h.session.showPage("history");
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
 
-  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "failed" });
+  h.session.setHistoryFilter({
+    ...h.view.historyFilter,
+    query: { ...h.view.historyFilter.query, outcome: "failed" },
+    runningOnly: false,
+  });
+  await loadHistory(h, [failed]);
   assert.equal(h.view.selectedInvocationId, failed.id);
   assert.equal(h.view.invocation?.record.id, failed.id);
 
-  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "running" });
+  h.session.setHistoryFilter({
+    ...h.view.historyFilter,
+    query: { ...h.view.historyFilter.query, outcome: null },
+    runningOnly: true,
+  });
   assert.equal(h.view.selectedInvocationId, null);
   h.session.showPage("targets");
   h.session.showPage("history");
@@ -2746,7 +2828,7 @@ test("Running selects the remaining execution after the selected process exits",
   const first = owned(RECORD.id, WS);
   const second = owned("other-build", WS);
   h.emit("app-state", coreState({ revision: 2, invocations: [first, second] }));
-  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "running" });
+  h.session.setHistoryFilter({ ...h.view.historyFilter, runningOnly: true });
   assert.equal(h.view.selectedInvocationId, first.id);
 
   h.emit("app-state", coreState({ revision: 3, invocations: [second] }));
@@ -2982,19 +3064,232 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
   assert.equal(h2.view.compareTargetId, "target-0");
 });
 
-test("History auto-selection skips query rows and picks the first build/test/run row", async () => {
+test("History keeps DB-filtered page rows in SQL order and excludes pinned extras from sidebar", async () => {
   const h = harness();
   await initReady(h);
-  await loadHistory(h, [
-    { id: "q-1", workspace: WS, cmd: "query", pattern: "//...", startedAt: 20, exitCode: 0 },
-  ]);
-  h.session.showPage("history");
+  const buildRecord = { ...RECORD, id: "build-1", cmd: "build", startedAt: 10 };
+  const pinnedExtra = { ...RECORD, id: "query-1", cmd: "query", startedAt: 20 };
+  pendingRequest(h, "list_invocations").reply.resolve({
+    saved: { Ok: [buildRecord] },
+    diagnostics: [],
+    hasMore: false,
+    recent: [pinnedExtra, buildRecord],
+  });
+  await settle();
   assert.equal(h.view.selectedInvocationId, null);
 
-  h.session.loadInvocations();
-  await loadHistory(h, [
-    { id: "q-1", workspace: WS, cmd: "query", pattern: "//...", startedAt: 20, exitCode: 0 },
-    { id: "b-1", workspace: WS, cmd: "build", pattern: "//:app", startedAt: 10, exitCode: 0 },
-  ]);
-  assert.equal(h.view.selectedInvocationId, "b-1");
+  h.session.showPage("history");
+  await settle();
+
+  assert.deepEqual(
+    h.view.invocationRows.map((r) => r.record.id),
+    ["build-1"],
+  );
+  assert.equal(h.view.selectedInvocationId, "build-1");
+});
+
+test("Analytics drill-down passes full shared filter to DB and preserves DB duration order", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, []);
+
+  const dayFilter = {
+    start: "2026-03-05",
+    end: "2026-03-05",
+    cmd: "test",
+    outcome: "ok" as const,
+    pattern: "//foo:test",
+    workspaceId: "ws-1",
+  };
+  h.session.setHistoryFilter({ query: dayFilter, runningOnly: false, workspaceLabel: WS }, true);
+  await settle();
+
+  const req = lastPendingRequest(h, "list_invocations");
+  assert.deepEqual(req.args, {
+    workspace: WS,
+    selectedId: null,
+    filter: dayFilter,
+    offset: 0,
+  });
+
+  const dayMs = new Date(2026, 2, 5, 10, 0, 0).getTime();
+  const fast = {
+    ...RECORD,
+    id: "fast-test",
+    cmd: "test",
+    pattern: "//foo:test",
+    startedAt: dayMs,
+    finishedAt: dayMs + 100,
+    exitCode: 0,
+  };
+  const slow = {
+    ...RECORD,
+    id: "slow-test",
+    cmd: "test",
+    pattern: "//foo:test",
+    startedAt: dayMs + 500,
+    finishedAt: dayMs + 2500,
+    exitCode: 0,
+  };
+  const pinnedExtra = {
+    ...RECORD,
+    id: "pinned-other-day",
+    cmd: "build",
+    startedAt: dayMs - 86_400_000,
+    finishedAt: dayMs - 86_400_000 + 100,
+    exitCode: 0,
+  };
+  // SQLite returns date-filtered rows slowest-first; session preserves that order directly.
+  req.reply.resolve({
+    saved: { Ok: [slow, fast] },
+    diagnostics: [],
+    hasMore: true,
+    recent: [slow, fast, pinnedExtra],
+  });
+  await settle();
+
+  assert.equal(h.view.page, "history");
+  assert.equal(h.view.selectedInvocationId, "slow-test");
+  assert.deepEqual(
+    h.view.invocationRows.map((r) => r.record.id),
+    ["slow-test", "fast-test"],
+  );
+  assert.equal(h.view.historyHasMore, true);
+
+  void h.session.loadMoreHistory();
+  await settle();
+  const pageReq = lastPendingRequest(h, "list_invocations");
+  // Offset counts only the 2 filtered page rows, not the pinned extra.
+  assert.equal(pageReq.args?.offset, 2);
+  assert.deepEqual(pageReq.args?.filter, dayFilter);
+  const older = {
+    ...RECORD,
+    id: "older-test",
+    cmd: "test",
+    pattern: "//foo:test",
+    startedAt: dayMs - 1000,
+    finishedAt: dayMs - 500,
+    exitCode: 0,
+  };
+  pageReq.reply.resolve({ saved: { Ok: [older] }, diagnostics: [], hasMore: false });
+  await settle();
+
+  assert.deepEqual(
+    h.view.invocations.map((r) => r.id),
+    ["slow-test", "fast-test", "older-test", "pinned-other-day"],
+  );
+  assert.equal(h.view.historyHasMore, false);
+});
+
+test("filtered history keeps unfiltered recent invocations for Compare and command palette", async () => {
+  const h = harness();
+  await initReady(h);
+  const failed = { ...RECORD, id: "failed-1", cmd: "build", exitCode: 1, startedAt: 200 };
+  const okBuild = { ...RECORD, id: "ok-1", cmd: "build", exitCode: 0, startedAt: 100 };
+  const queryRun = { ...RECORD, id: "query-1", cmd: "query", exitCode: 0, startedAt: 300 };
+
+  const oldDayRun = { ...RECORD, id: "old-day-1", cmd: "test", exitCode: 0, startedAt: 50 };
+
+  pendingRequest(h, "list_invocations").reply.resolve({
+    saved: { Ok: [failed, oldDayRun] },
+    recent: [queryRun, failed, okBuild],
+    diagnostics: [],
+    hasMore: false,
+  });
+  await settle();
+
+  assert.deepEqual(
+    h.view.invocationRows.map((r) => r.record.id),
+    ["failed-1", "old-day-1"],
+  );
+  assert.deepEqual(
+    h.view.invocations.map((r) => r.id),
+    ["query-1", "failed-1", "ok-1", "old-day-1"],
+  );
+  assert.deepEqual(
+    h.view.paletteInvocations.map((r) => r.record.id),
+    ["query-1", "failed-1", "ok-1", "old-day-1"],
+  );
+});
+
+test("filter change mid-loadMoreHistory publishes immediately, discards stale page, and queues fresh page 0", async () => {
+  const h = harness();
+  await initReady(h);
+  const first = { ...RECORD, id: "b-1", cmd: "build", exitCode: 0, startedAt: 200 };
+  pendingRequest(h, "list_invocations").reply.resolve({
+    saved: { Ok: [first] },
+    diagnostics: [],
+    hasMore: true,
+  });
+  await settle();
+
+  h.session.loadMoreHistory();
+  const pageReq = lastPendingRequest(h, "list_invocations");
+  assert.equal(pageReq.args?.offset, 1);
+  assert.equal(h.view.historyLoading, true);
+
+  // Filter change while load-more is in flight must publish immediately and
+  // queue a single-flight page-0 reload (no second concurrent IPC).
+  const countBefore = h.pending.filter((r) => r.command === "list_invocations").length;
+  h.session.setHistoryFilter({
+    ...h.view.historyFilter,
+    runningOnly: false,
+    query: { ...h.view.historyFilter.query, outcome: "failed" },
+  });
+  assert.equal(h.view.historyFilter.query.outcome, "failed");
+  assert.equal(h.pending.filter((r) => r.command === "list_invocations").length, countBefore);
+
+  // Resolving the superseded page-1 reply must not append stale rows and must
+  // trigger the queued page-0 read for the new filter.
+  const stale = { ...RECORD, id: "stale-page-2", cmd: "build", exitCode: 0, startedAt: 50 };
+  pageReq.reply.resolve({ saved: { Ok: [stale] }, diagnostics: [], hasMore: false });
+  await settle();
+
+  assert.equal(h.view.historyLoading, true);
+  assert.equal(
+    h.view.invocationRows.some((r) => r.record.id === "stale-page-2"),
+    false,
+  );
+  const reloadReq = lastPendingRequest(h, "list_invocations");
+  assert.equal(reloadReq.args?.offset, 0);
+  assert.equal((reloadReq.args?.filter as { outcome: string | null })?.outcome, "failed");
+});
+
+test("History diagnostic filtering classifies failed, interrupted, and unknown via rowStatus", async () => {
+  const h = harness();
+  await initReady(h);
+  const failedDiag = { ...diagnostic("d-fail"), processExitCode: 9, startedAt: 30 };
+  const interruptedDiag = { ...diagnostic("d-int"), processExitCode: 8, startedAt: 20 };
+  const unknownDiag = { ...diagnostic("d-unk"), processExitCode: null, startedAt: 10 };
+  await loadHistory(h, [], [failedDiag, interruptedDiag, unknownDiag]);
+
+  h.session.setHistoryFilter({
+    ...h.view.historyFilter,
+    runningOnly: false,
+    query: { ...h.view.historyFilter.query, outcome: "failed" },
+  });
+  assert.deepEqual(
+    h.view.invocationRows.map((r) => r.record.id),
+    ["d-fail"],
+  );
+
+  h.session.setHistoryFilter({
+    ...h.view.historyFilter,
+    runningOnly: false,
+    query: { ...h.view.historyFilter.query, outcome: "interrupted" },
+  });
+  assert.deepEqual(
+    h.view.invocationRows.map((r) => r.record.id),
+    ["d-int"],
+  );
+
+  h.session.setHistoryFilter({
+    ...h.view.historyFilter,
+    runningOnly: false,
+    query: { ...h.view.historyFilter.query, outcome: "unknown" },
+  });
+  assert.deepEqual(
+    h.view.invocationRows.map((r) => r.record.id),
+    ["d-unk"],
+  );
 });

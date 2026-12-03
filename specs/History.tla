@@ -13,6 +13,15 @@ Request == /\ live
            /\ owed' = (outstanding > 0)
            /\ UNCHANGED live
 
+\* Pagination (`loadMoreHistory`) shares the same single-flight slot: it only
+\* starts from `idle`, and any `Request` (including filter changes) arriving
+\* mid-page queues a fresh page-0 read and discards the stale page reply.
+LoadMore == /\ live
+            /\ phase = "idle"
+            /\ phase' = "reading"
+            /\ outstanding' = outstanding + 1
+            /\ UNCHANGED <<live, owed>>
+
 \* Success, failure, and a retry to pin a new selection have the same
 \* scheduling semantics (the pin first requests a follow-up).
 Reply == /\ outstanding > 0
@@ -23,7 +32,7 @@ Reply == /\ outstanding > 0
 
 Retire == /\ live /\ live' = FALSE /\ owed' = FALSE /\ UNCHANGED <<phase, outstanding>>
 Quiescent == /\ ~live /\ outstanding = 0 /\ UNCHANGED vars
-Next == Request \/ Reply \/ Retire \/ Quiescent
+Next == Request \/ LoadMore \/ Reply \/ Retire \/ Quiescent
 Spec == Init /\ [][Next]_vars /\ WF_vars(Reply)
 
 SingleFlight == outstanding \in 0..1

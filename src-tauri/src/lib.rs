@@ -28,8 +28,18 @@ pub use bes::serve as serve_build_events;
 pub use protocol::{bep as build_event_protocol, bes as build_event_service_protocol};
 pub use store::{
     ErrorKind, InvocationRecord, StoreError, artifact as open_invocation_artifact,
-    list as list_invocation_records, read_record as read_invocation_record,
+    read_record as read_invocation_record,
 };
+
+/// Unfiltered recent records for external/integration tests.
+pub fn list_invocation_records(
+    data: &Path,
+    ws: &Path,
+    pinned_ids: &[String],
+) -> Result<Vec<InvocationRecord>, StoreError> {
+    let page = store::list(data, ws, pinned_ids, &store::analytics::Filter::all(), 0)?;
+    Ok(page.recent.unwrap_or(page.records))
+}
 
 use detail::InvocationDetail;
 use query::QueryOutput;
@@ -349,9 +359,13 @@ async fn read_console(
 /// produced a readable record. A store failure stays visible in `saved`
 /// without hiding the local diagnostics.
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct InvocationHistory {
     saved: Result<Vec<InvocationRecord>, String>,
     diagnostics: Vec<state::ProcessDiagnostic>,
+    has_more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recent: Option<Vec<InvocationRecord>>,
 }
 
 /// Recent history plus live and selected records within the workspace's
@@ -366,12 +380,16 @@ async fn list_invocations(
     core: State<'_, Arc<Core>>,
     workspace: String,
     selected_id: Option<String>,
+    filter: Option<store::analytics::Filter>,
+    offset: Option<usize>,
 ) -> Result<InvocationHistory, String> {
     let ws = registered_workspace(&core, &workspace)?;
     let core = core.inner().clone();
     let data = app.path().app_data_dir().map_err(|error| error.to_string());
+    let filter = filter.unwrap_or_default();
+    let offset = offset.unwrap_or(0);
     tauri::async_runtime::spawn_blocking(move || {
-        load_invocation_history(&core, &ws, selected_id, data)
+        load_invocation_history(&core, &ws, selected_id, filter, offset, data)
     })
     .await
     .map_err(|_| "history list worker failed".to_string())
@@ -387,9 +405,11 @@ fn load_invocation_history(
     core: &Core,
     ws: &Path,
     selected_id: Option<String>,
+    filter: store::analytics::Filter,
+    offset: usize,
     data: Result<PathBuf, String>,
 ) -> InvocationHistory {
-    let (visible_pins, lookup_pins) = {
+    let (visible_pins, lookup_pins) = if offset == 0 {
         let state = core.state.lock().expect("application state lock poisoned");
         let mut visible_pins = state.invocations.keys().cloned().collect::<Vec<_>>();
         visible_pins.extend(selected_id);
@@ -402,14 +422,23 @@ fn load_invocation_history(
                 .map(|diagnostic| diagnostic.id.clone()),
         );
         (visible_pins, lookup_pins)
+    } else {
+        (Vec::new(), Vec::new())
     };
-    let mut saved =
-        data.and_then(|dir| store::list(&dir, ws, &lookup_pins).map_err(|error| error.to_string()));
+    let page = data.and_then(|dir| {
+        store::list(&dir, ws, &lookup_pins, &filter, offset).map_err(|error| error.to_string())
+    });
     let mut state = core.state.lock().expect("application state lock poisoned");
-    settle_invocation_history(&mut state, &mut saved, &visible_pins);
+    let (saved, has_more, mut recent) = match page {
+        Ok(page) => (Ok(page.records), page.has_more, page.recent),
+        Err(error) => (Err(error), false, None),
+    };
+    settle_invocation_history(&mut state, &saved, &mut recent, &visible_pins);
     InvocationHistory {
         saved,
         diagnostics: state.diagnostics_for(ws),
+        has_more,
+        recent,
     }
 }
 
@@ -427,21 +456,27 @@ fn owns_diagnostic_record(
 
 /// With the store read done: a fetched record owned by this workspace
 /// retires its diagnostic — only on success — and records beyond the
-/// recent window stay in the reply only for visible live or selected pins.
+/// recent window stay in `recent` only for visible live or selected pins.
 fn settle_invocation_history(
     state: &mut state::CoreState,
-    saved: &mut Result<Vec<InvocationRecord>, String>,
+    saved: &Result<Vec<InvocationRecord>, String>,
+    recent: &mut Option<Vec<InvocationRecord>>,
     visible_pins: &[String],
 ) {
     let Ok(records) = saved else {
         return;
     };
-    state
-        .diagnostics
-        .retain(|diagnostic| !owns_diagnostic_record(records, diagnostic));
-    if records.len() > store::LIST_LIMIT {
-        let extras = records.split_off(store::LIST_LIMIT);
-        records.extend(
+    state.diagnostics.retain(|diagnostic| {
+        !owns_diagnostic_record(records, diagnostic)
+            && !recent
+                .as_deref()
+                .is_some_and(|rows| owns_diagnostic_record(rows, diagnostic))
+    });
+    if let Some(rows) = recent
+        && rows.len() > store::LIST_LIMIT
+    {
+        let extras = rows.split_off(store::LIST_LIMIT);
+        rows.extend(
             extras
                 .into_iter()
                 .filter(|record| visible_pins.contains(&record.id)),

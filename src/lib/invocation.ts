@@ -22,27 +22,26 @@ export interface InvocationRow {
   diagnostic?: ProcessDiagnostic;
 }
 
-export type HistoryStatus = "all" | "failed" | "running";
-type HistoryCommands = "core" | "all" | { exact: string };
+export const DEFAULT_ANALYTICS_FILTER: AnalyticsFilter = {
+  start: null,
+  end: null,
+  cmd: null,
+  outcome: null,
+  pattern: null,
+  workspaceId: null,
+};
 
-interface AnalyticsDayFilter {
-  date: string;
-  workspace: string | null;
-  outcome: AnalyticsFilter["outcome"];
-  pattern: string | null;
-}
-
-/** Explicit History filter state verified in `specs/HistoryFilter.tla`. */
+/** Explicit History filter state sharing `AnalyticsFilter` (verified by `specs/HistoryFilter.tla`). */
 export interface HistoryFilter {
-  readonly status: HistoryStatus;
-  readonly commands: HistoryCommands;
-  readonly day: AnalyticsDayFilter | null;
+  readonly query: AnalyticsFilter;
+  readonly runningOnly: boolean;
+  readonly workspaceLabel: string | null;
 }
 
 export const DEFAULT_HISTORY_FILTER: HistoryFilter = {
-  status: "all",
-  commands: "core",
-  day: null,
+  query: DEFAULT_ANALYTICS_FILTER,
+  runningOnly: false,
+  workspaceLabel: null,
 };
 
 /** Uses the filter of the displayed chart, including its resolved workspace path. */
@@ -50,18 +49,18 @@ export function historyForAnalyticsDay(
   date: string,
   { filter, workspaces }: Pick<DailyAnalytics, "filter" | "workspaces">,
 ): HistoryFilter {
-  const cmd = filter.cmd;
-  const commands = cmd === null ? "core" : cmd === "*" ? "all" : { exact: cmd };
   return {
-    status: "all",
-    commands,
-    day: {
-      date,
-      workspace: workspaces.find((entry) => entry.id === filter.workspaceId)?.path ?? null,
-      outcome: filter.outcome,
-      pattern: filter.pattern,
-    },
+    query: { ...filter, start: date, end: date },
+    runningOnly: false,
+    workspaceLabel:
+      filter.workspaceId === null
+        ? null
+        : (workspaces.find((entry) => entry.id === filter.workspaceId)?.path ?? null),
   };
+}
+
+export function isCoreCommand(cmd: string | undefined): cmd is BazelCommand {
+  return cmd === "build" || cmd === "test" || cmd === "run";
 }
 
 /** Analytics counts recorded BEP results independently of process state. */
@@ -73,24 +72,57 @@ export function recordedOutcome(
   return exitCode === 8 ? "interrupted" : "failed";
 }
 
-function matchesAnalyticsDay(
-  { record, execution, diagnostic }: InvocationRow,
-  day: AnalyticsDayFilter,
-): boolean {
-  // A live-only row uses the execution itself as its record until BES saves it.
-  if (diagnostic || record === execution) return false;
+export function sameAnalyticsFilter(a: AnalyticsFilter, b: AnalyticsFilter): boolean {
   return (
-    localDay(record.startedAt) === day.date &&
-    (day.workspace === null || day.workspace === record.workspace) &&
-    (day.pattern === null || day.pattern === record.pattern) &&
-    (day.outcome === null || day.outcome === recordedOutcome(record.exitCode))
+    a.start === b.start &&
+    a.end === b.end &&
+    a.cmd === b.cmd &&
+    a.outcome === b.outcome &&
+    a.pattern === b.pattern &&
+    a.workspaceId === b.workspaceId
   );
 }
 
-const CORE_COMMANDS = new Set(["build", "test", "run"]);
+export function historyDayLabel({ start, end }: AnalyticsFilter): string | null {
+  if (start === null && end === null) return null;
+  return start !== null && end !== null && start !== end ? `${start}..${end}` : (start ?? end);
+}
 
-export function isCoreCommand(cmd: string | undefined): boolean {
-  return cmd !== undefined && CORE_COMMANDS.has(cmd);
+export interface HistoryChip {
+  key: string;
+  label: string;
+  title: string;
+  clear: Partial<AnalyticsFilter>;
+}
+
+export function historyChips(filter: HistoryFilter): HistoryChip[] {
+  const chips: HistoryChip[] = [];
+  const day = historyDayLabel(filter.query);
+  if (day)
+    chips.push({
+      key: "day",
+      label: day,
+      title: `Clear day filter ${day}`,
+      clear: { start: null, end: null },
+    });
+  if (filter.query.workspaceId) {
+    const ws = filter.workspaceLabel?.split("/").filter(Boolean).pop() ?? filter.query.workspaceId;
+    chips.push({
+      key: "workspace",
+      label: `ws:${ws}`,
+      title: `Clear workspace filter ${filter.workspaceLabel ?? filter.query.workspaceId}`,
+      clear: { workspaceId: null },
+    });
+  }
+  if (filter.query.pattern) {
+    chips.push({
+      key: "pattern",
+      label: filter.query.pattern,
+      title: `Clear pattern filter ${filter.query.pattern}`,
+      clear: { pattern: null },
+    });
+  }
+  return chips;
 }
 
 export const INVOCATION_SECTIONS = ["Targets", "Details", "Logs", "Timing"] as const;
@@ -101,66 +133,37 @@ export function rowStatus({ record, execution, diagnostic }: InvocationRow): Inv
   return invocationStatus(record, execution, diagnostic?.processExitCode);
 }
 
-export function matchesHistoryFilter(row: InvocationRow, filter: HistoryFilter): boolean {
-  if (filter.commands === "core" && !isCoreCommand(row.record.cmd)) return false;
-  if (typeof filter.commands === "object" && row.record.cmd !== filter.commands.exact) return false;
-  if (filter.day !== null && !matchesAnalyticsDay(row, filter.day)) return false;
-  if (filter.status === "all") return true;
-  const { kind } = rowStatus(row);
-  return filter.status === "running"
-    ? kind === "running" || kind === "stopping"
-    : kind === "failed";
-}
-
-function rowDuration(row: InvocationRow): number {
-  const { startedAt, finishedAt } = row.record;
-  return startedAt !== undefined && finishedAt !== undefined
-    ? Math.max(0, finishedAt - startedAt)
-    : -1;
-}
-
-export function filterInvocations(rows: InvocationRow[], filter: HistoryFilter): InvocationRow[] {
-  const matching = rows.filter((row) => matchesHistoryFilter(row, filter));
-  return filter.day === null
-    ? matching
-    : matching.toSorted((a, b) => rowDuration(b) - rowDuration(a));
-}
-
 /** Reconcile a filter edit or history update with the selected invocation.
- * A pending ID stays pinned on refresh. Running membership is known even
- * before a saved row arrives because the owner supplies the live row. */
+ * A pending off-window ID (not yet in `knownIds`) stays pinned on refresh.
+ * Running membership is known even before a saved row arrives because the
+ * owner supplies the live row. */
 export function nextHistorySelection(
-  rows: InvocationRow[],
-  filter: HistoryFilter,
+  visibleRows: InvocationRow[],
+  knownIds: ReadonlySet<string>,
+  runningOnly: boolean,
   id: string | null,
   keepLookup: boolean,
 ): string | null {
-  const selected = rows.find((row) => row.record.id === id);
-  if (selected && matchesHistoryFilter(selected, filter)) return id;
-  if (!selected && id !== null && keepLookup && filter.status !== "running") return id;
-  return filterInvocations(rows, filter)[0]?.record.id ?? null;
+  if (id !== null && visibleRows.some((row) => row.record.id === id)) return id;
+  if (id !== null && !knownIds.has(id) && keepLookup && !runningOnly) return id;
+  return visibleRows[0]?.record.id ?? null;
 }
 
 export function historyEmptyMessage(filter: HistoryFilter): string {
-  const status = filter.status === "all" ? "" : `${filter.status} `;
-  const scope =
-    typeof filter.commands === "object"
-      ? `${filter.commands.exact} `
-      : filter.commands === "core"
-        ? "build/test/run "
-        : "";
-  const day = filter.day ? ` for ${filter.day.date} in recent history` : "";
-  return `No ${status}${scope}invocations${day}.`;
-}
-
-/** Formats a unix millisecond timestamp as a local YYYY-MM-DD calendar day. */
-export function localDay(ms: number | undefined): string | null {
-  if (ms === undefined || !Number.isFinite(ms)) return null;
-  const date = new Date(ms);
-  const year = String(date.getFullYear()).padStart(4, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  const status = filter.runningOnly
+    ? "running "
+    : filter.query.outcome === null
+      ? ""
+      : `${filter.query.outcome} `;
+  const cmd =
+    filter.query.cmd === null
+      ? "build/test/run "
+      : filter.query.cmd === "*"
+        ? ""
+        : `${filter.query.cmd} `;
+  const day = historyDayLabel(filter.query);
+  const suffix = day ? ` for ${day}` : "";
+  return `No ${status}${cmd}invocations${suffix}.`;
 }
 
 /** Labels a finished record: a `run` reports its build's BEP result, never
@@ -279,8 +282,7 @@ export function summarizeRunners(counts: NamedCount[] | undefined): RunnerSummar
 export function rerunArgs(
   record: InvocationRecord | undefined,
 ): { cmd: BazelCommand; pattern: string } | null {
-  if (!record?.cmd || !record.pattern) return null;
-  if (record.cmd !== "build" && record.cmd !== "test" && record.cmd !== "run") return null;
+  if (!record?.pattern || !isCoreCommand(record.cmd)) return null;
   if (targetError(record.pattern) !== null) return null;
   return { cmd: record.cmd, pattern: record.pattern };
 }

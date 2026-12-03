@@ -187,7 +187,27 @@
 }
 
 .sidebar-filter > .dim {
-  min-width: 30px;
+  width: 30px;
+  flex-shrink: 0;
+}
+
+.history-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.history-chips .day-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-load-more {
+  width: 100%;
+  margin-top: 8px;
+  font-size: 11px;
 }
 
 .sidebar-body {

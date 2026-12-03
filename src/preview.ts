@@ -2,6 +2,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
+import { DEFAULT_ANALYTICS_FILTER, invocationStatus, isCoreCommand } from "./lib/invocation";
 import historyRaw from "./preview/history.json?raw";
 import queriesRaw from "./preview/queries.json?raw";
 import workspaceRaw from "./preview/workspace.json?raw";
@@ -140,13 +141,26 @@ function sampleAnalyticsActivity(
   return rows;
 }
 
-// Deterministic synthetic rows for the Analytics chart only; History and
-// Timing keep serving just the captured invocations.
+// Deterministic synthetic rows for the Analytics chart and paged History
+// preview (29 prior days, >100 rows total so old-day drill-down and Load older
+// both exercise real pagination in browser preview).
 const analyticsSamples = sampleAnalyticsActivity(
   history.map(({ record }) => record),
   WORKSPACE,
   NOW,
 );
+const previewSampleRecords: InvocationRecord[] = [...analyticsSamples]
+  .reverse()
+  .map((sample, i) => ({
+    id: `preview-${String(i + 1).padStart(4, "0")}`,
+    workspace: sample.workspace,
+    cmd: sample.cmd,
+    pattern: sample.pattern,
+    startedAt: sample.startedAt,
+    finishedAt: sample.finishedAt,
+    exitCode: sample.exitCode,
+    state: "finished" as const,
+  }));
 
 const SNAPSHOT: TargetIndex = {
   meta: { fetchedAt: NOW, status: "ok" },
@@ -221,7 +235,9 @@ function writeConsole(workspace: string, id: string, data: unknown) {
 }
 
 function getInvocation(workspace: string, id: unknown) {
-  const record = records.find((inv) => inv.id === id && inv.workspace === workspace);
+  const record =
+    records.find((inv) => inv.id === id && inv.workspace === workspace) ??
+    previewSampleRecords.find((inv) => inv.id === id && inv.workspace === workspace);
   if (!record) throw new Error("Preview invocation not found");
   const item = captured.get(record.id);
   return {
@@ -529,14 +545,60 @@ export function installPreview() {
       }
       throw new Error("Unknown target read step");
     },
-    list_invocations: (payload) => ({
-      saved: {
-        Ok: structuredClone(
-          records.filter((inv) => inv.workspace === String(payload?.workspace ?? "")),
-        ),
-      },
-      diagnostics: [],
-    }),
+    list_invocations: (payload) => {
+      const workspace = String(payload?.workspace ?? "");
+      const query = {
+        ...DEFAULT_ANALYTICS_FILTER,
+        ...((payload?.filter ?? {}) as Partial<AnalyticsFilter>),
+      };
+      const offset = Number(payload?.offset ?? 0);
+      const selectedId = typeof payload?.selectedId === "string" ? payload.selectedId : null;
+      const wsRecords = [...records, ...previewSampleRecords].filter(
+        (inv) => inv.workspace === workspace,
+      );
+      const filtered = wsRecords.filter((record) => {
+        const cmdOk =
+          query.cmd === null
+            ? isCoreCommand(record.cmd)
+            : query.cmd === "*" || record.cmd === query.cmd;
+        if (!cmdOk) return false;
+        if (query.pattern !== null && record.pattern !== query.pattern) return false;
+        if (query.workspaceId !== null && record.workspace !== query.workspaceId) return false;
+        if (query.outcome !== null) {
+          const { kind } = invocationStatus(record);
+          const outcome = kind === "succeeded" ? "ok" : kind;
+          if (outcome !== query.outcome) return false;
+        }
+        if (query.start === null && query.end === null) return true;
+        if (record.startedAt === undefined) return false;
+        const d = new Date(record.startedAt);
+        const day = `${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        return (
+          (query.start === null || day >= query.start) && (query.end === null || day <= query.end)
+        );
+      });
+      if (query.start !== null || query.end !== null) {
+        const dur = (r: InvocationRecord) =>
+          r.finishedAt !== undefined && r.startedAt !== undefined ? r.finishedAt - r.startedAt : -1;
+        filtered.sort((a, b) => dur(b) - dur(a) || (b.startedAt ?? -1) - (a.startedAt ?? -1));
+      }
+      const page = filtered.slice(offset, offset + 100);
+      const hasMore = filtered.length > offset + 100;
+      let recent: InvocationRecord[] | undefined;
+      if (offset === 0) {
+        recent = wsRecords.slice(0, 100);
+        if (selectedId && !recent.some((r) => r.id === selectedId)) {
+          const pinned = wsRecords.find((r) => r.id === selectedId);
+          if (pinned) recent = [...recent, pinned];
+        }
+      }
+      return {
+        saved: { Ok: structuredClone(page) },
+        diagnostics: [],
+        hasMore,
+        ...(recent ? { recent: structuredClone(recent) } : {}),
+      };
+    },
     read_console: (payload) =>
       readConsole(
         String(payload?.workspace ?? ""),

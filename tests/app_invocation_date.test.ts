@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { invocationStatus } from "../src/lib/invocation.ts";
+import { DEFAULT_HISTORY_FILTER, invocationStatus } from "../src/lib/invocation.ts";
 import { createSession, emptyView } from "../src/lib/session.ts";
 import type { AppState, OwnedInvocation, TargetIndex, WorkspaceState } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
@@ -241,9 +241,9 @@ test("AppView shows lookup states without invocation tabs when the record is una
   await t.test("a completed build drops out of Running details when its process exits", () => {
     const record = { id: "pending", cmd: "build", pattern: "//app:app", exitCode: 0 };
     const html = output({
-      historyFilter: { status: "running", commands: "core", day: null },
+      historyFilter: { ...DEFAULT_HISTORY_FILTER, runningOnly: true },
       invocation: { record },
-      invocationRows: [{ record }],
+      invocationRows: [],
     });
     assert.match(html, /No running build\/test\/run invocations/);
     assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);

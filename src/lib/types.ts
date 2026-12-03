@@ -206,6 +206,9 @@ export interface ProcessDiagnostic {
 export type InvocationHistory = {
   saved: { Ok: InvocationRecord[] } | { Err: string };
   diagnostics: ProcessDiagnostic[];
+  hasMore?: boolean;
+  /** Recent unfiltered invocations (+ pinned IDs) for Compare, palette, and off-window lookup. */
+  recent?: InvocationRecord[];
 };
 
 /** The aggregate core snapshot pushed on every change; `revision` grows

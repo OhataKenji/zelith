@@ -10,12 +10,14 @@
     Package,
     TreeStructure,
   } from "phosphor-svelte";
+  import type { AnalyticsFilter } from "./lib/analytics";
   import { canSend } from "./lib/session";
   import type { createSession, SessionView } from "./lib/session";
   import {
-    filterInvocations,
+    DEFAULT_HISTORY_FILTER,
+    historyChips,
+    historyDayLabel,
     historyEmptyMessage,
-    matchesHistoryFilter,
     rowStatus,
     type InvocationRow,
   } from "./lib/invocation";
@@ -65,7 +67,6 @@
 
   let opening = $state(false);
   let switchError = $state<string | null>(null);
-  const historyFilter = $derived(view.historyFilter);
 
   // One surface owns the overlay layer at a time: the workspace prompt, the
   // command palette, or the run dialog. `opening` stays independent.
@@ -92,16 +93,41 @@
     analytics: ChartBar,
   } satisfies Record<Page, typeof Folders>;
 
-  const filteredInvocations = $derived(filterInvocations(view.invocationRows, historyFilter));
+  const historyFilter = $derived(view.historyFilter);
+  const historyDay = $derived(historyDayLabel(historyFilter.query));
   const historyEmpty = $derived(historyEmptyMessage(historyFilter));
   // A selected id may still be waiting for its pinned record. Keep its lookup
   // state visible unless the day filter already has an empty result.
   const showHistorySelection = $derived(
     view.selectedInvocationId !== null &&
-      (invocation
-        ? matchesHistoryFilter(invocation, historyFilter)
-        : historyFilter.day === null || filteredInvocations.length > 0),
+      (view.invocationRows.some((row) => row.record.id === view.selectedInvocationId) ||
+        (!historyFilter.runningOnly &&
+          (historyDay === null || view.historyLoading || view.invocationRows.length > 0))),
   );
+  const exactHistoryCmd = $derived(
+    historyFilter.query.cmd !== null && historyFilter.query.cmd !== "*"
+      ? historyFilter.query.cmd
+      : null,
+  );
+  const extraHistoryOutcome = $derived(
+    !historyFilter.runningOnly &&
+      historyFilter.query.outcome !== null &&
+      historyFilter.query.outcome !== "failed"
+      ? historyFilter.query.outcome
+      : null,
+  );
+  const activeHistoryChips = $derived(historyChips(historyFilter));
+  const hasAnyExtraFilter = $derived(
+    activeHistoryChips.length > 0 || exactHistoryCmd !== null || extraHistoryOutcome !== null,
+  );
+
+  function setHistoryQuery(patch: Partial<AnalyticsFilter>, runningOnly = historyFilter.runningOnly) {
+    session.setHistoryFilter({
+      ...historyFilter,
+      runningOnly,
+      query: { ...historyFilter.query, ...patch },
+    });
+  }
 
   function startWithZelithFlags(cmd: BazelCommand, pattern: string) {
     session.start(cmd, pattern, zelithRunFlags(core?.besEndpoint ?? null));
@@ -376,78 +402,120 @@
         <aside class="sidebar">
           <div class="sidebar-head">
             <span>Invocations</span>
-            {#if historyFilter.day}
+            {#if hasAnyExtraFilter}
               <button
                 type="button"
-                class="day-chip"
-                title="Clear date, workspace, result and target filters"
-                aria-label={`Clear Analytics day and filters for ${historyFilter.day.date}`}
-                onclick={() => session.setHistoryFilter({ ...historyFilter, day: null })}
-                >{historyFilter.day.date} ×</button
+                class="sidebar-root"
+                onclick={() => session.setHistoryFilter(DEFAULT_HISTORY_FILTER)}
+                >Clear</button
               >
             {/if}
           </div>
           <div class="sidebar-filters">
-            {#if historyFilter.day?.workspace}
-              <div class="sidebar-filter chart-filter"><span class="dim">Workspace</span> {historyFilter.day.workspace}</div>
-            {/if}
-            {#if historyFilter.day?.outcome}
-              <div class="sidebar-filter chart-filter"><span class="dim">Result</span> {historyFilter.day.outcome}</div>
-            {/if}
-            {#if historyFilter.day?.pattern}
-              <div class="sidebar-filter chart-filter"><span class="dim">Target</span> {historyFilter.day.pattern}</div>
-            {/if}
-            {#if typeof historyFilter.commands === "object"}
-              <div class="sidebar-filter chart-filter"><span class="dim">Command</span> {historyFilter.commands.exact}</div>
-            {/if}
             <div class="sidebar-filter">
               <span class="dim">Cmd</span>
-              <div class="sub-switch">
+              {#if exactHistoryCmd}
                 <button
                   type="button"
-                  class:active={historyFilter.commands === "core"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "core" })}
-                  >build/test/run</button
+                  class="day-chip"
+                  title={`Clear command filter ${exactHistoryCmd}`}
+                  aria-label={`Clear command filter ${exactHistoryCmd}`}
+                  onclick={() => setHistoryQuery({ cmd: null })}
+                  >{exactHistoryCmd} ×</button
                 >
-                <button
-                  type="button"
-                  class:active={historyFilter.commands === "all"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "all" })}
-                  >All</button
-                >
-              </div>
+              {:else}
+                <div class="sub-switch">
+                  <button
+                    type="button"
+                    class:active={historyFilter.query.cmd === null}
+                    aria-pressed={historyFilter.query.cmd === null}
+                    onclick={() => setHistoryQuery({ cmd: null })}
+                    >build/test/run</button
+                  >
+                  <button
+                    type="button"
+                    class:active={historyFilter.query.cmd === "*"}
+                    aria-pressed={historyFilter.query.cmd === "*"}
+                    onclick={() => setHistoryQuery({ cmd: "*" })}
+                    >All</button
+                  >
+                </div>
+              {/if}
             </div>
             <div class="sidebar-filter">
               <span class="dim">Filter</span>
-              <div class="sub-switch">
+              {#if extraHistoryOutcome}
                 <button
                   type="button"
-                  class:active={historyFilter.status === "all"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, status: "all" })}>All</button
+                  class="day-chip"
+                  title={`Clear result filter ${extraHistoryOutcome}`}
+                  aria-label={`Clear result filter ${extraHistoryOutcome}`}
+                  onclick={() => setHistoryQuery({ outcome: null }, false)}
+                  >{extraHistoryOutcome} ×</button
                 >
-                <button
-                  type="button"
-                  class:active={historyFilter.status === "failed"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, status: "failed" })}
-                  >Failed</button
-                >
-                <button
-                  type="button"
-                  class:active={historyFilter.status === "running"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, status: "running" })}
-                  >Running</button
-                >
-              </div>
+              {:else}
+                <div class="sub-switch">
+                  <button
+                    type="button"
+                    class:active={!historyFilter.runningOnly && historyFilter.query.outcome === null}
+                    aria-pressed={!historyFilter.runningOnly && historyFilter.query.outcome === null}
+                    onclick={() => setHistoryQuery({ outcome: null }, false)}
+                    >All</button
+                  >
+                  <button
+                    type="button"
+                    class:active={!historyFilter.runningOnly &&
+                      historyFilter.query.outcome === "failed"}
+                    aria-pressed={!historyFilter.runningOnly &&
+                      historyFilter.query.outcome === "failed"}
+                    onclick={() => setHistoryQuery({ outcome: "failed" }, false)}
+                    >Failed</button
+                  >
+                  <button
+                    type="button"
+                    class:active={historyFilter.runningOnly}
+                    aria-pressed={historyFilter.runningOnly}
+                    onclick={() => setHistoryQuery({ outcome: null }, true)}
+                    >Running</button
+                  >
+                </div>
+              {/if}
             </div>
+            {#if activeHistoryChips.length > 0}
+              <div class="history-chips">
+                {#each activeHistoryChips as chip (chip.key)}
+                  <button
+                    type="button"
+                    class="day-chip"
+                    title={chip.title}
+                    aria-label={chip.title}
+                    onclick={() => setHistoryQuery(chip.clear)}
+                    >{chip.label} ×</button
+                  >
+                {/each}
+              </div>
+            {/if}
           </div>
           <div class="sidebar-body">
             <ul class="list">
-              {#each filteredInvocations as row (row.record.id)}
+              {#each view.invocationRows as row (row.record.id)}
                 {@render invocationRow(row)}
               {:else}
-                <li class="dim empty-row">{historyEmpty}</li>
+                {#if !view.historyLoading}
+                  <li class="dim empty-row">{historyEmpty}</li>
+                {/if}
               {/each}
             </ul>
+            {#if view.historyHasMore && !historyFilter.runningOnly}
+              <button
+                type="button"
+                class="button button-ghost history-load-more"
+                disabled={view.historyLoading}
+                onclick={session.loadMoreHistory}
+              >
+                {view.historyLoading ? "Loading…" : "Load older"}
+              </button>
+            {/if}
             {#if view.invocationsError}
               <Notice tone="error" onaction={session.loadInvocations}>
                 {view.invocationsError}
@@ -539,7 +607,13 @@
           {/if}
         {:else if view.page === "history"}
           {#if !showHistorySelection}
-            <p class="workspace-empty dim">{filteredInvocations.length ? "Select an invocation from the sidebar." : historyEmpty}</p>
+            <p class="workspace-empty dim">
+              {view.invocationRows.length
+                ? "Select an invocation from the sidebar."
+                : view.historyLoading
+                  ? "Loading invocations…"
+                  : historyEmpty}
+            </p>
           {:else if invocation?.execution?.console}
             {#key `${invocation.execution.workspace}:${invocation.execution.id}`}
               <div class="console-container">
@@ -552,6 +626,8 @@
                 {/await}
               </div>
             {/key}
+          {:else if !view.historyLoading && historyDay !== null && view.invocationRows.length === 0}
+            <p class="workspace-empty dim">{historyEmpty}</p>
           {:else}
             {#key view.selectedInvocationId}
               <InvocationView
@@ -612,7 +688,7 @@
     <CommandPalette
       open={surface?.kind === "palette"}
       {targetIndex}
-      invocations={view.invocationRows}
+      invocations={view.paletteInvocations}
       canRun={canSend(view, selectedTarget ?? "//...")}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
       {isMac}

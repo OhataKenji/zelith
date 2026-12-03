@@ -20,6 +20,25 @@ pub struct Filter {
     pub pattern: Option<String>,
     pub workspace_id: Option<String>,
 }
+
+impl Filter {
+    pub fn all() -> Self {
+        Self {
+            cmd: Some("*".into()),
+            ..Default::default()
+        }
+    }
+
+    pub fn is_unfiltered(&self) -> bool {
+        self.cmd.as_deref() == Some("*")
+            && self.start.is_none()
+            && self.end.is_none()
+            && self.outcome.is_none()
+            && self.pattern.is_none()
+            && self.workspace_id.is_none()
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Day {
@@ -70,12 +89,15 @@ pub struct Analytics {
     pub workspaces: Vec<Workspace>,
 }
 
-// Local-date, default core command (`build`/`test`/`run`, or `*` for all), and outcome rules.
-const MATCH: &str = "started_at_ms >= :start AND started_at_ms < :end
-    AND ((:cmd IS NULL AND cmd IN ('build','test','run')) OR :cmd = '*' OR cmd = :cmd)
+// Shared SQL filter predicates used by both `analytics::query` and
+// `database::list`. `cmd` defaults to build/test/run; `"*"` includes all.
+pub(super) const CMD_AND_OUTCOME: &str =
+    "((:cmd IS NULL AND cmd IN ('build','test','run')) OR :cmd = '*' OR cmd = :cmd)
     AND (:outcome IS NULL OR
         CASE WHEN exit_code IS NULL THEN 'unknown' WHEN exit_code=0 THEN 'ok' WHEN exit_code=8 THEN 'interrupted'
-        ELSE 'failed' END = :outcome)
+        ELSE 'failed' END = :outcome)";
+
+pub(super) const DATE_MATCH: &str = "started_at_ms >= :start AND started_at_ms < :end
     AND date(started_at_ms / 1000,'unixepoch','localtime') BETWEEN :first_day AND :last_day";
 
 const SCOPE: &str = "workspace_id IN (
@@ -84,7 +106,7 @@ const SCOPE: &str = "workspace_id IN (
       AND (:selected_workspace IS NULL OR id=:selected_workspace)
 )";
 
-fn valid_day(conn: &Connection, day: &str) -> Result<(), StoreError> {
+pub(super) fn valid_day(conn: &Connection, day: &str) -> Result<(), StoreError> {
     if day.len() != 10
         || !day.bytes().enumerate().all(|(i, b)| {
             if i == 4 || i == 7 {
@@ -109,7 +131,7 @@ fn valid_day(conn: &Connection, day: &str) -> Result<(), StoreError> {
 /// boundary twice. The shared local-date predicate is authoritative, rather
 /// than assuming every local date is one contiguous UTC interval. Neighboring
 /// calendar dates give a conservative scan without fixed-length-day arithmetic.
-fn bounds(conn: &Connection, start: &str, end: &str) -> Result<(i64, i64), StoreError> {
+pub(super) fn bounds(conn: &Connection, start: &str, end: &str) -> Result<(i64, i64), StoreError> {
     let (start, end): (Option<i64>, Option<i64>) = conn.query_row(
         "SELECT unixepoch(?1,'-2 days','utc')*1000,unixepoch(?2,'+3 days','utc')*1000",
         params![start, end],
@@ -135,6 +157,26 @@ pub fn refresh_timezone() {
     }
 }
 
+pub(super) fn validate_common(filter: &Filter) -> Result<(), StoreError> {
+    if filter.cmd.as_deref().is_some_and(|s| {
+        s != "*"
+            && (s.is_empty()
+                || s.len() > 64
+                || !s
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+    }) || filter
+        .outcome
+        .as_deref()
+        .is_some_and(|s| !["ok", "failed", "interrupted", "unknown"].contains(&s))
+        // Matches the target-pattern fact limit in store::events.
+        || filter.pattern.as_deref().is_some_and(|s| s.len() > 64 * 1024)
+    {
+        return Err(super::fail(ErrorKind::Invalid));
+    }
+    Ok(())
+}
+
 #[tracing::instrument(target = "zelith::operations", name = "analytics.query", skip_all)]
 pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, StoreError> {
     use rusqlite::OptionalExtension;
@@ -156,24 +198,10 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
         |r| r.get(0),
     )?;
     // Reject oversized requests explicitly; never silently truncate their data.
-    if !(1.0..=366.0).contains(&span)
-        || filter.cmd.as_deref().is_some_and(|s| {
-            s != "*"
-                && (s.is_empty()
-                    || s.len() > 64
-                    || !s
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
-        })
-        || filter
-            .outcome
-            .as_deref()
-            .is_some_and(|s| !["ok", "failed", "interrupted", "unknown"].contains(&s))
-        // Matches the target-pattern fact limit in store::events.
-        || filter.pattern.as_deref().is_some_and(|s| s.len() > 64 * 1024)
-    {
+    if !(1.0..=366.0).contains(&span) {
         return Err(super::fail(ErrorKind::Invalid));
     }
+    validate_common(&filter)?;
     let ws_id: Option<String> = tx
         .query_row(
             "SELECT id FROM workspace WHERE canonical_path=?1",
@@ -292,7 +320,7 @@ fn aggregate(
     }
     let mut statement = tx.prepare(&format!(
         "SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,workspace_id,COUNT(*)
-         FROM invocation WHERE {SCOPE} AND {MATCH}
+         FROM invocation WHERE {SCOPE} AND {DATE_MATCH} AND {CMD_AND_OUTCOME}
              AND (:pattern IS NULL OR target_pattern=:pattern)
          GROUP BY day,workspace_id ORDER BY day,workspace_id"
     ))?;
@@ -361,7 +389,7 @@ fn days_sql() -> String {
             SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,exit_code,
                 MAX(finished_at_ms - started_at_ms,0) AS ms,
                 spawn_cache_hits,spawn_total,analysis_ms,execution_ms
-            FROM invocation WHERE {SCOPE} AND {MATCH}
+            FROM invocation WHERE {SCOPE} AND {DATE_MATCH} AND {CMD_AND_OUTCOME}
                 AND (:pattern IS NULL OR target_pattern=:pattern)
         ),
         daily AS (
@@ -403,7 +431,7 @@ fn patterns_sql() -> String {
         "WITH matched AS MATERIALIZED (
             SELECT target_pattern AS pattern,
                 MAX(finished_at_ms - started_at_ms,0) AS ms
-            FROM invocation WHERE {SCOPE} AND {MATCH}
+            FROM invocation WHERE {SCOPE} AND {DATE_MATCH} AND {CMD_AND_OUTCOME}
                 AND target_pattern<>''
         ),
         top AS (
@@ -672,6 +700,22 @@ mod tests {
             (3, 2, 1)
         );
         assert_eq!(all.patterns.len(), 1);
+    }
+
+    #[test]
+    fn explicit_cmd_and_star_with_outcome_filter_match_non_core_commands() {
+        let f = Fixture::new();
+        f.insert("2026-03-07 10:00:00", "run", Some(0));
+        let pending = f.insert("2026-03-07 11:00:00", "coverage", None);
+        f.insert("2026-03-07 12:00:00", "query", Some(0));
+        Store::open(&f.data)
+            .unwrap()
+            .conn
+            .execute(
+                "UPDATE invocation SET target_pattern=NULL WHERE id=?1",
+                [&pending],
+            )
+            .unwrap();
 
         let unknown = f.query(Filter {
             cmd: Some("*".into()),
