@@ -6,6 +6,7 @@ SavedRows == {<<"shared", "sibling">>, <<"saved", "current">>}
 LiveRows == {<<"shared", "current">>, <<"live", "current">>}
 DiagnosticRows == {<<"failed", "current">>}
 OffListSaved == {<<"off-list", "current">>, <<"off-list", "sibling">>}
+UnknownOwner == <<"off-list", "unknown">>
 NoSelection == <<"none", "none">>
 DetailValues == {"pending", "complete", "error"}
 
@@ -15,7 +16,7 @@ vars == <<day, selection, selectionKind, execution, detailFor, detailPhase,
           refreshQueued, readCount, notifications, result, stopTarget>>
 
 Projection == IF day THEN SavedRows ELSE SavedRows \cup LiveRows \cup DiagnosticRows
-Readable == SavedRows \cup OffListSaved
+Readable == SavedRows \cup OffListSaved \cup {UnknownOwner}
 
 Init == /\ day = FALSE
         /\ selection = NoSelection /\ selectionKind = "none"
@@ -37,6 +38,18 @@ OpenOffList(owner) ==
     /\ detailFor' = NoSelection /\ detailPhase' = "empty"
     /\ refreshQueued' = FALSE /\ readCount' = 0 /\ notifications' = 0
     /\ result' = "none" /\ stopTarget' = NoSelection /\ UNCHANGED day
+
+OpenUnknown ==
+    /\ selection' = UnknownOwner /\ selectionKind' = "explicit"
+    /\ execution' = NoSelection /\ detailFor' = NoSelection /\ detailPhase' = "empty"
+    /\ refreshQueued' = FALSE /\ readCount' = 0 /\ notifications' = 0
+    /\ result' = "none" /\ stopTarget' = NoSelection /\ UNCHANGED day
+
+ResolveOwner(owner) ==
+    /\ selection = UnknownOwner /\ owner \in Owners
+    /\ selection' = <<"off-list", owner>>
+    /\ UNCHANGED <<day, selectionKind, execution, detailFor, detailPhase,
+                   refreshQueued, readCount, notifications, result, stopTarget>>
 
 ChangeDay(next) ==
     /\ next \in BOOLEAN /\ next # day
@@ -75,13 +88,14 @@ Stop ==
                    refreshQueued, readCount, notifications, result>>
 
 Next == (\E row \in Projection, kind \in {"automatic", "explicit"} : Choose(row, kind))
-        \/ (\E owner \in Owners : OpenOffList(owner))
+        \/ (\E owner \in Owners : OpenOffList(owner)) \/ OpenUnknown
+        \/ (\E owner \in Owners : ResolveOwner(owner))
         \/ (\E next \in BOOLEAN : ChangeDay(next))
         \/ StartDetail \/ Notify \/ (\E value \in DetailValues : Reply(value)) \/ Stop
 Spec == Init /\ [][Next]_vars /\ WF_vars(ReplyAny)
 
 TypeOK == /\ day \in BOOLEAN /\ selectionKind \in {"none", "automatic", "explicit"}
-          /\ selection \in {NoSelection} \cup Projection \cup OffListSaved
+          /\ selection \in {NoSelection} \cup Projection \cup OffListSaved \cup {UnknownOwner}
           /\ execution \in {NoSelection} \cup LiveRows
           /\ detailFor \in {NoSelection} \cup Readable
           /\ detailPhase \in {"empty", "loading", "ready", "failed"}
@@ -90,7 +104,9 @@ TypeOK == /\ day \in BOOLEAN /\ selectionKind \in {"none", "automatic", "explici
           /\ stopTarget \in {NoSelection} \cup LiveRows
 ProjectionBoundary == day => Projection = SavedRows
 SessionRowsVisible == ~day => LiveRows \cup DiagnosticRows \subseteq Projection
-OwnerQualifiedDetail == detailPhase # "empty" => detailFor = selection
+OwnerQualifiedDetail == detailPhase # "empty" =>
+  (detailFor = selection \/ (detailFor = UnknownOwner /\ selection \in OffListSaved))
+UnknownOwnerExplicit == selection = UnknownOwner => selectionKind = "explicit"
 SelectedConsoleOwner == execution = NoSelection \/ execution = selection
 StopUsesSelectedOwner == stopTarget = NoSelection \/ stopTarget = selection
 AutomaticSelectionVisible == selectionKind = "automatic" => selection \in Projection

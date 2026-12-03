@@ -152,6 +152,20 @@ export function invocationIsRunning(
   );
 }
 
+export function isComparisonCandidate(
+  record: InvocationRecord,
+  left: InvocationRecord,
+  running: readonly Pick<OwnedInvocation, "id" | "workspace">[],
+  readWorkspace: string,
+): boolean {
+  const workspace = record.workspace ?? readWorkspace;
+  const leftWorkspace = left.workspace ?? readWorkspace;
+  return (
+    !(record.id === left.id && workspace === leftWorkspace) &&
+    !invocationIsRunning(record, running, readWorkspace)
+  );
+}
+
 export function comparisonRows(
   left: ComparisonInvocation | null,
   right: ComparisonInvocation | null,

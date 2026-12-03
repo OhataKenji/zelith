@@ -139,6 +139,7 @@
             leftLoading={view.detailLoading}
             leftError={view.detailError}
             ownerWorkspace={selectedOwner ?? view.state?.workspace ?? ""}
+            readWorkspace={view.state?.workspace ?? ""}
             runningInvocations={view.core?.invocations ?? []}
             history={view.invocations}
             rememberedId={view.compareTargetId}
@@ -253,8 +254,8 @@
                     Timing is available after the invocation finishes.
                   </p>
                 {:else if active === "Timing" && view.state}
-                  {#key `${selectedOwner ?? view.state.workspace}:${shown.id}`}
-                    <PerfettoView workspace={selectedOwner ?? view.state.workspace} id={shown.id} />
+                  {#key `${view.state.workspace}:${shown.id}`}
+                    <PerfettoView workspace={view.state.workspace} id={shown.id} />
                   {/key}
                 {:else}
                   <p class="panel-empty">

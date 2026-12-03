@@ -4,6 +4,7 @@
   import { COMMANDS } from "../commands";
   import {
     comparisonRows,
+    isComparisonCandidate,
     invocationIsRunning,
     type ComparisonInvocation,
   } from "../invocation-diff";
@@ -18,6 +19,7 @@
     leftLoading,
     leftError,
     ownerWorkspace,
+    readWorkspace,
     runningInvocations,
     history = [],
     rememberedId = null,
@@ -28,7 +30,8 @@
     left: InvocationDetail | null;
     leftLoading: boolean;
     leftError: string | null;
-    ownerWorkspace: string;
+    ownerWorkspace: string | null;
+    readWorkspace: string;
     runningInvocations: readonly OwnedInvocation[];
     history?: readonly InvocationRecord[];
     rememberedId?: string | null;
@@ -39,26 +42,22 @@
   const fetchDetail = $derived(
     load ??
       ((id: string) =>
-        invoke<InvocationDetail>(COMMANDS.getInvocation, { workspace: ownerWorkspace, id })),
+        invoke<InvocationDetail>(COMMANDS.getInvocation, { workspace: readWorkspace, id })),
   );
   const fetchPrevious = $derived(
     lookupPrevious ??
       ((id: string) =>
-        invoke<string | null>(COMMANDS.previousSuccessfulInvocation, { workspace: ownerWorkspace, id })),
+        invoke<string | null>(COMMANDS.previousSuccessfulInvocation, { workspace: readWorkspace, id })),
   );
 
   function isRunning(record: InvocationRecord): boolean {
-    return invocationIsRunning(record, runningInvocations, ownerWorkspace);
+    return invocationIsRunning(record, runningInvocations, readWorkspace);
   }
 
-  function isRunningId(id: string): boolean {
-    const record =
-      history.find(
-        (candidate) =>
-          candidate.id === id && (candidate.workspace ?? ownerWorkspace) === ownerWorkspace,
-      ) ??
-      (left?.record.id === id ? left.record : { id, workspace: ownerWorkspace });
-    return invocationIsRunning(record, runningInvocations, ownerWorkspace);
+  function isRunningId(id: string, workspace?: string): boolean {
+    if (workspace !== undefined) return invocationIsRunning({ id, workspace }, runningInvocations);
+    const record = history.find((candidate) => candidate.id === id);
+    return record ? isRunning(record) : runningInvocations.some((execution) => execution.id === id);
   }
 
   let input = $state("");
@@ -83,17 +82,17 @@
   const rightReady = $derived(right !== null && !isRunning(right.record));
   const rightActive = $derived(right !== null && isRunning(right.record));
   const historyCandidates = $derived.by(() => {
-    const byLabel = new Map<string, string>();
+    const byLabel = new Map<string, { id: string; workspace: string }>();
+    const leftWorkspace = left?.record.workspace ?? ownerWorkspace ?? readWorkspace;
     const targets = history
-      .filter(
-        (rec) =>
-          (rec.workspace ?? ownerWorkspace) === ownerWorkspace &&
-          rec.id !== left?.record.id &&
-          !isRunning(rec),
+      .filter((rec) =>
+        left
+          ? isComparisonCandidate(rec, left.record, runningInvocations, readWorkspace)
+          : !isRunning(rec),
       )
       .map((rec) => {
         const label = `${rec.cmd ?? "?"} ${rec.pattern ?? rec.id} (${rec.id.slice(0, 8)})`;
-        byLabel.set(label, rec.id);
+        byLabel.set(label, { id: rec.id, workspace: rec.workspace ?? readWorkspace });
         const status =
           rec.exitCode === 0 ? "ok" : rec.exitCode !== undefined ? `exit ${rec.exitCode}` : "";
         const secs =
@@ -106,7 +105,7 @@
   });
   const rows = $derived(comparisonRows(leftReady ? left : null, rightReady ? right : null));
 
-  async function loadComparison(rawId: string, remember: boolean) {
+  async function loadComparison(rawId: string, remember: boolean, candidateWorkspace?: string) {
     const id = rawId.trim();
     if (
       !id ||
@@ -118,14 +117,14 @@
     ) {
       return;
     }
-    if (isRunningId(id)) {
+    if (isRunningId(id, candidateWorkspace)) {
       comparison = {
         kind: "failed",
         error: "Comparison is available after the invocation finishes.",
       };
       return;
     }
-    const baselineOwner = ownerWorkspace;
+    const baselineOwner = ownerWorkspace ?? left.record.workspace ?? readWorkspace;
     const ownerId = left.record.id;
     const request = { kind: "loading" } as const;
     comparison = request;
@@ -142,8 +141,8 @@
 
   function handleInput(value: string) {
     const pickedId = historyCandidates.byLabel.get(value);
-    input = pickedId ?? value;
-    if (pickedId) void loadComparison(pickedId, true);
+    input = pickedId?.id ?? value;
+    if (pickedId) void loadComparison(pickedId.id, true, pickedId.workspace);
   }
 
   function submit(event: SubmitEvent) {

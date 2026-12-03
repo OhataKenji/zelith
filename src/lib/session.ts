@@ -64,7 +64,8 @@ interface TargetSelection {
 
 type HistoryCriteria = { filter: AnalyticsFilter; day: string | null };
 type HistoryRead = { kind: "idle" } | { kind: "reading" | "queued"; criteria: HistoryCriteria };
-type InvocationSelection = { kind: "automatic" | "explicit"; id: string; workspace: string };
+/** The selected record's owner, or null until an off-list UUID resolves. */
+type InvocationSelection = { kind: "automatic" | "explicit"; id: string; workspace: string | null };
 
 interface Workspace {
   path: string;
@@ -312,14 +313,24 @@ function selectedRow(
   selection: InvocationSelection | null,
 ): InvocationRow | null {
   if (selection === null) return null;
-  const row = invocationRows(state).find(
-    (entry) =>
-      rowKey(entry, selection.workspace) === invocationKey(selection.id, selection.workspace),
-  );
+  const rows = invocationRows(state).filter((entry) => entry.record.id === selection.id);
+  const row =
+    selection.workspace === null
+      ? rows.length === 1
+        ? rows[0]
+        : null
+      : rows.find(
+          (entry) =>
+            rowKey(entry, selection.workspace!) ===
+            invocationKey(selection.id, selection.workspace!),
+        );
   const record = state.saved.state.value?.record;
   return (
     row ??
-    (record?.id === selection.id && record.workspace === selection.workspace ? { record } : null)
+    (record?.id === selection.id &&
+    (selection.workspace === null || record.workspace === selection.workspace)
+      ? { record }
+      : null)
   );
 }
 
@@ -334,12 +345,15 @@ function sessionView(state: SessionState) {
   const rows = invocationRows(state);
   const selectedId = state.invocationSelection?.id ?? null;
   const selected = selectedRow(state, state.invocationSelection);
+  const selectedWorkspace =
+    state.invocationSelection?.workspace ??
+    (selected ? invocationWorkspace(selected, ws?.path ?? "") : null);
   const target = ws?.target ?? null;
   const saved = state.saved;
   return {
     page: state.page,
     selectedInvocationId: selectedId,
-    selectedInvocationWorkspace: state.invocationSelection?.workspace ?? null,
+    selectedInvocationWorkspace: selectedWorkspace,
     invocation: state.page === "history" ? (selected ?? null) : null,
     core,
     state: wsEntry(core, ws?.path ?? null),
@@ -364,10 +378,9 @@ function sessionView(state: SessionState) {
     modules: ws?.modules.state ?? null,
     invocationTab: ws?.invocationTab ?? "All",
     compareTargetId:
-      state.invocationSelection !== null
-        ? (state.compareTargets.get(
-            compareKey(state.invocationSelection.workspace, state.invocationSelection.id),
-          ) ?? null)
+      state.invocationSelection !== null && selectedWorkspace !== null
+        ? (state.compareTargets.get(compareKey(selectedWorkspace, state.invocationSelection.id)) ??
+          null)
         : null,
     starting: state.startFeedback !== null,
     error: state.error,
@@ -640,8 +653,11 @@ export function createSession(
     const previous = state.invocationSelection;
     const unchanged =
       previous?.id === selection?.id && previous?.workspace === selection?.workspace;
+    if (unchanged) {
+      if (previous && selection) previous.kind = selection.kind;
+      return false;
+    }
     state.invocationSelection = selection;
-    if (unchanged) return false;
     ws.invocationTab = "All";
     state.saved = savedReader();
     return true;
@@ -652,12 +668,20 @@ export function createSession(
     if (!ws || state.page !== "history") return false;
     const selection = state.invocationSelection;
     const rows = displayedHistoryRows(state);
+    if (selection?.kind === "explicit") {
+      if (selection.workspace === null) {
+        const matches = rows.filter((row) => row.record.id === selection.id);
+        if (matches.length === 1) selection.workspace = invocationWorkspace(matches[0]!, ws.path);
+      }
+      return false;
+    }
     if (
-      selection?.kind === "explicit" ||
-      (selection !== null &&
-        rows.some(
-          (row) => rowKey(row, ws.path) === invocationKey(selection.id, selection.workspace),
-        ))
+      selection !== null &&
+      rows.some(
+        (row) =>
+          selection.workspace !== null &&
+          rowKey(row, ws.path) === invocationKey(selection.id, selection.workspace),
+      )
     ) {
       return false;
     }
@@ -716,6 +740,10 @@ export function createSession(
     }
     const records = result.saved.Ok;
     const selection = state.invocationSelection;
+    if (selection?.workspace === null) {
+      const matches = records.filter((record) => record.id === selection.id);
+      if (matches.length === 1) selection.workspace = matches[0]!.workspace ?? ws.path;
+    }
     const next = records.find(
       (record) =>
         record.id === selection?.id && (record.workspace ?? ws.path) === selection?.workspace,
@@ -795,10 +823,9 @@ export function createSession(
       !disposed &&
       state.workspace === ws &&
       state.saved === saved &&
-      state.invocationSelection?.id === selection.id &&
-      state.invocationSelection.workspace === selection.workspace &&
+      state.invocationSelection === selection &&
       savedEligible(state);
-    return { ws, saved, selection, current };
+    return { ws, readWorkspace: ws.path, saved, selection, current };
   }
 
   function readSavedDetail() {
@@ -806,11 +833,15 @@ export function createSession(
     if (!ctx) return;
     void read(
       ctx.saved,
-      () =>
-        transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
-          workspace: ctx.selection.workspace,
+      async () => {
+        const detail = await transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
+          workspace: ctx.readWorkspace,
           id: ctx.selection.id,
-        }),
+        });
+        if (ctx.current() && ctx.selection.workspace === null)
+          ctx.selection.workspace = detail.record.workspace ?? null;
+        return detail;
+      },
       ctx.current,
       () => {
         const queued = ctx.saved.refreshQueued;
@@ -890,10 +921,18 @@ export function createSession(
     if (disposed || !ws) return;
     const rows = invocationRows(state).filter((row) => row.record.id === id);
     const row =
-      (owner === undefined
-        ? rows.find((candidate) => invocationWorkspace(candidate, ws.path) === ws.path)
-        : rows.find((candidate) => invocationWorkspace(candidate, ws.path) === owner)) ?? rows[0];
-    const workspace = owner ?? (row ? invocationWorkspace(row, ws.path) : ws.path);
+      owner === undefined
+        ? rows.length === 1
+          ? rows[0]
+          : null
+        : rows.find((candidate) => invocationWorkspace(candidate, ws.path) === owner);
+    const workspace =
+      owner ??
+      (row
+        ? invocationWorkspace(row, ws.path)
+        : state.invocationSelection?.id === id
+          ? state.invocationSelection.workspace
+          : null);
     state.page = "history";
     state.startFeedback = null;
     setHistorySelection(ws, { kind: "explicit", id, workspace });
