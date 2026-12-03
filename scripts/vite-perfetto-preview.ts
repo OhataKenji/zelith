@@ -50,6 +50,7 @@ function previewTraces(): Map<string, unknown[]> {
 }
 
 export function perfettoPreview(): Plugin {
+  let base = "/";
   let outDir = "";
   let isPreviewBuild = false;
   return {
@@ -58,12 +59,13 @@ export function perfettoPreview(): Plugin {
       return env.command === "serve" || env.mode === "preview";
     },
     configResolved(config) {
+      base = config.base.endsWith("/") ? config.base : `${config.base}/`;
       outDir = resolve(config.root, config.build.outDir);
       isPreviewBuild = config.command === "build" && config.mode === "preview";
     },
     configureServer(server) {
       const traces = previewTraces();
-      server.middlewares.use("/__perfetto/trace", (req, res) => {
+      server.middlewares.use(`${base}__perfetto/trace`, (req, res) => {
         const match = /^\/([^/]+)\/profile\.json\.gz$/.exec(req.url ?? "");
         const events = match ? traces.get(match[1]) : undefined;
         if (req.method !== "GET" || !events) {
@@ -77,7 +79,7 @@ export function perfettoPreview(): Plugin {
         res.end(gzipSync(JSON.stringify({ traceEvents: events })));
       });
       server.middlewares.use(
-        "/__perfetto",
+        `${base}__perfetto`,
         sirv(PERFETTO_DIR, {
           dev: true,
           setHeaders(res) {

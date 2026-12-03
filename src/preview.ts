@@ -561,8 +561,11 @@ export function installPreview() {
       const item = record && captured.get(record.id);
       // Mirrors the native missing-profile error so the viewer words it the same.
       if (!item) throw new Error("No saved timing profile is available for this invocation.");
+      const base = import.meta.env.BASE_URL.endsWith("/")
+        ? import.meta.env.BASE_URL
+        : `${import.meta.env.BASE_URL}/`;
       return new URL(
-        `${import.meta.env.BASE_URL}__perfetto/embed.html#trace/${item.record.id}/profile.json.gz`,
+        `${base}__perfetto/embed.html#trace/${item.record.id}/profile.json.gz`,
         location.href,
       ).href;
     },
