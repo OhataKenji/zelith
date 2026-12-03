@@ -58,9 +58,8 @@
   let root = $state<Expr>(
     parseQuery(EXAMPLES.query.Dependencies[0].expr, "query"),
   );
-  let mode = $state<"builder" | "code">("builder");
-  let draft = $state("");
-  let codeError = $state<string | null>(null);
+  // The Builder tree survives code edits until a successful conversion.
+  let code = $state<{ draft: string; error: string | null } | null>(null);
   let noImplicit = $state(DEFAULT_FLAGS.noImplicit);
   let noTool = $state(DEFAULT_FLAGS.noTool);
   let kind = $state<QueryKind>("query");
@@ -77,8 +76,7 @@
   let feedback = $state("");
   let fbTimer: ReturnType<typeof setTimeout> | undefined;
   let qstate = $state<QueryState>(emptyQueryState());
-  let graphUrl = $state<string | null>(null);
-  let graphError = $state<string | null>(null);
+  let graph = $state.raw<{ url: string } | { error: string } | null>(null);
   let graphZoom = $state(1);
   let graphDialog = $state<HTMLDialogElement>();
   let graphCanvas = $state<HTMLDivElement>();
@@ -92,7 +90,6 @@
     controller.dispose();
     clearTimeout(fbTimer);
     renderer.dispose();
-    if (graphUrl) URL.revokeObjectURL(graphUrl);
   });
 
   function resolveTargetLink(raw: string): string | null {
@@ -109,29 +106,29 @@
   function selectKind(next: QueryKind) {
     kind = next;
     resultView = next === "query" ? "raw" : "table";
-    codeError = null;
+    if (code) code.error = null;
   }
 
   const flags = $derived<CommandFlags>({ noImplicit, noTool, flags: buildFlags });
   const serialized = $derived(serialize(root));
   const builderOk = $derived(serialized.ok);
   const builderText = $derived(serialized.ok ? serialized.text : "");
-  const exprText = $derived(mode === "code" ? draft : builderText);
+  const exprText = $derived(code?.draft ?? builderText);
   const errors = $derived(
-    mode === "builder" ? validate(root, kind) : new Map<string, string>(),
+    code === null ? validate(root, kind) : new Map<string, string>(),
   );
   const request = $derived(queryInputs(kind, exprText, outputFormat, flags));
   const command = $derived(
-    mode === "builder" && !serialized.ok
+    code === null && !serialized.ok
       ? `(serialize error) ${serialized.error}`
       : commandLine(request),
   );
   const valid = $derived(
-    mode === "builder" ? builderOk && errors.size === 0 : codeValid(draft),
+    code === null ? builderOk && errors.size === 0 : codeValid(code.draft),
   );
-  const diverged = $derived(mode === "code" && codeDiverged(root, draft));
+  const diverged = $derived(code !== null && codeDiverged(root, code.draft));
   const codeWarning = $derived(
-    mode === "code" && (diverged || codeError !== null),
+    code !== null && (diverged || code.error !== null),
   );
 
   $effect.pre(() => {
@@ -149,7 +146,7 @@
       ? null
       : (busyReason ??
         (!valid
-          ? mode === "builder"
+          ? code === null
             ? "fix the marked fields"
             : "enter a query expression"
           : command === "" ? "check flag quoting and escapes" : null)),
@@ -209,61 +206,51 @@
   );
   $effect(() => {
     const dot = graphDot;
-    graphError = null;
+    graph = null;
     if (!dot) return;
     const abandon = renderer.render(
       dot,
       (svg) => {
-        graphUrl = URL.createObjectURL(
-          new Blob([svg], { type: "image/svg+xml" }),
-        );
+        graph = { url: URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })) };
       },
       (error) => {
-        graphError = error;
+        graph = { error };
       },
     );
     return () => {
       abandon();
       if (graphDialog?.open) graphDialog.close();
-      if (graphUrl) {
-        URL.revokeObjectURL(graphUrl);
-        graphUrl = null;
-      }
+      if (graph && "url" in graph) URL.revokeObjectURL(graph.url);
     };
   });
 
-  function setMode(next: "builder" | "code") {
-    if (next === mode) return;
-    if (next === "code") {
-      if (!serialized.ok) {
-        setFeedback(
-          `Cannot serialize the Builder expression: ${serialized.error}`,
-        );
-        return;
-      }
-      draft = serialized.text;
-      codeError = null;
-      mode = "code";
+  function toCode() {
+    if (code) return;
+    if (!serialized.ok) {
+      setFeedback(`Cannot serialize the Builder expression: ${serialized.error}`);
       return;
     }
-    if (!codeDiverged(root, draft)) {
-      codeError = null;
-      mode = "builder";
+    code = { draft: serialized.text, error: null };
+  }
+
+  function toBuilder() {
+    if (!code) return;
+    if (!codeDiverged(root, code.draft)) {
+      code = null;
       return;
     }
-    const parsed = parse(draft, kind);
+    const parsed = parse(code.draft, kind);
     if (!parsed.ok) {
-      codeError = parsed.error;
+      code.error = parsed.error;
       return;
     }
     const errs = validate(parsed.expr, kind);
     if (errs.size) {
-      codeError = errs.values().next().value ?? "Invalid expression";
+      code.error = errs.values().next().value ?? "Invalid expression";
       return;
     }
     root = parsed.expr;
-    codeError = null;
-    mode = "builder";
+    code = null;
   }
 
   function run() {
@@ -272,9 +259,7 @@
   }
 
   function traceArtifactProducer(path: string, owner: string) {
-    draft = producerQuery(path, owner);
-    codeError = null;
-    mode = "code";
+    code = { draft: producerQuery(path, owner), error: null };
   }
 
   // Mirrors the core's `validate_expr` so Execute is never enabled for an
@@ -293,9 +278,7 @@
   // Loading an example only fills the editor; the user decides when to run.
   function loadExample(expr: string) {
     root = parseQuery(expr, kind);
-    mode = "builder";
-    draft = "";
-    codeError = null;
+    code = null;
     noImplicit = DEFAULT_FLAGS.noImplicit;
     noTool = DEFAULT_FLAGS.noTool;
     transitions = false;
@@ -303,9 +286,7 @@
   }
 
   function revertToBuilder() {
-    draft = builderText;
-    codeError = null;
-    mode = "builder";
+    code = null;
   }
 
   function setFeedback(msg: string) {
@@ -394,19 +375,19 @@
             <button
               type="button"
               role="tab"
-              aria-selected={mode === "builder"}
-              onclick={() => setMode("builder")}>Builder</button
+              aria-selected={code === null}
+              onclick={toBuilder}>Builder</button
             >
             <button
               type="button"
               role="tab"
-              aria-selected={mode === "code"}
-              disabled={mode === "builder" && !builderOk}
-              onclick={() => setMode("code")}>Code</button
+              aria-selected={code !== null}
+              disabled={code === null && !builderOk}
+              onclick={toCode}>Code</button
             >
           </div>
         </div>
-        {#if mode === "builder"}
+        {#if code === null}
           <div class="query-builder">
             <QueryExpr
               bind:node={root}
@@ -423,17 +404,17 @@
             <textarea
               id="query-code-input"
               aria-label="Bazel query expression"
-              aria-invalid={!!codeError}
+              aria-invalid={!!code.error}
               aria-describedby={codeWarning ? "query-code-message" : undefined}
               spellcheck="false"
               autocomplete="off"
-              bind:value={draft}
-              oninput={() => (codeError = null)}
+              value={code.draft}
+              oninput={(event) => (code = { draft: event.currentTarget.value, error: null })}
             ></textarea>
             {#if codeWarning}
-              <Notice id="query-code-message" tone={codeError ? "error" : "warning"}
+              <Notice id="query-code-message" tone={code.error ? "error" : "warning"}
                 onaction={revertToBuilder} actionLabel="Revert to last Builder"
-                >{codeError ?? "The edited query differs from the Builder expression."}</Notice
+                >{code.error ?? "The edited query differs from the Builder expression."}</Notice
               >
             {/if}
           </div>
@@ -517,8 +498,8 @@
               cannot be rendered.{:else if kind === "aquery"}Action data exceeds 32 MiB. Narrow the expression and execute again.{:else}Bazel truncated this output.{/if}
           </Notice>
         {/if}
-        {#if graphError}
-          <Notice tone="error">{graphError}</Notice>
+        {#if graph && "error" in graph}
+          <Notice tone="error">{graph.error}</Notice>
         {/if}
         <div class="query-results-body">
           {#if qstate.running}
@@ -576,9 +557,9 @@
               {/if}
             {:else if stored.truncated}
               <p class="query-empty">No graph to render.</p>
-            {:else if graphError}
+            {:else if graph && "error" in graph}
               <pre class="query-raw">{stored.stdout}</pre>
-            {:else if graphUrl}
+            {:else if graph && "url" in graph}
               <div class="query-graph-actions">
                 <button
                   type="button"
@@ -592,7 +573,7 @@
               </div>
               <img
                 class="query-graph"
-                src={graphUrl}
+                src={graph.url}
                 alt="Dependency graph for the query"
               />
               <dialog
@@ -640,7 +621,7 @@
                   bind:this={graphCanvas}
                 >
                   <img
-                    src={graphUrl}
+                    src={graph.url}
                     alt="Dependency graph for the query"
                     style:zoom={graphZoom}
                   />

@@ -257,6 +257,7 @@
     </div>
   </div>
 {:else}
+  {@const binary = node}
   <div
     class="query-expr-card"
     data-node-id={node.id}
@@ -269,7 +270,7 @@
         <div class="query-expr-field">
           <span class="query-field-label">left</span>
           <QueryExpr
-            bind:node={node.left}
+            bind:node={binary.left}
             {queryKind}
             {errors}
             {searchIndex}
@@ -281,7 +282,7 @@
         <div class="query-expr-field">
           <span class="query-field-label">right</span>
           <QueryExpr
-            bind:node={node.right}
+            bind:node={binary.right}
             {queryKind}
             {errors}
             {searchIndex}

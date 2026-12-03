@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { onDestroy, untrack, type Snippet } from "svelte";
   import { ArrowClockwise } from "phosphor-svelte";
   import Notice from "./Notice.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import type { HistoryStatus } from "./invocation";
+  import { historyForAnalyticsDay, type HistoryFilter } from "./invocation";
   import {
     analyticsDateError,
     createAnalytics,
@@ -19,25 +19,22 @@
     AnalyticsFilter["outcome"]
   >[];
 
-  let { workspace, invocations, onselectday }: {
+  let { workspace, active, invocations, onselectday }: {
     workspace: string;
+    active: boolean;
     invocations: InvocationRecord[];
-    onselectday?: (day: string, filter: HistoryStatus) => void;
+    onselectday?: (filter: HistoryFilter) => void;
   } = $props();
   let view = $state.raw(emptyAnalytics());
-  let controller = $state<ReturnType<typeof createAnalytics> | null>(null);
+  // AppView keys this component by workspace, including while its tab is hidden.
+  const controller = createAnalytics(untrack(() => workspace), { invoke }, (value) => (view = value));
+  onDestroy(controller.dispose);
   let chartWidth = $state(0);
   let breakdown = $state<"result" | "workspace">("result");
   $effect(() => {
-    // A workspace change discards both the filters and pending responses.
-    void workspace;
-    const next = createAnalytics(workspace, { invoke }, (value) => (view = value));
-    controller = next;
-    return next.dispose;
-  });
-  $effect(() => {
+    if (!active) return;
     void invocations;
-    if (controller) void controller.load();
+    void controller.load();
   });
   const dateError = $derived(analyticsDateError(view.filter));
   const data = $derived(view.data);
@@ -105,10 +102,10 @@
     );
   });
   function filter(patch: Partial<AnalyticsFilter>) {
-    void controller?.load({ ...view.filter, ...patch });
+    void controller.load({ ...view.filter, ...patch });
   }
   function selectDay(day: string) {
-    onselectday?.(day, view.filter.outcome === "failed" ? "failed" : "all");
+    if (data) onselectday?.(historyForAnalyticsDay(day, data));
   }
   function onDayKey(event: KeyboardEvent, day: string) {
     if (event.key === "Enter" || event.key === " ") {
@@ -232,7 +229,7 @@
       aria-label="Refresh analytics"
       title="Refresh analytics"
       aria-busy={view.loading}
-      onclick={() => controller?.load()}
+      onclick={() => controller.load()}
     >
       <ArrowClockwise size={14} aria-hidden="true" />
     </button>

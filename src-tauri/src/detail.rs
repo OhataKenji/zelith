@@ -43,7 +43,7 @@ pub fn invocation_detail(data: &Path, workspace: &Path, id: &str) -> io::Result<
             if error.kind() == io::ErrorKind::NotFound {
                 (Section::Missing, Section::Missing)
             } else {
-                event_failure(true, error.to_string())
+                event_failure(bep::EventFailure::Read, error.to_string())
             }
         }
         Ok((file, complete)) => event_sections(file, complete)?,
@@ -61,17 +61,19 @@ fn event_sections(file: File, complete: bool) -> io::Result<(Section<String>, Se
         return Ok((Section::Pending, Section::Pending));
     }
     let parsed = bep::parse_zstd(file, length);
-    if parsed.invalid && parsed.events == 0 {
+    if let Some(failure) = parsed.failure
+        && parsed.events == 0
+    {
         let note = "BEP contains an invalid or incomplete event".to_string();
-        return Ok(event_failure(parsed.read_error, note));
+        return Ok(event_failure(failure, note));
     }
-    let log_incomplete = parsed.invalid || !complete;
+    let log_incomplete = parsed.failure.is_some() || !complete;
     let bep_incomplete = parsed.bep.truncated || !complete;
     Ok((
         observation(
             parsed.log,
             log_incomplete,
-            if parsed.invalid {
+            if parsed.failure.is_some() {
                 "BEP ended with an invalid or incomplete event"
             } else {
                 "Build event stream is incomplete"
@@ -87,8 +89,8 @@ fn event_sections(file: File, complete: bool) -> io::Result<(Section<String>, Se
 
 /// Both sections report the same failure when the event stream is unusable as
 /// a whole.
-fn event_failure(read_error: bool, note: String) -> (Section<String>, Section<Bep>) {
-    if read_error {
+fn event_failure(failure: bep::EventFailure, note: String) -> (Section<String>, Section<Bep>) {
+    if failure == bep::EventFailure::Read {
         (
             Section::ReadError { note: note.clone() },
             Section::ReadError { note },

@@ -203,7 +203,7 @@ StartCompare(other) ==
 
 FinishCompare(ok) ==
   /\ compare = "loading"
-  /\ IF ok /\ compareTarget \notin running
+  /\ IF ok
      THEN /\ compare' = "ready"
           /\ compareRemember' = FALSE
           /\ UNCHANGED compareTarget
@@ -223,9 +223,6 @@ StartRun(i) ==
   /\ IF selected = i
      THEN /\ detail' = "empty"
           /\ ResetCompare
-     ELSE IF compareTarget = i
-     THEN /\ ResetCompare
-          /\ UNCHANGED detail
      ELSE UNCHANGED <<detail, compare, compareTarget, compareRemember>>
   /\ UNCHANGED <<ws, page, selected, tab, remembered>>
 
@@ -261,9 +258,20 @@ CompareRequiresReadyLeft ==
   compare \in {"loading", "ready"} =>
     (page = "history" /\ tab = "compare" /\ selected # None /\ selected \notin running /\ detail = "ready")
 
-CompareTargetSettled ==
-  compare \in {"loading", "ready"} =>
-    (compareTarget # None /\ compareTarget \notin running)
+\* Running right ids hide the displayed right-hand values without evicting
+\* the chosen baseline or cancelling an already admitted request.
+CompareTargetKnown == compare \in {"loading","ready"} => compareTarget \in Inv
+RightAdmission == [][compare # "loading" /\ compare' = "loading" =>
+                      compareTarget' \notin running]_vars
+RightVisibilityOnly == [][running # running' /\ selected \notin (running' \ running) =>
+                           UNCHANGED <<compare,compareTarget,remembered>>]_vars
+\* On overflow the oldest *other* key goes, including after an earlier
+\* promotion. Newest/previous entries cannot silently be evicted instead.
+EvictOldest ==
+  [][Len(remembered) = MaxRemembered /\ compare = "loading" /\ compare' = "ready" /\ compareRemember /\
+     LookupRemembered(remembered,ws,selected) = None =>
+     /\ LookupRemembered(remembered',Head(remembered)[1],Head(remembered)[2]) = None
+     /\ remembered'[Len(remembered')] = <<ws,selected,compareTarget>>]_vars
 
 ComparisonMountedOnlyOnCompareTab ==
   (page # "history" \/ tab # "compare") =>

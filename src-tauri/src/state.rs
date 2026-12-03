@@ -99,6 +99,13 @@ pub struct OpenWorkspaceResult {
     pub state: AppStateDto,
 }
 
+/// A successful launch and the process snapshot taken after it started.
+#[derive(Serialize)]
+pub struct StartInvocationResult {
+    pub id: String,
+    pub state: AppStateDto,
+}
+
 /// Signal ownership for an invocation. Revocation drops the group id so a
 /// racing stop cannot signal a recycled group, but retains the first stop time.
 pub enum ProcessGroup {

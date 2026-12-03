@@ -5,6 +5,8 @@
 \* all rows when the command palette selects a hidden invocation, opens a day
 \* from Analytics, and resets to default when the workspace changes.
 
+\* Days abstracts complete chart-day selections (date, workspace, BEP result,
+\* and target pattern). Clearing the day clears the whole chart constraint.
 CONSTANTS Days, None
 
 VARIABLES status, commands, day
@@ -12,7 +14,7 @@ VARIABLES status, commands, day
 vars == <<status, commands, day>>
 
 Statuses == {"all", "failed", "running"}
-CommandScopes == {"core", "all"}
+CommandScopes == {"core", "all", "exact"}
 
 TypeOK ==
   /\ status \in Statuses
@@ -30,15 +32,15 @@ SetStatus(s) ==
   /\ UNCHANGED <<commands, day>>
 
 SetCommands(c) ==
-  /\ c \in CommandScopes
+  /\ c \in {"core", "all"}
   /\ commands' = c
   /\ UNCHANGED <<status, day>>
 
-OpenFromAnalytics(d, s) ==
+OpenFromAnalytics(d, c) ==
   /\ d \in Days
-  /\ s \in {"all", "failed"}
-  /\ status' = s
-  /\ commands' = "all"
+  /\ c \in CommandScopes
+  /\ status' = "all"
+  /\ commands' = c
   /\ day' = d
 
 ClearDay ==
@@ -58,7 +60,7 @@ ResetWorkspace ==
 Next ==
   \/ \E s \in Statuses : SetStatus(s)
   \/ \E c \in CommandScopes : SetCommands(c)
-  \/ \E d \in Days, s \in {"all", "failed"} : OpenFromAnalytics(d, s)
+  \/ \E d \in Days, c \in CommandScopes : OpenFromAnalytics(d, c)
   \/ ClearDay
   \/ RevealAll
   \/ ResetWorkspace

@@ -182,8 +182,7 @@ function wsEntry(workspace: unknown): WorkspaceState {
 function ownedFor(id: string): OwnedInvocation | undefined {
   return state.invocations.find((entry) => entry.id === id);
 }
-const consoleOutput = new Map<string, string>();
-const consoleInput = new Map<string, string>();
+const consoles = new Map<string, { input: string; output: string }>();
 
 function readConsole(workspace: string, id: string, offset: number) {
   wsEntry(workspace);
@@ -192,7 +191,7 @@ function readConsole(workspace: string, id: string, offset: number) {
   if (owned.workspace !== workspace) {
     throw new Error("Preview invocation belongs to another workspace");
   }
-  const bytes = new TextEncoder().encode(consoleOutput.get(id) ?? "");
+  const bytes = new TextEncoder().encode(consoles.get(id)?.output ?? "");
   const data = Array.from(bytes.slice(offset, offset + 64 * 1024));
   return {
     data,
@@ -212,9 +211,11 @@ function writeConsole(workspace: string, id: string, data: unknown) {
   }
   if (!Array.isArray(data)) throw new Error("Preview console input must be a byte array.");
   const text = new TextDecoder().decode(Uint8Array.from(data));
-  const result = interpretConsoleInput(consoleInput.get(id) ?? "", text);
-  consoleInput.set(id, result.input);
-  consoleOutput.set(id, (consoleOutput.get(id) ?? "") + result.output);
+  const buffer = consoles.get(id);
+  if (!buffer) throw new Error("Preview console is not writable");
+  const result = interpretConsoleInput(buffer.input, text);
+  buffer.input = result.input;
+  buffer.output += result.output;
   if (result.exitCode !== null) finishOwned(id);
   return data.length;
 }
@@ -231,9 +232,9 @@ function getInvocation(workspace: string, id: unknown) {
 }
 
 function finishOwned(id: string) {
+  if (!ownedFor(id)) return;
   state.invocations = state.invocations.filter((entry) => entry.id !== id);
-  consoleOutput.delete(id);
-  consoleInput.delete(id);
+  consoles.delete(id);
   emitState();
 }
 
@@ -264,17 +265,17 @@ function startInvocation(workspace: string, cmd: string, pattern: string) {
     console: true,
   };
   state.invocations.unshift(owned);
-  consoleOutput.set(
-    id,
-    `\x1b[32mINFO:\x1b[0m bazel ${record.cmd} ${record.pattern}\r\nPreview Console — sample data\r\n${record.cmd === "run" ? "Number: " : "Build completed.\r\n"}`,
-  );
+  consoles.set(id, {
+    input: "",
+    output: `\x1b[32mINFO:\x1b[0m bazel ${record.cmd} ${record.pattern}\r\nPreview Console — sample data\r\n${record.cmd === "run" ? "Number: " : "Build completed.\r\n"}`,
+  });
   if (cmd !== "run") {
     // build/test finish on their own; `run` stays live until input or Stop.
     setTimeout(() => finishOwned(id), 800);
   }
   emitState();
   void emit("invocations-changed");
-  return id;
+  return { id, state: structuredClone(state) };
 }
 
 function stopInvocation(workspace: string, id: string) {

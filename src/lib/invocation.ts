@@ -1,3 +1,4 @@
+import type { AnalyticsFilter, DailyAnalytics } from "./analytics.ts";
 import { targetError } from "./target.ts";
 import type {
   BazelCommand,
@@ -22,13 +23,20 @@ export interface InvocationRow {
 }
 
 export type HistoryStatus = "all" | "failed" | "running";
-export type HistoryCommands = "core" | "all";
+type HistoryCommands = "core" | "all" | { exact: string };
+
+interface AnalyticsDayFilter {
+  date: string;
+  workspace: string | null;
+  outcome: AnalyticsFilter["outcome"];
+  pattern: string | null;
+}
 
 /** Explicit History filter state verified in `specs/HistoryFilter.tla`. */
 export interface HistoryFilter {
   readonly status: HistoryStatus;
   readonly commands: HistoryCommands;
-  readonly day: string | null;
+  readonly day: AnalyticsDayFilter | null;
 }
 
 export const DEFAULT_HISTORY_FILTER: HistoryFilter = {
@@ -36,6 +44,48 @@ export const DEFAULT_HISTORY_FILTER: HistoryFilter = {
   commands: "core",
   day: null,
 };
+
+/** Uses the filter of the displayed chart, including its resolved workspace path. */
+export function historyForAnalyticsDay(
+  date: string,
+  { filter, workspaces }: Pick<DailyAnalytics, "filter" | "workspaces">,
+): HistoryFilter {
+  const cmd = filter.cmd;
+  const commands = cmd === null ? "core" : cmd === "*" ? "all" : { exact: cmd };
+  return {
+    status: "all",
+    commands,
+    day: {
+      date,
+      workspace: workspaces.find((entry) => entry.id === filter.workspaceId)?.path ?? null,
+      outcome: filter.outcome,
+      pattern: filter.pattern,
+    },
+  };
+}
+
+/** Analytics counts recorded BEP results independently of process state. */
+export function recordedOutcome(
+  exitCode: number | undefined,
+): NonNullable<AnalyticsFilter["outcome"]> {
+  if (exitCode === undefined) return "unknown";
+  if (exitCode === 0) return "ok";
+  return exitCode === 8 ? "interrupted" : "failed";
+}
+
+function matchesAnalyticsDay(
+  { record, execution, diagnostic }: InvocationRow,
+  day: AnalyticsDayFilter,
+): boolean {
+  // A live-only row uses the execution itself as its record until BES saves it.
+  if (diagnostic || record === execution) return false;
+  return (
+    localDay(record.startedAt) === day.date &&
+    (day.workspace === null || day.workspace === record.workspace) &&
+    (day.pattern === null || day.pattern === record.pattern) &&
+    (day.outcome === null || day.outcome === recordedOutcome(record.exitCode))
+  );
+}
 
 const CORE_COMMANDS = new Set(["build", "test", "run"]);
 
@@ -53,7 +103,8 @@ export function rowStatus({ record, execution, diagnostic }: InvocationRow): Inv
 
 export function matchesHistoryFilter(row: InvocationRow, filter: HistoryFilter): boolean {
   if (filter.commands === "core" && !isCoreCommand(row.record.cmd)) return false;
-  if (filter.day !== null && localDay(row.record.startedAt) !== filter.day) return false;
+  if (typeof filter.commands === "object" && row.record.cmd !== filter.commands.exact) return false;
+  if (filter.day !== null && !matchesAnalyticsDay(row, filter.day)) return false;
   if (filter.status === "all") return true;
   const { kind } = rowStatus(row);
   return filter.status === "running"
@@ -75,10 +126,30 @@ export function filterInvocations(rows: InvocationRow[], filter: HistoryFilter):
     : matching.toSorted((a, b) => rowDuration(b) - rowDuration(a));
 }
 
+/** Reconcile a filter edit or history update with the selected invocation.
+ * A pending ID stays pinned on refresh. Running membership is known even
+ * before a saved row arrives because the owner supplies the live row. */
+export function nextHistorySelection(
+  rows: InvocationRow[],
+  filter: HistoryFilter,
+  id: string | null,
+  keepLookup: boolean,
+): string | null {
+  const selected = rows.find((row) => row.record.id === id);
+  if (selected && matchesHistoryFilter(selected, filter)) return id;
+  if (!selected && id !== null && keepLookup && filter.status !== "running") return id;
+  return filterInvocations(rows, filter)[0]?.record.id ?? null;
+}
+
 export function historyEmptyMessage(filter: HistoryFilter): string {
   const status = filter.status === "all" ? "" : `${filter.status} `;
-  const scope = filter.commands === "core" ? "build/test/run " : "";
-  const day = filter.day ? ` for ${filter.day} in recent history` : "";
+  const scope =
+    typeof filter.commands === "object"
+      ? `${filter.commands.exact} `
+      : filter.commands === "core"
+        ? "build/test/run "
+        : "";
+  const day = filter.day ? ` for ${filter.day.date} in recent history` : "";
   return `No ${status}${scope}invocations${day}.`;
 }
 

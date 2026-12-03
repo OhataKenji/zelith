@@ -67,11 +67,12 @@ Read(k) ==
     /\ Eligible /\ k \notin Loading
     /\ phase' = [phase EXCEPT ![k] = "loading"]
     /\ UNCHANGED <<cache, retired, id, row, onPage, wrapper, historyTick>>
+\* A chart click can re-open the same saved detail from outside History.
 Reselect ==
-    /\ Eligible
+    /\ row = "saved" /\ onPage' = TRUE
     /\ phase' = [k \in Kinds |-> IF phase[k] \in {"failed", "empty"}
                                  THEN "loading" ELSE phase[k]]
-    /\ UNCHANGED <<cache, retired, id, row, onPage, wrapper, historyTick>>
+    /\ UNCHANGED <<cache, retired, id, row, wrapper, historyTick>>
 
 Reply(k,v) ==
     /\ k \in Loading
@@ -91,6 +92,8 @@ Next == Navigate \/ Reselect \/ (\E r \in Rows : Select(r)) \/
             Reply(k,v)))
 Spec == Init /\ [][Next]_vars
 
+ReopenRetries == [][Reselect /\ ~onPage /\ phase["detail"] = "failed" =>
+                    phase'["detail"] = "loading"]_vars
 CacheShape == \A k \in Kinds : (phase[k] = "ready" => cache[k] # "none") /\
                                (phase[k] = "empty" => cache[k] = "none")
 LateSilent == [][retired \ retired' # {} => UNCHANGED <<cache, phase>>]_vars

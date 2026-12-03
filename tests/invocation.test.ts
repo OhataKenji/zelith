@@ -1,9 +1,11 @@
 import { test } from "node:test";
+import type { DailyAnalytics } from "../src/lib/analytics.ts";
 import assert from "node:assert/strict";
 import {
   DEFAULT_HISTORY_FILTER,
   filterInvocations,
   historyEmptyMessage,
+  historyForAnalyticsDay,
   invocationStatus,
   isCoreCommand,
   localDay,
@@ -118,6 +120,7 @@ test("History default filter keeps build/test/run, hides query commands, and sor
   assert.equal(isCoreCommand(undefined), false);
 
   const day = new Date(2026, 10, 1, 12, 0, 0).getTime();
+  const dayFilter = { date: "2026-11-01", outcome: null, workspace: null, pattern: null };
   const rows = [
     { record: { ...RECORD, id: "q", cmd: "query", startedAt: day, finishedAt: day + 500 } },
     { record: { ...RECORD, id: "fast", cmd: "build", startedAt: day, finishedAt: day + 100 } },
@@ -128,16 +131,54 @@ test("History default filter keeps build/test/run, hides query commands, and sor
     ["fast", "slow"],
   );
   assert.deepEqual(
-    filterInvocations(rows, { status: "all", commands: "all", day: "2026-11-01" }).map(
+    filterInvocations(rows, { status: "all", commands: "all", day: dayFilter }).map(
       (r) => r.record.id,
     ),
     ["slow", "q", "fast"],
   );
   assert.equal(historyEmptyMessage(DEFAULT_HISTORY_FILTER), "No build/test/run invocations.");
   assert.equal(
-    historyEmptyMessage({ status: "failed", commands: "all", day: "2026-11-01" }),
+    historyEmptyMessage({ status: "failed", commands: "all", day: dayFilter }),
     "No failed invocations for 2026-11-01 in recent history.",
   );
+});
+
+test("Analytics drilldown keeps the chart's command, recorded result, workspace and pattern", () => {
+  const day = "2026-11-01";
+  const startedAt = new Date(2026, 10, 1, 12).getTime();
+  const record = { ...RECORD, workspace: "/workspace", pattern: "//:app", startedAt, exitCode: 0 };
+  const run = owned({ startedAt });
+  const rows = [
+    { record },
+    { record: { ...record, cmd: "query" } },
+    { record: { ...record, workspace: "/other" } },
+    { record: { ...record, pattern: "//:other" } },
+    { record: { ...record, exitCode: 8 } },
+    { record: run, execution: run },
+    { record, diagnostic: { ...run, processExitCode: 1, output: "" } },
+  ];
+  const chart: Pick<DailyAnalytics, "filter" | "workspaces"> = {
+    workspaces: [{ id: "workspace-id", path: record.workspace }],
+    filter: {
+      workspaceId: "workspace-id",
+      pattern: record.pattern,
+      outcome: "ok",
+      start: day,
+      end: day,
+      cmd: null,
+    },
+  };
+  const matching = (cmd: string | null) =>
+    filterInvocations(
+      rows,
+      historyForAnalyticsDay(day, {
+        ...chart,
+        filter: { ...chart.filter, cmd },
+      }),
+    );
+  assert.deepEqual(matching(null), [rows[0]]);
+  assert.deepEqual(matching("*"), rows.slice(0, 2));
+  assert.deepEqual(matching("query"), [rows[1]]);
 });
 
 test("partial observations retain data and explain the missing tail", () => {

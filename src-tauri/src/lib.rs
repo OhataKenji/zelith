@@ -33,7 +33,7 @@ pub use store::{
 
 use detail::InvocationDetail;
 use query::QueryOutput;
-use state::{AppStateDto, Core, OpenWorkspaceResult, RegisteredWorkspace};
+use state::{AppStateDto, Core, OpenWorkspaceResult, RegisteredWorkspace, StartInvocationResult};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -255,16 +255,20 @@ fn start_invocation(
     cmd: String,
     pattern: String,
     arguments: Option<String>,
-) -> Result<String, String> {
+) -> Result<StartInvocationResult, String> {
     let ws = registered_workspace(&core, &workspace)?;
-    runner::start(
+    let id = runner::start(
         app,
         core.inner().clone(),
         &ws,
         &cmd,
         &pattern,
         arguments.as_deref().unwrap_or_default(),
-    )
+    )?;
+    Ok(StartInvocationResult {
+        id,
+        state: core.dto(),
+    })
 }
 
 /// Stop the owned invocation `id` in `workspace`.
