@@ -2577,8 +2577,9 @@ test("completion cannot be lost during the first read of an off-list invocation"
   await loadHistory(h, []);
   h.session.selectInvocation(OFF_WINDOW_ID);
   const first = pendingRequest(h, "get_invocation");
-  h.emit("invocations-changed", null);
+  for (let i = 0; i < 3; i++) h.emit("invocations-changed", null);
   await loadHistory(h, []);
+  assert.equal(requestCount(h, "get_invocation"), 1);
   first.reply.resolve({ ...PENDING_DETAIL, record: offWindowRecord() });
   await settle();
   assert.equal(requestCount(h, "get_invocation"), 2);

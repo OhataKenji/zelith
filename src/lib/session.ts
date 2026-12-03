@@ -49,6 +49,10 @@ interface Reader<T> {
   state: ReadState<T>;
 }
 
+interface SavedReader extends Reader<InvocationDetail> {
+  refreshQueued: boolean;
+}
+
 interface TargetSelection {
   selection: ExplorerSelection;
   /** Static detail: fetched once per selection, independent of tab/flags. */
@@ -114,7 +118,7 @@ interface SessionState {
   error: string | null;
   /** Saved detail for the selected history invocation; its identity is the
    * race token that orphans in-flight reads on scope changes. */
-  saved: Reader<InvocationDetail>;
+  saved: SavedReader;
   /** Session-scoped LRU cache of manually chosen Compare baselines keyed by
    * `(workspace, invocationId)` so tab/page/invocation/workspace round trips
    * preserve the active comparison. */
@@ -141,8 +145,8 @@ function targetSelection(selection: ExplorerSelection = null): TargetSelection {
   };
 }
 
-function savedReader(): Reader<InvocationDetail> {
-  return reader<InvocationDetail>();
+function savedReader(value: InvocationDetail | null = null): SavedReader {
+  return { ...reader(value), refreshQueued: false };
 }
 
 function initialState(page: Page): SessionState {
@@ -429,17 +433,20 @@ export function createSession(
     slot: Reader<T>,
     operation: () => Promise<T>,
     current: () => boolean,
+    takeQueuedRefresh?: () => boolean,
   ): Promise<boolean> {
     if (disposed || slot.state.phase === "loading" || !current()) return false;
     const cached = slot.state.value;
     slot.state = { phase: "loading", value: cached };
     publish();
     let next: ReadState<T>;
-    try {
-      next = { phase: "ready", value: await operation() };
-    } catch (error) {
-      next = { phase: "failed", value: cached, error: String(error) };
-    }
+    do {
+      try {
+        next = { phase: "ready", value: await operation() };
+      } catch (error) {
+        next = { phase: "failed", value: cached, error: String(error) };
+      }
+    } while (takeQueuedRefresh?.() && current());
     if (!current()) {
       slot.state = cachedState(cached);
       return false;
@@ -774,6 +781,11 @@ export function createSession(
           id: ctx.id,
         }),
       ctx.current,
+      () => {
+        const queued = ctx.saved.refreshQueued;
+        ctx.saved.refreshQueued = false;
+        return queued;
+      },
     );
   }
 
@@ -793,9 +805,10 @@ export function createSession(
       return;
     }
     const saved = state.saved;
+    if (saved.refreshQueued) return;
     // Replacing the reader orphans any in-flight read; the retained value
     // stay visible until the fresh read lands or fails.
-    state.saved = reader(saved.state.value);
+    state.saved = savedReader(saved.state.value);
     readSavedDetail();
   }
 
@@ -805,7 +818,7 @@ export function createSession(
     if (ctx?.saved.state.phase === "loading" && ctx.saved.state.value === null) {
       const owner = state.invocationSelection?.owner;
       if (!state.workspace?.history.some((record) => matchesInvocation(record, ctx.id, owner)))
-        refreshSavedFromHistory();
+        ctx.saved.refreshQueued = true;
     }
     requestHistory();
   }
