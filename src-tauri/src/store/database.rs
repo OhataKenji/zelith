@@ -261,6 +261,7 @@ pub(crate) fn previous_successful_id(
             &format!(
                 "WITH compared AS (
                     SELECT r.cmd,r.target_pattern,r.started_at_ms {WORKSPACE_SCOPE} AND r.id=?2
+                      AND r.target_pattern<>''
                 )
                 SELECT r.id {WORKSPACE_SCOPE} AND r.id<>?2 AND r.exit_code=0
                   AND r.cmd IS (SELECT cmd FROM compared)
@@ -517,6 +518,34 @@ mod tests {
                 .unwrap()
                 .as_deref(),
             Some("latest")
+        );
+    }
+
+    #[test]
+    fn comparison_baseline_requires_a_nonempty_pattern() {
+        let f = Fixture::new();
+        f.complete();
+        let store = Store::open(&f.data).unwrap();
+        let ws = workspace_id(&store, &f.ws);
+        store
+            .conn
+            .execute(
+                "UPDATE invocation SET target_pattern='',exit_code=1 WHERE id=?1",
+                [&f.stream.invocation_id],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms,exit_code)
+                 VALUES ('unrelated',?1,'build','',1,0)",
+                [ws],
+            )
+            .unwrap();
+        drop(store);
+        assert_eq!(
+            previous_successful_id(&f.data, &f.ws, &f.stream.invocation_id, &[]).unwrap(),
+            None
         );
     }
     use crate::state::{Core, ProcessDiagnostic};
