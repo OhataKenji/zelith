@@ -26,6 +26,7 @@ pub struct InvocationDetail {
 pub enum Section<T> {
     Ok { data: T },
     Incomplete { data: T, note: String },
+    Truncated { data: T, note: String },
     Missing,
     Pending,
     ParseError { note: String },
@@ -125,14 +126,14 @@ pub fn invocation_test_log(
     label: &str,
 ) -> io::Result<Section<String>> {
     store::read_record(data, workspace, id)?;
-    let file = match store::test_log(data, workspace, id, label) {
+    let (file, truncated) = match store::test_log(data, workspace, id, label) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Section::Missing),
         Err(error) => {
             return Ok(Section::ReadError {
                 note: error.to_string(),
             });
         }
-        Ok(file) => file,
+        Ok(entry) => entry,
     };
     let mut decoder = match zstd::stream::read::Decoder::new(file) {
         Ok(decoder) => decoder.take(store::events::TEST_LOG_LIMIT as u64 + 1),
@@ -153,14 +154,21 @@ pub fn invocation_test_log(
             note: "saved test log exceeds size limit".to_string(),
         });
     }
-    Ok(Section::Ok {
-        data: String::from_utf8_lossy(&bytes).into_owned(),
+    let data = String::from_utf8_lossy(&bytes).into_owned();
+    Ok(if truncated {
+        Section::Truncated {
+            data,
+            note: "Showing the tail — log exceeded the 16 MiB storage limit.".into(),
+        }
+    } else {
+        Section::Ok { data }
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::bep as wire;
     use crate::store::events::test_support::Fixture;
     use std::fs;
     #[test]
@@ -262,7 +270,7 @@ mod tests {
         let logs_dir = f.dir().join("attempt/1/test_logs");
         fs::create_dir_all(&logs_dir).unwrap();
         fs::write(
-            logs_dir.join(store::test_log_name("//pkg:fail_test")),
+            logs_dir.join(store::test_log_name("//pkg:fail_test", false)),
             zstd::stream::encode_all(b"FAIL: boom\n".as_slice(), 0).unwrap(),
         )
         .unwrap();
@@ -274,6 +282,52 @@ mod tests {
         assert!(matches!(
             invocation_test_log(&f.data, &f.ws, id, "//pkg:missing").unwrap(),
             Section::Missing
+        ));
+    }
+
+    #[test]
+    fn invocation_test_log_reports_truncation_and_returns_the_tail() {
+        let f = Fixture::new();
+        let label = "//pkg:fail_test";
+        let source = f.root.join("test.log");
+        let mut contents =
+            vec![b'x'; store::events::TEST_LOG_LIMIT + store::events::TEST_LOG_LIMIT / 32];
+        contents.extend_from_slice(b"\nFAIL: boom\n");
+        fs::write(&source, &contents).unwrap();
+        let mut receipt = store::events::Receipt::begin(&f.data, &f.stream).unwrap();
+        receipt.append(&f.ordered(1, f.started())).unwrap();
+        let summary = wire::BuildEvent {
+            id: Some(wire::BuildEventId {
+                id: Some(wire::build_event_id::Id::TestSummary(
+                    wire::build_event_id::TestSummaryId {
+                        label: label.into(),
+                        ..Default::default()
+                    },
+                )),
+            }),
+            payload: Some(wire::build_event::Payload::TestSummary(wire::TestSummary {
+                overall_status: wire::TestStatus::Failed as i32,
+                failed: vec![wire::File {
+                    file: Some(wire::file::File::Uri(
+                        url::Url::from_file_path(&source).unwrap().to_string(),
+                    )),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        receipt.append(&f.ordered(2, summary)).unwrap();
+        receipt.append(&f.ordered(3, f.finished())).unwrap();
+        receipt.finish().unwrap();
+        fs::remove_file(&source).unwrap();
+
+        let id = &f.stream.invocation_id;
+        assert!(matches!(
+            invocation_test_log(&f.data, &f.ws, id, label).unwrap(),
+            Section::Truncated { data, note }
+                if data == "FAIL: boom\n"
+                    && note == "Showing the tail — log exceeded the 16 MiB storage limit."
         ));
     }
 }

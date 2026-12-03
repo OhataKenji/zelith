@@ -244,7 +244,7 @@ export interface InvocationRecord {
 /** A section result that distinguishes missing, partial, and failed data. */
 export type Section<T> =
   | { status: "ok"; data: T }
-  | { status: "incomplete"; data: T; note: string }
+  | { status: "incomplete" | "truncated"; data: T; note: string }
   | { status: "missing" | "pending" }
   | { status: "parse_error" | "read_error" | "not_available"; note: string };
 
