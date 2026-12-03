@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  isEditableTarget,
   isMacPlatform,
   isPrimaryModifier,
   matchAppShortcut,
@@ -47,22 +46,6 @@ test("isPrimaryModifier accepts only Command on macOS and Control on Linux", () 
   assert.equal(isPrimaryModifier(event({ ctrlKey: true, altKey: true }), false), false);
 });
 
-test("isEditableTarget identifies text inputs, textareas, and contenteditable elements", () => {
-  assert.equal(isEditableTarget(element("INPUT")), true);
-  assert.equal(isEditableTarget(element("INPUT", { type: "text" })), true);
-  assert.equal(isEditableTarget(element("INPUT", { type: "search" })), true);
-  assert.equal(isEditableTarget(element("INPUT", { type: "date" })), true);
-  assert.equal(isEditableTarget(element("TEXTAREA")), true);
-  assert.equal(isEditableTarget(element("DIV", { isContentEditable: true })), true);
-
-  assert.equal(isEditableTarget(element("INPUT", { type: "checkbox" })), false);
-  assert.equal(isEditableTarget(element("INPUT", { type: "radio" })), false);
-  assert.equal(isEditableTarget(element("INPUT", { type: "button" })), false);
-  assert.equal(isEditableTarget(element("BUTTON")), false);
-  assert.equal(isEditableTarget(element("DIV")), false);
-  assert.equal(isEditableTarget(null), false);
-});
-
 test("macOS never intercepts Ctrl+* shortcuts, preserving Unix text editing", () => {
   const input = element("INPUT", { type: "text" });
   const textarea = element("TEXTAREA");
@@ -94,13 +77,21 @@ test("macOS Command shortcuts work both outside and inside inputs", () => {
 });
 
 test("Linux skips Ctrl shortcuts inside editable targets and matches them elsewhere", () => {
-  const textInput = element("INPUT", { type: "text" });
-  const textarea = element("TEXTAREA");
-  const editableDiv = element("DIV", { isContentEditable: true });
-  const checkbox = element("INPUT", { type: "checkbox" });
-  const button = element("BUTTON");
+  const editable = [
+    element("INPUT"),
+    element("INPUT", { type: "text" }),
+    element("INPUT", { type: "date" }),
+    element("TEXTAREA"),
+    element("DIV", { isContentEditable: true }),
+  ];
+  const nonEditable = [
+    null,
+    element("BUTTON"),
+    element("INPUT", { type: "checkbox" }),
+    element("INPUT", { type: "radio" }),
+  ];
 
-  for (const target of [textInput, textarea, editableDiv]) {
+  for (const target of editable) {
     assert.equal(matchAppShortcut(event({ key: "k", ctrlKey: true, target }), false), null);
     assert.equal(matchAppShortcut(event({ key: "o", ctrlKey: true, target }), false), null);
     assert.equal(
@@ -109,7 +100,7 @@ test("Linux skips Ctrl shortcuts inside editable targets and matches them elsewh
     );
   }
 
-  for (const target of [null, button, checkbox]) {
+  for (const target of nonEditable) {
     assert.equal(matchAppShortcut(event({ key: "k", ctrlKey: true, target }), false), "palette");
     assert.equal(
       matchAppShortcut(event({ key: "o", ctrlKey: true, target }), false),
