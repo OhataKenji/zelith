@@ -19,6 +19,7 @@ export interface PaletteItem {
   readonly label: string;
   readonly detail?: string;
   readonly shortcut?: string;
+  readonly invocationOwner?: string;
   readonly action: PaletteAction;
 }
 
@@ -26,6 +27,7 @@ export interface PaletteInput {
   readonly query: string;
   readonly targetIndex: SearchIndex | null;
   readonly invocations: ReadonlyArray<InvocationRow>;
+  readonly savedMatches?: readonly InvocationRecord[];
   readonly canRun: boolean;
   readonly canRefresh: boolean;
   readonly isMac: boolean;
@@ -101,6 +103,7 @@ function invocationItem(row: InvocationRow): PaletteItem {
     group: "invocations",
     label: `${record.cmd ?? "?"} ${record.pattern ?? record.id}`,
     detail: `${status.label} · ${record.id.slice(0, 8)}`,
+    invocationOwner: record.workspace,
     action: { kind: "invocation", id: record.id },
   };
 }
@@ -121,7 +124,27 @@ function invocationRows(
   uuid: string | null,
 ): PaletteInput["invocations"] {
   if (query === "") return input.invocations.slice(0, EMPTY_QUERY_INVOCATIONS);
-  const hits = input.invocations.filter((row) => invocationMatches(row, needle));
+  const saved = input.savedMatches;
+  const hits =
+    saved === undefined
+      ? input.invocations.filter((row) => invocationMatches(row, needle))
+      : [
+          ...saved
+            .filter((record) => invocationMatches({ record }, needle))
+            .map((record) => ({
+              record,
+              execution: input.invocations.find(
+                (row) =>
+                  row.record.id === record.id && row.execution?.workspace === record.workspace,
+              )?.execution,
+            })),
+          ...input.invocations.filter(
+            (row) =>
+              (row.execution || row.diagnostic) &&
+              !saved.some((record) => record.id === row.record.id) &&
+              invocationMatches(row, needle),
+          ),
+        ];
   // An exact id match outranks rows that only contain the UUID inside a
   // pattern, and promoting it keeps the record inside the per-group cap.
   const exact =
@@ -161,12 +184,11 @@ export function paletteItems(input: PaletteInput): PaletteItem[] {
           action: { kind: "target", label: match.target.label },
         }));
 
-  const invocationItems: PaletteItem[] = invocationRows(input, query, needle, uuid).map(
-    invocationItem,
-  );
+  const invocations = invocationRows(input, query, needle, uuid);
+  const invocationItems: PaletteItem[] = invocations.map(invocationItem);
 
   // An RFC 4122 UUID outside the current list can still open its detail.
-  if (uuid !== null && !input.invocations.some((row) => row.record.id.toLowerCase() === uuid)) {
+  if (uuid !== null && !invocations.some((row) => row.record.id.toLowerCase() === uuid)) {
     invocationItems.push({
       id: `invocation:${uuid}`,
       group: "invocations",

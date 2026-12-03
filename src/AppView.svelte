@@ -185,7 +185,7 @@
     }
   }
 
-  function onPaletteSelect(action: PaletteAction) {
+  function onPaletteSelect(action: PaletteAction, invocationOwner?: string) {
     switch (action.kind) {
       case "page":
         selectPage(action.page);
@@ -203,7 +203,7 @@
         selectTarget(action.label);
         break;
       case "invocation":
-        session.selectInvocation(action.id);
+        session.selectInvocation(action.id, invocationOwner);
         break;
     }
   }

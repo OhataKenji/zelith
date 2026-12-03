@@ -30,7 +30,7 @@
     canRun: boolean;
     canRefresh: boolean;
     isMac: boolean;
-    onselect: (action: PaletteAction) => void;
+    onselect: (action: PaletteAction, invocationOwner?: string) => void;
     onclose: () => void;
   } = $props();
 
@@ -53,14 +53,12 @@
   let pointerX = -1;
   let pointerY = -1;
 
-  const matchingInvocations = $derived.by(() => {
-    if (!found || found.workspace !== workspace || found.query !== query.trim()) return invocations;
-    const visible = new Set(invocations.map((row) => row.record.id));
-    return [...invocations, ...found.rows.filter((row) => !visible.has(row.id)).map((record) => ({ record }))];
-  });
+  const savedMatches = $derived(
+    found && found.workspace === workspace && found.query === query.trim() ? found.rows : undefined,
+  );
   const items = $derived(
     open
-      ? paletteItems({ query, targetIndex, invocations: matchingInvocations, canRun, canRefresh, isMac })
+      ? paletteItems({ query, targetIndex, invocations, savedMatches, canRun, canRefresh, isMac })
       : [],
   );
   const activeIdx = $derived(moveIndex(activeIndex, 0, items.length));
@@ -117,7 +115,7 @@
 
   function choose(item: PaletteItem) {
     onclose();
-    onselect(item.action);
+    onselect(item.action, item.invocationOwner);
   }
 
   function chooseActive() {

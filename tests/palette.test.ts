@@ -99,6 +99,16 @@ test("empty and whitespace queries return commands plus the five most recent inv
   }
 });
 
+test("saved search results are not capped out by matching History rows", () => {
+  const invocations = Array.from({ length: 8 }, (_, i) => row(`old-${i}`));
+  const recent = record("recent", { startedAt: 50 });
+  const result = paletteItems(input({ query: "server", invocations, savedMatches: [recent] }));
+  assert.deepEqual(
+    result.filter((item) => item.group === "invocations").map((item) => item.id),
+    ["invocation:recent"],
+  );
+});
+
 test("canRun and canRefresh gate their commands", () => {
   const items = paletteItems(input({ canRun: false, canRefresh: false }));
   const commands = labels(items, "commands");
