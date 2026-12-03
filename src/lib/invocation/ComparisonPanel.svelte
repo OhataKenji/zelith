@@ -93,13 +93,14 @@
       .map((rec) => {
         const label = `${rec.cmd ?? "?"} ${rec.pattern ?? rec.id} (${rec.id.slice(0, 8)})`;
         byLabel.set(label, { id: rec.id, workspace: rec.workspace ?? readWorkspace });
+        const workspace = rec.workspace ?? readWorkspace;
         const status =
           rec.exitCode === 0 ? "ok" : rec.exitCode !== undefined ? `exit ${rec.exitCode}` : "";
         const secs =
           rec.startedAt !== undefined && rec.finishedAt !== undefined && rec.finishedAt >= rec.startedAt
             ? `${((rec.finishedAt - rec.startedAt) / 1000).toFixed(1)}s`
             : "";
-        return labelTarget(label, [status, secs].filter(Boolean).join(" · "));
+        return labelTarget(label, [workspace, status, secs].filter(Boolean).join(" · "));
       });
     return { index: createIndex(targets), byLabel };
   });
