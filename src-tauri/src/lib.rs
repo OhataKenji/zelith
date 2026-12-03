@@ -487,6 +487,22 @@ async fn previous_successful_invocation(
     .map_err(|_| "comparison lookup worker failed".to_string())?
 }
 
+#[tauri::command]
+async fn search_invocations(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    query: String,
+) -> Result<Vec<store::InvocationRecord>, String> {
+    let ws = registered_workspace(&core, &workspace)?;
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        store::search_invocations(&data, &ws, &query).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "invocation search worker failed".to_string())?
+}
+
 /// Timing-tab entry point: validate the saved artifact, confirm the bundled
 /// viewer is installed, then issue a one-shot grant and return the viewer URL
 /// carrying only its random token.
@@ -673,6 +689,7 @@ pub fn run() {
             get_analytics,
             get_invocation,
             previous_successful_invocation,
+            search_invocations,
             prepare_invocation_timing,
             get_test_log
         ])

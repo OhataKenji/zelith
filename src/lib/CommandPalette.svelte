@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
+  import { getAbortSignal } from "svelte";
+  import { COMMANDS } from "./commands";
+  import type { InvocationRecord } from "./types";
   import { moveIndex, optionId } from "./search";
   import {
     paletteItems,
@@ -12,6 +16,7 @@
     open,
     targetIndex,
     invocations,
+    workspace,
     canRun,
     canRefresh,
     isMac,
@@ -21,6 +26,7 @@
     open: boolean;
     targetIndex: PaletteInput["targetIndex"];
     invocations: PaletteInput["invocations"];
+    workspace?: string;
     canRun: boolean;
     canRefresh: boolean;
     isMac: boolean;
@@ -38,14 +44,24 @@
   let dialog = $state<HTMLDialogElement>();
   let input = $state<HTMLInputElement>();
   let query = $state("");
+  let found = $state.raw<{ workspace: string; query: string; rows: InvocationRecord[] } | null>(
+    null,
+  );
   let activeIndex = $state(0);
   // A stationary cursor must not fight keyboard scrolling: pointermove only
   // claims the highlight when the pointer actually moved.
   let pointerX = -1;
   let pointerY = -1;
 
+  const matchingInvocations = $derived.by(() => {
+    if (!found || found.workspace !== workspace || found.query !== query.trim()) return invocations;
+    const visible = new Set(invocations.map((row) => row.record.id));
+    return [...invocations, ...found.rows.filter((row) => !visible.has(row.id)).map((record) => ({ record }))];
+  });
   const items = $derived(
-    open ? paletteItems({ query, targetIndex, invocations, canRun, canRefresh, isMac }) : [],
+    open
+      ? paletteItems({ query, targetIndex, invocations: matchingInvocations, canRun, canRefresh, isMac })
+      : [],
   );
   const activeIdx = $derived(moveIndex(activeIndex, 0, items.length));
   // Groups are contiguous in `items`; each option keeps its flat index so
@@ -64,6 +80,22 @@
       }
     });
     return result;
+  });
+
+  $effect(() => {
+    const needle = query.trim();
+    found = null;
+    if (!open || !workspace || !needle) return;
+    const scope = workspace;
+    const signal = getAbortSignal();
+    const timer = setTimeout(() => {
+      void invoke<InvocationRecord[]>(COMMANDS.searchInvocations, { workspace: scope, query: needle })
+        .then((rows) => {
+          if (!signal.aborted) found = { workspace: scope, query: needle, rows };
+        })
+        .catch(() => {});
+    }, 100);
+    return () => clearTimeout(timer);
   });
 
   $effect(() => {

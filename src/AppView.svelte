@@ -556,6 +556,7 @@
       open={surface?.kind === "palette"}
       {targetIndex}
       invocations={view.invocationRows}
+      workspace={st?.workspace}
       canRun={canSend(view, selectedTarget ?? "//...")}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
       {isMac}

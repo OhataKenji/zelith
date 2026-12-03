@@ -275,6 +275,31 @@ pub(crate) fn previous_successful_id(
         .optional()?)
 }
 
+pub(crate) fn search_invocations(
+    data: &Path,
+    ws: &Path,
+    query: &str,
+) -> Result<Vec<InvocationRecord>, StoreError> {
+    if query.len() > 2048 {
+        return Err(fail(ErrorKind::Invalid));
+    }
+    let ws = workspace_path(ws)?;
+    let store = Store::open(data)?;
+    Ok(store
+        .conn
+        .prepare(&format!(
+            "SELECT {RECORD_COLS} {WORKSPACE_SCOPE}
+             AND (instr(lower(r.id),?2)>0 OR instr(lower(r.cmd),?2)>0
+                  OR instr(lower(r.target_pattern),?2)>0)
+             ORDER BY (r.id=?2) DESC,r.started_at_ms DESC,r.id LIMIT 8"
+        ))?
+        .query_map(
+            params![ws.as_os_str().as_bytes(), query.trim().to_lowercase()],
+            row_record,
+        )?
+        .collect::<Result<_, _>>()?)
+}
+
 pub(crate) fn persisted_ids<'a>(
     data: &Path,
     ws: &Path,
@@ -417,6 +442,34 @@ fn attempt_dir(
 mod tests {
     use super::*;
     use crate::store::events::test_support::Fixture;
+
+    #[test]
+    fn palette_search_finds_older_invocations_by_target_or_partial_id() {
+        let f = Fixture::new();
+        f.complete();
+        let store = Store::open(&f.data).unwrap();
+        let ws = workspace_id(&store, &f.ws);
+        insert_recent_window(&store, &[ws]);
+        let id = &f.stream.invocation_id;
+        store
+            .conn
+            .execute(
+                "UPDATE invocation SET target_pattern='//:target' WHERE id=?1",
+                [id],
+            )
+            .unwrap();
+        for query in [id[..8].to_uppercase(), "//:TARGET".into()] {
+            assert_eq!(
+                search_invocations(&f.data, &f.ws, &query)
+                    .unwrap()
+                    .into_iter()
+                    .map(|row| row.id)
+                    .collect::<Vec<_>>(),
+                std::slice::from_ref(id)
+            );
+        }
+        assert!(search_invocations(&f.data, &f.ws, "%").unwrap().is_empty());
+    }
 
     #[test]
     fn comparison_baseline_uses_latest_matching_success_instead_of_history_order() {
