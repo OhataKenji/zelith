@@ -224,7 +224,7 @@
   {@const { record, execution } = row}
   {@const startedAt = new Date(record.startedAt ?? NaN)}
   {@const status = rowStatus(row)}
-  {@const active = view.page === "history" && view.selectedInvocationId === record.id}
+  {@const active = view.page === "history" && view.selectedInvocationId === record.id && view.invocation?.record.workspace === record.workspace}
   {@const owner = execution?.workspace}
   {@const workspace = owner ?? record.workspace}
   <li>
@@ -234,7 +234,7 @@
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
       aria-current={active ? "true" : undefined}
-      onclick={() => session.selectInvocation(record.id)}
+      onclick={() => session.selectInvocation(record.id, record.workspace)}
     >
       <span class="invocation-label">
         <InvocationStatus {...status} compact />
@@ -494,7 +494,7 @@
               </div>
             {/key}
           {:else}
-            {#key view.selectedInvocationId}
+            {#key `${view.invocation?.record.workspace ?? ""}:${view.selectedInvocationId}`}
               <InvocationView
                 {view}
                 reload={session.loadDetail}

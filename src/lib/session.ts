@@ -102,11 +102,13 @@ function compareKey(workspace: string, invocationId: string): string {
   return `${workspace}\0${invocationId}`;
 }
 
+type InvocationSelection = { id: string; owner?: string; followHistory: boolean };
+
 interface SessionState {
   core: AppState | null;
   workspace: Workspace | null;
   page: Page;
-  invocationSelection: { id: string; followHistory: boolean } | null;
+  invocationSelection: InvocationSelection | null;
   /** The pending start that may still open its Console in the current view. */
   startFeedback: object | null;
   error: string | null;
@@ -163,6 +165,10 @@ function wsEntry(core: AppState | null, path: string | null): WorkspaceState | n
 
 function matchesOwner(record: InvocationRecord, execution: OwnedInvocation): boolean {
   return record.id === execution.id && record.workspace === execution.workspace;
+}
+
+function matchesInvocation(record: InvocationRecord, id: string, owner?: string): boolean {
+  return record.id === id && (owner === undefined || record.workspace === owner);
 }
 
 function visibleExecution(state: SessionState, id: string): OwnedInvocation | undefined {
@@ -282,12 +288,19 @@ function invocationRows(state: SessionState): InvocationRow[] {
 }
 
 function selectedRow(state: SessionState, id: string): InvocationRow | null {
-  const saved = state.workspace?.criteria.day ? historyRows(state) : [];
+  const selection = state.invocationSelection;
+  const owner = selection?.id === id ? selection.owner : undefined;
+  const matches = (record: InvocationRecord) => matchesInvocation(record, id, owner);
   const row =
-    saved.find((entry) => entry.record.id === id) ??
-    invocationRows(state).find((entry) => entry.record.id === id);
+    (owner === undefined ? undefined : historyRows(state).find((entry) => matches(entry.record))) ??
+    invocationRows(state).find((entry) => matches(entry.record));
   const record = state.saved.state.value?.record;
-  return row ?? (record?.id === id ? { record } : null);
+  return row ?? (selection?.id === id && record && matches(record) ? { record } : null);
+}
+
+function invocationWorkspace(state: SessionState): string | null {
+  const owner = state.invocationSelection?.owner;
+  return (owner && wsEntry(state.core, owner)?.workspace) || state.workspace?.path || null;
 }
 
 /** Flat projection of session state consumed by the Svelte views. */
@@ -301,12 +314,14 @@ function sessionView(state: SessionState) {
   const rows = invocationRows(state);
   const selectedId = state.invocationSelection?.id ?? null;
   const selected = selectedId ? selectedRow(state, selectedId) : null;
+  const detailWorkspace = invocationWorkspace(state);
   const target = ws?.target ?? null;
   const saved = state.saved;
   return {
     page: state.page,
     selectedInvocationId: selectedId,
     invocation: state.page === "history" ? (selected ?? null) : null,
+    invocationWorkspace: detailWorkspace,
     core,
     state: wsEntry(core, ws?.path ?? null),
     workspaceInfo: ws?.info.state.value ?? null,
@@ -330,8 +345,8 @@ function sessionView(state: SessionState) {
     modules: ws?.modules.state ?? null,
     invocationTab: ws?.invocationTab ?? "All",
     compareTargetId:
-      ws !== null && selectedId !== null
-        ? (state.compareTargets.get(compareKey(ws.path, selectedId)) ?? null)
+      detailWorkspace !== null && selectedId !== null
+        ? (state.compareTargets.get(compareKey(detailWorkspace, selectedId)) ?? null)
         : null,
     starting: state.startFeedback !== null,
     error: state.error,
@@ -596,10 +611,14 @@ export function createSession(
     if (after !== null) refreshSnapshot();
   }
 
-  function setHistorySelection(ws: Workspace, id: string | null, followHistory = false): boolean {
-    const previousId = state.invocationSelection?.id ?? null;
-    state.invocationSelection = id === null ? null : { id, followHistory };
-    if (id === previousId) return false;
+  function setHistorySelection(
+    ws: Workspace,
+    record: Pick<InvocationRecord, "id" | "workspace"> | null,
+    followHistory = false,
+  ): boolean {
+    const previous = state.invocationSelection;
+    state.invocationSelection = record && { id: record.id, owner: record.workspace, followHistory };
+    if (record?.id === previous?.id && record?.workspace === previous?.owner) return false;
     ws.invocationTab = "All";
     state.saved = savedReader();
     return true;
@@ -611,10 +630,11 @@ export function createSession(
     const selection = state.invocationSelection;
     if (
       selection &&
-      (!selection.followHistory || ws.history.some((row) => row.id === selection.id))
+      (!selection.followHistory ||
+        ws.history.some((row) => row.id === selection.id && row.workspace === selection.owner))
     )
       return false;
-    return setHistorySelection(ws, ws.history[0]?.id ?? null, true);
+    return setHistorySelection(ws, ws.history[0] ?? null, true);
   }
 
   function changeHistoryCriteria(ws: Workspace, criteria: Workspace["criteria"]) {
@@ -658,9 +678,11 @@ export function createSession(
       return;
     }
     const records = result.saved.Ok;
-    const id = state.invocationSelection?.id;
-    const next = records.find((record) => record.id === id);
-    const previous = ws.history.find((record) => record.id === id);
+    const selection = state.invocationSelection;
+    const matches = (record: InvocationRecord) =>
+      selection !== null && matchesInvocation(record, selection.id, selection.owner);
+    const next = records.find(matches);
+    const previous = ws.history.find(matches);
     const changed = JSON.stringify(previous ?? null) !== JSON.stringify(next ?? null);
     const detail = state.saved.state;
     const detailMismatch =
@@ -725,14 +747,16 @@ export function createSession(
     const ws = state.workspace;
     const saved = state.saved;
     const id = selectedInvocationId(state);
-    if (disposed || !ws || !id || !savedEligible(state)) return null;
+    const workspace = invocationWorkspace(state);
+    if (disposed || !ws || !id || !workspace || !savedEligible(state)) return null;
     const current = () =>
       !disposed &&
       state.workspace === ws &&
       state.saved === saved &&
       selectedInvocationId(state) === id &&
+      invocationWorkspace(state) === workspace &&
       savedEligible(state);
-    return { ws, saved, id, current };
+    return { workspace, saved, id, current };
   }
 
   function readSavedDetail() {
@@ -742,7 +766,7 @@ export function createSession(
       ctx.saved,
       () =>
         transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
-          workspace: ctx.ws.path,
+          workspace: ctx.workspace,
           id: ctx.id,
         }),
       ctx.current,
@@ -826,19 +850,23 @@ export function createSession(
     if (state.page === "workspace") loadWorkspaceInfo();
   }
 
-  function openInvocation(id: string) {
+  function openInvocation(id: string, owner?: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
     const previousId = selectedInvocationId(state);
     state.page = "history";
     state.startFeedback = null;
-    if (!setHistorySelection(ws, id) && previousId !== id) state.saved = savedReader();
+    if (!setHistorySelection(ws, { id, workspace: owner }) && previousId !== id)
+      state.saved = savedReader();
     publish();
     ensureSaved(true);
   }
 
-  function selectInvocation(id: string) {
-    openInvocation(id);
+  function selectInvocation(id: string, owner?: string) {
+    openInvocation(
+      id,
+      owner ?? invocationRows(state).find((row) => row.record.id === id)?.record.workspace,
+    );
   }
 
   function maybeLoadWorkspaceInfo() {
@@ -858,7 +886,7 @@ export function createSession(
     if (
       disposed ||
       !targetId ||
-      state.workspace?.path !== workspace ||
+      invocationWorkspace(state) !== workspace ||
       state.invocationSelection?.id !== invocationId
     ) {
       return;
@@ -992,7 +1020,7 @@ export function createSession(
       const result = await dispatchStart(ws.path, cmd, pattern, argumentsText);
       if (!result) return;
       applyState(result.state);
-      if (state.startFeedback === token) openInvocation(result.id);
+      if (state.startFeedback === token) openInvocation(result.id, ws.path);
     } catch (error) {
       if (disposed) return;
       if (state.startFeedback === token) state.startFeedback = null;

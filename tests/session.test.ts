@@ -997,7 +997,7 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
   h.session.selectInvocation(sibling.id);
   h.session.setInvocationTab("Compare");
   const siblingDetail = lastPendingRequest(h, "get_invocation");
-  assert.deepEqual(siblingDetail.args, { workspace: WS, id: sibling.id });
+  assert.deepEqual(siblingDetail.args, { workspace: OTHER, id: sibling.id });
   localDetail.reply.resolve(COMPLETED);
   await settle();
   assert.equal(h.view.detail?.record.id, undefined);
@@ -1008,7 +1008,7 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
   assert.equal(h.view.detail?.record.workspace, OTHER);
   assert.equal(h.view.detail?.record.id, sibling.id);
   assert.equal(h.view.invocationTab, "Compare");
-  h.session.setCompareTarget(WS, sibling.id, COMPLETED_RECORD.id);
+  h.session.setCompareTarget(OTHER, sibling.id, COMPLETED_RECORD.id);
   assert.equal(h.view.compareTargetId, COMPLETED_RECORD.id);
 });
 
@@ -1030,7 +1030,7 @@ test("history refresh preserves a newly selected shared run through release", as
     [COMPLETED_RECORD],
   );
   h.emit("app-state", { ...state, revision: state.revision + 1, invocations: [] });
-  assert.deepEqual(pendingRequest(h, "get_invocation").args, { workspace: WS, id: record.id });
+  assert.deepEqual(pendingRequest(h, "get_invocation").args, { workspace: OTHER, id: record.id });
 });
 
 test("a sibling console with a reused id cannot take over a local record or diagnostic", async () => {
@@ -1215,7 +1215,7 @@ test("a same-id record owned elsewhere cannot displace a local diagnostic", asyn
     workspaces: [wsEntry(WS), wsEntry(OTHER)],
     invocations: [liveA],
   });
-  const h = harness(Promise.resolve(state), "history");
+  const h = harness(Promise.resolve(state));
   await initReady(h);
   const diagB = diagnostic("b-run");
   // Shared history reports a same-id record owned by OTHER: it is not this
@@ -1246,6 +1246,31 @@ test("a same-id record owned elsewhere cannot displace a local diagnostic", asyn
   assert.equal(h.view.invocation?.diagnostic, undefined);
   assert.equal(h.view.invocation?.record.exitCode, 0);
   assert.deepEqual(pendingRequest(h, "get_invocation").args, { workspace: WS, id: "b-run" });
+});
+
+test("selecting a saved History row uses its owner even when a local console shares the id", async () => {
+  const h = harness(
+    Promise.resolve(
+      coreState({
+        workspaces: [wsEntry(WS), wsEntry(OTHER)],
+        invocations: [owned(OTHER_RECORD.id, WS)],
+      }),
+    ),
+  );
+  await initReady(h);
+  await loadHistory(h, [OTHER_RECORD]);
+  h.session.selectInvocation(OTHER_RECORD.id, OTHER);
+  assert.deepEqual(h.view.invocation?.record, OTHER_RECORD);
+  assert.equal(h.view.invocation?.execution?.workspace, undefined);
+  assert.deepEqual(pendingRequest(h, "get_invocation").args, {
+    workspace: OTHER,
+    id: OTHER_RECORD.id,
+  });
+  h.session.selectInvocation(OTHER_RECORD.id, WS);
+  assert.equal(h.view.invocation?.execution?.workspace, WS);
+  pendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: OTHER_RECORD });
+  await settle();
+  assert.equal(h.view.detail, null);
 });
 
 test("a store failure keeps saved history and still shows diagnostics", async () => {
