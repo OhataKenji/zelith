@@ -16,7 +16,6 @@
     historyEmptyMessage,
     matchesHistoryFilter,
     rowStatus,
-    type HistoryFilter,
     type InvocationRow,
   } from "./lib/invocation";
   import { buildTree, packageContents } from "./lib/model";
@@ -214,16 +213,6 @@
       case "invocation":
         session.selectInvocation(action.id);
         break;
-    }
-  }
-
-  function openHistoryDay(next: HistoryFilter) {
-    session.setHistoryFilter(next);
-    const slowest = filterInvocations(view.invocationRows, next)[0];
-    if (slowest) {
-      session.selectInvocation(slowest.record.id);
-    } else {
-      session.showPage("history");
     }
   }
 
@@ -589,7 +578,7 @@
               workspace={st.workspace}
               active={view.page === "analytics"}
               invocations={view.invocations}
-              onselectday={openHistoryDay}
+              onselectday={session.openHistoryDay}
             />
           {/key}
         </div>

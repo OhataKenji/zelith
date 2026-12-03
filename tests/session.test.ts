@@ -2591,6 +2591,65 @@ test("a start reply selects its invocation without an extra history read", async
   assert.equal(requestCount(h, "list_invocations"), reads);
 });
 
+test("an empty chart day clears a pinned lookup before opening History", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [COMPLETED_RECORD]);
+  h.session.selectInvocation(OFF_WINDOW_ID);
+  await loadHistory(h, [COMPLETED_RECORD]);
+  h.session.showPage("analytics");
+  const day = { date: "1999-01-01", workspace: null, outcome: null, pattern: null };
+  h.session.openHistoryDay({ ...h.view.historyFilter, day });
+  assert.equal(h.view.page, "history");
+  assert.equal(h.view.selectedInvocationId, null);
+  assert.equal(requestCount(h, "get_invocation"), 0);
+  h.session.setHistoryFilter({ ...h.view.historyFilter, day: null });
+  assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
+});
+
+test("a chart day selects the longest matching build even when a shorter one was selected", async () => {
+  const h = harness();
+  await initReady(h);
+  const startedAt = new Date(2026, 10, 1, 12).getTime();
+  const short = { ...COMPLETED_RECORD, startedAt, finishedAt: startedAt + 10 };
+  const long = { ...short, id: "long", finishedAt: startedAt + 100 };
+  await loadHistory(h, [short, long]);
+  h.session.selectInvocation(short.id);
+  h.session.showPage("analytics");
+  h.session.openHistoryDay({
+    ...h.view.historyFilter,
+    day: { date: "2026-11-01", workspace: WS, outcome: "ok", pattern: null },
+  });
+  assert.equal(h.view.selectedInvocationId, long.id);
+  assert.equal(lastPendingRequest(h, "get_invocation").args?.id, long.id);
+});
+
+test("a start reply preserves matching filters until its live row arrives", async () => {
+  for (const status of ["running", "all", "failed"] as const) {
+    const h = harness();
+    await initReady(h);
+    await loadSnapshot(h);
+    await loadHistory(h, []);
+    h.session.setHistoryFilter({ status, commands: "all", day: null });
+    h.session.start("build", "//app:first");
+    await settle();
+    pendingRequest(h, "start_invocation").reply.resolve("new");
+    await settle();
+    assert.deepEqual(
+      h.view.historyFilter,
+      status === "failed"
+        ? { status: "all", commands: "core", day: null }
+        : { status, commands: "all", day: null },
+    );
+    h.emit("app-state", coreState({ revision: 2, invocations: [owned("sibling", WS)] }));
+    h.session.loadInvocations();
+    await loadHistory(h, []);
+    assert.equal(h.view.selectedInvocationId, "new");
+    h.emit("app-state", coreState({ revision: 3, invocations: [owned("new", WS)] }));
+    assert.equal(h.view.invocation?.execution?.id, "new");
+  }
+});
+
 test("showPage(history) auto-selects the first invocation row", async () => {
   const h = harness();
   await initReady(h);

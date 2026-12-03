@@ -31,10 +31,9 @@
   onDestroy(controller.dispose);
   let chartWidth = $state(0);
   let breakdown = $state<"result" | "workspace">("result");
-  const savedInvocations = $derived(invocations);
   $effect(() => {
     if (!active) return;
-    void savedInvocations;
+    void invocations;
     void controller.load();
   });
   const dateError = $derived(analyticsDateError(view.filter));

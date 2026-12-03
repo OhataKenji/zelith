@@ -241,7 +241,9 @@ pub fn parse_zstd<R: Read>(input: R, length: u64) -> Parsed {
         },
     };
     // A zstd checksum/frame failure is invalid data, not a disk read failure.
-    if parsed.failure == Some(EventFailure::Read) && !compressed.failed {
+    if compressed.failed {
+        parsed.failure = Some(EventFailure::Read);
+    } else if parsed.failure == Some(EventFailure::Read) {
         parsed.failure = Some(EventFailure::Parse);
     }
     parsed
@@ -345,10 +347,7 @@ struct CountingRead<R> {
 impl<R: Read> Read for CountingRead<R> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         let count = self.inner.read(bytes).inspect_err(|error| {
-            self.failed = !matches!(
-                error.kind(),
-                io::ErrorKind::UnexpectedEof | io::ErrorKind::Interrupted
-            );
+            self.failed |= error.kind() != io::ErrorKind::Interrupted;
         })?;
         self.count += count as u64;
         Ok(count)
@@ -1505,11 +1504,11 @@ mod zstd_tests {
     use super::*;
     use std::io::Write;
 
-    struct FailingRead;
+    struct FailingRead(io::ErrorKind);
 
     impl Read for FailingRead {
         fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
-            Err(io::Error::other("input read failed"))
+            Err(io::Error::new(self.0, "input read failed"))
         }
     }
 
@@ -1574,8 +1573,15 @@ mod zstd_tests {
 
     #[test]
     fn physical_input_failure_is_a_read_error() {
-        let parsed = parse_zstd(FailingRead, 1);
-        assert_eq!(parsed.failure, Some(EventFailure::Read));
+        for kind in [io::ErrorKind::Other, io::ErrorKind::UnexpectedEof] {
+            let parsed = parse_zstd(FailingRead(kind), 1);
+            assert_eq!(parsed.failure, Some(EventFailure::Read));
+            let encoded = zstd(&frame());
+            let input = encoded.as_slice().chain(FailingRead(kind));
+            let parsed = parse_zstd(input, encoded.len() as u64 + 1);
+            assert_eq!(parsed.log, "output");
+            assert_eq!(parsed.failure, Some(EventFailure::Read));
+        }
     }
 
     #[test]

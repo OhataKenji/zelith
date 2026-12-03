@@ -81,19 +81,18 @@ control transitions, not claims about unknown or undocumented state. Every
 
 The [C4 overview](../docs/design/overview.md) places the UI session, query operations, process ownership and invocation history in the desktop application. See the [session transitions and correspondence tests](session-state.md), [view inventory](view-state.md) and [native inventory](native-state.md) for the source owners, events and abstraction boundaries.
 
-The build, browser preview and embedded viewer have three smaller protocols:
+The build and browser preview also manage asynchronous work:
 
 - [AssetFetch](AssetFetch.tla) covers the pinned viewer cache in `scripts/fetch-perfetto.mjs`. Two workers take three distinct manifest entries. Cache hits, invalid files, verified temporary writes, rename and failures can interleave. Only verified entries count as complete. Each build uses its own temporary filenames. A failed build can leave already verified entries for the next run.
 - [PreviewProcess](PreviewProcess.tla) covers `src/preview.ts`. A demo build/test can finish by timer, a demo run can finish on input, and Stop retires either. A query callback settles independently. Removing an owner clears its console buffers; a late callback cannot revive it. The synthetic preview stores a sample build result at launch. Native query recording is covered by the BES models.
-- [ViewerBootstrap](ViewerBootstrap.tla) covers the first-party embed page. Settings and feature flags are separate storage writes. Failure at either write still reaches the viewer.
 
 The Vite middleware serves immutable fixture traces. The static design mock renders its initial datasets. The hosted CI job graph, platform matrix and release-draft dependencies are explicit in `.github/workflows/`. GitHub scheduling, Bazel, SQLite, the OS and the embedded Perfetto application are external state owners. Their observable success, failure and delayed replies enter the relevant component models as inputs.
 
 ## What a successful run means
 
-TLC 2.19 (tools v1.7.4) exhausted all 56 configurations. The sum of the distinct-state counts across these separate searches was 165,066. Each queue ended empty.
+TLC 2.19 (tools v1.7.4) exhausted all 52 configurations. The sum of the distinct-state counts across these separate searches was 164,468. Each queue ended empty.
 
-The [session checks](session-state.md#negative-controls) exercise six broken transitions. For example, retaining a finished row under Running violates `RunningSelection`. The real selection function also runs against 3,888 combinations of rows, filters, current selection and pin policy. The [native inventory](native-state.md) describes seven additional protocols checked with individual mutations. Marking an asset complete without publishing verified bytes also fails `AssetFetch.Verified`.
+The [session checks](session-state.md#negative-controls) exercise eight broken transitions. For example, retaining a finished row under Running violates `RunningSelection`. The real selection function also runs against 3,888 combinations of rows, filters, current selection and pin policy. The [native inventory](native-state.md) describes seven additional protocols checked with individual mutations. Marking an asset complete without publishing verified bytes also fails `AssetFetch.Verified`.
 
 Earlier checks on the original models used seven single-transition mutations:
 lost history follow-up (`ServeQueued`), gap ACK (`AckSeen`), stale graph

@@ -20,6 +20,8 @@ The models below follow the state owners in `src/lib/session.ts` and its views. 
 
 The session test “stopping a sibling build while opening Compare keeps late saved data with its owner” exercises the public session API with controlled IPC delivery. The viewing worktree stops its sibling, releases the live row, selects Compare on a local build, then receives the sibling's saved row. Selecting the sibling on Compare retires the older detail request. Its late response and late baseline callback cannot populate the sibling's panel. The sibling's own response supplies its saved detail.
 
+A chart-day click atomically chooses the longest visible invocation or clears the selection on an empty day. A launch reply can precede its first running row. In that interval compatible filters stay active, and a History refresh preserves the selected launch. A filter edit or another explicit selection supersedes the pending choice. Session regressions cover both orderings.
+
 ## Negative controls
 
 TLC 2.19 reported these violations when a single transition was changed in a temporary copy of each model.
@@ -27,6 +29,8 @@ TLC 2.19 reported these violations when a single transition was changed in a tem
 | Mutated transition                                                          | Detected by                           |
 | --------------------------------------------------------------------------- | ------------------------------------- |
 | Keep a missing Running id pinned after its live owner disappears            | `HistorySelection.RunningSelection`   |
+| Keep a previous lookup on a chart day with no matching rows                 | `HistorySelection.ChartSelection`     |
+| Reset a compatible filter when a launch reply precedes its row              | `HistorySelection.KeepLaunchFilter`   |
 | Admit a query while Analytics is hidden                                     | `Analytics.VisibleAdmission`          |
 | Open History with the pending input instead of the displayed chart's filter | `Analytics.DisplayedDrilldown`        |
 | Allow a retired snapshot request to publish                                 | `TargetSnapshot.RetiredCannotPublish` |
