@@ -24,6 +24,7 @@
   import type { PaletteAction } from "./lib/palette";
   import { pages, type Page } from "./lib/pages";
   import { createIndex } from "./lib/search";
+  import { isMacPlatform, matchAppShortcut } from "./lib/shortcuts";
   import Tree from "./lib/Tree.svelte";
   import PackageView from "./lib/PackageView.svelte";
   import TargetView from "./lib/TargetView.svelte";
@@ -80,10 +81,7 @@
   const promptPath = $derived(surface?.kind === "workspace" ? surface.path : null);
   const promptInitial = $derived(promptPath ?? st?.workspace ?? core?.lastWorkspace ?? "");
 
-  const isMac =
-    typeof navigator === "undefined"
-      ? false
-      : /macintosh|mac os|macintel/i.test(navigator.userAgent);
+  const isMac = isMacPlatform();
 
   const pageIcons = {
     workspace: HardDrives,
@@ -141,11 +139,6 @@
     historyFilter = DEFAULT_HISTORY_FILTER;
   });
 
-  // ⌘K/Ctrl+K toggles only while the palette or nothing owns the keyboard.
-  function paletteShortcutAllowed(event: KeyboardEvent): boolean {
-    return !event.shiftKey && !event.altKey && !event.repeat && canOpenPalette;
-  }
-
   // A repeated ⌘O keeps the path already typed; explicit workspace picks
   // may still replace the prompt. With no workspace the prompt is already
   // the whole view, so the shortcut must not remount it.
@@ -166,17 +159,21 @@
   }
 
   function onWindowKeydown(event: KeyboardEvent) {
-    if (!(event.metaKey || event.ctrlKey) || event.isComposing) return;
-    const key = event.key.toLowerCase();
-    if (key === "o") {
-      event.preventDefault();
-      openWorkspaceShortcut();
-    } else if (event.shiftKey && key === "r" && st) {
-      event.preventDefault();
-      openRunShortcut();
-    } else if (key === "k" && paletteShortcutAllowed(event)) {
-      event.preventDefault();
-      surface = surface?.kind === "palette" ? null : { kind: "palette" };
+    switch (matchAppShortcut(event, isMac)) {
+      case "open-workspace":
+        event.preventDefault();
+        openWorkspaceShortcut();
+        break;
+      case "run":
+        if (!st) return;
+        event.preventDefault();
+        openRunShortcut();
+        break;
+      case "palette":
+        if (!canOpenPalette) return;
+        event.preventDefault();
+        surface = surface?.kind === "palette" ? null : { kind: "palette" };
+        break;
     }
   }
 
