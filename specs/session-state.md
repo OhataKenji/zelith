@@ -20,7 +20,9 @@ The session tests exercise the shared filter in both views, the optional day pay
 
 The session test “stopping a sibling build while opening Compare keeps late saved data with its owner” exercises the public session API with controlled IPC delivery. The viewing worktree stops its sibling, releases the live row, selects Compare on a local build, then receives the sibling's saved row. Selecting the sibling on Compare retires the older detail request. Its late response and late baseline callback cannot populate the sibling's panel. The sibling's own response supplies its saved detail.
 
-A chart-day click clears the selection and claims the first saved match after the History reply. A launch can open its live console without altering the shared filter or list membership. A palette UUID opens detail directly; removing or adding a list result does not pin the selected ID.
+A chart-day click clears the selection and claims the first saved match after the History reply. The list read is idle, reading one criteria identity, or reading that identity with one follow-up owed. A reply for retired criteria can release the slot but cannot publish rows or errors. An automatic selection follows the list if its row disappears; an explicit selection survives list updates, but editing the filter, changing the chart day or switching workspace resets it.
+
+A launch can open its live console without altering the shared filter or list membership. A palette UUID opens detail directly without pinning an ID. Detail has one empty/loading/ready/failed reader; replacing the selection or losing eligibility retires its reader. A History reply can refresh a retained pending or incomplete detail, even off-list. In-flight first reads of off-list IDs are not restarted by list replies.
 
 ## Negative controls
 

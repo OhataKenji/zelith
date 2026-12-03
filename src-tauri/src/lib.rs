@@ -464,45 +464,6 @@ async fn get_invocation(
     .map_err(|_| "invocation detail worker failed".to_string())?
 }
 
-#[tauri::command]
-async fn previous_successful_invocation(
-    app: AppHandle,
-    core: State<'_, Arc<Core>>,
-    workspace: String,
-    id: String,
-) -> Result<Option<String>, String> {
-    let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
-    let running: Vec<_> = core
-        .state
-        .lock()
-        .expect("application state lock poisoned")
-        .invocations
-        .iter()
-        .map(|(id, invocation)| (id.clone(), invocation.workspace.clone()))
-        .collect();
-    tauri::async_runtime::spawn_blocking(move || {
-        store::previous_successful_id(&data, &ws, &id, &running).map_err(|error| error.to_string())
-    })
-    .await
-    .map_err(|_| "comparison lookup worker failed".to_string())?
-}
-
-#[tauri::command]
-async fn search_invocations(
-    app: AppHandle,
-    core: State<'_, Arc<Core>>,
-    workspace: String,
-    query: String,
-) -> Result<Vec<store::InvocationRecord>, String> {
-    let ws = registered_workspace(&core, &workspace)?;
-    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        store::search_invocations(&data, &ws, &query).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|_| "invocation search worker failed".to_string())?
-}
-
 /// Timing-tab entry point: validate the saved artifact, confirm the bundled
 /// viewer is installed, then issue a one-shot grant and return the viewer URL
 /// carrying only its random token.
@@ -688,8 +649,6 @@ pub fn run() {
             list_invocations,
             get_analytics,
             get_invocation,
-            previous_successful_invocation,
-            search_invocations,
             prepare_invocation_timing,
             get_test_log
         ])

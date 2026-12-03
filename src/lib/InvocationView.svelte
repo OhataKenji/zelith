@@ -32,7 +32,6 @@
   } = $props();
   const selected = $derived(view.invocation);
   const shown = $derived(selected ? (view.detail?.record ?? selected.record) : undefined);
-  const workspace = $derived(view.invocationWorkspace ?? view.state?.workspace ?? "");
   const execution = $derived(selected?.execution);
   const diagnostic = $derived(selected?.diagnostic ?? null);
   const detail = $derived(view.detail?.record.id === shown?.id ? view.detail : undefined);
@@ -125,13 +124,13 @@
       aria-labelledby="invocation-tab-{active}"
     >
       {#if active === "Compare"}
-        {#key `${workspace}:${shown.id}`}
+        {#key `${view.state?.workspace ?? ""}:${shown.id}`}
           <ComparisonPanel
             left={view.detail?.record.id === shown.id ? view.detail : null}
             leftLoading={view.detailLoading}
             leftError={view.detailError}
-            {workspace}
-            running={view.core?.invocations ?? []}
+            workspace={view.state?.workspace ?? ""}
+            runningIds={view.core?.invocations.map((entry) => entry.id) ?? []}
             history={view.invocations}
             rememberedId={view.compareTargetId}
             onremember={oncompare}
@@ -145,11 +144,11 @@
             <section class="invocation-section" aria-labelledby={active === "All" ? `invocation-heading-${section}` : `invocation-tab-${section}`}>
               {#if active === "All"}<h2 class="panel-heading" id="invocation-heading-{section}">{section}</h2>{/if}
               {#if section === "Targets"}
-                {#key `${workspace}:${shown.id}`}
+                {#key `${view.state?.workspace ?? ""}:${shown.id}`}
                   <TargetsPanel
                     section={view.detail?.bep}
                     index={targetIndex}
-                    {workspace}
+                    workspace={view.state?.workspace ?? ""}
                     invocationId={shown.id}
                     {canRerunTest}
                     {onselecttarget}
@@ -244,9 +243,9 @@
                 {#if execution}<p class="panel-empty">
                     Timing is available after the invocation finishes.
                   </p>
-                {:else if active === "Timing" && workspace}
-                  {#key `${workspace}:${shown.id}`}
-                    <PerfettoView {workspace} id={shown.id} />
+                {:else if active === "Timing" && view.state}
+                  {#key `${view.state.workspace}:${shown.id}`}
+                    <PerfettoView workspace={view.state.workspace} id={shown.id} />
                   {/key}
                 {:else}
                   <p class="panel-empty">

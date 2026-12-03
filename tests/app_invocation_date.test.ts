@@ -392,23 +392,6 @@ test("AppView shows pending or first-read All details without section flashes", 
     assert.doesNotMatch(html, /role="alert"/);
   }
 
-  await t.test(
-    "Compare allows a saved invocation while the same ID runs in another workspace",
-    () => {
-      const html = output({
-        invocationTab: "Compare",
-        core: { ...CORE, invocations: [{ ...record, workspace: "/other" }] },
-        detail: {
-          record,
-          log: { status: "missing" },
-          bep: { status: "ok", data: { targets: [], tests: [], truncated: false } },
-        },
-      });
-      assert.match(html, /<input[^>]*id="compare-invocation-id"/);
-      assert.doesNotMatch(html, /<input[^>]*id="compare-invocation-id"[^>]*\bdisabled\b/);
-    },
-  );
-
   await t.test("a pending detail shows one neutral message", () => {
     const html = output({
       detail: {

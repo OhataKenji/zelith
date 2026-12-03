@@ -1,6 +1,5 @@
 use super::securefs::Dir;
-use rusqlite::functions::FunctionFlags;
-use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, params};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::fs::File;
@@ -246,88 +245,6 @@ pub fn read_record(
     )?)
 }
 
-pub(crate) fn previous_successful_id(
-    data: &Path,
-    ws: &Path,
-    invocation_id: &str,
-    running: &[(String, PathBuf)],
-) -> Result<Option<String>, StoreError> {
-    let ws = workspace_path(ws)?;
-    let store = Store::open(data)?;
-    let mut owner_id = store
-        .conn
-        .prepare("SELECT id FROM workspace WHERE canonical_path=?1")?;
-    let mut running_keys = Vec::new();
-    for (id, path) in running {
-        let owner: Option<String> = owner_id
-            .query_row([path.as_os_str().as_bytes()], |row| row.get(0))
-            .optional()?;
-        if let Some(owner) = owner {
-            running_keys.push((id, owner));
-        }
-    }
-    let running = serde_json::to_string(&running_keys).map_err(|_| fail(ErrorKind::Invalid))?;
-    Ok(store
-        .conn
-        .query_row(
-            &format!(
-                "WITH compared AS (
-                    SELECT r.cmd,r.target_pattern,r.started_at_ms {WORKSPACE_SCOPE} AND r.id=?2
-                      AND r.target_pattern<>''
-                )
-                SELECT r.id {WORKSPACE_SCOPE} AND r.id<>?2 AND r.exit_code=0
-                  AND r.cmd IS (SELECT cmd FROM compared)
-                  AND r.target_pattern=(SELECT target_pattern FROM compared)
-                  AND ((SELECT started_at_ms FROM compared) IS NULL
-                       OR r.started_at_ms IS NULL OR r.started_at_ms<=(SELECT started_at_ms FROM compared))
-                  AND NOT EXISTS (
-                    SELECT 1 FROM json_each(?3)
-                    WHERE json_extract(value,'$[0]')=r.id
-                      AND json_extract(value,'$[1]')=r.workspace_id
-                  )
-                ORDER BY r.started_at_ms DESC,r.id LIMIT 1"
-            ),
-            params![ws.as_os_str().as_bytes(), id(invocation_id)?, running],
-            |row| row.get(0),
-        )
-        .optional()?)
-}
-
-pub(crate) fn search_invocations(
-    data: &Path,
-    ws: &Path,
-    query: &str,
-) -> Result<Vec<InvocationRecord>, StoreError> {
-    if query.len() > 2048 {
-        return Err(fail(ErrorKind::Invalid));
-    }
-    let ws = workspace_path(ws)?;
-    let store = Store::open(data)?;
-    store.conn.create_scalar_function(
-        "unicode_lower",
-        1,
-        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-        |ctx| {
-            Ok(ctx
-                .get::<Option<String>>(0)?
-                .map(|text| text.to_lowercase()))
-        },
-    )?;
-    Ok(store
-        .conn
-        .prepare(&format!(
-            "SELECT {RECORD_COLS} {WORKSPACE_SCOPE}
-             AND (instr(lower(r.id),?2)>0 OR instr(unicode_lower(r.cmd),?2)>0
-                  OR instr(unicode_lower(r.target_pattern),?2)>0)
-             ORDER BY (r.id=?2) DESC,r.started_at_ms DESC,r.id LIMIT 8"
-        ))?
-        .query_map(
-            params![ws.as_os_str().as_bytes(), query.trim().to_lowercase()],
-            row_record,
-        )?
-        .collect::<Result<_, _>>()?)
-}
-
 pub(crate) fn persisted_ids<'a>(
     data: &Path,
     ws: &Path,
@@ -469,110 +386,9 @@ fn attempt_dir(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::events::test_support::Fixture;
-
-    #[test]
-    fn palette_search_finds_older_invocations_by_target_or_partial_id() {
-        let f = Fixture::new();
-        f.complete();
-        let store = Store::open(&f.data).unwrap();
-        let ws = workspace_id(&store, &f.ws);
-        insert_recent_window(&store, &[ws]);
-        let id = &f.stream.invocation_id;
-        store
-            .conn
-            .execute(
-                "UPDATE invocation SET target_pattern='//app:Éclair' WHERE id=?1",
-                [id],
-            )
-            .unwrap();
-        drop(store);
-        for query in [
-            id[..8].to_uppercase(),
-            "//app:éclair".into(),
-            "ÉCLAIR".into(),
-        ] {
-            assert_eq!(
-                search_invocations(&f.data, &f.ws, &query)
-                    .unwrap()
-                    .into_iter()
-                    .map(|row| row.id)
-                    .collect::<Vec<_>>(),
-                std::slice::from_ref(id)
-            );
-        }
-        assert!(search_invocations(&f.data, &f.ws, "%").unwrap().is_empty());
-    }
-
-    #[test]
-    fn comparison_baseline_uses_latest_matching_success_instead_of_history_order() {
-        let (f, sibling) = shared_repo_pair();
-        let running_here = [("running".into(), f.ws.canonicalize().unwrap())];
-        let running_sibling = [("running".into(), sibling.ws.canonicalize().unwrap())];
-        let store = Store::open(&f.data).unwrap();
-        let ws = workspace_id(&store, &f.ws);
-        let current = uuid::Uuid::new_v4().to_string();
-        for (id, command, started, finished, exit_code) in [
-            (current.as_str(), "build", 500, 501, 1),
-            ("longest", "build", 100, 480, 0),
-            ("latest", "build", 200, 201, 0),
-            ("running", "build", 300, 301, 0),
-            ("wrong-command", "test", 400, 401, 0),
-            ("future", "build", 600, 601, 0),
-        ] {
-            store
-                .conn
-                .execute(
-                    "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms,finished_at_ms,exit_code)
-                     VALUES (?1,?2,?3,'//:app',?4,?5,?6)",
-                    params![id, ws, command, started, finished, exit_code],
-                )
-                .unwrap();
-        }
-        drop(store);
-        assert_eq!(
-            previous_successful_id(&f.data, &f.ws, &current, &running_here)
-                .unwrap()
-                .as_deref(),
-            Some("latest")
-        );
-        assert_eq!(
-            previous_successful_id(&f.data, &f.ws, &current, &running_sibling)
-                .unwrap()
-                .as_deref(),
-            Some("running")
-        );
-    }
-
-    #[test]
-    fn comparison_baseline_requires_a_nonempty_pattern() {
-        let f = Fixture::new();
-        f.complete();
-        let store = Store::open(&f.data).unwrap();
-        let ws = workspace_id(&store, &f.ws);
-        store
-            .conn
-            .execute(
-                "UPDATE invocation SET target_pattern='',exit_code=1 WHERE id=?1",
-                [&f.stream.invocation_id],
-            )
-            .unwrap();
-        store
-            .conn
-            .execute(
-                "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms,exit_code)
-                 VALUES ('unrelated',?1,'build','',1,0)",
-                [ws],
-            )
-            .unwrap();
-        drop(store);
-        assert_eq!(
-            previous_successful_id(&f.data, &f.ws, &f.stream.invocation_id, &[]).unwrap(),
-            None
-        );
-    }
     use crate::state::{Core, ProcessDiagnostic};
     use crate::store::analytics::{Filter, list_history};
+    use crate::store::events::test_support::Fixture;
     use std::fs;
     use std::os::unix::fs::{PermissionsExt, symlink};
 

@@ -563,9 +563,6 @@ export function installPreview() {
       wsEntry(workspace);
       return getInvocation(workspace, payload?.id);
     },
-    previous_successful_invocation: () => null,
-    search_invocations: (payload) =>
-      structuredClone(records.filter((inv) => inv.workspace === String(payload?.workspace ?? ""))),
     // Same-origin stand-in for the native perfetto:// scheme; vite.config.ts
     // serves or bundles the fixture traces and verified Perfetto assets.
     prepare_invocation_timing: (payload) => {

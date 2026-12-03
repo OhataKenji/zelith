@@ -1,8 +1,4 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
-  import { getAbortSignal } from "svelte";
-  import { COMMANDS } from "./commands";
-  import type { InvocationRecord } from "./types";
   import { moveIndex, optionId } from "./search";
   import {
     paletteItems,
@@ -16,7 +12,6 @@
     open,
     targetIndex,
     invocations,
-    workspace,
     canRun,
     canRefresh,
     isMac,
@@ -26,11 +21,10 @@
     open: boolean;
     targetIndex: PaletteInput["targetIndex"];
     invocations: PaletteInput["invocations"];
-    workspace?: string;
     canRun: boolean;
     canRefresh: boolean;
     isMac: boolean;
-    onselect: (action: PaletteAction, invocationOwner?: string) => void;
+    onselect: (action: PaletteAction) => void;
     onclose: () => void;
   } = $props();
 
@@ -44,22 +38,14 @@
   let dialog = $state<HTMLDialogElement>();
   let input = $state<HTMLInputElement>();
   let query = $state("");
-  let found = $state.raw<{ workspace: string; query: string; rows: InvocationRecord[] } | null>(
-    null,
-  );
   let activeIndex = $state(0);
   // A stationary cursor must not fight keyboard scrolling: pointermove only
   // claims the highlight when the pointer actually moved.
   let pointerX = -1;
   let pointerY = -1;
 
-  const savedMatches = $derived(
-    found && found.workspace === workspace && found.query === query.trim() ? found.rows : undefined,
-  );
   const items = $derived(
-    open
-      ? paletteItems({ query, targetIndex, invocations, savedMatches, canRun, canRefresh, isMac })
-      : [],
+    open ? paletteItems({ query, targetIndex, invocations, canRun, canRefresh, isMac }) : [],
   );
   const activeIdx = $derived(moveIndex(activeIndex, 0, items.length));
   // Groups are contiguous in `items`; each option keeps its flat index so
@@ -81,22 +67,6 @@
   });
 
   $effect(() => {
-    const needle = query.trim();
-    found = null;
-    if (!open || !workspace || !needle) return;
-    const scope = workspace;
-    const signal = getAbortSignal();
-    const timer = setTimeout(() => {
-      void invoke<InvocationRecord[]>(COMMANDS.searchInvocations, { workspace: scope, query: needle })
-        .then((rows) => {
-          if (!signal.aborted) found = { workspace: scope, query: needle, rows };
-        })
-        .catch(() => {});
-    }, 100);
-    return () => clearTimeout(timer);
-  });
-
-  $effect(() => {
     if (!dialog) return;
     if (open && !dialog.open) {
       query = "";
@@ -115,7 +85,7 @@
 
   function choose(item: PaletteItem) {
     onclose();
-    onselect(item.action, item.invocationOwner);
+    onselect(item.action);
   }
 
   function chooseActive() {

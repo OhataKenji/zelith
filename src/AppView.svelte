@@ -185,7 +185,7 @@
     }
   }
 
-  function onPaletteSelect(action: PaletteAction, invocationOwner?: string) {
+  function onPaletteSelect(action: PaletteAction) {
     switch (action.kind) {
       case "page":
         selectPage(action.page);
@@ -203,7 +203,7 @@
         selectTarget(action.label);
         break;
       case "invocation":
-        session.selectInvocation(action.id, invocationOwner);
+        session.selectInvocation(action.id);
         break;
     }
   }
@@ -224,7 +224,7 @@
   {@const { record, execution } = row}
   {@const startedAt = new Date(record.startedAt ?? NaN)}
   {@const status = rowStatus(row)}
-  {@const active = view.page === "history" && view.selectedInvocationId === record.id && view.invocation?.record.workspace === record.workspace}
+  {@const active = view.page === "history" && view.selectedInvocationId === record.id}
   {@const owner = execution?.workspace}
   {@const workspace = owner ?? record.workspace}
   <li>
@@ -234,7 +234,7 @@
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
       aria-current={active ? "true" : undefined}
-      onclick={() => session.selectInvocation(record.id, record.workspace)}
+      onclick={() => session.selectInvocation(record.id)}
     >
       <span class="invocation-label">
         <InvocationStatus {...status} compact />
@@ -494,7 +494,7 @@
               </div>
             {/key}
           {:else}
-            {#key `${view.invocation?.record.workspace ?? ""}:${view.selectedInvocationId}`}
+            {#key view.selectedInvocationId}
               <InvocationView
                 {view}
                 reload={session.loadDetail}
@@ -555,8 +555,7 @@
     <CommandPalette
       open={surface?.kind === "palette"}
       {targetIndex}
-      invocations={view.paletteRows}
-      workspace={st?.workspace}
+      invocations={view.invocationRows}
       canRun={canSend(view, selectedTarget ?? "//...")}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
       {isMac}

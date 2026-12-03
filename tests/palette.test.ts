@@ -99,78 +99,6 @@ test("empty and whitespace queries return commands plus the five most recent inv
   }
 });
 
-test("saved search results are not capped out by matching History rows", () => {
-  const invocations = Array.from({ length: 8 }, (_, i) => row(`old-${i}`));
-  const recent = record("recent", { startedAt: 50 });
-  const result = paletteItems(input({ query: "server", invocations, savedMatches: [recent] }));
-  assert.deepEqual(
-    result.filter((item) => item.group === "invocations").map((item) => item.id),
-    ["invocation:recent:/workspace"],
-  );
-});
-
-test("palette keeps a live and a saved exact UUID match from different workspaces", () => {
-  const execution: OwnedInvocation = {
-    id: KNOWN_UUID,
-    workspace: "/other",
-    cmd: "build",
-    pattern: "//app:server",
-    startedAt: 3,
-    stoppable: true,
-    stopping: false,
-    console: true,
-  };
-  const result = paletteItems(
-    input({
-      query: KNOWN_UUID,
-      invocations: [{ record: execution, execution }],
-      savedMatches: [record(KNOWN_UUID)],
-    }),
-  ).filter((item) => item.action.kind === "invocation");
-  assert.deepEqual(
-    result.map((item) => item.invocationOwner),
-    ["/other", "/workspace"],
-  );
-  assert.equal(new Set(result.map((item) => item.id)).size, 2);
-});
-
-test("newer live and diagnostic matches can displace older saved search results", () => {
-  const live = {
-    id: "live",
-    workspace: "/workspace",
-    cmd: "build",
-    pattern: "//app:server",
-    startedAt: 30,
-    stoppable: true,
-    stopping: false,
-    console: true,
-  };
-  const diagnostic = {
-    id: "diagnostic",
-    workspace: "/workspace",
-    cmd: "build",
-    pattern: "//app:server",
-    startedAt: 29,
-    processExitCode: 1,
-    output: "Bazel failed to start",
-  };
-  const result = paletteItems(
-    input({
-      query: "server",
-      invocations: [
-        { record: live, execution: live },
-        { record: diagnostic, diagnostic },
-      ],
-      savedMatches: Array.from({ length: 8 }, (_, i) => record(`saved-${i}`, { startedAt: 8 - i })),
-    }),
-  ).filter((item) => item.group === "invocations");
-  assert.equal(result.length, 8);
-  assert.deepEqual(
-    result.slice(0, 2).map((item) => item.id),
-    ["invocation:live:/workspace", "invocation:diagnostic:/workspace"],
-  );
-});
-
 test("canRun and canRefresh gate their commands", () => {
   const items = paletteItems(input({ canRun: false, canRefresh: false }));
   const commands = labels(items, "commands");
@@ -233,7 +161,7 @@ test("invocation ids, patterns and commands match as substrings", () => {
   assert.match(found[0]?.detail ?? "", new RegExp(ROWS[1].record.id.slice(0, 8)));
 
   const byId = paletteItems(input({ query: "run-c" }));
-  assert.ok(byId.some((item) => item.id === "invocation:run-c:/workspace"));
+  assert.ok(byId.some((item) => item.id === "invocation:run-c"));
 });
 
 test("an unknown UUID appends one lowercase-normalized lookup item", () => {
@@ -252,7 +180,7 @@ test("an unknown UUID appends one lowercase-normalized lookup item", () => {
 test("a UUID already in history does not duplicate the lookup item", () => {
   const items = paletteItems(input({ query: KNOWN_UUID.toUpperCase() }));
   assert.equal(items.filter((item) => item.detail === "Look up invocation ID").length, 0);
-  const found = items.filter((item) => item.id === `invocation:${KNOWN_UUID}:/workspace`);
+  const found = items.filter((item) => item.id === `invocation:${KNOWN_UUID}`);
   assert.equal(found.length, 1);
 });
 
