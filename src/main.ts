@@ -3,7 +3,11 @@ import { mount } from "svelte";
 import "./app.css";
 import App from "./App.svelte";
 
-if (import.meta.env.DEV && !isTauri() && new URLSearchParams(location.search).has("preview")) {
+const preview =
+  import.meta.env.MODE === "preview" ||
+  (import.meta.env.DEV && new URLSearchParams(location.search).has("preview"));
+
+if (!isTauri() && preview) {
   const { installPreview } = await import("./preview");
   installPreview();
 }

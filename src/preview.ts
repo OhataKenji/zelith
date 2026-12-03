@@ -1,4 +1,4 @@
-// Browser-only development preview. Never loaded by a production build.
+// Browser-only preview. Never loaded by the production Tauri build.
 import { isTauri } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
@@ -423,9 +423,11 @@ function fallbackQueryOutput({ kind, output, expr }: QueryRequest): QueryOutput 
   return unsupportedOutput(kind, output);
 }
 
-/** Installs mock core IPC for the development-only browser preview. */
+/** Installs mock core IPC for the browser preview. */
 export function installPreview() {
-  if (!import.meta.env.DEV || isTauri()) throw new Error("Preview requires a development browser");
+  if ((!import.meta.env.DEV && import.meta.env.MODE !== "preview") || isTauri()) {
+    throw new Error("Preview requires a browser");
+  }
   if (new URLSearchParams(location.search).get("preview") === "empty") {
     state.lastWorkspace = null;
     state.workspaces = [];
@@ -551,7 +553,7 @@ export function installPreview() {
       return getInvocation(workspace, payload?.id);
     },
     // Same-origin stand-in for the native perfetto:// scheme; vite.config.ts
-    // serves the fixture trace and mounts the verified assets in dev only.
+    // serves or bundles the fixture traces and verified Perfetto assets.
     prepare_invocation_timing: (payload) => {
       const workspace = String(payload?.workspace ?? "");
       wsEntry(workspace);
@@ -559,7 +561,10 @@ export function installPreview() {
       const item = record && captured.get(record.id);
       // Mirrors the native missing-profile error so the viewer words it the same.
       if (!item) throw new Error("No saved timing profile is available for this invocation.");
-      return `${location.origin}/__perfetto/embed.html#trace/${item.record.id}/profile.json.gz`;
+      return new URL(
+        `${import.meta.env.BASE_URL}__perfetto/embed.html#trace/${item.record.id}/profile.json.gz`,
+        location.href,
+      ).href;
     },
     get_test_log: (payload) => {
       const workspace = String(payload?.workspace ?? "");
