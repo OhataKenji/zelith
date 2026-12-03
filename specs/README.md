@@ -90,9 +90,9 @@ The Vite middleware serves immutable fixture traces. The static design mock rend
 
 ## What a successful run means
 
-TLC 2.19 (tools v1.7.4) exhausted all 52 configurations. The sum of the distinct-state counts across these separate searches was 164,468. Each queue ended empty.
+TLC 2.19 (tools v1.7.4) exhausted all 52 configurations. The sum of the distinct-state counts across these separate searches was 164,420. Each queue ended empty.
 
-The [session checks](session-state.md#negative-controls) exercise eight broken transitions. For example, retaining a finished row under Running violates `RunningSelection`. The real selection function also runs against 3,888 combinations of rows, filters, current selection and pin policy. The [native inventory](native-state.md) describes seven additional protocols checked with individual mutations. Marking an asset complete without publishing verified bytes also fails `AssetFetch.Verified`.
+The [session checks](session-state.md#negative-controls) exercise ten broken transitions. For example, retaining a finished row under Running violates `RunningSelection`. The real selection function also runs against 3,888 combinations of rows, filters, current selection and pin policy. The [native inventory](native-state.md) describes seven additional protocols checked with individual mutations. Marking an asset complete without publishing verified bytes also fails `AssetFetch.Verified`.
 
 Earlier checks on the original models used seven single-transition mutations:
 lost history follow-up (`ServeQueued`), gap ACK (`AckSeen`), stale graph

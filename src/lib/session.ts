@@ -78,7 +78,6 @@ interface Workspace {
   /** Active sub-tab in InvocationView; workspace-scoped, resets on workspace switch. */
   invocationTab: InvocationTab;
   historyFilter: HistoryFilter;
-  awaitingLaunchRow: boolean;
   history: InvocationRecord[];
   historyError: string | null;
   historyRead: "idle" | "reading" | "queued";
@@ -378,7 +377,7 @@ export function createSession(
     // Recheck after each wait: a reload may have started in the meantime.
     while (discovery.has(workspace)) await discovery.get(workspace);
     if (disposed) return;
-    return transport.invoke<string>(COMMANDS.startInvocation, {
+    return transport.invoke<{ id: string; state: AppState }>(COMMANDS.startInvocation, {
       workspace,
       cmd,
       pattern,
@@ -591,15 +590,8 @@ export function createSession(
 
   function reconcileHistorySelection(keepLookup = true): boolean {
     const ws = state.workspace;
-    if (!ws || (state.page !== "history" && !ws.awaitingLaunchRow)) return false;
+    if (!ws || state.page !== "history") return false;
     const rows = invocationRows(state);
-    // The launch reply and the first owned row arrive independently.
-    if (ws.awaitingLaunchRow) {
-      if (keepLookup && !rows.some((row) => row.record.id === state.selectedInvocationId))
-        return false;
-      ws.awaitingLaunchRow = false;
-    }
-    if (state.page !== "history") return false;
     return setHistorySelection(
       ws,
       nextHistorySelection(rows, ws.historyFilter, state.selectedInvocationId, keepLookup),
@@ -610,12 +602,11 @@ export function createSession(
     const ws = state.workspace;
     if (disposed || !ws) return;
     ws.historyFilter = filter;
-    ws.awaitingLaunchRow = false;
     state.page = "history";
     state.startFeedback = null;
     setHistorySelection(ws, filterInvocations(invocationRows(state), filter)[0]?.record.id ?? null);
     publish();
-    ensureSaved();
+    ensureSaved(true);
   }
 
   function setHistoryFilter(filter: HistoryFilter) {
@@ -734,11 +725,12 @@ export function createSession(
     );
   }
 
-  /** Starts the saved reader once it has never produced a value. */
-  function ensureSaved() {
+  /** Explicitly opening a detail may retry a failed read. */
+  function ensureSaved(retryFailed = false) {
     const ctx = savedContext();
     if (!ctx) return;
-    if (ctx.saved.state.phase === "empty") readSavedDetail();
+    if (ctx.saved.state.phase === "empty" || (retryFailed && ctx.saved.state.phase === "failed"))
+      readSavedDetail();
   }
 
   /** A history update re-reads the saved detail even when its value is cached. */
@@ -795,7 +787,6 @@ export function createSession(
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       invocationTab: "All",
       historyFilter: DEFAULT_HISTORY_FILTER,
-      awaitingLaunchRow: false,
       history: [],
       historyError: null,
       historyRead: "idle",
@@ -816,35 +807,40 @@ export function createSession(
     launchedCommand?: BazelCommand,
   ) {
     const filter = ws.historyFilter;
-    const visible = row
-      ? matchesHistoryFilter(row, filter)
-      : launchedCommand !== undefined &&
-        filter.day === null &&
-        filter.status !== "failed" &&
-        (typeof filter.commands !== "object" || filter.commands.exact === launchedCommand);
-    if (!visible)
-      ws.historyFilter = launchedCommand
-        ? DEFAULT_HISTORY_FILTER
-        : { status: "all", commands: "all", day: null };
-    ws.awaitingLaunchRow =
-      !row && launchedCommand !== undefined && ws.historyFilter.status === "running";
+    const matchesLaunch =
+      launchedCommand !== undefined &&
+      filter.day === null &&
+      filter.status !== "failed" &&
+      (typeof filter.commands !== "object" || filter.commands.exact === launchedCommand);
+    if (
+      (row && matchesHistoryFilter(row, filter)) ||
+      (matchesLaunch && (!row || filter.status === "running"))
+    )
+      return;
+    ws.historyFilter = launchedCommand
+      ? DEFAULT_HISTORY_FILTER
+      : { status: "all", commands: "all", day: null };
   }
 
   function openInvocation(id: string, launchedCommand?: BazelCommand) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    const row = invocationRows(state).find((entry) => entry.record.id === id);
+    const rows = invocationRows(state);
+    const row = rows.find((entry) => entry.record.id === id);
     revealInvocation(ws, row, launchedCommand);
     const previousId = selectedInvocationId(state);
     state.page = "history";
     state.startFeedback = null;
-    if (!setHistorySelection(ws, id) && previousId !== id) state.saved = savedReader();
+    const selected =
+      launchedCommand && ws.historyFilter.status === "running"
+        ? nextHistorySelection(rows, ws.historyFilter, id, false)
+        : id;
+    if (!setHistorySelection(ws, selected) && previousId !== selected) state.saved = savedReader();
     publish();
-    ensureSaved();
+    ensureSaved(true);
     // Explicit lookup may pin a saved record beyond the current window.
     if (!launchedCommand && !row?.execution && !ws.history.some((record) => record.id === id))
       requestHistory();
-    else if (state.saved.state.phase === "failed") readSavedDetail();
   }
 
   function selectInvocation(id: string) {
@@ -999,8 +995,10 @@ export function createSession(
     state.error = null;
     publish();
     try {
-      const id = await dispatchStart(ws.path, cmd, pattern, argumentsText);
-      if (id !== undefined && state.startFeedback === token) openInvocation(id, cmd);
+      const result = await dispatchStart(ws.path, cmd, pattern, argumentsText);
+      if (!result) return;
+      applyState(result.state);
+      if (state.startFeedback === token) openInvocation(result.id, cmd);
     } catch (error) {
       if (disposed) return;
       if (state.startFeedback === token) state.startFeedback = null;

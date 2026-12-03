@@ -275,7 +275,7 @@ function startInvocation(workspace: string, cmd: string, pattern: string) {
   }
   emitState();
   void emit("invocations-changed");
-  return id;
+  return { id, state: structuredClone(state) };
 }
 
 function stopInvocation(workspace: string, id: string) {
