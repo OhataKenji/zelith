@@ -2539,7 +2539,10 @@ test("selecting an off-window id pins it through a selected-id history read", as
     },
     offset: 0,
   });
-  pinned.reply.resolve(history([RECORD, offWindowRecord()]));
+  pinned.reply.resolve({
+    ...history([RECORD]),
+    recent: [RECORD, offWindowRecord()],
+  });
   await settle();
   assert.equal(h.view.historyLoading, false);
   assert.equal(h.view.invocation?.record.id, OFF_WINDOW_ID);
@@ -2589,10 +2592,62 @@ test("selecting off-window while history is busy pins it on the follow-up read",
     },
     offset: 0,
   });
-  pinned.reply.resolve(history([RECORD, offWindowRecord()]));
+  pinned.reply.resolve({
+    ...history([RECORD]),
+    recent: [RECORD, offWindowRecord()],
+  });
   await settle();
   assert.equal(h.view.invocation?.record.id, OFF_WINDOW_ID);
   assert.equal(pendingRequest(h, "get_invocation").args?.id, OFF_WINDOW_ID);
+});
+
+test("selecting a filtered live run from the palette clears Failed and keeps the console", async () => {
+  const h = harness();
+  await initReady(h);
+  const failed = { ...COMPLETED_RECORD, id: "failed", exitCode: 1 };
+  await loadHistory(h, [failed]);
+  h.session.showPage("history");
+  h.session.setHistoryFilter({
+    ...h.view.historyFilter,
+    query: { ...h.view.historyFilter.query, outcome: "failed" },
+  });
+  await loadHistory(h, [failed]);
+  const live = owned("live-run", WS);
+  h.emit("app-state", coreState({ revision: 2, invocations: [live] }));
+  assert.equal(h.view.invocationRows.length, 1);
+
+  h.session.selectInvocation(live.id);
+  assert.equal(h.view.historyFilter.query.outcome, null);
+  assert.equal(h.view.selectedInvocationId, live.id);
+  assert.equal(h.view.invocation?.execution?.id, live.id);
+  await loadHistory(h, [failed]);
+  assert.equal(h.view.selectedInvocationId, live.id);
+});
+
+test("a failed filter read does not leak filterChanged into a later off-window lookup", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [RECORD]);
+  h.session.showPage("history");
+  h.session.setHistoryFilter({
+    ...h.view.historyFilter,
+    query: { ...h.view.historyFilter.query, outcome: "failed" },
+  });
+  lastPendingRequest(h, "list_invocations").reply.resolve({
+    saved: { Err: "db busy" },
+    diagnostics: [],
+  });
+  await settle();
+
+  h.session.selectInvocation(OFF_WINDOW_ID);
+  await settle();
+  lastPendingRequest(h, "list_invocations").reply.resolve({
+    ...history([RECORD]),
+    recent: [RECORD, offWindowRecord()],
+  });
+  await settle();
+  assert.equal(h.view.selectedInvocationId, OFF_WINDOW_ID);
+  assert.equal(h.view.invocation?.record.id, OFF_WINDOW_ID);
 });
 
 test("a failed off-window lookup surfaces the history error", async () => {

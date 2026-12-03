@@ -626,8 +626,6 @@
                 {/await}
               </div>
             {/key}
-          {:else if !view.historyLoading && historyDay !== null && view.invocationRows.length === 0}
-            <p class="workspace-empty dim">{historyEmpty}</p>
           {:else}
             {#key view.selectedInvocationId}
               <InvocationView

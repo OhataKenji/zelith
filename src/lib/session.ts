@@ -639,7 +639,6 @@ export function createSession(
   function knownHistoryIds(ws: Workspace): Set<string> {
     const ids = new Set<string>();
     for (const record of ws.history) ids.add(record.id);
-    for (const record of ws.recentHistory) ids.add(record.id);
     for (const diagnostic of ws.diagnostics) ids.add(diagnostic.id);
     for (const execution of state.core?.invocations ?? []) ids.add(execution.id);
     return ids;
@@ -670,6 +669,7 @@ export function createSession(
     result: InvocationHistory,
     selectedId: string | null,
     sentFilter: AnalyticsFilter,
+    filterChanged: boolean,
   ) {
     const wasEligible = savedEligible(state);
     if (!sameAnalyticsFilter(sentFilter, ws.historyFilter.query)) {
@@ -710,9 +710,7 @@ export function createSession(
     ws.recentHistory = recent;
     ws.historyHasMore = result.hasMore ?? false;
     ws.historyError = null;
-    const keepLookup = !ws.historyFilterChanged;
-    ws.historyFilterChanged = false;
-    const selectionChanged = reconcileHistorySelection(keepLookup);
+    const selectionChanged = reconcileHistorySelection(!filterChanged);
     if (
       !selectionChanged &&
       (changed || detailMismatch || (next && detail.phase !== "failed" && awaitingEvents))
@@ -733,6 +731,8 @@ export function createSession(
     ws.historyError = null;
     const selectedId = offset === 0 ? state.selectedInvocationId : null;
     const filter = ws.historyFilter.query;
+    const filterChanged = offset === 0 && ws.historyFilterChanged;
+    if (offset === 0) ws.historyFilterChanged = false;
     publish();
     const current = () => !disposed && state.workspace === ws;
     try {
@@ -743,7 +743,7 @@ export function createSession(
         offset,
       });
       if (!current()) return;
-      if (offset === 0) acceptHistory(ws, result, selectedId, filter);
+      if (offset === 0) acceptHistory(ws, result, selectedId, filter, filterChanged);
       else applyMoreHistory(ws, result, filter);
     } catch (error) {
       if (current()) ws.historyError = String(error);
@@ -924,6 +924,14 @@ export function createSession(
     if (state.page === "workspace") loadWorkspaceInfo();
   }
 
+  function knownCommand(ws: Workspace, id: string): string | undefined {
+    return (
+      ws.recentHistory.find((record) => record.id === id)?.cmd ??
+      ws.diagnostics.find((diagnostic) => diagnostic.id === id)?.cmd ??
+      state.core?.invocations.find((execution) => execution.id === id)?.cmd
+    );
+  }
+
   function revealInvocation(
     ws: Workspace,
     id: string,
@@ -944,18 +952,21 @@ export function createSession(
         filter.query.cmd === "*" ||
         filter.query.cmd === launchedCommand);
     if (row || (matchesLaunch && (!row || filter.runningOnly))) return false;
-    if (!launchedCommand && !ws.recentHistory.some((record) => record.id === id)) {
-      if (!filter.runningOnly) return false;
-      ws.historyFilter = { ...filter, runningOnly: false };
-      return false;
-    }
-    const next: HistoryFilter = launchedCommand
-      ? DEFAULT_HISTORY_FILTER
-      : {
+    const cmd = launchedCommand ?? knownCommand(ws, id);
+    const needsAllCmds = !launchedCommand && cmd !== undefined && !isCoreCommand(cmd);
+    const hasNarrowFilter =
+      filter.runningOnly ||
+      hasScopedQuery ||
+      filter.query.outcome !== null ||
+      (filter.query.cmd !== null && filter.query.cmd !== "*");
+    if (!launchedCommand && !needsAllCmds && !hasNarrowFilter) return false;
+    const next: HistoryFilter = needsAllCmds
+      ? {
           query: { ...DEFAULT_ANALYTICS_FILTER, cmd: "*" },
           runningOnly: false,
           workspaceLabel: null,
-        };
+        }
+      : DEFAULT_HISTORY_FILTER;
     const dbChanged = !sameAnalyticsFilter(ws.historyFilter.query, next.query);
     ws.historyFilter = next;
     ws.historyFilterChanged = false;
@@ -969,6 +980,7 @@ export function createSession(
     const rows = invocationRows(state);
     const row = rows.find((entry) => entry.record.id === id);
     const filterReload = revealInvocation(ws, id, row, launchedCommand);
+    ws.historyFilterChanged = false;
     const previousId = selectedInvocationId(state);
     state.page = "history";
     state.startFeedback = null;
