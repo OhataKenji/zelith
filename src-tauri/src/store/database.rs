@@ -1,4 +1,5 @@
 use super::securefs::Dir;
+use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -285,12 +286,22 @@ pub(crate) fn search_invocations(
     }
     let ws = workspace_path(ws)?;
     let store = Store::open(data)?;
+    store.conn.create_scalar_function(
+        "unicode_lower",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            Ok(ctx
+                .get::<Option<String>>(0)?
+                .map(|text| text.to_lowercase()))
+        },
+    )?;
     Ok(store
         .conn
         .prepare(&format!(
             "SELECT {RECORD_COLS} {WORKSPACE_SCOPE}
-             AND (instr(lower(r.id),?2)>0 OR instr(lower(r.cmd),?2)>0
-                  OR instr(lower(r.target_pattern),?2)>0)
+             AND (instr(lower(r.id),?2)>0 OR instr(unicode_lower(r.cmd),?2)>0
+                  OR instr(unicode_lower(r.target_pattern),?2)>0)
              ORDER BY (r.id=?2) DESC,r.started_at_ms DESC,r.id LIMIT 8"
         ))?
         .query_map(
@@ -454,11 +465,16 @@ mod tests {
         store
             .conn
             .execute(
-                "UPDATE invocation SET target_pattern='//:target' WHERE id=?1",
+                "UPDATE invocation SET target_pattern='//app:Éclair' WHERE id=?1",
                 [id],
             )
             .unwrap();
-        for query in [id[..8].to_uppercase(), "//:TARGET".into()] {
+        drop(store);
+        for query in [
+            id[..8].to_uppercase(),
+            "//app:éclair".into(),
+            "ÉCLAIR".into(),
+        ] {
             assert_eq!(
                 search_invocations(&f.data, &f.ws, &query)
                     .unwrap()
