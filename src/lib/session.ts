@@ -795,6 +795,17 @@ export function createSession(
     readSavedDetail();
   }
 
+  function onInvocationsChanged() {
+    if (disposed) return;
+    const ctx = savedContext();
+    if (ctx?.saved.state.phase === "loading" && ctx.saved.state.value === null) {
+      const owner = state.invocationSelection?.owner;
+      if (!state.workspace?.history.some((record) => matchesInvocation(record, ctx.id, owner)))
+        refreshSavedFromHistory();
+    }
+    requestHistory();
+  }
+
   /** Eligibility flips replace the reader; a gain starts a fresh read. */
   function reconcileSaved(wasEligible: boolean) {
     const isEligible = savedEligible(state);
@@ -1090,9 +1101,10 @@ export function createSession(
   async function subscribe(): Promise<boolean> {
     try {
       initialization.phase = "registeringHistory";
-      const removeHistory = await transport.listen<void>("invocations-changed", () => {
-        if (!disposed) requestHistory();
-      });
+      const removeHistory = await transport.listen<void>(
+        "invocations-changed",
+        onInvocationsChanged,
+      );
       if (disposed) {
         removeHistory();
         return false;

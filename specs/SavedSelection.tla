@@ -48,6 +48,11 @@ Navigate ==
 \* queuing and workspace disposal are outside this instance.
 AwaitingEvents == cache["detail"] \in {"pending", "incomplete"} \/
                   (phase["detail"] = "loading" /\ cache["detail"] = "none")
+NotifyAbsent ==
+    /\ Eligible /\ row = "missing"
+    /\ phase["detail"] = "loading" /\ cache["detail"] = "none"
+    /\ Replace(cache, TRUE)
+    /\ UNCHANGED <<id, onPage, row, historyTick>>
 Update(r, reason) ==
     /\ row' = r /\ UNCHANGED <<id, onPage>>
     /\ historyTick' = IF reason # "push" THEN ~historyTick ELSE historyTick
@@ -55,7 +60,9 @@ Update(r, reason) ==
     /\ (reason = "mismatch" => phase["detail"] = "ready")
     /\ LET eligible == onPage /\ Readable(r)
            refresh == reason \in {"changed", "mismatch"} \/
-                      (reason = "unchangedPresent" /\ phase["detail"] # "failed" /\ AwaitingEvents)
+                      (phase["detail"] # "failed" /\
+                       ((reason = "unchangedPresent" /\ AwaitingEvents) \/
+                        (reason = "absent" /\ cache["detail"] \in {"pending", "incomplete"})))
        IN IF Eligible /\ ~eligible THEN Replace(Empty, FALSE)
           ELSE IF refresh THEN Replace(IF onPage THEN cache ELSE Empty, eligible)
           ELSE IF ~Eligible /\ eligible THEN Ensure
@@ -85,7 +92,7 @@ Reply(k,v) ==
 Late(k) ==
     /\ k \in retired /\ retired' = retired \ {k}
     /\ UNCHANGED <<id, row, onPage, cache, phase, wrapper, historyTick>>
-Next == Navigate \/ Reselect \/ (\E r \in Rows : Select(r)) \/
+Next == Navigate \/ Reselect \/ NotifyAbsent \/ (\E r \in Rows : Select(r)) \/
         (\E r \in Rows, why \in {"push","changed","mismatch","unchangedPresent","absent"} :
             Update(r,why)) \/
         (\E k \in Kinds : Read(k) \/ Late(k) \/

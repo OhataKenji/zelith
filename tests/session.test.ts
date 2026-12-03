@@ -2571,6 +2571,26 @@ test("an off-list UUID refreshes pending detail when its events arrive", async (
   assert.equal(h.view.historyRows.length, 0);
 });
 
+test("completion cannot be lost during the first read of an off-list invocation", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, []);
+  h.session.selectInvocation(OFF_WINDOW_ID);
+  const first = pendingRequest(h, "get_invocation");
+  h.emit("invocations-changed", null);
+  await loadHistory(h, []);
+  first.reply.resolve({ ...PENDING_DETAIL, record: offWindowRecord() });
+  await settle();
+  assert.equal(requestCount(h, "get_invocation"), 2);
+  assert.equal(Boolean(h.view.detail), false);
+  lastPendingRequest(h, "get_invocation").reply.resolve({
+    ...COMPLETED,
+    record: offWindowRecord(),
+  });
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+});
+
 test("an unknown off-window UUID surfaces the detail error without fetching History", async () => {
   const h = harness();
   await initReady(h);
