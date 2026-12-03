@@ -667,7 +667,7 @@ export function createSession(
     const awaitingEvents =
       detail.value?.log.status === "pending" ||
       detail.value?.log.status === "incomplete" ||
-      (detail.phase === "loading" && detail.value === null);
+      (next !== undefined && detail.phase === "loading" && detail.value === null);
     ws.diagnostics = result.diagnostics;
     ws.history = records;
     ws.historyWorkspaces = result.workspaces;
@@ -675,7 +675,7 @@ export function createSession(
     const selectionChanged = reconcileHistorySelection();
     if (
       !selectionChanged &&
-      (changed || detailMismatch || (next && detail.phase !== "failed" && awaitingEvents))
+      (changed || detailMismatch || (detail.phase !== "failed" && awaitingEvents))
     )
       refreshSavedFromHistory();
     reconcileSaved(wasEligible);

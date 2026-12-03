@@ -2524,6 +2524,28 @@ test("selecting an off-window UUID reads detail without extending the History li
   assert.equal(requestCount(h, "list_invocations"), 1);
 });
 
+test("an off-list UUID refreshes pending detail when its events arrive", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, []);
+  h.session.selectInvocation(OFF_WINDOW_ID);
+  const record = offWindowRecord();
+  lastPendingRequest(h, "get_invocation").reply.resolve({
+    ...PENDING_DETAIL,
+    record: { ...record, exitCode: undefined, finishedAt: undefined },
+  });
+  await settle();
+  assert.equal(h.view.detail?.log.status, "pending");
+  h.emit("invocations-changed", null);
+  await loadHistory(h, []);
+  const refreshed = lastPendingRequest(h, "get_invocation");
+  assert.equal(refreshed.args?.id, OFF_WINDOW_ID);
+  refreshed.reply.resolve({ ...COMPLETED, record });
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+  assert.equal(h.view.historyRows.length, 0);
+});
+
 test("an unknown off-window UUID surfaces the detail error without fetching History", async () => {
   const h = harness();
   await initReady(h);
