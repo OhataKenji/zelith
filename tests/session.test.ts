@@ -2616,6 +2616,22 @@ test("drilldown sends the shared filter, ignores pre-drilldown rows, and preserv
   assert.equal(h.view.selectedInvocationId, null);
 });
 
+test("an automatic History selection follows the list when its result changes", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, []);
+  h.session.showPage("history");
+  h.session.setInvocationFilter({ outcome: "unknown" });
+  await loadHistory(h, [RECORD]);
+  assert.equal(h.view.selectedInvocationId, RECORD.id);
+  h.emit("invocations-changed", null);
+  await loadHistory(h, [OTHER_RECORD]);
+  assert.equal(h.view.selectedInvocationId, OTHER_RECORD.id);
+  h.emit("invocations-changed", null);
+  await loadHistory(h, []);
+  assert.equal(h.view.selectedInvocationId, null);
+});
+
 test("filter edits from History appear in Analytics and stale History errors are ignored", async () => {
   const h = harness();
   await initReady(h);

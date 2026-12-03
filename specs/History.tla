@@ -34,7 +34,7 @@ Reply(value) == /\ outstanding > 0
                       /\ fresh' = follow
                 /\ IF live /\ fresh
                       THEN /\ result' = value
-                           /\ selected' = (selected \/ value = "rows")
+                           /\ selected' = IF value = "failure" THEN selected ELSE value = "rows"
                       ELSE UNCHANGED <<result, selected>>
                 /\ owed' = FALSE /\ UNCHANGED <<live, criteria>>
 Settle == \E value \in {"rows", "empty", "failure"} : Reply(value)

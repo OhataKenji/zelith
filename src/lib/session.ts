@@ -106,7 +106,7 @@ interface SessionState {
   core: AppState | null;
   workspace: Workspace | null;
   page: Page;
-  selectedInvocationId: string | null;
+  invocationSelection: { id: string; followHistory: boolean } | null;
   /** The pending start that may still open its Console in the current view. */
   startFeedback: object | null;
   error: string | null;
@@ -148,7 +148,7 @@ function initialState(page: Page): SessionState {
     core: null,
     workspace: null,
     page,
-    selectedInvocationId: null,
+    invocationSelection: null,
     startFeedback: null,
     error: null,
     saved: savedReader(),
@@ -170,7 +170,7 @@ function visibleExecution(state: SessionState, id: string): OwnedInvocation | un
 }
 
 function selectedInvocationId(state: SessionState): string | null {
-  return state.page === "history" ? state.selectedInvocationId : null;
+  return state.page === "history" ? (state.invocationSelection?.id ?? null) : null;
 }
 
 function savedEligible(state: SessionState): boolean {
@@ -299,14 +299,13 @@ function sessionView(state: SessionState) {
   const ws = state.workspace;
   const history = ws?.history ?? [];
   const rows = invocationRows(state);
-  const selected = state.selectedInvocationId
-    ? selectedRow(state, state.selectedInvocationId)
-    : null;
+  const selectedId = state.invocationSelection?.id ?? null;
+  const selected = selectedId ? selectedRow(state, selectedId) : null;
   const target = ws?.target ?? null;
   const saved = state.saved;
   return {
     page: state.page,
-    selectedInvocationId: state.selectedInvocationId,
+    selectedInvocationId: selectedId,
     invocation: state.page === "history" ? (selected ?? null) : null,
     core,
     state: wsEntry(core, ws?.path ?? null),
@@ -331,8 +330,8 @@ function sessionView(state: SessionState) {
     modules: ws?.modules.state ?? null,
     invocationTab: ws?.invocationTab ?? "All",
     compareTargetId:
-      ws !== null && state.selectedInvocationId !== null
-        ? (state.compareTargets.get(compareKey(ws.path, state.selectedInvocationId)) ?? null)
+      ws !== null && selectedId !== null
+        ? (state.compareTargets.get(compareKey(ws.path, selectedId)) ?? null)
         : null,
     starting: state.startFeedback !== null,
     error: state.error,
@@ -597,9 +596,10 @@ export function createSession(
     if (after !== null) refreshSnapshot();
   }
 
-  function setHistorySelection(ws: Workspace, id: string | null): boolean {
-    if (id === state.selectedInvocationId) return false;
-    state.selectedInvocationId = id;
+  function setHistorySelection(ws: Workspace, id: string | null, followHistory = false): boolean {
+    const previousId = state.invocationSelection?.id ?? null;
+    state.invocationSelection = id === null ? null : { id, followHistory };
+    if (id === previousId) return false;
     ws.invocationTab = "All";
     state.saved = savedReader();
     return true;
@@ -607,8 +607,14 @@ export function createSession(
 
   function reconcileHistorySelection(): boolean {
     const ws = state.workspace;
-    if (!ws || state.page !== "history" || state.selectedInvocationId !== null) return false;
-    return setHistorySelection(ws, ws.history[0]?.id ?? null);
+    if (!ws || state.page !== "history") return false;
+    const selection = state.invocationSelection;
+    if (
+      selection &&
+      (!selection.followHistory || ws.history.some((row) => row.id === selection.id))
+    )
+      return false;
+    return setHistorySelection(ws, ws.history[0]?.id ?? null, true);
   }
 
   function changeHistoryCriteria(ws: Workspace, criteria: Workspace["criteria"]) {
@@ -652,7 +658,7 @@ export function createSession(
       return;
     }
     const records = result.saved.Ok;
-    const id = state.selectedInvocationId;
+    const id = state.invocationSelection?.id;
     const next = records.find((record) => record.id === id);
     const previous = ws.history.find((record) => record.id === id);
     const changed = JSON.stringify(previous ?? null) !== JSON.stringify(next ?? null);
@@ -753,7 +759,7 @@ export function createSession(
 
   /** A history update re-reads the saved detail even when its value is cached. */
   function refreshSavedFromHistory() {
-    if (state.selectedInvocationId === null) return;
+    if (state.invocationSelection === null) return;
     if (state.page !== "history") {
       state.saved = savedReader();
       return;
@@ -811,7 +817,7 @@ export function createSession(
       historyRead: "idle",
       diagnostics: [],
     };
-    state.selectedInvocationId = null;
+    state.invocationSelection = null;
     state.startFeedback = null;
     state.saved = savedReader();
     publish();
@@ -853,7 +859,7 @@ export function createSession(
       disposed ||
       !targetId ||
       state.workspace?.path !== workspace ||
-      state.selectedInvocationId !== invocationId
+      state.invocationSelection?.id !== invocationId
     ) {
       return;
     }
