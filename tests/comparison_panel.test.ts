@@ -187,18 +187,13 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
       props: {
         record,
         status: invocationStatus(record, null),
-        rerunFlags: "--config=asan --test_env='FOO=bar baz'",
         canRerun: true,
         onstop: () => {},
         onrerun: () => {},
-        onopenflags: () => {},
       },
     }).body;
-    assert.match(
-      enabled,
-      /title="Re-run: bazel test \/\/pkg:all --config=asan --test_env='FOO=bar baz'"/,
-    );
-    assert.match(enabled, /Edit flags…/);
+    assert.match(enabled, /<button(?![^>]*disabled)[^>]*>\s*Re-run…\s*<\/button>/);
+    assert.doesNotMatch(enabled, /Edit flags…/);
 
     const disabled = render(InvocationHeader, {
       props: {
@@ -207,10 +202,8 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
         canRerun: false,
         onstop: () => {},
         onrerun: () => {},
-        onopenflags: () => {},
       },
     }).body;
-    assert.doesNotMatch(disabled, /Edit flags…/);
-    assert.doesNotMatch(disabled, /title="Re-run:/);
+    assert.match(disabled, /<button(?=[^>]*disabled)[^>]*>\s*Re-run…\s*<\/button>/);
   });
 });

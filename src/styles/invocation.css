@@ -346,7 +346,7 @@
 .result-action-slot {
   display: flex;
   justify-content: flex-end;
-  min-width: 60px;
+  min-width: 72px;
   flex-shrink: 0;
 }
 

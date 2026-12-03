@@ -78,7 +78,6 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
     const html = render(TargetsPanel, {
       props: {
         section,
-        rerunFlags: "--config=asan --test_env=FOO=1",
         canRerunTest: (pattern: string) => pattern !== "//pkg:slow_test",
         onreruntest: () => {},
       },
@@ -87,11 +86,11 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
     assert.doesNotMatch(html, /aria-label="Re-run \/\/pkg:pass_test"/);
     assert.match(
       html,
-      /<button(?=[^>]*aria-label="Re-run @@\/\/pkg:fail_test")(?=[^>]*title="Re-run: bazel test \/\/pkg:fail_test --config=asan --test_env=FOO=1")(?![^>]*disabled)[^>]*>\s*Re-run\s*<\/button>/,
+      /<button(?=[^>]*aria-label="Re-run @@\/\/pkg:fail_test")(?![^>]*disabled)[^>]*>\s*Re-run…\s*<\/button>/,
     );
     assert.match(
       html,
-      /<button(?=[^>]*aria-label="Re-run \/\/pkg:slow_test")(?=[^>]*disabled)(?![^>]*title=)[^>]*>\s*Re-run\s*<\/button>/,
+      /<button(?=[^>]*aria-label="Re-run \/\/pkg:slow_test")(?=[^>]*disabled)[^>]*>\s*Re-run…\s*<\/button>/,
     );
   });
 

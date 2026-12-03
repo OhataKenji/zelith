@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import {
     ArrowClockwise,
     ChartBar,
@@ -18,6 +19,7 @@
     rowStatus,
     type InvocationRow,
   } from "./lib/invocation";
+  import { zelithRunFlags } from "./lib/invocation/options";
   import { buildTree, packageContents } from "./lib/model";
   import type { PaletteAction } from "./lib/palette";
   import { pages, type Page } from "./lib/pages";
@@ -70,7 +72,7 @@
   type Surface =
     | { kind: "workspace"; path: string }
     | { kind: "palette" }
-    | { kind: "run"; cmd: BazelCommand; pattern: string; flags: string };
+    | { kind: "run"; cmd: BazelCommand; pattern: string; flags: string; notice?: string };
   let surface = $state<Surface | null>(null);
 
   const canOpenPalette = $derived(
@@ -101,8 +103,17 @@
         : historyFilter.day === null || filteredInvocations.length > 0),
   );
 
-  function openRunDialog(cmd: BazelCommand, pattern: string, flags = "") {
-    surface = { kind: "run", cmd, pattern, flags };
+  function startWithZelithFlags(cmd: BazelCommand, pattern: string) {
+    session.start(cmd, pattern, zelithRunFlags(core?.besEndpoint ?? null));
+  }
+
+  function openRunDialog(
+    cmd: BazelCommand,
+    pattern: string,
+    flags = zelithRunFlags(core?.besEndpoint ?? null),
+    notice?: string,
+  ) {
+    surface = { kind: "run", cmd, pattern, flags, notice };
   }
 
   function openWorkspacePrompt(path = "") {
@@ -136,12 +147,17 @@
     }
   }
 
-  // A switch error belongs to the workspace it failed on: the next attempt or
-  // an actual workspace change clears it — unrelated state publishes do not.
+  // A workspace switch or loss clears workspace-scoped state and transient
+  // surfaces; an explicit workspace prompt keeps its path for the next attempt.
   const workspacePath = $derived(st?.workspace ?? null);
   $effect(() => {
     void workspacePath;
     switchError = null;
+    untrack(() => {
+      if (surface?.kind === "run" || surface?.kind === "palette") {
+        surface = null;
+      }
+    });
   });
 
   // A repeated ⌘O keeps the path already typed; explicit workspace picks
@@ -181,14 +197,6 @@
         break;
     }
   }
-
-  // Losing the workspace clears transient surfaces only; an explicit prompt
-  // keeps its chosen path for the next workspace.
-  $effect(() => {
-    if (st === null && (surface?.kind === "run" || surface?.kind === "palette")) {
-      surface = null;
-    }
-  });
 
   function onPaletteSelect(action: PaletteAction) {
     switch (action.kind) {
@@ -495,7 +503,7 @@
                       wsRoot={st.workspace}
                       canRun={canSend(view, selectedTarget)}
                       onselect={selectTarget}
-                      onrun={session.start}
+                      onrun={startWithZelithFlags}
                       onopenflags={openRunDialog}
                       ontab={session.setTargetTab}
                       onapply={session.applyTargetFlags}
@@ -518,7 +526,7 @@
                     {pkg}
                     canRun={canSend(view, pkg.pattern)}
                     onselect={selectTarget}
-                    onrun={session.start}
+                    onrun={startWithZelithFlags}
                     onopenflags={openRunDialog}
                   />
                 {/key}
@@ -550,8 +558,7 @@
                 {view}
                 reload={session.loadDetail}
                 onstop={session.stop}
-                onrerun={(cmd, pattern, flags) => session.start(cmd, pattern, flags)}
-                onopenflags={openRunDialog}
+                onrerun={openRunDialog}
                 onselecttarget={selectTarget}
                 ontab={session.setInvocationTab}
                 oncompare={session.setCompareTarget}
@@ -619,6 +626,7 @@
         cmd={surface.cmd}
         pattern={surface.pattern}
         flags={surface.flags}
+        notice={surface.notice}
         {targetIndex}
         canRun={(pattern) => canSend(view, pattern)}
         onrun={(cmd, pattern, flags) => session.start(cmd, pattern, flags)}

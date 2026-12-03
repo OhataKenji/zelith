@@ -77,10 +77,11 @@ fn spawn_bazel(
     let bazel = state.bazel.as_ref().ok_or("no bazel")?;
     let endpoint = receiver_endpoint(&state)?;
     let id = uuid::Uuid::new_v4().to_string();
+    let bes = matches!(output, Output::Pipes).then_some(endpoint);
     let mut command = Command::new(bazel);
     command
         .current_dir(workspace)
-        .args(argv(cmd, args, endpoint, &id));
+        .args(argv(cmd, args, bes, &id));
     let (child, capture) = spawn(
         &mut state,
         &mut command,
@@ -175,7 +176,7 @@ pub fn start(
 ) -> Result<String, String> {
     validate_cmd(cmd)?;
     validate_pattern(pattern)?;
-    let mut args = vec!["--color=yes".into(), "--curses=no".into(), pattern.into()];
+    let mut args = vec![pattern.into()];
     args.extend(parse_arguments(arguments)?);
     let log = crate::terminal::session_log().map_err(|e| e.to_string())?;
     // Its own process group: a stop reaches bazel and whatever it started.
@@ -1097,7 +1098,7 @@ mod tests {
                 .current_dir(ws)
                 .args(["--batch", "--nosystem_rc", "--nohome_rc"])
                 .arg(format!("--output_user_root={}", root.display()))
-                .args(argv(cmd, &[pattern.into()], &self.endpoint, id));
+                .args(argv(cmd, &[pattern.into()], Some(&self.endpoint), id));
             command
         }
     }
@@ -1611,10 +1612,7 @@ mod tests {
             "//a:\u{ad}b",
         ] {
             assert!(validate_pattern(pattern).is_ok(), "{pattern:?}");
-            assert_eq!(
-                argv("build", &[pattern.into()], "grpc://127.0.0.1:12345", "abc")[2],
-                pattern
-            );
+            assert_eq!(argv("build", &[pattern.into()], None, "abc")[2], pattern);
         }
     }
 
