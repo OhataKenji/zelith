@@ -2887,6 +2887,36 @@ test("Invocation active tab survives page navigation and resets on workspace swi
   assert.equal(h.view.invocationTab, "All");
 });
 
+test("Compare remembers a sibling invocation's baseline after its workspace opens", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [OTHER_RECORD]);
+  h.session.selectInvocation(OTHER_RECORD.id, OTHER);
+  assert.equal(h.view.invocationWorkspace, WS);
+  pendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: OTHER_RECORD });
+  await settle();
+  h.session.setCompareTarget(WS, OTHER_RECORD.id, "chosen-baseline");
+  assert.equal(h.view.compareTargetId, "chosen-baseline");
+
+  const workspaces = [wsEntry(WS), wsEntry(OTHER)];
+  const openedSibling = h.session.openWorkspace(OTHER, { include: ["//..."] });
+  lastPendingRequest(h, "open_workspace").reply.resolve({
+    workspace: OTHER,
+    state: coreState({ revision: 2, workspaces }),
+  });
+  await openedSibling;
+  const returned = h.session.openWorkspace(WS, { include: ["//..."] });
+  lastPendingRequest(h, "open_workspace").reply.resolve({
+    workspace: WS,
+    state: coreState({ revision: 3, workspaces }),
+  });
+  await returned;
+  await loadHistory(h, [OTHER_RECORD]);
+  h.session.selectInvocation(OTHER_RECORD.id, OTHER);
+  assert.equal(h.view.invocationWorkspace, OTHER);
+  assert.equal(h.view.compareTargetId, "chosen-baseline");
+});
+
 test("Compare baseline persists across tab, page, invocation, and workspace switches with LRU eviction", async () => {
   const h = harness(
     Promise.resolve(coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] })),

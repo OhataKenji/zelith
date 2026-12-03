@@ -303,6 +303,12 @@ function invocationWorkspace(state: SessionState): string | null {
   return (owner && wsEntry(state.core, owner)?.workspace) || state.workspace?.path || null;
 }
 
+function selectedCompareKey(state: SessionState): string | null {
+  const selection = state.invocationSelection;
+  const owner = selection?.owner ?? state.workspace?.path;
+  return selection && owner ? compareKey(owner, selection.id) : null;
+}
+
 /** Flat projection of session state consumed by the Svelte views. */
 export type SessionView = ReturnType<typeof sessionView>;
 
@@ -315,6 +321,7 @@ function sessionView(state: SessionState) {
   const selectedId = state.invocationSelection?.id ?? null;
   const selected = selectedId ? selectedRow(state, selectedId) : null;
   const detailWorkspace = invocationWorkspace(state);
+  const baselineKey = selectedCompareKey(state);
   const target = ws?.target ?? null;
   const saved = state.saved;
   return {
@@ -344,10 +351,7 @@ function sessionView(state: SessionState) {
     targetPhaseError: readError(target?.phase.state),
     modules: ws?.modules.state ?? null,
     invocationTab: ws?.invocationTab ?? "All",
-    compareTargetId:
-      detailWorkspace !== null && selectedId !== null
-        ? (state.compareTargets.get(compareKey(detailWorkspace, selectedId)) ?? null)
-        : null,
+    compareTargetId: baselineKey === null ? null : (state.compareTargets.get(baselineKey) ?? null),
     starting: state.startFeedback !== null,
     error: state.error,
     invocations: history,
@@ -902,7 +906,8 @@ export function createSession(
     ) {
       return;
     }
-    const key = compareKey(workspace, invocationId);
+    const key = selectedCompareKey(state);
+    if (key === null) return;
     const previous = state.compareTargets.get(key);
     state.compareTargets.delete(key);
     state.compareTargets.set(key, targetId);
