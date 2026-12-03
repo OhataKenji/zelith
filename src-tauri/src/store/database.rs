@@ -205,12 +205,12 @@ fn validate_sidecars(root: &Dir, exists: bool) -> Result<(), StoreError> {
     Ok(())
 }
 
-const RECORD_COLS: &str =
+pub(super) const RECORD_COLS: &str =
     "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path";
 const WORKSPACE_SCOPE: &str = "FROM invocation r JOIN workspace w ON w.id=r.workspace_id JOIN workspace current ON current.canonical_path=?1 WHERE (w.id=current.id OR w.repo_url=current.repo_url)";
-/// Number of recent records returned by [`list`], before any pinned records.
+/// Maximum saved invocation records returned by a History query.
 pub const LIST_LIMIT: usize = 100;
-fn row_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvocationRecord> {
+pub(super) fn row_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvocationRecord> {
     fn time(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<Option<u64>> {
         row.get::<_, Option<i64>>(column)?
             .map(|v| {
@@ -244,25 +244,26 @@ pub fn read_record(
         row_record,
     )?)
 }
-/// List the newest records and any pinned IDs in the same repository scope.
-pub fn list(
+
+pub(crate) fn persisted_ids<'a>(
     data: &Path,
     ws: &Path,
-    pinned_ids: &[String],
-) -> Result<Vec<InvocationRecord>, StoreError> {
-    let ws = workspace_path(ws)?;
+    ids: impl IntoIterator<Item = &'a str>,
+) -> Result<Vec<&'a str>, StoreError> {
     let store = Store::open(data)?;
-    let pinned_ids = serde_json::to_string(pinned_ids).expect("serialize pinned invocation IDs");
-    Ok(store
-        .conn
-        .prepare(&format!(
-            "WITH recent AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE} ORDER BY r.started_at_ms DESC,r.id LIMIT {LIST_LIMIT})
-             SELECT * FROM recent
-             UNION SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id IN (SELECT value FROM json_each(?2))
-             ORDER BY started_at_ms DESC,id"
-        ))?
-        .query_map(params![ws.as_os_str().as_bytes(), pinned_ids], row_record)?
-        .collect::<Result<_, _>>()?)
+    let mut statement = store.conn.prepare(
+        "SELECT EXISTS(SELECT 1 FROM invocation r JOIN workspace w ON w.id=r.workspace_id
+         WHERE r.id=?1 AND w.canonical_path=?2)",
+    )?;
+    let mut persisted = Vec::new();
+    for invocation_id in ids {
+        if statement.query_row(params![invocation_id, ws.as_os_str().as_bytes()], |row| {
+            row.get::<_, bool>(0)
+        })? {
+            persisted.push(invocation_id);
+        }
+    }
+    Ok(persisted)
 }
 
 pub fn frequent_workspaces(data: &Path) -> Result<Vec<PathBuf>, StoreError> {
@@ -386,9 +387,23 @@ fn attempt_dir(
 mod tests {
     use super::*;
     use crate::state::{Core, ProcessDiagnostic};
+    use crate::store::analytics::{Filter, list_history};
     use crate::store::events::test_support::Fixture;
     use std::fs;
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    fn fixture_filter() -> Filter {
+        Filter {
+            start: Some("1969-12-31".into()),
+            end: Some("1970-01-02".into()),
+            cmd: Some("*".into()),
+            ..Filter::default()
+        }
+    }
+
+    fn fixture_list(data: &Path, ws: &Path) -> Result<Vec<InvocationRecord>, StoreError> {
+        list_history(data, ws, &fixture_filter(), None).map(|(records, _)| records)
+    }
 
     #[test]
     fn frequent_workspaces_ranks_paths_within_the_latest_hundred_invocations() {
@@ -535,7 +550,7 @@ mod tests {
         let invocation_id = &f.stream.invocation_id;
         let other = f.root.join("other");
         fs::create_dir(&other).unwrap();
-        assert!(list(&f.data, &other, &[]).unwrap().is_empty());
+        assert!(fixture_list(&f.data, &other).unwrap().is_empty());
         assert_eq!(
             read_record(&f.data, &other, invocation_id)
                 .unwrap_err()
@@ -551,8 +566,8 @@ mod tests {
         let alias = f.root.join("alias");
         symlink(&f.ws, &alias).unwrap();
         assert_eq!(
-            list(&f.data, &alias, &[]).unwrap(),
-            list(&f.data, &f.ws, &[]).unwrap()
+            fixture_list(&f.data, &alias).unwrap(),
+            fixture_list(&f.data, &f.ws).unwrap()
         );
     }
     #[test]
@@ -577,7 +592,7 @@ mod tests {
         let f = Fixture::new();
         f.complete();
         fs::remove_dir_all(f.dir()).unwrap();
-        assert_eq!(list(&f.data, &f.ws, &[]).unwrap().len(), 1);
+        assert_eq!(fixture_list(&f.data, &f.ws).unwrap().len(), 1);
     }
     fn workspace_id(store: &Store, ws: &Path) -> String {
         store
@@ -590,7 +605,7 @@ mod tests {
             .unwrap()
     }
 
-    /// Fill the recent window so earlier records need a pin to resurface.
+    /// Fill the recent window so earlier records fall outside the limit.
     fn insert_recent_window(store: &Store, ws_ids: &[String]) -> Vec<String> {
         let ids: Vec<_> = (0..LIST_LIMIT).map(|i| format!("recent-{i}")).collect();
         for (i, id) in ids.iter().enumerate() {
@@ -623,7 +638,7 @@ mod tests {
     }
 
     #[test]
-    fn list_includes_pinned_records_older_than_its_recent_limit() {
+    fn list_never_extends_the_recent_limit_with_an_older_record() {
         let (f, sibling) = shared_repo_pair();
         let store = Store::open(&f.data).unwrap();
         let ids = [
@@ -632,28 +647,11 @@ mod tests {
         ];
         let recent_ids = insert_recent_window(&store, &ids);
         drop(store);
-        let recent = list(&f.data, &f.ws, &[]).unwrap();
+        let recent = fixture_list(&f.data, &f.ws).unwrap();
         assert!(recent.iter().map(|r| &r.id).eq(recent_ids.iter().rev()));
-
-        let selected_id = &f.stream.invocation_id;
-        let live_id = &sibling.stream.invocation_id;
-        let pinned = [
-            selected_id.clone(),
-            live_id.clone(),
-            recent_ids.last().unwrap().clone(),
-            live_id.clone(),
-        ];
-        let invocations = list(&f.data, &f.ws, &pinned).unwrap();
-        assert_eq!(&invocations[..LIST_LIMIT], recent.as_slice());
-        let mut expected = [selected_id, live_id];
-        expected.sort();
-        assert!(invocations[LIST_LIMIT..].iter().map(|r| &r.id).eq(expected));
+        assert!(read_record(&f.data, &f.ws, &f.stream.invocation_id).is_ok());
     }
 
-    /// A diagnostic whose record lands after the fact is retired by the
-    /// next history read: its id joins the store lookup only, so the aged
-    /// record is fetched for the check but never exposed unselected, and
-    /// later calls cannot resurrect the diagnostic.
     #[test]
     fn history_list_retires_a_diagnostic_once_its_record_is_persisted() {
         let (f, sibling) = shared_repo_pair();
@@ -667,21 +665,16 @@ mod tests {
         let recorded = f.stream.invocation_id.clone();
         cache_diagnostic(&core, &ws, &recorded);
 
-        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()));
+        let history =
+            crate::load_invocation_history(&core, &ws, &fixture_filter(), None, Ok(f.data.clone()));
         let saved = history.saved.unwrap();
         assert_eq!(saved.len(), LIST_LIMIT);
         assert!(saved.iter().all(|record| record.id.starts_with("recent-")));
         assert!(history.diagnostics.is_empty());
         assert!(core.state.lock().unwrap().diagnostics.is_empty());
 
-        // The selected pin still surfaces the same record.
         let history =
-            crate::load_invocation_history(&core, &ws, Some(recorded.clone()), Ok(f.data.clone()));
-        let saved = history.saved.unwrap();
-        assert!(saved.iter().any(|record| record.id == recorded));
-        assert!(history.diagnostics.is_empty());
-
-        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()));
+            crate::load_invocation_history(&core, &ws, &fixture_filter(), None, Ok(f.data.clone()));
         assert!(history.diagnostics.is_empty());
     }
 
@@ -696,7 +689,8 @@ mod tests {
         let sibling_id = sibling.stream.invocation_id.clone();
         cache_diagnostic(&core, &ws, &sibling_id);
 
-        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()));
+        let history =
+            crate::load_invocation_history(&core, &ws, &fixture_filter(), None, Ok(f.data.clone()));
         assert!(history.saved.is_ok());
         assert_eq!(history.diagnostics.len(), 1);
         assert_eq!(history.diagnostics[0].id, sibling_id);
@@ -705,6 +699,7 @@ mod tests {
         let history = crate::load_invocation_history(
             &core,
             &ws,
+            &fixture_filter(),
             None,
             Err("specific path error".to_string()),
         );
@@ -740,8 +735,8 @@ mod tests {
             .to_string_lossy()
             .into_owned();
 
-        let from_first = list(&f.data, &f.ws, &[]).unwrap();
-        let from_second = list(&f.data, &sibling.ws, &[]).unwrap();
+        let from_first = fixture_list(&f.data, &f.ws).unwrap();
+        let from_second = fixture_list(&f.data, &sibling.ws).unwrap();
         assert_eq!(from_first, from_second);
         assert_eq!(from_first.len(), 2);
         assert_eq!(
@@ -792,9 +787,11 @@ mod tests {
         other.complete();
         let other_id = other.stream.invocation_id.clone();
 
-        assert_eq!(
-            list(&f.data, &f.ws, std::slice::from_ref(&other_id)).unwrap(),
-            list(&f.data, &f.ws, &[]).unwrap(),
+        assert!(
+            !fixture_list(&f.data, &f.ws)
+                .unwrap()
+                .iter()
+                .any(|record| record.id == other_id)
         );
         assert_eq!(
             read_record(&f.data, &f.ws, &other_id).unwrap_err().kind,
@@ -816,8 +813,8 @@ mod tests {
         plain.complete();
         other_plain.complete();
 
-        assert_eq!(list(&f.data, &f.ws, &[]).unwrap().len(), 1);
-        let plain_list = list(&f.data, &plain.ws, &[]).unwrap();
+        assert_eq!(fixture_list(&f.data, &f.ws).unwrap().len(), 1);
+        let plain_list = fixture_list(&f.data, &plain.ws).unwrap();
         assert_eq!(plain_list.len(), 1);
         assert_eq!(plain_list[0].id, plain.stream.invocation_id);
         assert_eq!(
@@ -861,7 +858,7 @@ mod tests {
 
     fn read_history_repeatedly(f: &Fixture) {
         for _ in 0..10 {
-            assert_eq!(list(&f.data, &f.ws, &[]).unwrap().len(), 1);
+            assert_eq!(fixture_list(&f.data, &f.ws).unwrap().len(), 1);
         }
     }
 }

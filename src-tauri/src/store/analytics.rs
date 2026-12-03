@@ -1,7 +1,8 @@
 //! Read-only projections of Bazel invocation facts.
 //! Artifacts and live runner state never participate in counting or filtering.
-use super::{ErrorKind, Store, StoreError};
-use rusqlite::{Connection, named_params, params};
+use super::database::{RECORD_COLS, row_record};
+use super::{ErrorKind, InvocationRecord, LIST_LIMIT, Store, StoreError};
+use rusqlite::{Connection, OptionalExtension, named_params, params};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -20,6 +21,7 @@ pub struct Filter {
     pub pattern: Option<String>,
     pub workspace_id: Option<String>,
 }
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Day {
@@ -84,6 +86,9 @@ const SCOPE: &str = "workspace_id IN (
       AND (:selected_workspace IS NULL OR id=:selected_workspace)
 )";
 
+const MATCH_PATTERN: &str = "(:pattern IS NULL OR target_pattern=:pattern)";
+const DURATION: &str = "MAX(finished_at_ms - started_at_ms,0)";
+
 fn valid_day(conn: &Connection, day: &str) -> Result<(), StoreError> {
     if day.len() != 10
         || !day.bytes().enumerate().all(|(i, b)| {
@@ -137,56 +142,16 @@ pub fn refresh_timezone() {
 
 #[tracing::instrument(target = "zelith::operations", name = "analytics.query", skip_all)]
 pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, StoreError> {
-    use rusqlite::OptionalExtension;
-
     let ws = super::database::workspace_path(ws)?;
     let mut store = Store::open(data)?;
     let tx = store.conn.transaction()?;
     let today: String = tx.query_row("SELECT date('now','localtime')", [], |r| r.get(0))?;
-    let start = filter
-        .start
-        .get_or_insert(tx.query_row("SELECT date(?1,'-29 days')", [&today], |r| r.get(0))?)
-        .clone();
-    let end = filter.end.get_or_insert(today.clone()).clone();
-    valid_day(&tx, &start)?;
-    valid_day(&tx, &end)?;
-    let span: f64 = tx.query_row(
-        "SELECT julianday(?2)-julianday(?1)+1",
-        params![start, end],
-        |r| r.get(0),
-    )?;
-    // Reject oversized requests explicitly; never silently truncate their data.
-    if !(1.0..=366.0).contains(&span)
-        || filter.cmd.as_deref().is_some_and(|s| {
-            s != "*"
-                && (s.is_empty()
-                    || s.len() > 64
-                    || !s
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
-        })
-        || filter
-            .outcome
-            .as_deref()
-            .is_some_and(|s| !["ok", "failed", "interrupted", "unknown"].contains(&s))
-        // Matches the target-pattern fact limit in store::events.
-        || filter.pattern.as_deref().is_some_and(|s| s.len() > 64 * 1024)
-    {
-        return Err(super::fail(ErrorKind::Invalid));
-    }
-    let ws_id: Option<String> = tx
-        .query_row(
-            "SELECT id FROM workspace WHERE canonical_path=?1",
-            [ws.as_os_str().as_encoded_bytes()],
-            |r| r.get(0),
-        )
-        .optional()?;
+    let (start, end) = filter_dates(&tx, &filter, &today)?;
+    filter.start = Some(start.clone());
+    filter.end = Some(end.clone());
+    let ws_id = workspace_id(&tx, &ws)?;
     let workspaces = workspace_candidates(&tx, ws_id.as_ref())?;
-    if let Some(selected) = &filter.workspace_id
-        && !workspaces.iter().any(|workspace| &workspace.id == selected)
-    {
-        return Err(super::fail(ErrorKind::Invalid));
-    }
+    validate_workspace(&filter, &workspaces)?;
     let days: Vec<Day> = tx
         .prepare(
             "WITH RECURSIVE calendar(day) AS (
@@ -221,6 +186,108 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
         patterns,
         workspaces,
     })
+}
+
+fn workspace_id(conn: &Connection, ws: &Path) -> Result<Option<String>, StoreError> {
+    Ok(conn
+        .query_row(
+            "SELECT id FROM workspace WHERE canonical_path=?1",
+            [ws.as_os_str().as_encoded_bytes()],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
+fn filter_dates(
+    conn: &Connection,
+    filter: &Filter,
+    today: &str,
+) -> Result<(String, String), StoreError> {
+    let start = match &filter.start {
+        Some(start) => start.clone(),
+        None => conn.query_row("SELECT date(?1,'-29 days')", [today], |r| r.get(0))?,
+    };
+    let end = filter.end.clone().unwrap_or_else(|| today.to_owned());
+    valid_day(conn, &start)?;
+    valid_day(conn, &end)?;
+    let span: f64 = conn.query_row(
+        "SELECT julianday(?2)-julianday(?1)+1",
+        params![start, end],
+        |r| r.get(0),
+    )?;
+    if !(1.0..=366.0).contains(&span)
+        || filter.cmd.as_deref().is_some_and(|s| {
+            s != "*"
+                && (s.is_empty()
+                    || s.len() > 64
+                    || !s
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+        })
+        || filter
+            .outcome
+            .as_deref()
+            .is_some_and(|s| !["ok", "failed", "interrupted", "unknown"].contains(&s))
+        // Matches the target-pattern fact limit in store::events.
+        || filter.pattern.as_deref().is_some_and(|s| s.len() > 64 * 1024)
+    {
+        return Err(super::fail(ErrorKind::Invalid));
+    }
+    Ok((start, end))
+}
+
+fn validate_workspace(filter: &Filter, workspaces: &[Workspace]) -> Result<(), StoreError> {
+    if let Some(selected) = &filter.workspace_id
+        && !workspaces.iter().any(|workspace| &workspace.id == selected)
+    {
+        return Err(super::fail(ErrorKind::Invalid));
+    }
+    Ok(())
+}
+
+pub fn list_history(
+    data: &Path,
+    ws: &Path,
+    filter: &Filter,
+    day: Option<&str>,
+) -> Result<(Vec<InvocationRecord>, Vec<Workspace>), StoreError> {
+    let ws = super::database::workspace_path(ws)?;
+    let mut store = Store::open(data)?;
+    let tx = store.conn.transaction()?;
+    let today: String = tx.query_row("SELECT date('now','localtime')", [], |r| r.get(0))?;
+    let (start, end) = filter_dates(&tx, filter, &today)?;
+    let ws_id = workspace_id(&tx, &ws)?;
+    let workspaces = workspace_candidates(&tx, ws_id.as_ref())?;
+    validate_workspace(filter, &workspaces)?;
+    let (start, end, order) = match day {
+        Some(day) => {
+            valid_day(&tx, day)?;
+            (
+                start.as_str().max(day),
+                end.as_str().min(day),
+                format!("{DURATION} DESC,"),
+            )
+        }
+        None => (start.as_str(), end.as_str(), String::new()),
+    };
+    let (from, until) = bounds(&tx, start, end)?;
+    let records = tx
+        .prepare(&format!(
+            "SELECT {RECORD_COLS} FROM invocation r JOIN workspace w ON w.id=r.workspace_id
+             WHERE {SCOPE} AND {MATCH} AND {MATCH_PATTERN}
+             ORDER BY {order} r.started_at_ms DESC,r.id LIMIT {LIST_LIMIT}"
+        ))?
+        .query_map(
+            named_params! {
+                ":workspace":ws_id, ":start":from, ":end":until,
+                ":first_day":start, ":last_day":end,
+                ":cmd":filter.cmd, ":outcome":filter.outcome,
+                ":pattern":filter.pattern, ":selected_workspace":filter.workspace_id,
+            },
+            row_record,
+        )?
+        .collect::<Result<_, _>>()?;
+    Ok((records, workspaces))
 }
 
 fn workspace_candidates(
@@ -293,7 +360,7 @@ fn aggregate(
     let mut statement = tx.prepare(&format!(
         "SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,workspace_id,COUNT(*)
          FROM invocation WHERE {SCOPE} AND {MATCH}
-             AND (:pattern IS NULL OR target_pattern=:pattern)
+             AND {MATCH_PATTERN}
          GROUP BY day,workspace_id ORDER BY day,workspace_id"
     ))?;
     let rows = statement.query_map(
@@ -359,10 +426,10 @@ fn days_sql() -> String {
     format!(
         "WITH matched AS MATERIALIZED (
             SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,exit_code,
-                MAX(finished_at_ms - started_at_ms,0) AS ms,
+                {DURATION} AS ms,
                 spawn_cache_hits,spawn_total,analysis_ms,execution_ms
             FROM invocation WHERE {SCOPE} AND {MATCH}
-                AND (:pattern IS NULL OR target_pattern=:pattern)
+                AND {MATCH_PATTERN}
         ),
         daily AS (
             SELECT day,COUNT(*) AS count,
@@ -402,7 +469,7 @@ fn patterns_sql() -> String {
     format!(
         "WITH matched AS MATERIALIZED (
             SELECT target_pattern AS pattern,
-                MAX(finished_at_ms - started_at_ms,0) AS ms
+                {DURATION} AS ms
             FROM invocation WHERE {SCOPE} AND {MATCH}
                 AND target_pattern<>''
         ),
@@ -597,6 +664,60 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.root);
         }
+    }
+
+    #[test]
+    fn history_filters_before_limiting_and_returns_the_longest_chart_day_matches() {
+        let f = Fixture::new();
+        let start = f.noon_ms();
+        let filter = Filter {
+            cmd: Some("build".into()),
+            outcome: Some("failed".into()),
+            pattern: Some("//:wanted".into()),
+            workspace_id: Some(f.ws_id(&f.ws)),
+            ..f.filter()
+        };
+        let count = LIST_LIMIT + 5;
+        let mut matching = Vec::new();
+        for i in 0..count as i64 {
+            let began = start - i;
+            matching.push(f.insert_ms(&f.ws, began, Some(start), Some(1), "//:wanted"));
+            f.insert_ms(&f.ws, start + i, Some(start + 1000), Some(1), "//:other");
+        }
+        f.insert_ms(
+            &f.ws,
+            start + 86_400_000,
+            Some(start + 86_401_000),
+            Some(1),
+            "//:wanted",
+        );
+        f.insert_ms(&f.ws, start, Some(start + 1000), Some(0), "//:wanted");
+        f.insert_at(
+            "2026-03-08 12:00:00",
+            "test",
+            Some(1),
+            "//:wanted",
+            Some("2026-03-08 12:01:00"),
+        );
+
+        let counts = f.query(filter.clone());
+        assert_eq!(
+            counts
+                .days
+                .iter()
+                .find(|day| day.day == "2026-03-08")
+                .unwrap()
+                .count,
+            count as i64
+        );
+        let (records, _) = list_history(&f.data, &f.ws, &filter, Some("2026-03-08")).unwrap();
+        assert_eq!(records.len(), LIST_LIMIT);
+        assert!(
+            records
+                .iter()
+                .map(|record| &record.id)
+                .eq(matching.iter().rev().take(LIST_LIMIT))
+        );
     }
 
     #[test]

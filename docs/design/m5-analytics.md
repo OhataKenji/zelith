@@ -19,13 +19,13 @@ flowchart LR
 
 ## 表示と操作
 
-- filterは期間(既定30日、1〜366日)、cmd(既定は`build`/`test`/`run`、`*`で全command)、outcome(ok/failed/interrupted/unknown)、target pattern列(完全一致)。
+- AnalyticsとHistoryは期間(既定30日、1〜366日)、workspace、cmd(既定は`build`/`test`/`run`、`*`で全command)、outcome(ok/failed/interrupted/unknown)、target pattern列(完全一致)のfilterを共有する。どちらの画面で変更しても両方に反映する。
 - 画面見出しは「Analytics」、グラフ見出しは「Invocations」「Total duration」「Duration」「Target patterns」とする。
 - Invocationsは日別件数をok/failed/interrupted/unknownの積み上げ棒で表示する。
 - Total durationは日別の合計実行時間、Durationは日別のp50/p95所要時間を表示する。
 - Target patternsはtarget_pattern列別の合計時間ランキング(上位10)を一覧にする。複数patternは結合した列全体で集計し、行の選択でpattern列フィルタを切り替える。
 - SVGで日付と値の軸、期間を表示する。当日は「集計途中」と示す。
-- グラフの日付を選ぶと、Historyでその日の保存済み実行を所要時間の長い順に表示する。グラフのcmd、workspace、outcome、target pattern列を引き継ぐ。対象はHistoryが読み込んだ直近の記録に限る。日付を解除するとworkspace、outcome、target pattern列の絞り込みも解除する。cmdはHistoryで個別に変更できる。
+- グラフの日付を選ぶと、Historyで共有filterとその日付に一致する保存済み実行をSQLiteから最大100件取得し、所要時間の長い順に表示する。日付を解除しても共有filterは維持する。共有filterを変更すると日付の指定は解除する。通常のHistoryは新しい実行から最大100件表示する。
 - zoom、crosshair、範囲選択、chartライブラリは追加しない。
 
 ## 集計ルール

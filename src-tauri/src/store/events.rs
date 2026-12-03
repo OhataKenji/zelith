@@ -745,7 +745,7 @@ pub(crate) mod test_support {
 mod tests {
     use super::test_support::Fixture;
     use super::*;
-    use crate::store::{artifact, list, read_record};
+    use crate::store::{artifact, read_record};
 
     #[test]
     fn query_started_with_an_explicit_mismatched_uuid_is_rejected() {
@@ -910,9 +910,14 @@ mod tests {
             ..Default::default()
         };
         receipt.append(&f.ordered(1, progress)).unwrap();
-        assert!(list(&f.data, &f.ws, &[]).unwrap().is_empty());
+        assert_eq!(
+            read_record(&f.data, &f.ws, &f.stream.invocation_id)
+                .unwrap_err()
+                .kind,
+            ErrorKind::Missing
+        );
         receipt.append(&f.ordered(2, f.started())).unwrap();
-        assert_eq!(list(&f.data, &f.ws, &[]).unwrap().len(), 1);
+        assert!(read_record(&f.data, &f.ws, &f.stream.invocation_id).is_ok());
         receipt.append(&f.ordered(3, f.finished())).unwrap();
         let ack = receipt.finish().unwrap();
         assert_eq!((ack.first, ack.last), (1, 3));

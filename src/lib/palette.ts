@@ -165,8 +165,7 @@ export function paletteItems(input: PaletteInput): PaletteItem[] {
     invocationItem,
   );
 
-  // An RFC 4122 UUID that history does not know yet becomes a direct lookup;
-  // the session pins it through list_invocations(selectedId).
+  // An RFC 4122 UUID outside the current list can still open its detail.
   if (uuid !== null && !input.invocations.some((row) => row.record.id.toLowerCase() === uuid)) {
     invocationItems.push({
       id: `invocation:${uuid}`,

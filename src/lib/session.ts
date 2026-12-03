@@ -1,13 +1,10 @@
 import { COMMANDS } from "./commands.ts";
 import {
-  DEFAULT_HISTORY_FILTER,
-  filterInvocations,
-  nextHistorySelection,
-  matchesHistoryFilter,
-  type HistoryFilter,
-  type InvocationRow,
-  type InvocationTab,
-} from "./invocation.ts";
+  DEFAULT_INVOCATION_FILTER,
+  type AnalyticsFilter,
+  type DailyAnalytics,
+} from "./analytics.ts";
+import type { InvocationRow, InvocationTab } from "./invocation.ts";
 import { createModules } from "./modules.ts";
 import type { Page } from "./pages.ts";
 import { targetError } from "./target.ts";
@@ -77,7 +74,8 @@ interface Workspace {
   modules: ReturnType<typeof createModules>;
   /** Active sub-tab in InvocationView; workspace-scoped, resets on workspace switch. */
   invocationTab: InvocationTab;
-  historyFilter: HistoryFilter;
+  criteria: { filter: AnalyticsFilter; day: string | null };
+  historyWorkspaces: DailyAnalytics["workspaces"];
   history: InvocationRecord[];
   historyError: string | null;
   historyRead: "idle" | "reading" | "queued";
@@ -168,7 +166,7 @@ function matchesOwner(record: InvocationRecord, execution: OwnedInvocation): boo
 }
 
 function visibleExecution(state: SessionState, id: string): OwnedInvocation | undefined {
-  return invocationRows(state).find((row) => row.record.id === id)?.execution;
+  return selectedRow(state, id)?.execution;
 }
 
 function selectedInvocationId(state: SessionState): string | null {
@@ -178,12 +176,10 @@ function selectedInvocationId(state: SessionState): string | null {
 function savedEligible(state: SessionState): boolean {
   const id = selectedInvocationId(state);
   if (id === null || state.core === null || state.workspace === null) return false;
-  const row = invocationRows(state).find((entry) => entry.record.id === id);
-  return !!(
-    row &&
-    !row.execution?.console &&
-    !row.diagnostic &&
-    state.workspace.history.includes(row.record)
+  const row = selectedRow(state, id);
+  return (
+    !row?.diagnostic &&
+    (!row?.execution || (!row.execution.console && row.execution !== row.record))
   );
 }
 
@@ -196,6 +192,13 @@ function sameSelection(left: ExplorerSelection, right: ExplorerSelection): boole
   if (left?.kind === "target" && right?.kind === "target") return left.label === right.label;
   if (left?.kind === "package" && right?.kind === "package") return left.path === right.path;
   return left === null && right === null;
+}
+
+function historyRows(state: SessionState): InvocationRow[] {
+  return (state.workspace?.history ?? []).map((record) => ({
+    record,
+    execution: state.core?.invocations.find((entry) => matchesOwner(record, entry)),
+  }));
 }
 
 /** Live executions in the current repository, even before BEP registration. */
@@ -251,8 +254,8 @@ function addDiagnosticRows(ws: Workspace, rows: Map<string, InvocationRow>) {
   }
 }
 
-/** The single row projection shared by the view, first-row claiming, and
- * saved-reader eligibility. Pinned live executions keep the head — their
+/** Palette and detail projection, including rows outside the SQL list.
+ * Live executions keep the head — their
  * local start time can differ from the timestamp a record later reports —
  * and the rest sort newest first with undated rows last. A saved record
  * replaces its pinned row only when the execution owns it; a diagnostic
@@ -278,6 +281,15 @@ function invocationRows(state: SessionState): InvocationRow[] {
   ];
 }
 
+function selectedRow(state: SessionState, id: string): InvocationRow | null {
+  const saved = state.workspace?.criteria.day ? historyRows(state) : [];
+  const row =
+    saved.find((entry) => entry.record.id === id) ??
+    invocationRows(state).find((entry) => entry.record.id === id);
+  const record = state.saved.state.value?.record;
+  return row ?? (record?.id === id ? { record } : null);
+}
+
 /** Flat projection of session state consumed by the Svelte views. */
 export type SessionView = ReturnType<typeof sessionView>;
 
@@ -287,7 +299,9 @@ function sessionView(state: SessionState) {
   const ws = state.workspace;
   const history = ws?.history ?? [];
   const rows = invocationRows(state);
-  const selected = rows.find((row) => row.record.id === state.selectedInvocationId);
+  const selected = state.selectedInvocationId
+    ? selectedRow(state, state.selectedInvocationId)
+    : null;
   const target = ws?.target ?? null;
   const saved = state.saved;
   return {
@@ -300,7 +314,10 @@ function sessionView(state: SessionState) {
     workspaceInfoLoading: ws?.info.state.phase === "loading",
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
-    historyFilter: ws?.historyFilter ?? DEFAULT_HISTORY_FILTER,
+    historyRows: historyRows(state),
+    filter: ws?.criteria.filter ?? DEFAULT_INVOCATION_FILTER,
+    historyDay: ws?.criteria.day ?? null,
+    historyWorkspaces: ws?.historyWorkspaces ?? [],
     snapshot: ws?.snapshot ?? null,
     snapshotLoading: ws !== null && ws.refresh !== null,
     snapshotError: ws?.snapshotError ?? null,
@@ -588,37 +605,42 @@ export function createSession(
     return true;
   }
 
-  function reconcileHistorySelection(keepLookup = true): boolean {
+  function reconcileHistorySelection(): boolean {
     const ws = state.workspace;
-    if (!ws || state.page !== "history") return false;
-    const rows = invocationRows(state);
-    return setHistorySelection(
-      ws,
-      nextHistorySelection(rows, ws.historyFilter, state.selectedInvocationId, keepLookup),
-    );
+    if (!ws || state.page !== "history" || state.selectedInvocationId !== null) return false;
+    return setHistorySelection(ws, ws.history[0]?.id ?? null);
   }
 
-  function openHistoryDay(filter: HistoryFilter) {
+  function changeHistoryCriteria(ws: Workspace, criteria: Workspace["criteria"]) {
+    ws.criteria = criteria;
+    ws.history = [];
+    ws.historyError = null;
+    setHistorySelection(ws, null);
+    requestHistory();
+    publish();
+  }
+
+  function openHistoryDay(day: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    ws.historyFilter = filter;
     state.page = "history";
     state.startFeedback = null;
-    setHistorySelection(ws, filterInvocations(invocationRows(state), filter)[0]?.record.id ?? null);
-    publish();
-    ensureSaved(true);
+    changeHistoryCriteria(ws, { ...ws.criteria, day });
   }
 
-  function setHistoryFilter(filter: HistoryFilter) {
+  function clearHistoryDay() {
+    const ws = state.workspace;
+    if (disposed || !ws || ws.criteria.day === null) return;
+    changeHistoryCriteria(ws, { ...ws.criteria, day: null });
+  }
+
+  function setInvocationFilter(patch: Partial<AnalyticsFilter>) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    ws.historyFilter = filter;
-    reconcileHistorySelection(false);
-    publish();
-    ensureSaved();
+    changeHistoryCriteria(ws, { filter: { ...ws.criteria.filter, ...patch }, day: null });
   }
 
-  function acceptHistory(ws: Workspace, result: InvocationHistory, selectedId: string | null) {
+  function acceptHistory(ws: Workspace, result: InvocationHistory) {
     const wasEligible = savedEligible(state);
     if ("Err" in result.saved) {
       // A store failure keeps the last good saved history; this workspace's
@@ -632,11 +654,6 @@ export function createSession(
     const records = result.saved.Ok;
     const id = state.selectedInvocationId;
     const next = records.find((record) => record.id === id);
-    // Retry with the new selection pinned before replacing its history row.
-    if (id !== null && id !== selectedId && next === undefined) {
-      ws.historyRead = "queued";
-      return;
-    }
     const previous = ws.history.find((record) => record.id === id);
     const changed = JSON.stringify(previous ?? null) !== JSON.stringify(next ?? null);
     const detail = state.saved.state;
@@ -653,6 +670,7 @@ export function createSession(
       (detail.phase === "loading" && detail.value === null);
     ws.diagnostics = result.diagnostics;
     ws.history = records;
+    ws.historyWorkspaces = result.workspaces;
     ws.historyError = null;
     const selectionChanged = reconcileHistorySelection();
     if (
@@ -673,17 +691,17 @@ export function createSession(
   async function readHistory(ws: Workspace) {
     ws.historyRead = "reading";
     ws.historyError = null;
-    const selectedId = state.selectedInvocationId;
+    const criteria = ws.criteria;
     publish();
     const current = () => !disposed && state.workspace === ws;
     try {
       const result = await transport.invoke<InvocationHistory>(COMMANDS.listInvocations, {
         workspace: ws.path,
-        selectedId,
+        ...criteria,
       });
-      if (current()) acceptHistory(ws, result, selectedId);
+      if (current() && ws.criteria === criteria) acceptHistory(ws, result);
     } catch (error) {
-      if (current()) ws.historyError = String(error);
+      if (current() && ws.criteria === criteria) ws.historyError = String(error);
     } finally {
       if (current()) finishHistory(ws);
     }
@@ -786,7 +804,8 @@ export function createSession(
       targetFlags: "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       invocationTab: "All",
-      historyFilter: DEFAULT_HISTORY_FILTER,
+      criteria: { filter: DEFAULT_INVOCATION_FILTER, day: null },
+      historyWorkspaces: [],
       history: [],
       historyError: null,
       historyRead: "idle",
@@ -801,46 +820,15 @@ export function createSession(
     if (state.page === "workspace") loadWorkspaceInfo();
   }
 
-  function revealInvocation(
-    ws: Workspace,
-    row: InvocationRow | undefined,
-    launchedCommand?: BazelCommand,
-  ) {
-    const filter = ws.historyFilter;
-    const matchesLaunch =
-      launchedCommand !== undefined &&
-      filter.day === null &&
-      filter.status !== "failed" &&
-      (typeof filter.commands !== "object" || filter.commands.exact === launchedCommand);
-    if (
-      (row && matchesHistoryFilter(row, filter)) ||
-      (matchesLaunch && (!row || filter.status === "running"))
-    )
-      return;
-    ws.historyFilter = launchedCommand
-      ? DEFAULT_HISTORY_FILTER
-      : { status: "all", commands: "all", day: null };
-  }
-
-  function openInvocation(id: string, launchedCommand?: BazelCommand) {
+  function openInvocation(id: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    const rows = invocationRows(state);
-    const row = rows.find((entry) => entry.record.id === id);
-    revealInvocation(ws, row, launchedCommand);
     const previousId = selectedInvocationId(state);
     state.page = "history";
     state.startFeedback = null;
-    const selected =
-      launchedCommand && ws.historyFilter.status === "running"
-        ? nextHistorySelection(rows, ws.historyFilter, id, false)
-        : id;
-    if (!setHistorySelection(ws, selected) && previousId !== selected) state.saved = savedReader();
+    if (!setHistorySelection(ws, id) && previousId !== id) state.saved = savedReader();
     publish();
     ensureSaved(true);
-    // Explicit lookup may pin a saved record beyond the current window.
-    if (!launchedCommand && !row?.execution && !ws.history.some((record) => record.id === id))
-      requestHistory();
   }
 
   function selectInvocation(id: string) {
@@ -998,7 +986,7 @@ export function createSession(
       const result = await dispatchStart(ws.path, cmd, pattern, argumentsText);
       if (!result) return;
       applyState(result.state);
-      if (state.startFeedback === token) openInvocation(result.id, cmd);
+      if (state.startFeedback === token) openInvocation(result.id);
     } catch (error) {
       if (disposed) return;
       if (state.startFeedback === token) state.startFeedback = null;
@@ -1148,8 +1136,9 @@ export function createSession(
     selectModule: (key: string | null) => state.workspace?.modules.select(key),
     explainModule: () => state.workspace?.modules.explain(),
     selectInvocation,
-    setHistoryFilter,
+    setInvocationFilter,
     openHistoryDay,
+    clearHistoryDay,
     setInvocationTab,
     setCompareTarget,
     showPage,

@@ -391,9 +391,10 @@ mod tests {
     fn observed_receiver(fixture: &Fixture, seen: Arc<Mutex<Vec<Option<i32>>>>) -> Receiver {
         let data = fixture.data.clone();
         let workspace = fixture.ws.clone();
+        let id = fixture.stream.invocation_id.clone();
         let notify = Arc::new(move || {
-            let invocations = store::list(&data, &workspace, &[]).unwrap();
-            seen.lock().unwrap().push(invocations[0].exit_code);
+            let record = store::read_record(&data, &workspace, &id).unwrap();
+            seen.lock().unwrap().push(record.exit_code);
         });
         Receiver::new(fixture.data.clone(), notify)
     }
@@ -445,9 +446,9 @@ mod tests {
             .unwrap();
         let (_stream, range) = stream.finish().await.unwrap();
         assert_eq!((range.first, range.last), (1, 2));
-        let invocations = store::list(&fixture.data, &fixture.ws, &[]).unwrap();
-        assert_eq!(invocations.len(), 1);
-        assert_eq!(invocations[0].id, fixture.stream.invocation_id);
+        let record =
+            store::read_record(&fixture.data, &fixture.ws, &fixture.stream.invocation_id).unwrap();
+        assert_eq!(record.id, fixture.stream.invocation_id);
     }
 
     #[tokio::test]

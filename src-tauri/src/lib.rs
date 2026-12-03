@@ -26,9 +26,10 @@ mod workspace;
 // Public boundaries used by external clients and integration tests.
 pub use bes::serve as serve_build_events;
 pub use protocol::{bep as build_event_protocol, bes as build_event_service_protocol};
+pub use store::analytics::{Filter as InvocationFilter, list_history as list_invocation_records};
 pub use store::{
     ErrorKind, InvocationRecord, StoreError, artifact as open_invocation_artifact,
-    list as list_invocation_records, read_record as read_invocation_record,
+    read_record as read_invocation_record,
 };
 
 use detail::InvocationDetail;
@@ -352,101 +353,77 @@ async fn read_console(
 struct InvocationHistory {
     saved: Result<Vec<InvocationRecord>, String>,
     diagnostics: Vec<state::ProcessDiagnostic>,
+    workspaces: Vec<store::analytics::Workspace>,
 }
 
-/// Recent history plus live and selected records within the workspace's
-/// scope, and its local diagnostics — returned even while a live entry
-/// still owns the process, since a history read may precede the release
-/// event; the projection alone resolves precedence — all validated
-/// against the registered workspace.
+/// Matching saved records, scoped to the registered workspace's repository.
 #[tauri::command]
 #[tracing::instrument(target = "zelith::operations", name = "invocations.list", skip_all)]
 async fn list_invocations(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
     workspace: String,
-    selected_id: Option<String>,
+    filter: store::analytics::Filter,
+    day: Option<String>,
 ) -> Result<InvocationHistory, String> {
     let ws = registered_workspace(&core, &workspace)?;
     let core = core.inner().clone();
     let data = app.path().app_data_dir().map_err(|error| error.to_string());
     tauri::async_runtime::spawn_blocking(move || {
-        load_invocation_history(&core, &ws, selected_id, data)
+        load_invocation_history(&core, &ws, &filter, day.as_deref(), data)
     })
     .await
     .map_err(|_| "history list worker failed".to_string())
 }
 
-/// The synchronous history read run inside the worker: snapshot the live
-/// and selected pins plus this workspace's diagnostic ids under the state
-/// lock, read the store without it, then lock again to retire diagnostics
-/// whose record was fetched and scope the reply. Diagnostic ids are
-/// lookup-only pins — they can pull an off-window record back for the
-/// retirement check but are never exposed as history rows themselves.
 fn load_invocation_history(
     core: &Core,
     ws: &Path,
-    selected_id: Option<String>,
+    filter: &store::analytics::Filter,
+    day: Option<&str>,
     data: Result<PathBuf, String>,
 ) -> InvocationHistory {
-    let (visible_pins, lookup_pins) = {
+    let result = data.and_then(|data| {
+        let result = store::analytics::list_history(&data, ws, filter, day)
+            .map_err(|error| error.to_string())?;
+        retire_persisted_diagnostics(core, &data, ws);
+        Ok(result)
+    });
+    let diagnostics = {
         let state = core.state.lock().expect("application state lock poisoned");
-        let mut visible_pins = state.invocations.keys().cloned().collect::<Vec<_>>();
-        visible_pins.extend(selected_id);
-        let mut lookup_pins = visible_pins.clone();
-        lookup_pins.extend(
-            state
-                .diagnostics
-                .iter()
-                .filter(|diagnostic| Path::new(&diagnostic.workspace) == ws)
-                .map(|diagnostic| diagnostic.id.clone()),
-        );
-        (visible_pins, lookup_pins)
+        state.diagnostics_for(ws)
     };
-    let mut saved =
-        data.and_then(|dir| store::list(&dir, ws, &lookup_pins).map_err(|error| error.to_string()));
-    let mut state = core.state.lock().expect("application state lock poisoned");
-    settle_invocation_history(&mut state, &mut saved, &visible_pins);
+    let (saved, workspaces) = match result {
+        Ok((records, workspaces)) => (Ok(records), workspaces),
+        Err(error) => (Err(error), Vec::new()),
+    };
     InvocationHistory {
         saved,
-        diagnostics: state.diagnostics_for(ws),
+        diagnostics,
+        workspaces,
     }
 }
 
-/// Whether the fetched records hold this workspace's own record for the
-/// diagnostic's invocation id.
-fn owns_diagnostic_record(
-    records: &[InvocationRecord],
-    diagnostic: &state::ProcessDiagnostic,
-) -> bool {
-    records.iter().any(|record| {
-        record.id == diagnostic.id
-            && record.workspace.as_deref() == Some(diagnostic.workspace.as_str())
-    })
-}
-
-/// With the store read done: a fetched record owned by this workspace
-/// retires its diagnostic — only on success — and records beyond the
-/// recent window stay in the reply only for visible live or selected pins.
-fn settle_invocation_history(
-    state: &mut state::CoreState,
-    saved: &mut Result<Vec<InvocationRecord>, String>,
-    visible_pins: &[String],
-) {
-    let Ok(records) = saved else {
+fn retire_persisted_diagnostics(core: &Core, data: &Path, ws: &Path) {
+    let diagnostics = core
+        .state
+        .lock()
+        .expect("application state lock poisoned")
+        .diagnostics_for(ws);
+    if diagnostics.is_empty() {
+        return;
+    }
+    let ids = diagnostics.iter().map(|diagnostic| diagnostic.id.as_str());
+    let Ok(stored) = store::persisted_ids(data, ws, ids) else {
         return;
     };
-    state
+    core.state
+        .lock()
+        .expect("application state lock poisoned")
         .diagnostics
-        .retain(|diagnostic| !owns_diagnostic_record(records, diagnostic));
-    if records.len() > store::LIST_LIMIT {
-        let extras = records.split_off(store::LIST_LIMIT);
-        records.extend(
-            extras
-                .into_iter()
-                .filter(|record| visible_pins.contains(&record.id)),
-        );
-    }
+        .retain(|diagnostic| {
+            Path::new(&diagnostic.workspace) != ws || !stored.contains(&diagnostic.id.as_str())
+        });
 }
 
 /// Aggregate only a registered workspace; caller cannot name a DB or root.

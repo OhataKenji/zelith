@@ -531,14 +531,18 @@ export function installPreview() {
       }
       throw new Error("Unknown target read step");
     },
-    list_invocations: (payload) => ({
-      saved: {
-        Ok: structuredClone(
-          records.filter((inv) => inv.workspace === String(payload?.workspace ?? "")),
-        ),
-      },
-      diagnostics: [],
-    }),
+    list_invocations: (payload) => {
+      const workspace = String(payload?.workspace ?? "");
+      const rows = records.filter((inv) => inv.workspace === workspace);
+      return {
+        saved: { Ok: payload?.day ? [] : structuredClone(rows) },
+        diagnostics: [],
+        workspaces:
+          rows.length || analyticsSamples.some((inv) => inv.workspace === workspace)
+            ? [{ id: workspace, path: workspace }]
+            : [],
+      };
+    },
     read_console: (payload) =>
       readConsole(
         String(payload?.workspace ?? ""),

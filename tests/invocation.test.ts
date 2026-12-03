@@ -1,15 +1,9 @@
 import { test } from "node:test";
-import type { DailyAnalytics } from "../src/lib/analytics.ts";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_HISTORY_FILTER,
-  filterInvocations,
-  historyEmptyMessage,
-  historyForAnalyticsDay,
   invocationStatus,
   isCoreCommand,
-  localDay,
-  matchesHistoryFilter,
+  rowStatus,
   sectionData,
   sectionMessage,
   sectionNoticeTone,
@@ -81,7 +75,7 @@ test("a rejected local process is a failure without claiming a BEP build result"
   assert.equal(invocationStatus(run, undefined, null).kind, "unknown");
 });
 
-test("History filters distinguish process failures, running owners and saved results", () => {
+test("History rows distinguish process failures, running owners and saved results", () => {
   const record = owned();
   const diagnostic = { ...record, processExitCode: 9, output: "Another command is running." };
   const rows = [
@@ -94,91 +88,18 @@ test("History filters distinguish process failures, running owners and saved res
     { record: { ...RECORD, exitCode: 8 } },
   ];
   assert.deepEqual(
-    rows.filter((row) => matchesHistoryFilter(row, DEFAULT_HISTORY_FILTER)),
-    rows,
-  );
-  assert.deepEqual(
-    rows.filter((row) =>
-      matchesHistoryFilter(row, { ...DEFAULT_HISTORY_FILTER, status: "failed" }),
-    ),
-    [rows[0], rows[4]],
-  );
-  assert.deepEqual(
-    rows.filter((row) =>
-      matchesHistoryFilter(row, { ...DEFAULT_HISTORY_FILTER, status: "running" }),
-    ),
-    [rows[2], rows[3]],
+    rows.map((row) => rowStatus(row).kind),
+    ["failed", "unknown", "running", "stopping", "failed", "succeeded", "interrupted"],
   );
 });
 
-test("History default filter keeps build/test/run, hides query commands, and sorts day views by duration", () => {
+test("Core commands are build, test, and run", () => {
   assert.equal(isCoreCommand("build"), true);
   assert.equal(isCoreCommand("test"), true);
   assert.equal(isCoreCommand("run"), true);
   assert.equal(isCoreCommand("query"), false);
   assert.equal(isCoreCommand("cquery"), false);
   assert.equal(isCoreCommand(undefined), false);
-
-  const day = new Date(2026, 10, 1, 12, 0, 0).getTime();
-  const dayFilter = { date: "2026-11-01", outcome: null, workspace: null, pattern: null };
-  const rows = [
-    { record: { ...RECORD, id: "q", cmd: "query", startedAt: day, finishedAt: day + 500 } },
-    { record: { ...RECORD, id: "fast", cmd: "build", startedAt: day, finishedAt: day + 100 } },
-    { record: { ...RECORD, id: "slow", cmd: "test", startedAt: day, finishedAt: day + 900 } },
-  ];
-  assert.deepEqual(
-    filterInvocations(rows, DEFAULT_HISTORY_FILTER).map((r) => r.record.id),
-    ["fast", "slow"],
-  );
-  assert.deepEqual(
-    filterInvocations(rows, { status: "all", commands: "all", day: dayFilter }).map(
-      (r) => r.record.id,
-    ),
-    ["slow", "q", "fast"],
-  );
-  assert.equal(historyEmptyMessage(DEFAULT_HISTORY_FILTER), "No build/test/run invocations.");
-  assert.equal(
-    historyEmptyMessage({ status: "failed", commands: "all", day: dayFilter }),
-    "No failed invocations for 2026-11-01 in recent history.",
-  );
-});
-
-test("Analytics drilldown keeps the chart's command, recorded result, workspace and pattern", () => {
-  const day = "2026-11-01";
-  const startedAt = new Date(2026, 10, 1, 12).getTime();
-  const record = { ...RECORD, workspace: "/workspace", pattern: "//:app", startedAt, exitCode: 0 };
-  const run = owned({ startedAt });
-  const rows = [
-    { record },
-    { record: { ...record, cmd: "query" } },
-    { record: { ...record, workspace: "/other" } },
-    { record: { ...record, pattern: "//:other" } },
-    { record: { ...record, exitCode: 8 } },
-    { record: run, execution: run },
-    { record, diagnostic: { ...run, processExitCode: 1, output: "" } },
-  ];
-  const chart: Pick<DailyAnalytics, "filter" | "workspaces"> = {
-    workspaces: [{ id: "workspace-id", path: record.workspace }],
-    filter: {
-      workspaceId: "workspace-id",
-      pattern: record.pattern,
-      outcome: "ok",
-      start: day,
-      end: day,
-      cmd: null,
-    },
-  };
-  const matching = (cmd: string | null) =>
-    filterInvocations(
-      rows,
-      historyForAnalyticsDay(day, {
-        ...chart,
-        filter: { ...chart.filter, cmd },
-      }),
-    );
-  assert.deepEqual(matching(null), [rows[0]]);
-  assert.deepEqual(matching("*"), rows.slice(0, 2));
-  assert.deepEqual(matching("query"), [rows[1]]);
 });
 
 test("partial observations retain data and explain the missing tail", () => {
@@ -267,10 +188,4 @@ test("icon status and description agree for live and finished invocations", () =
     kind: "failed",
     label: "✗ failed (exit 3)",
   });
-});
-
-test("localDay formats local YYYY-MM-DD calendar dates and rejects missing timestamps", () => {
-  assert.equal(localDay(undefined), null);
-  assert.equal(localDay(Number.NaN), null);
-  assert.equal(localDay(new Date(2026, 2, 5, 23, 59, 59).getTime()), "2026-03-05");
 });

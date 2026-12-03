@@ -3,27 +3,24 @@
   import { ArrowClockwise } from "phosphor-svelte";
   import Notice from "./Notice.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { historyForAnalyticsDay, type HistoryFilter } from "./invocation";
   import {
-    analyticsDateError,
     createAnalytics,
     emptyAnalytics,
     fmtMs,
+    OUTCOMES,
     PLOT,
     segments,
     type AnalyticsFilter,
   } from "./analytics";
   import type { InvocationRecord } from "./types";
 
-  const OUTCOMES = ["ok", "failed", "interrupted", "unknown"] satisfies readonly NonNullable<
-    AnalyticsFilter["outcome"]
-  >[];
-
-  let { workspace, active, invocations, onselectday }: {
+  let { workspace, active, invocations, filter, onfilter, onselectday }: {
     workspace: string;
     active: boolean;
     invocations: InvocationRecord[];
-    onselectday?: (filter: HistoryFilter) => void;
+    filter: AnalyticsFilter;
+    onfilter: (patch: Partial<AnalyticsFilter>) => void;
+    onselectday?: (day: string) => void;
   } = $props();
   let view = $state.raw(emptyAnalytics());
   // AppView keys this component by workspace, including while its tab is hidden.
@@ -34,9 +31,8 @@
   $effect(() => {
     if (!active) return;
     void invocations;
-    void controller.load();
+    void controller.load(filter);
   });
-  const dateError = $derived(analyticsDateError(view.filter));
   const data = $derived(view.data);
   const max = $derived(Math.max(1, ...(data?.days.map((d) => d.count) ?? [])));
   const maxTotal = $derived(
@@ -101,11 +97,8 @@
       days[index] ? [{ index, day: days[index].day }] : [],
     );
   });
-  function filter(patch: Partial<AnalyticsFilter>) {
-    void controller.load({ ...view.filter, ...patch });
-  }
   function selectDay(day: string) {
-    if (data) onselectday?.(historyForAnalyticsDay(day, data));
+    if (data && !view.loading) onselectday?.(day);
   }
   function onDayKey(event: KeyboardEvent, day: string) {
     if (event.key === "Enter" || event.key === " ") {
@@ -229,95 +222,11 @@
       aria-label="Refresh analytics"
       title="Refresh analytics"
       aria-busy={view.loading}
-      onclick={() => controller.load()}
+      onclick={() => controller.load(filter)}
     >
       <ArrowClockwise size={14} aria-hidden="true" />
     </button>
   </header>
-  <div class="filters">
-    <div class="date-filters">
-      <label
-        >Start date <input
-          type="date"
-          aria-label="Start date"
-          aria-invalid={!!dateError}
-          aria-describedby={dateError ? "analytics-date-error" : undefined}
-          value={view.filter.start ?? ""}
-          onchange={(e) => filter({ start: e.currentTarget.value || null })}
-        /></label
-      >
-      <label
-        >End date <input
-          type="date"
-          aria-label="End date"
-          aria-invalid={!!dateError}
-          aria-describedby={dateError ? "analytics-date-error" : undefined}
-          value={view.filter.end ?? ""}
-          onchange={(e) => filter({ end: e.currentTarget.value || null })}
-        /></label
-      >
-      {#if dateError}
-        <p id="analytics-date-error" class="error date-error" role="alert">
-          {dateError}
-        </p>
-      {/if}
-    </div>
-    <label
-      >Workspace <select
-        aria-label="Workspace path"
-        value={view.filter.workspaceId ?? ""}
-        onchange={(e) =>
-          filter({ workspaceId: e.currentTarget.value || null })}
-      >
-        <option value="">All workspaces</option>{#each data?.workspaces ?? [] as option (option.id)}<option
-            value={option.id}>{option.path}</option
-          >{/each}
-      </select></label
-    >
-    <label
-      >Command <input
-        type="text"
-        list="analytics-commands"
-        aria-label="Command"
-        placeholder="build, test, run"
-        title="Defaults to build, test, run. Enter * for all commands or a specific command."
-        value={view.filter.cmd ?? ""}
-        onchange={(e) => filter({ cmd: e.currentTarget.value.trim() || null })}
-      /><datalist id="analytics-commands">
-        <option value="*">All commands</option>
-        <option value="build"></option>
-        <option value="test"></option>
-        <option value="run"></option>
-        <option value="query"></option>
-        <option value="cquery"></option>
-        <option value="aquery"></option>
-      </datalist></label
-    >
-    <label
-      >Result <select
-        aria-label="Result"
-        value={view.filter.outcome ?? ""}
-        onchange={(e) =>
-          filter({
-            // The current target is this view's outcome selector.
-            outcome:
-              (e.currentTarget.value as AnalyticsFilter["outcome"]) || null,
-          })}
-      >
-        <option value="">All</option>{#each OUTCOMES as kind}<option>{kind}</option>{/each}
-      </select></label
-    >
-    <label
-      >Target patterns <input
-        type="text"
-        aria-label="Target patterns"
-        placeholder="//app:server"
-        value={view.filter.pattern ?? ""}
-        onchange={(e) =>
-          filter({ pattern: e.currentTarget.value || null })}
-      /></label
-    >
-  </div>
   {#if view.loading}<p role="status">Loading…</p>{/if}
   {#if view.error}<Notice tone="error">
       Unable to load analytics: {view.error}
@@ -475,15 +384,15 @@
           >
           <tbody>
             {#each data.patterns as t}
-              <tr class:active={view.filter.pattern === t.pattern}>
+              <tr class:active={filter.pattern === t.pattern}>
                 <td
                   ><button
                     type="button"
                     class="target-link"
                     onclick={() =>
-                      filter({
+                      onfilter({
                         pattern:
-                          view.filter.pattern === t.pattern ? null : t.pattern,
+                          filter.pattern === t.pattern ? null : t.pattern,
                       })}>{t.pattern}</button
                   ></td
                 >
@@ -519,8 +428,6 @@
     font-weight: 600;
   }
 
-  .filters input,
-  .filters select,
   .breakdown select {
     height: 32px;
     background: var(--muted);
@@ -540,29 +447,6 @@
     color: var(--muted-foreground);
   }
 
-  .filters {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  .date-filters {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .date-error {
-    flex-basis: 100%;
-    margin: 0;
-  }
-
-  .filters label {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-  }
 
   .chart-scroll {
     overflow-x: auto;
