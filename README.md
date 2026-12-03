@@ -13,13 +13,12 @@
 </p>
 
 <p align="center">
-  <b><a href="https://ohatakenji.github.io/zelith/">Try Zelith in your browser</a></b> — find a slow day in Analytics, open the run, and read slow actions and failed test.log. Sample data, no install.
+  <a href="https://youtu.be/4RE5FgrUCo4?si=KmxKi0voqdBThoIC"><img src="docs/screenshots/thumbnail-youtube.png" alt="Watch the Zelith demo on YouTube" width="49%"></a>
+  <a href="https://ohatakenji.github.io/zelith/"><img src="docs/screenshots/thumbnail-web.jpg" alt="Try it on the Web — Zelith Analytics demo" width="49%"></a>
 </p>
 
-[![Watch the Zelith demo on YouTube](docs/screenshots/thumbnail-youtube.png)](https://youtu.be/4RE5FgrUCo4?si=KmxKi0voqdBThoIC)
-
 <p align="center">
-  <a href="https://youtu.be/4RE5FgrUCo4?si=KmxKi0voqdBThoIC">Watch on YouTube</a>
+  <a href="https://youtu.be/4RE5FgrUCo4?si=KmxKi0voqdBThoIC">Watch on YouTube</a> · <a href="https://ohatakenji.github.io/zelith/">Try it on the Web</a>
 </p>
 
 ## Getting Started
