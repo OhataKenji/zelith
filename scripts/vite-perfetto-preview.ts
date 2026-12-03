@@ -1,5 +1,6 @@
 import type { Plugin } from "vite";
-import { readFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import sirv from "sirv";
 import { fileURLToPath } from "node:url";
@@ -17,10 +18,10 @@ interface PreviewItem {
   profile: { lanes: PreviewLane[] };
 }
 
-// Same-origin stand-in for the native `perfetto://` scheme: the browser-only
-// `?preview` has no Tauri handler, so the dev server serves the pinned assets
-// under this prefix plus a gzipped fixture trace per captured invocation id.
-// The production build never runs this hook.
+// Same-origin stand-in for the native `perfetto://` scheme: the browser
+// preview has no Tauri handler, so the dev server serves (and `--mode preview`
+// bundles) the pinned assets under this prefix plus a gzipped fixture trace
+// per captured invocation id. The production Tauri build never runs this hook.
 const VIEWER_CSP =
   "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; " +
   "style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; " +
@@ -49,12 +50,22 @@ function previewTraces(): Map<string, unknown[]> {
 }
 
 export function perfettoPreview(): Plugin {
+  let base = "/";
+  let outDir = "";
+  let isPreviewBuild = false;
   return {
     name: "zelith-perfetto-preview",
-    apply: "serve",
+    apply(_config, env) {
+      return env.command === "serve" || env.mode === "preview";
+    },
+    configResolved(config) {
+      base = config.base.endsWith("/") ? config.base : `${config.base}/`;
+      outDir = resolve(config.root, config.build.outDir);
+      isPreviewBuild = config.command === "build" && config.mode === "preview";
+    },
     configureServer(server) {
       const traces = previewTraces();
-      server.middlewares.use("/__perfetto/trace", (req, res) => {
+      server.middlewares.use(`${base}__perfetto/trace`, (req, res) => {
         const match = /^\/([^/]+)\/profile\.json\.gz$/.exec(req.url ?? "");
         const events = match ? traces.get(match[1]) : undefined;
         if (req.method !== "GET" || !events) {
@@ -68,7 +79,7 @@ export function perfettoPreview(): Plugin {
         res.end(gzipSync(JSON.stringify({ traceEvents: events })));
       });
       server.middlewares.use(
-        "/__perfetto",
+        `${base}__perfetto`,
         sirv(PERFETTO_DIR, {
           dev: true,
           setHeaders(res) {
@@ -76,6 +87,19 @@ export function perfettoPreview(): Plugin {
           },
         }),
       );
+    },
+    closeBundle(error?: Error) {
+      if (error || !isPreviewBuild) return;
+      const dest = join(outDir, "__perfetto");
+      cpSync(PERFETTO_DIR, dest, { recursive: true });
+      for (const [id, events] of previewTraces()) {
+        const traceDir = join(dest, "trace", id);
+        mkdirSync(traceDir, { recursive: true });
+        writeFileSync(
+          join(traceDir, "profile.json.gz"),
+          gzipSync(JSON.stringify({ traceEvents: events })),
+        );
+      }
     },
   };
 }
