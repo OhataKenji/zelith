@@ -4,7 +4,7 @@
 
 1. [Tauriの手順](https://v2.tauri.app/distribute/sign/macos/)で`Developer ID Application`証明書を作り、パスワード付き`.p12`に書き出します。
 2. App Store Connectで`Developer`ロールのAPIキーを作り、`.p8`、Key ID、Issuer IDを控えます。
-3. `Settings → Environments`で`main`だけに限定した`macos-release`を作り、6つのSecretを登録します。
+3. `Settings → Environments`で`main`だけに限定した`macos-release`を作り、6つのSecretを登録します（リポジトリのSecretsには登録しません）。
 
    ```sh
    openssl base64 -A -in certificate.p12 | gh secret set APPLE_CERTIFICATE --env macos-release
