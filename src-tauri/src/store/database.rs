@@ -1,5 +1,5 @@
 use super::securefs::Dir;
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::fs::File;
@@ -245,6 +245,36 @@ pub fn read_record(
     )?)
 }
 
+pub(crate) fn previous_successful_id(
+    data: &Path,
+    ws: &Path,
+    invocation_id: &str,
+    running: &[String],
+) -> Result<Option<String>, StoreError> {
+    let ws = workspace_path(ws)?;
+    let store = Store::open(data)?;
+    let running = serde_json::to_string(running).map_err(|_| fail(ErrorKind::Invalid))?;
+    Ok(store
+        .conn
+        .query_row(
+            &format!(
+                "WITH compared AS (
+                    SELECT r.cmd,r.target_pattern,r.started_at_ms {WORKSPACE_SCOPE} AND r.id=?2
+                )
+                SELECT r.id {WORKSPACE_SCOPE} AND r.id<>?2 AND r.exit_code=0
+                  AND r.cmd IS (SELECT cmd FROM compared)
+                  AND r.target_pattern=(SELECT target_pattern FROM compared)
+                  AND ((SELECT started_at_ms FROM compared) IS NULL
+                       OR r.started_at_ms IS NULL OR r.started_at_ms<=(SELECT started_at_ms FROM compared))
+                  AND r.id NOT IN (SELECT value FROM json_each(?3))
+                ORDER BY r.started_at_ms DESC,r.id LIMIT 1"
+            ),
+            params![ws.as_os_str().as_bytes(), id(invocation_id)?, running],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
 pub(crate) fn persisted_ids<'a>(
     data: &Path,
     ws: &Path,
@@ -386,9 +416,42 @@ fn attempt_dir(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::events::test_support::Fixture;
+
+    #[test]
+    fn comparison_baseline_uses_latest_matching_success_instead_of_history_order() {
+        let f = Fixture::new();
+        f.complete();
+        let store = Store::open(&f.data).unwrap();
+        let ws = workspace_id(&store, &f.ws);
+        let current = uuid::Uuid::new_v4().to_string();
+        for (id, command, started, finished, exit_code) in [
+            (current.as_str(), "build", 500, 501, 1),
+            ("longest", "build", 100, 480, 0),
+            ("latest", "build", 200, 201, 0),
+            ("running", "build", 300, 301, 0),
+            ("wrong-command", "test", 400, 401, 0),
+            ("future", "build", 600, 601, 0),
+        ] {
+            store
+                .conn
+                .execute(
+                    "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms,finished_at_ms,exit_code)
+                     VALUES (?1,?2,?3,'//:app',?4,?5,?6)",
+                    params![id, ws, command, started, finished, exit_code],
+                )
+                .unwrap();
+        }
+        drop(store);
+        assert_eq!(
+            previous_successful_id(&f.data, &f.ws, &current, &["running".into()])
+                .unwrap()
+                .as_deref(),
+            Some("latest")
+        );
+    }
     use crate::state::{Core, ProcessDiagnostic};
     use crate::store::analytics::{Filter, list_history};
-    use crate::store::events::test_support::Fixture;
     use std::fs;
     use std::os::unix::fs::{PermissionsExt, symlink};
 

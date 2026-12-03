@@ -1,10 +1,9 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { onDestroy } from "svelte";
+  import { getAbortSignal, onDestroy } from "svelte";
   import { COMMANDS } from "../commands";
   import {
     comparisonRows,
-    previousSuccessfulInvocation,
     type ComparisonInvocation,
   } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
@@ -57,9 +56,6 @@
   const right = $derived(comparison.kind === "ready" ? comparison.right : null);
   const rightReady = $derived(right !== null && !runningIds.includes(right.record.id));
   const rightActive = $derived(right !== null && runningIds.includes(right.record.id));
-  const previousSuccess = $derived(
-    left ? previousSuccessfulInvocation(left.record, history, runningIds) : null,
-  );
   const historyCandidates = $derived.by(() => {
     const running = new Set(runningIds);
     const byLabel = new Map<string, string>();
@@ -119,10 +115,23 @@
   }
 
   $effect(() => {
-    const target = rememberedId ?? previousSuccess?.id ?? null;
-    if (!leftReady || !target || comparison.kind !== "idle") return;
-    input = target;
-    void loadComparison(target, rememberedId !== null);
+    if (!leftReady || !left || input || comparison.kind !== "idle") return;
+    if (rememberedId) {
+      input = rememberedId;
+      void loadComparison(rememberedId, true);
+      return;
+    }
+    const signal = getAbortSignal();
+    void invoke<string | null>(COMMANDS.previousSuccessfulInvocation, {
+      workspace,
+      id: left.record.id,
+    })
+      .then((id) => {
+        if (signal.aborted || !id) return;
+        input = id;
+        void loadComparison(id, false);
+      })
+      .catch(() => {});
   });
 </script>
 
