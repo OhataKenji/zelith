@@ -105,8 +105,33 @@ test("saved search results are not capped out by matching History rows", () => {
   const result = paletteItems(input({ query: "server", invocations, savedMatches: [recent] }));
   assert.deepEqual(
     result.filter((item) => item.group === "invocations").map((item) => item.id),
-    ["invocation:recent"],
+    ["invocation:recent:/workspace"],
   );
+});
+
+test("palette keeps a live and a saved exact UUID match from different workspaces", () => {
+  const execution: OwnedInvocation = {
+    id: KNOWN_UUID,
+    workspace: "/other",
+    cmd: "build",
+    pattern: "//app:server",
+    startedAt: 3,
+    stoppable: true,
+    stopping: false,
+    console: true,
+  };
+  const result = paletteItems(
+    input({
+      query: KNOWN_UUID,
+      invocations: [{ record: execution, execution }],
+      savedMatches: [record(KNOWN_UUID)],
+    }),
+  ).filter((item) => item.action.kind === "invocation");
+  assert.deepEqual(
+    result.map((item) => item.invocationOwner),
+    ["/other", "/workspace"],
+  );
+  assert.equal(new Set(result.map((item) => item.id)).size, 2);
 });
 
 test("newer live and diagnostic matches can displace older saved search results", () => {
@@ -142,7 +167,7 @@ test("newer live and diagnostic matches can displace older saved search results"
   assert.equal(result.length, 8);
   assert.deepEqual(
     result.slice(0, 2).map((item) => item.id),
-    ["invocation:live", "invocation:diagnostic"],
+    ["invocation:live:/workspace", "invocation:diagnostic:/workspace"],
   );
 });
 
@@ -208,7 +233,7 @@ test("invocation ids, patterns and commands match as substrings", () => {
   assert.match(found[0]?.detail ?? "", new RegExp(ROWS[1].record.id.slice(0, 8)));
 
   const byId = paletteItems(input({ query: "run-c" }));
-  assert.ok(byId.some((item) => item.id === "invocation:run-c"));
+  assert.ok(byId.some((item) => item.id === "invocation:run-c:/workspace"));
 });
 
 test("an unknown UUID appends one lowercase-normalized lookup item", () => {
@@ -227,7 +252,7 @@ test("an unknown UUID appends one lowercase-normalized lookup item", () => {
 test("a UUID already in history does not duplicate the lookup item", () => {
   const items = paletteItems(input({ query: KNOWN_UUID.toUpperCase() }));
   assert.equal(items.filter((item) => item.detail === "Look up invocation ID").length, 0);
-  const found = items.filter((item) => item.id === `invocation:${KNOWN_UUID}`);
+  const found = items.filter((item) => item.id === `invocation:${KNOWN_UUID}:/workspace`);
   assert.equal(found.length, 1);
 });
 

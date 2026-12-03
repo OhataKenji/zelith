@@ -555,7 +555,7 @@
     <CommandPalette
       open={surface?.kind === "palette"}
       {targetIndex}
-      invocations={view.invocationRows}
+      invocations={view.paletteRows}
       workspace={st?.workspace}
       canRun={canSend(view, selectedTarget ?? "//...")}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}

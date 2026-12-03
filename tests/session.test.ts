@@ -1053,6 +1053,14 @@ test("a sibling console with a reused id cannot take over a local record or diag
     await h.session.stop(record.id);
   }
   assert.equal(requestCount(h, "stop_invocation"), 0);
+  assert.deepEqual(
+    h.view.paletteRows
+      .filter((row) => row.record.id === RECORD.id)
+      .map((row) => row.record.workspace),
+    [OTHER, WS],
+  );
+  h.session.selectInvocation(RECORD.id, OTHER);
+  assert.equal(h.view.invocation?.execution?.workspace, OTHER);
 });
 
 test("history must match both the ID and workspace to expose a foreign live execution", async () => {

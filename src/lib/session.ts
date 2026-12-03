@@ -212,7 +212,7 @@ function historyRows(state: SessionState): InvocationRow[] {
 }
 
 /** Live executions in the current repository, even before BEP registration. */
-function pinnedInvocations(state: SessionState): OwnedInvocation[] {
+function pinnedInvocations(state: SessionState, distinguishOwners = false): OwnedInvocation[] {
   const core = state.core;
   const ws = state.workspace;
   if (!core?.invocations.length || !ws) return [];
@@ -234,7 +234,8 @@ function pinnedInvocations(state: SessionState): OwnedInvocation[] {
   return core.invocations
     .filter(
       (entry) =>
-        entry.workspace === path || (owners.has(entry.workspace) && !localIds.has(entry.id)),
+        entry.workspace === path ||
+        (owners.has(entry.workspace) && (distinguishOwners || !localIds.has(entry.id))),
     )
     .sort((a, b) => b.startedAt - a.startedAt);
 }
@@ -242,12 +243,18 @@ function pinnedInvocations(state: SessionState): OwnedInvocation[] {
 /** Saved records join the projection in history order: they upgrade a
  * pinned row only when the execution owns them, and attach a live
  * execution of any workspace the record matches. */
-function addSavedRows(state: SessionState, ws: Workspace, rows: Map<string, InvocationRow>) {
+function addSavedRows(
+  state: SessionState,
+  ws: Workspace,
+  rows: Map<string, InvocationRow>,
+  key: (record: InvocationRecord) => string,
+) {
   const executions = state.core?.invocations ?? [];
   for (const record of ws.history) {
-    const pinned = rows.get(record.id)?.execution;
+    const id = key(record);
+    const pinned = rows.get(id)?.execution;
     if (pinned && !matchesOwner(record, pinned)) continue;
-    rows.set(record.id, {
+    rows.set(id, {
       record,
       execution: pinned ?? executions.find((entry) => matchesOwner(record, entry)),
     });
@@ -256,11 +263,16 @@ function addSavedRows(state: SessionState, ws: Workspace, rows: Map<string, Invo
 
 /** This workspace's diagnostics fill ids no same-owner row claims; a
  * foreign same-id record yields to the local diagnostic. */
-function addDiagnosticRows(ws: Workspace, rows: Map<string, InvocationRow>) {
+function addDiagnosticRows(
+  ws: Workspace,
+  rows: Map<string, InvocationRow>,
+  key: (record: InvocationRecord) => string,
+) {
   for (const diagnostic of ws.diagnostics) {
     if (diagnostic.workspace !== ws.path) continue;
-    if (rows.get(diagnostic.id)?.record.workspace === ws.path) continue;
-    rows.set(diagnostic.id, { record: diagnostic, diagnostic });
+    const id = key(diagnostic);
+    if (rows.get(id)?.record.workspace === ws.path) continue;
+    rows.set(id, { record: diagnostic, diagnostic });
   }
 }
 
@@ -272,16 +284,18 @@ function addDiagnosticRows(ws: Workspace, rows: Map<string, InvocationRow>) {
  * yields to any same-owner row — live or saved — and takes the place of a
  * foreign same-id record, which is a different build that stays in saved
  * history only. */
-function invocationRows(state: SessionState): InvocationRow[] {
+function invocationRows(state: SessionState, distinguishOwners = false): InvocationRow[] {
   const ws = state.workspace;
   if (!ws) return [];
   const rows = new Map<string, InvocationRow>();
-  for (const execution of pinnedInvocations(state)) {
-    rows.set(execution.id, { record: execution, execution });
+  const key = (record: InvocationRecord) =>
+    distinguishOwners ? compareKey(record.workspace ?? "", record.id) : record.id;
+  for (const execution of pinnedInvocations(state, distinguishOwners)) {
+    rows.set(key(execution), { record: execution, execution });
   }
   const pinnedCount = rows.size;
-  addSavedRows(state, ws, rows);
-  addDiagnosticRows(ws, rows);
+  addSavedRows(state, ws, rows, key);
+  addDiagnosticRows(ws, rows, key);
   const ordered = [...rows.values()];
   return [
     ...ordered.slice(0, pinnedCount),
@@ -297,7 +311,7 @@ function selectedRow(state: SessionState, id: string): InvocationRow | null {
   const matches = (record: InvocationRecord) => matchesInvocation(record, id, owner);
   const row =
     (owner === undefined ? undefined : historyRows(state).find((entry) => matches(entry.record))) ??
-    invocationRows(state).find((entry) => matches(entry.record));
+    invocationRows(state, owner !== undefined).find((entry) => matches(entry.record));
   const record = state.saved.state.value?.record;
   return row ?? (selection?.id === id && record && matches(record) ? { record } : null);
 }
@@ -339,6 +353,7 @@ function sessionView(state: SessionState) {
     workspaceInfoLoading: ws?.info.state.phase === "loading",
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
+    paletteRows: invocationRows(state, true),
     historyRows: historyRows(state),
     filter: ws?.criteria.filter ?? DEFAULT_INVOCATION_FILTER,
     historyDay: ws?.criteria.day ?? null,
