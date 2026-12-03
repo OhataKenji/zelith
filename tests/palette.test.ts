@@ -109,6 +109,43 @@ test("saved search results are not capped out by matching History rows", () => {
   );
 });
 
+test("newer live and diagnostic matches can displace older saved search results", () => {
+  const live = {
+    id: "live",
+    workspace: "/workspace",
+    cmd: "build",
+    pattern: "//app:server",
+    startedAt: 30,
+    stoppable: true,
+    stopping: false,
+    console: true,
+  };
+  const diagnostic = {
+    id: "diagnostic",
+    workspace: "/workspace",
+    cmd: "build",
+    pattern: "//app:server",
+    startedAt: 29,
+    processExitCode: 1,
+    output: "Bazel failed to start",
+  };
+  const result = paletteItems(
+    input({
+      query: "server",
+      invocations: [
+        { record: live, execution: live },
+        { record: diagnostic, diagnostic },
+      ],
+      savedMatches: Array.from({ length: 8 }, (_, i) => record(`saved-${i}`, { startedAt: 8 - i })),
+    }),
+  ).filter((item) => item.group === "invocations");
+  assert.equal(result.length, 8);
+  assert.deepEqual(
+    result.slice(0, 2).map((item) => item.id),
+    ["invocation:live", "invocation:diagnostic"],
+  );
+});
+
 test("canRun and canRefresh gate their commands", () => {
   const items = paletteItems(input({ canRun: false, canRefresh: false }));
   const commands = labels(items, "commands");

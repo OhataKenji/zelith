@@ -144,7 +144,7 @@ function invocationRows(
               !saved.some((record) => record.id === row.record.id) &&
               invocationMatches(row, needle),
           ),
-        ];
+        ].sort((a, b) => (b.record.startedAt ?? -1) - (a.record.startedAt ?? -1));
   // An exact id match outranks rows that only contain the UUID inside a
   // pattern, and promoting it keeps the record inside the per-group cap.
   const exact =
