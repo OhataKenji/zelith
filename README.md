@@ -12,6 +12,10 @@
   <a href="https://github.com/OhataKenji/zelith/actions/workflows/ci.yml"><img src="https://github.com/OhataKenji/zelith/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
+<p align="center">
+  <b><a href="https://ohatakenji.github.io/zelith/">Try Zelith in your browser</a></b> — find a slow day in Analytics, open the run, and read slow actions and failed test.log. Sample data, no install.
+</p>
+
 [![Watch the Zelith demo on YouTube](docs/screenshots/thumbnail-youtube.png)](https://youtu.be/4RE5FgrUCo4?si=KmxKi0voqdBThoIC)
 
 <p align="center">
