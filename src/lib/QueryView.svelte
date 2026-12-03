@@ -6,6 +6,7 @@
   import { Bookmarks, CaretDown } from "phosphor-svelte";
   import { onDestroy, untrack } from "svelte";
   import { createIndex, type SearchIndex } from "./search";
+  import { isMacPlatform, isPrimaryModifier } from "./shortcuts";
   import CopyButton from "./CopyButton.svelte";
   import QueryExpr from "./QueryExpr.svelte";
   import TargetActions from "./TargetActions.svelte";
@@ -313,8 +314,16 @@
     fbTimer = setTimeout(() => (feedback = ""), 3000);
   }
 
+  const isMac = isMacPlatform();
+
   function onKey(e: KeyboardEvent) {
-    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    if (
+      !e.isComposing &&
+      !e.repeat &&
+      !e.shiftKey &&
+      isPrimaryModifier(e, isMac) &&
+      e.key === "Enter"
+    ) {
       if (viewEl?.contains(e.target as Node) && canRun) {
         e.preventDefault();
         run();
