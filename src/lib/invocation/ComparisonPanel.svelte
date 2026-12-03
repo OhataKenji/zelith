@@ -8,7 +8,7 @@
   } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
   import { createIndex, labelTarget } from "../search";
-  import type { InvocationDetail, InvocationRecord } from "../types";
+  import type { InvocationDetail, InvocationRecord, OwnedInvocation } from "../types";
   import Notice from "../Notice.svelte";
   import SearchInput from "../SearchInput.svelte";
 
@@ -17,7 +17,7 @@
     leftLoading,
     leftError,
     workspace,
-    runningIds,
+    running,
     history = [],
     rememberedId = null,
     onremember,
@@ -27,7 +27,7 @@
     leftLoading: boolean;
     leftError: string | null;
     workspace: string;
-    runningIds: readonly string[];
+    running: readonly Pick<OwnedInvocation, "id" | "workspace">[];
     history?: readonly InvocationRecord[];
     rememberedId?: string | null;
     onremember?: (workspace: string, invocationId: string, targetId: string) => void;
@@ -49,18 +49,19 @@
     comparison = { kind: "disposed" };
   });
 
-  const leftReady = $derived(
-    !!left && !leftLoading && !leftError && !runningIds.includes(left.record.id),
-  );
-  const leftActive = $derived(!!left && runningIds.includes(left.record.id));
+  function isRunning(record: InvocationRecord): boolean {
+    return running.some((entry) => entry.id === record.id && entry.workspace === record.workspace);
+  }
+
+  const leftActive = $derived(!!left && isRunning(left.record));
+  const leftReady = $derived(!!left && !leftLoading && !leftError && !leftActive);
   const right = $derived(comparison.kind === "ready" ? comparison.right : null);
-  const rightReady = $derived(right !== null && !runningIds.includes(right.record.id));
-  const rightActive = $derived(right !== null && runningIds.includes(right.record.id));
+  const rightActive = $derived(right !== null && isRunning(right.record));
+  const rightReady = $derived(right !== null && !rightActive);
   const historyCandidates = $derived.by(() => {
-    const running = new Set(runningIds);
     const byLabel = new Map<string, string>();
     const targets = history
-      .filter((rec) => rec.id !== left?.record.id && !running.has(rec.id))
+      .filter((rec) => rec.id !== left?.record.id && !isRunning(rec))
       .map((rec) => {
         const label = `${rec.cmd ?? "?"} ${rec.pattern ?? rec.id} (${rec.id.slice(0, 8)})`;
         byLabel.set(label, rec.id);
@@ -81,13 +82,6 @@
     if (!id || !leftReady || !left || comparison.kind === "loading" || comparison.kind === "disposed") {
       return;
     }
-    if (runningIds.includes(id)) {
-      comparison = {
-        kind: "failed",
-        error: "Comparison is available after the invocation finishes.",
-      };
-      return;
-    }
     const ownerWorkspace = workspace;
     const ownerId = left.record.id;
     const request = { kind: "loading" } as const;
@@ -95,6 +89,13 @@
     try {
       const detail = await fetchDetail(id);
       if (comparison === request) {
+        if (isRunning(detail.record)) {
+          comparison = {
+            kind: "failed",
+            error: "Comparison is available after the invocation finishes.",
+          };
+          return;
+        }
         comparison = { kind: "ready", right: { record: detail.record, bep: detail.bep } };
         if (remember) onremember?.(ownerWorkspace, ownerId, detail.record.id);
       }

@@ -8,7 +8,7 @@ function detail(
   bep: Section<Bep> = { status: "ok", data: { targets: [], tests: [], truncated: false } },
 ): InvocationDetail {
   return {
-    record: { id: "left-id", ...record },
+    record: { id: "left-id", workspace: "/workspace", ...record },
     log: { status: "missing" },
     bep,
   };
@@ -25,7 +25,7 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
         leftLoading: false,
         leftError: null,
         workspace: "/workspace",
-        runningIds: [],
+        running: [],
         ...overrides,
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
@@ -69,13 +69,13 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
   });
 
   await t.test("disables the input while the compared invocation is running", () => {
-    const html = output({ runningIds: ["left-id"] });
+    const html = output({ running: [{ id: "left-id", workspace: "/workspace" }] });
     assert.match(inputTag(html), /\bdisabled\b/);
     assert.ok(html.includes("Comparison is available"));
   });
 
   await t.test("keeps the input enabled when a different invocation is running", () => {
-    const html = output({ runningIds: ["other-id"] });
+    const html = output({ running: [{ id: "other-id", workspace: "/workspace" }] });
     assert.doesNotMatch(inputTag(html), /\bdisabled\b/);
   });
 

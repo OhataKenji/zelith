@@ -250,11 +250,23 @@ pub(crate) fn previous_successful_id(
     data: &Path,
     ws: &Path,
     invocation_id: &str,
-    running: &[String],
+    running: &[(String, PathBuf)],
 ) -> Result<Option<String>, StoreError> {
     let ws = workspace_path(ws)?;
     let store = Store::open(data)?;
-    let running = serde_json::to_string(running).map_err(|_| fail(ErrorKind::Invalid))?;
+    let mut owner_id = store
+        .conn
+        .prepare("SELECT id FROM workspace WHERE canonical_path=?1")?;
+    let mut running_keys = Vec::new();
+    for (id, path) in running {
+        let owner: Option<String> = owner_id
+            .query_row([path.as_os_str().as_bytes()], |row| row.get(0))
+            .optional()?;
+        if let Some(owner) = owner {
+            running_keys.push((id, owner));
+        }
+    }
+    let running = serde_json::to_string(&running_keys).map_err(|_| fail(ErrorKind::Invalid))?;
     Ok(store
         .conn
         .query_row(
@@ -268,7 +280,11 @@ pub(crate) fn previous_successful_id(
                   AND r.target_pattern=(SELECT target_pattern FROM compared)
                   AND ((SELECT started_at_ms FROM compared) IS NULL
                        OR r.started_at_ms IS NULL OR r.started_at_ms<=(SELECT started_at_ms FROM compared))
-                  AND r.id NOT IN (SELECT value FROM json_each(?3))
+                  AND NOT EXISTS (
+                    SELECT 1 FROM json_each(?3)
+                    WHERE json_extract(value,'$[0]')=r.id
+                      AND json_extract(value,'$[1]')=r.workspace_id
+                  )
                 ORDER BY r.started_at_ms DESC,r.id LIMIT 1"
             ),
             params![ws.as_os_str().as_bytes(), id(invocation_id)?, running],
@@ -490,8 +506,7 @@ mod tests {
 
     #[test]
     fn comparison_baseline_uses_latest_matching_success_instead_of_history_order() {
-        let f = Fixture::new();
-        f.complete();
+        let (f, sibling) = shared_repo_pair();
         let store = Store::open(&f.data).unwrap();
         let ws = workspace_id(&store, &f.ws);
         let current = uuid::Uuid::new_v4().to_string();
@@ -514,10 +529,26 @@ mod tests {
         }
         drop(store);
         assert_eq!(
-            previous_successful_id(&f.data, &f.ws, &current, &["running".into()])
-                .unwrap()
-                .as_deref(),
+            previous_successful_id(
+                &f.data,
+                &f.ws,
+                &current,
+                &[("running".into(), f.ws.clone())]
+            )
+            .unwrap()
+            .as_deref(),
             Some("latest")
+        );
+        assert_eq!(
+            previous_successful_id(
+                &f.data,
+                &f.ws,
+                &current,
+                &[("running".into(), sibling.ws.clone())]
+            )
+            .unwrap()
+            .as_deref(),
+            Some("running")
         );
     }
 

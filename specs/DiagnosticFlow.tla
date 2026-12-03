@@ -75,7 +75,7 @@ TypeOK ==
   /\ compareRemember \in BOOLEAN
   /\ remembered \in Seq(RememberedEntry)
   /\ Len(remembered) <= MaxRemembered
-  /\ running \subseteq Inv
+  /\ running \subseteq (Ws \X Inv)
 
 Init ==
   /\ ws \in Ws
@@ -140,7 +140,7 @@ SelectTab(t) ==
 StartDetail ==
   /\ page = "history"
   /\ selected # None
-  /\ selected \notin running
+  /\ <<ws, selected>> \notin running
   /\ detail \in {"empty", "failed"}
   /\ detail' = "loading"
   /\ UNCHANGED <<ws, page, selected, tab, compare, compareTarget, compareRemember, remembered, running>>
@@ -154,31 +154,27 @@ RestoreCompare ==
   /\ page = "history"
   /\ tab = "compare"
   /\ selected # None
-  /\ selected \notin running
+  /\ <<ws, selected>> \notin running
   /\ detail = "ready"
   /\ compare = "idle"
   /\ LET target == LookupRemembered(remembered, ws, selected)
      IN /\ target # None
-        /\ IF target \in running
-           THEN /\ compare' = "failed"
-                /\ compareTarget' = None
-                /\ compareRemember' = FALSE
-           ELSE /\ compare' = "loading"
-                /\ compareTarget' = target
-                /\ compareRemember' = TRUE
+        /\ compare' = "loading"
+        /\ compareTarget' = target
+        /\ compareRemember' = TRUE
   /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
 
 AutoCompare(other) ==
   /\ page = "history"
   /\ tab = "compare"
   /\ selected # None
-  /\ selected \notin running
+  /\ <<ws, selected>> \notin running
   /\ detail = "ready"
   /\ compare = "idle"
   /\ LookupRemembered(remembered, ws, selected) = None
   /\ other \in Inv
   /\ other # selected
-  /\ other \notin running
+  /\ <<ws, other>> \notin running
   /\ compare' = "loading"
   /\ compareTarget' = other
   /\ compareRemember' = FALSE
@@ -188,22 +184,18 @@ StartCompare(other) ==
   /\ page = "history"
   /\ tab = "compare"
   /\ selected # None
-  /\ selected \notin running
+  /\ <<ws, selected>> \notin running
   /\ detail = "ready"
   /\ compare # "loading"
   /\ other \in Inv
-  /\ IF other \in running
-     THEN /\ compare' = "failed"
-          /\ compareTarget' = None
-          /\ compareRemember' = FALSE
-     ELSE /\ compare' = "loading"
-          /\ compareTarget' = other
-          /\ compareRemember' = TRUE
+  /\ compare' = "loading"
+  /\ compareTarget' = other
+  /\ compareRemember' = TRUE
   /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
 
 FinishCompare(ok) ==
   /\ compare = "loading"
-  /\ IF ok
+  /\ IF ok /\ <<ws, compareTarget>> \notin running
      THEN /\ compare' = "ready"
           /\ compareRemember' = FALSE
           /\ UNCHANGED compareTarget
@@ -216,19 +208,18 @@ FinishCompare(ok) ==
           /\ UNCHANGED remembered
   /\ UNCHANGED <<ws, page, selected, tab, detail, running>>
 
-StartRun(i) ==
-  /\ i \in Inv
-  /\ i \notin running
-  /\ running' = running \cup {i}
-  /\ IF selected = i
+StartRun(w, i) ==
+  /\ <<w, i>> \notin running
+  /\ running' = running \cup {<<w, i>>}
+  /\ IF ws = w /\ selected = i
      THEN /\ detail' = "empty"
           /\ ResetCompare
      ELSE UNCHANGED <<detail, compare, compareTarget, compareRemember>>
   /\ UNCHANGED <<ws, page, selected, tab, remembered>>
 
-FinishRun(i) ==
-  /\ i \in running
-  /\ running' = running \ {i}
+FinishRun(w, i) ==
+  /\ <<w, i>> \in running
+  /\ running' = running \ {<<w, i>>}
   /\ UNCHANGED <<ws, page, selected, tab, detail, compare, compareTarget, compareRemember, remembered>>
 
 Next ==
@@ -244,26 +235,26 @@ Next ==
   \/ \E i \in Inv : StartCompare(i)
   \/ FinishCompare(TRUE)
   \/ FinishCompare(FALSE)
-  \/ \E i \in Inv : StartRun(i)
-  \/ \E i \in Inv : FinishRun(i)
+  \/ \E w \in Ws, i \in Inv : StartRun(w, i)
+  \/ \E w \in Ws, i \in Inv : FinishRun(w, i)
 
 Spec == Init /\ [][Next]_vars
 
 \* Safety invariants
 SavedReadsOnlyWhenSettled ==
   detail # "empty" =>
-    (selected # None /\ selected \notin running)
+    (selected # None /\ <<ws, selected>> \notin running)
 
 CompareRequiresReadyLeft ==
   compare \in {"loading", "ready"} =>
-    (page = "history" /\ tab = "compare" /\ selected # None /\ selected \notin running /\ detail = "ready")
+    (page = "history" /\ tab = "compare" /\ selected # None /\ <<ws, selected>> \notin running /\ detail = "ready")
 
 \* Running right ids hide the displayed right-hand values without evicting
 \* the chosen baseline or cancelling an already admitted request.
 CompareTargetKnown == compare \in {"loading","ready"} => compareTarget \in Inv
-RightAdmission == [][compare # "loading" /\ compare' = "loading" =>
-                      compareTarget' \notin running]_vars
-RightVisibilityOnly == [][running # running' /\ selected \notin (running' \ running) =>
+RightAdmission == [][compare # "ready" /\ compare' = "ready" =>
+                      <<ws, compareTarget'>> \notin running]_vars
+RightVisibilityOnly == [][running # running' /\ <<ws, selected>> \notin (running' \ running) =>
                            UNCHANGED <<compare,compareTarget,remembered>>]_vars
 \* On overflow the oldest *other* key goes, including after an earlier
 \* promotion. Newest/previous entries cannot silently be evicted instead.

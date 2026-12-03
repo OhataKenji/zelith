@@ -477,8 +477,8 @@ async fn previous_successful_invocation(
         .lock()
         .expect("application state lock poisoned")
         .invocations
-        .keys()
-        .cloned()
+        .iter()
+        .map(|(id, invocation)| (id.clone(), invocation.workspace.clone()))
         .collect();
     tauri::async_runtime::spawn_blocking(move || {
         store::previous_successful_id(&data, &ws, &id, &running).map_err(|error| error.to_string())
