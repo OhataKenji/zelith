@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isMacPlatform } from "./shortcuts";
   import type { BazelCommand } from "./types";
 
   let {
@@ -18,6 +19,7 @@
   } = $props();
 
   let menu = $state<HTMLDetailsElement>();
+  const isMac = isMacPlatform();
 
   function close() {
     if (menu) menu.open = false;
@@ -65,7 +67,7 @@
         }}
       >
         <span>Run with flags…</span>
-        <span class="menu-meta">⌘⇧R</span>
+        <span class="menu-meta">{isMac ? "⌘⇧R" : "Ctrl+Shift+R"}</span>
       </button>
     </div>
   </details>

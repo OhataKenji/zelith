@@ -1,6 +1,7 @@
 <script lang="ts">
   import ActionPair from "./ActionPair.svelte";
   import type { packageContents } from "./model";
+  import { isMacPlatform } from "./shortcuts";
   import { packageScopeNote } from "./target";
   import type { BazelCommand } from "./types";
 
@@ -19,6 +20,7 @@
   } = $props();
 
   const ROW_CAP = 500;
+  const isMac = isMacPlatform();
   const { targets, pattern, primaryCmd } = $derived(pkg);
 </script>
 
@@ -73,6 +75,6 @@
 </table>
 {#if targets.length > ROW_CAP}
   <p class="dim package-cap-note">
-    Showing first {ROW_CAP} of {targets.length} targets — press ⌘K to find a target.
+    Showing first {ROW_CAP} of {targets.length} targets — press {isMac ? "⌘K" : "Ctrl+K"} to find a target.
   </p>
 {/if}
