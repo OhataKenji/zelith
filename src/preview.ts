@@ -25,7 +25,7 @@ import type {
 } from "./lib/types";
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
 import type { AnalyticsFilter } from "./lib/analytics";
-import { previewAnalytics } from "./preview/analytics.ts";
+import { previewAnalytics, previewHistory } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
 
@@ -81,10 +81,7 @@ const records: PreviewRecord[] = history
   .toSorted((a, b) => b.startedAt - a.startedAt);
 const captured = new Map(history.map((h) => [h.record.id, h]));
 
-type AnalyticsSample = Pick<
-  PreviewRecord,
-  "cmd" | "pattern" | "workspace" | "startedAt" | "finishedAt" | "exitCode"
-> & {
+type AnalyticsSample = PreviewRecord & {
   spawnCacheHits: number;
   spawnTotal: number;
   analysisMs: number;
@@ -100,7 +97,7 @@ function sampleExitCode(sequence: number): number {
   return sequence % 37 === 0 ? 8 : sequence % 13 === 0 ? 1 : 0;
 }
 
-/** Synthetic prior days for the browser chart only; never invocation history. */
+/** Synthetic prior days for the browser demo. */
 function sampleAnalyticsActivity(
   seeds: readonly CapturedInvocation["record"][],
   workspace: string,
@@ -124,6 +121,7 @@ function sampleAnalyticsActivity(
       const cachePct = exitCode === 0 ? 55 + ((ago * 9 + i * 5) % 40) : 15 + ((ago * 7) % 35);
       const analysisMs = Math.max(50, Math.round(elapsed * (0.2 + ((ago + i) % 3) * 0.08)));
       rows.push({
+        id: `preview-sample-${sequence}`,
         workspace,
         cmd: seed.cmd,
         pattern: seed.pattern,
@@ -140,13 +138,15 @@ function sampleAnalyticsActivity(
   return rows;
 }
 
-// Deterministic synthetic rows for the Analytics chart only; History and
-// Timing keep serving just the captured invocations.
 const analyticsSamples = sampleAnalyticsActivity(
   history.map(({ record }) => record),
   WORKSPACE,
   NOW,
 );
+
+function workspaceRecords(workspace: string): PreviewRecord[] {
+  return [...records, ...analyticsSamples].filter((inv) => inv.workspace === workspace);
+}
 
 const SNAPSHOT: TargetIndex = {
   meta: { fetchedAt: NOW, status: "ok" },
@@ -221,7 +221,7 @@ function writeConsole(workspace: string, id: string, data: unknown) {
 }
 
 function getInvocation(workspace: string, id: unknown) {
-  const record = records.find((inv) => inv.id === id && inv.workspace === workspace);
+  const record = workspaceRecords(workspace).find((inv) => inv.id === id);
   if (!record) throw new Error("Preview invocation not found");
   const item = captured.get(record.id);
   return {
@@ -533,14 +533,20 @@ export function installPreview() {
     },
     list_invocations: (payload) => {
       const workspace = String(payload?.workspace ?? "");
-      const rows = records.filter((inv) => inv.workspace === workspace);
+      const rows = workspaceRecords(workspace);
       return {
-        saved: { Ok: payload?.day ? [] : structuredClone(rows) },
+        saved: {
+          Ok: structuredClone(
+            previewHistory(
+              rows,
+              (payload?.filter ?? {}) as Partial<AnalyticsFilter>,
+              typeof payload?.day === "string" ? payload.day : null,
+              Date.now(),
+            ),
+          ),
+        },
         diagnostics: [],
-        workspaces:
-          rows.length || analyticsSamples.some((inv) => inv.workspace === workspace)
-            ? [{ id: workspace, path: workspace }]
-            : [],
+        workspaces: rows.length ? [{ id: workspace, path: workspace }] : [],
       };
     },
     read_console: (payload) =>
@@ -595,9 +601,9 @@ export function installPreview() {
       const workspace = String(payload?.workspace ?? "");
       wsEntry(workspace);
       return previewAnalytics(
-        [...analyticsSamples, ...records].filter((inv) => inv.workspace === workspace),
+        workspaceRecords(workspace),
         (payload?.filter ?? {}) as Partial<AnalyticsFilter>,
-        NOW,
+        Date.now(),
       );
     },
     list_workspaces: () => structuredClone(candidates()),

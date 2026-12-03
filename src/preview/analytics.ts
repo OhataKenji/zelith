@@ -83,6 +83,31 @@ function matchesPeriod(inv: AnalyticsRecord, filter: ResolvedFilter): boolean {
   );
 }
 
+function matchesPattern(inv: AnalyticsRecord, filter: ResolvedFilter): boolean {
+  return filter.pattern == null || inv.pattern === filter.pattern;
+}
+
+export function previewHistory<T extends AnalyticsRecord>(
+  records: readonly T[],
+  requested: Partial<AnalyticsFilter>,
+  day: string | null,
+  now: number,
+): T[] {
+  const { filter } = resolveFilter(requested, now);
+  return records
+    .filter(
+      (inv) =>
+        (day === null || dayString(new Date(inv.startedAt)) === day) &&
+        matchesPeriod(inv, filter) &&
+        matchesPattern(inv, filter),
+    )
+    .sort(
+      (a, b) =>
+        (day === null ? 0 : (duration(b) ?? -1) - (duration(a) ?? -1)) || b.startedAt - a.startedAt,
+    )
+    .slice(0, 100);
+}
+
 function duration(inv: AnalyticsRecord): number | null {
   return inv.finishedAt === undefined ? null : Math.max(0, inv.finishedAt - inv.startedAt);
 }
@@ -129,7 +154,7 @@ function recordInvocation(
   inv: AnalyticsRecord,
   filter: ResolvedFilter,
 ) {
-  if (filter.pattern != null && inv.pattern !== filter.pattern) return;
+  if (!matchesPattern(inv, filter)) return;
   const slot = days.get(dayString(new Date(inv.startedAt)));
   if (!slot) throw new Error("Preview analytics day was not initialized.");
   slot.count += 1;
