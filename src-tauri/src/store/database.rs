@@ -507,6 +507,8 @@ mod tests {
     #[test]
     fn comparison_baseline_uses_latest_matching_success_instead_of_history_order() {
         let (f, sibling) = shared_repo_pair();
+        let running_here = [("running".into(), f.ws.canonicalize().unwrap())];
+        let running_sibling = [("running".into(), sibling.ws.canonicalize().unwrap())];
         let store = Store::open(&f.data).unwrap();
         let ws = workspace_id(&store, &f.ws);
         let current = uuid::Uuid::new_v4().to_string();
@@ -529,25 +531,15 @@ mod tests {
         }
         drop(store);
         assert_eq!(
-            previous_successful_id(
-                &f.data,
-                &f.ws,
-                &current,
-                &[("running".into(), f.ws.clone())]
-            )
-            .unwrap()
-            .as_deref(),
+            previous_successful_id(&f.data, &f.ws, &current, &running_here)
+                .unwrap()
+                .as_deref(),
             Some("latest")
         );
         assert_eq!(
-            previous_successful_id(
-                &f.data,
-                &f.ws,
-                &current,
-                &[("running".into(), sibling.ws.clone())]
-            )
-            .unwrap()
-            .as_deref(),
+            previous_successful_id(&f.data, &f.ws, &current, &running_sibling)
+                .unwrap()
+                .as_deref(),
             Some("running")
         );
     }
