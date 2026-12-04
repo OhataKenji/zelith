@@ -13,6 +13,29 @@ type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt"> & {
   executionMs?: number;
 };
 type ResolvedFilter = Partial<AnalyticsFilter> & { start: string; end: string };
+
+export function previewPreviousSuccess<T extends AnalyticsRecord & { id: string }>(
+  rows: readonly T[],
+  id: string,
+  running: readonly string[],
+): T | null {
+  const current = rows.find((row) => row.id === id);
+  if (!current?.pattern) return null;
+  return (
+    rows
+      .filter(
+        (row) =>
+          row.id !== id &&
+          row.exitCode === 0 &&
+          row.cmd === current.cmd &&
+          row.pattern === current.pattern &&
+          row.startedAt <= current.startedAt &&
+          !running.includes(row.id),
+      )
+      .sort((a, b) => b.startedAt - a.startedAt)[0] ?? null
+  );
+}
+
 interface DaySamples {
   count: number;
   ok: number;

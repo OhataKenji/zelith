@@ -25,7 +25,7 @@ import type {
 } from "./lib/types";
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
 import type { AnalyticsFilter } from "./lib/analytics";
-import { previewAnalytics, previewHistory } from "./preview/analytics.ts";
+import { previewAnalytics, previewHistory, previewPreviousSuccess } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
 
@@ -563,7 +563,14 @@ export function installPreview() {
       wsEntry(workspace);
       return getInvocation(workspace, payload?.id);
     },
-    previous_successful_invocation: () => null,
+    previous_successful_invocation: (payload) => {
+      const { workspace } = wsEntry(payload?.workspace);
+      return previewPreviousSuccess(
+        workspaceRecords(workspace),
+        String(payload?.id),
+        state.invocations.filter((inv) => inv.workspace === workspace).map(({ id }) => id),
+      );
+    },
     // Same-origin stand-in for the native perfetto:// scheme; vite.config.ts
     // serves or bundles the fixture traces and verified Perfetto assets.
     prepare_invocation_timing: (payload) => {

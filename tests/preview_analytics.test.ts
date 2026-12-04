@@ -1,10 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { previewAnalytics, previewHistory } from "../src/preview/analytics.ts";
+import {
+  previewAnalytics,
+  previewHistory,
+  previewPreviousSuccess,
+} from "../src/preview/analytics.ts";
 import type { AnalyticsFilter } from "../src/lib/analytics.ts";
 
 const NOW = new Date(2026, 2, 30, 12).getTime();
 const PERIOD = { start: "2026-03-30", end: "2026-03-31" };
+
+test("Compare finds a prior settled demo build independently of the History filter", () => {
+  const build = { cmd: "build", pattern: "//:a", workspace: "/demo", exitCode: 0 };
+  const previous = { ...build, id: "previous", startedAt: NOW - 500 };
+  const current = { ...build, id: "current", startedAt: NOW };
+  const running = { ...build, id: "running", startedAt: NOW - 250 };
+  const later = { ...build, id: "later", startedAt: NOW + 500 };
+  assert.equal(
+    previewPreviousSuccess([current, running, later, previous], "current", ["running"]),
+    previous,
+  );
+});
 
 test("opening an Analytics day returns the matching demo runs longest first", () => {
   const build = { cmd: "build", pattern: "//:a", workspace: "/demo", exitCode: 0 };
