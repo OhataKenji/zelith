@@ -317,7 +317,7 @@ function sessionView(state: SessionState) {
     workspaceInfoLoading: ws?.info.state.phase === "loading",
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
-    historyRows: historyRows(state),
+    historyRows: ws?.criteria.day ? historyRows(state) : rows,
     filter: ws?.criteria.filter ?? DEFAULT_INVOCATION_FILTER,
     historyDay: ws?.criteria.day ?? null,
     historyWorkspaces: ws?.historyWorkspaces ?? [],
