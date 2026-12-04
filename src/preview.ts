@@ -565,11 +565,12 @@ export function installPreview() {
     },
     previous_successful_invocation: (payload) => {
       const { workspace } = wsEntry(payload?.workspace);
-      return previewPreviousSuccess(
+      const baseline = previewPreviousSuccess(
         workspaceRecords(workspace),
         String(payload?.id),
         state.invocations.filter((inv) => inv.workspace === workspace).map(({ id }) => id),
       );
+      return baseline ? getInvocation(workspace, baseline.id) : null;
     },
     // Same-origin stand-in for the native perfetto:// scheme; vite.config.ts
     // serves or bundles the fixture traces and verified Perfetto assets.

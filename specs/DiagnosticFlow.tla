@@ -25,7 +25,7 @@ None == "none"
 Pages == {"targets", "history", "analytics", "workspace"}
 Tabs == {"all", "targets", "details", "logs", "timing", "compare"}
 ReaderPhases == {"empty", "loading", "ready", "failed"}
-ComparePhases == {"idle", "looking", "none", "loading", "ready", "failed"}
+ComparePhases == {"idle", "none", "loading", "ready", "failed"}
 
 VARIABLES
   ws,
@@ -176,28 +176,21 @@ StartBaselineLookup ==
   /\ detail = "ready"
   /\ compare = "idle"
   /\ LookupRemembered(remembered, ws, selected) = None
-  /\ compare' = "looking"
+  /\ compare' = "loading"
   /\ compareTarget' = None
   /\ compareRemember' = FALSE
   /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
 
 FinishBaselineLookup(other) ==
-  /\ compare = "looking"
+  /\ compare = "loading"
+  /\ compareTarget = None
   /\ other \in Inv \cup {None}
+  /\ other # selected
   /\ IF other = None
-     THEN /\ compare' = "none" /\ compareTarget' = None
-          /\ compareRemember' = FALSE
-     ELSE /\ other # selected /\ other \notin running
-          /\ compare' = "loading" /\ compareTarget' = other
-          /\ compareRemember' = FALSE
-  /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
-
-FailBaselineLookup ==
-  /\ compare = "looking"
-  /\ compare' = "failed"
-  /\ compareTarget' = None
-  /\ compareRemember' = FALSE
-  /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
+     THEN compare' = "none"
+     ELSE compare' = "ready"
+  /\ compareTarget' = other
+  /\ UNCHANGED <<ws, page, selected, tab, detail, compareRemember, remembered, running>>
 
 StartCompare(other) ==
   /\ page = "history"
@@ -205,7 +198,7 @@ StartCompare(other) ==
   /\ selected # None
   /\ selected \notin running
   /\ detail = "ready"
-  /\ compare \notin {"loading", "looking"}
+  /\ compare # "loading"
   /\ other \in Inv
   /\ IF other \in running
      THEN /\ compare' = "failed"
@@ -219,7 +212,8 @@ StartCompare(other) ==
 FinishCompare(ok) ==
   /\ compare = "loading"
   /\ IF ok
-     THEN /\ compare' = "ready"
+     THEN /\ compareTarget \in Inv
+          /\ compare' = "ready"
           /\ compareRemember' = FALSE
           /\ UNCHANGED compareTarget
           /\ remembered' = IF compareRemember
@@ -257,7 +251,6 @@ Next ==
   \/ RestoreCompare
   \/ StartBaselineLookup
   \/ \E i \in Inv \cup {None} : FinishBaselineLookup(i)
-  \/ FailBaselineLookup
   \/ \E i \in Inv : StartCompare(i)
   \/ FinishCompare(TRUE)
   \/ FinishCompare(FALSE)
@@ -272,12 +265,12 @@ SavedReadsOnlyWhenSettled ==
     (selected # None /\ selected \notin running)
 
 CompareRequiresReadyLeft ==
-  compare \in {"looking", "loading", "ready"} =>
+  compare \in {"loading", "ready"} =>
     (page = "history" /\ tab = "compare" /\ selected # None /\ selected \notin running /\ detail = "ready")
 
 \* Running right ids hide the displayed right-hand values without evicting
 \* the chosen baseline or cancelling an already admitted request.
-CompareTargetKnown == compare \in {"loading","ready"} => compareTarget \in Inv
+CompareTargetKnown == (compare = "ready" \/ compareRemember) => compareTarget \in Inv
 RightAdmission == [][compare # "loading" /\ compare' = "loading" =>
                       compareTarget' \notin running]_vars
 RightVisibilityOnly == [][running # running' /\ selected \notin (running' \ running) =>
@@ -306,7 +299,7 @@ RememberedUniqueKeys ==
 
 \* Action properties
 AutoCompareNeverOverridesRemembered ==
-  [][compare = "idle" /\ compare' = "looking" /\ ~compareRemember' =>
+  [][compare # "loading" /\ compare' = "loading" /\ compareTarget' = None =>
       LookupRemembered(remembered, ws, selected) = None]_vars
 
 FailurePreservesRemembered ==

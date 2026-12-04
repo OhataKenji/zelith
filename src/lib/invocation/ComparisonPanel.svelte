@@ -14,7 +14,7 @@
   import Notice from "../Notice.svelte";
   import SearchInput from "../SearchInput.svelte";
 
-  type Baseline = Pick<InvocationRecord, "id" | "workspace">;
+  type Candidate = { id: string; workspace?: string };
 
   let {
     left,
@@ -26,8 +26,6 @@
     history = [],
     rememberedId = null,
     onremember,
-    load,
-    lookupPrevious,
   }: {
     left: InvocationDetail | null;
     leftLoading: boolean;
@@ -38,19 +36,7 @@
     history?: readonly InvocationRecord[];
     rememberedId?: string | null;
     onremember?: (workspace: string, invocationId: string, targetId: string) => void;
-    load?: (id: string) => Promise<InvocationDetail>;
-    lookupPrevious?: (id: string) => Promise<Baseline | null>;
   } = $props();
-  const fetchDetail = $derived(
-    load ??
-      ((id: string) =>
-        invoke<InvocationDetail>(COMMANDS.getInvocation, { workspace: readWorkspace, id })),
-  );
-  const fetchPrevious = $derived(
-    lookupPrevious ??
-      ((id: string) =>
-        invoke<Baseline | null>(COMMANDS.previousSuccessfulInvocation, { workspace: readWorkspace, id })),
-  );
 
   function isRunning(record: InvocationRecord): boolean {
     return invocationIsRunning(record, runningInvocations, readWorkspace);
@@ -65,7 +51,6 @@
   let input = $state("");
   type Comparison =
     | { kind: "idle" }
-    | { kind: "looking" }
     | { kind: "none" }
     | { kind: "loading" }
     | { kind: "failed"; error: string }
@@ -107,19 +92,16 @@
   });
   const rows = $derived(comparisonRows(leftReady ? left : null, rightReady ? right : null));
 
-  async function loadComparison(rawId: string, remember: boolean, candidateWorkspace?: string) {
-    const id = rawId.trim();
+  async function loadComparison(candidate: Candidate | null) {
     if (
-      !id ||
       !leftReady ||
       !left ||
       comparison.kind === "loading" ||
-      comparison.kind === "looking" ||
       comparison.kind === "disposed"
     ) {
       return;
     }
-    if (isRunningId(id, candidateWorkspace)) {
+    if (candidate && isRunningId(candidate.id, candidate.workspace)) {
       comparison = {
         kind: "failed",
         error: "Comparison is available after the invocation finishes.",
@@ -131,11 +113,18 @@
     const request = { kind: "loading" } as const;
     comparison = request;
     try {
-      const detail = await fetchDetail(id);
-      if (comparison === request) {
-        comparison = { kind: "ready", right: { record: detail.record, bep: detail.bep } };
-        if (remember) onremember?.(baselineOwner, ownerId, detail.record.id);
+      const detail = await invoke<ComparisonInvocation | null>(
+        candidate ? COMMANDS.getInvocation : COMMANDS.previousSuccessfulInvocation,
+        { workspace: readWorkspace, id: candidate?.id ?? ownerId },
+      );
+      if (comparison !== request) return;
+      if (!detail) {
+        comparison = { kind: "none" };
+        return;
       }
+      input = detail.record.id;
+      comparison = { kind: "ready", right: detail };
+      if (candidate) onremember?.(baselineOwner, ownerId, detail.record.id);
     } catch (cause) {
       if (comparison === request) comparison = { kind: "failed", error: String(cause) };
     }
@@ -144,39 +133,22 @@
   function handleInput(value: string) {
     const pickedId = historyCandidates.byLabel.get(value);
     input = pickedId?.id ?? value;
-    if (pickedId) void loadComparison(pickedId.id, true, pickedId.workspace);
+    if (pickedId) void loadComparison(pickedId);
   }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    void loadComparison(input, true);
-  }
-
-  async function loadPreviousSuccess(id: string) {
-    const request = { kind: "looking" } as const;
-    comparison = request;
-    try {
-      const baseline = await fetchPrevious(id);
-      if (comparison !== request) return;
-      if (baseline === null) {
-        comparison = { kind: "none" };
-        return;
-      }
-      input = baseline.id;
-      comparison = { kind: "idle" };
-      void loadComparison(baseline.id, false, baseline.workspace);
-    } catch (cause) {
-      if (comparison === request) comparison = { kind: "failed", error: String(cause) };
-    }
+    const id = input.trim();
+    if (id) void loadComparison({ id });
   }
 
   $effect(() => {
     if (!leftReady || !left || comparison.kind !== "idle") return;
     if (rememberedId !== null) {
       input = rememberedId;
-      void loadComparison(rememberedId, true);
+      void loadComparison({ id: rememberedId });
     } else {
-      void loadPreviousSuccess(left.record.id);
+      void loadComparison(null);
     }
   });
 </script>
@@ -211,11 +183,11 @@
             oninput={handleInput}
             onfocus={(e: FocusEvent & { currentTarget: HTMLInputElement }) =>
               e.currentTarget.select()}
-            disabled={comparison.kind === "loading" || comparison.kind === "looking" || !leftReady}
+            disabled={comparison.kind === "loading" || !leftReady}
             placeholder="Search recent builds or paste invocation ID…"
           />
         </form>
-        {#if comparison.kind === "loading" || comparison.kind === "looking"}
+        {#if comparison.kind === "loading"}
           <p class="compare-status" role="status">Loading…</p>
         {:else if comparison.kind === "failed" && comparison.error}
           <Notice tone="error">{comparison.error}</Notice>

@@ -278,13 +278,13 @@ pub(crate) fn previous_successful_record(
                     SELECT r.cmd,r.target_pattern,r.started_at_ms {WORKSPACE_SCOPE} AND r.id=?2
                 )
                 SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id<>?2 AND r.exit_code=0
-                  AND r.cmd IS (SELECT cmd FROM compared)
-                  AND r.target_pattern=(SELECT target_pattern FROM compared)
-                  AND (SELECT target_pattern FROM compared) IS NOT NULL
-                  AND (SELECT target_pattern FROM compared)<>''
                   AND r.target_pattern<>''
-                  AND ((SELECT started_at_ms FROM compared) IS NULL
-                       OR r.started_at_ms IS NULL OR r.started_at_ms<=(SELECT started_at_ms FROM compared))
+                  AND EXISTS (
+                      SELECT 1 FROM compared c
+                      WHERE r.cmd IS c.cmd AND r.target_pattern=c.target_pattern
+                        AND (c.started_at_ms IS NULL OR r.started_at_ms IS NULL
+                             OR r.started_at_ms<=c.started_at_ms)
+                  )
                   AND NOT EXISTS (
                       SELECT 1 FROM json_each(?3) AS active
                       WHERE active.value->>0=r.id AND active.value->>1=r.workspace_id
