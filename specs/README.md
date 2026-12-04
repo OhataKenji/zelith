@@ -91,7 +91,7 @@ The Vite middleware serves immutable fixture traces. The static design mock rend
 
 ## What a successful run means
 
-TLC 2.19 (tools v1.7.4) exhausted all 52 configurations. The sum of the distinct-state counts across these separate searches was 164,420. Each queue ended empty.
+TLC 2.19 (tools v1.7.4) exhausted all 52 configurations. The sum of the distinct-state counts across these separate searches was 164,036. Each queue ended empty.
 
 The [session checks](session-state.md#negative-controls) list negative controls for the modeled owners. Session tests also exercise shared filter payloads and stale History replies. The [native inventory](native-state.md) describes seven additional protocols checked with individual mutations. Marking an asset complete without publishing verified bytes also fails `AssetFetch.Verified`.
 
