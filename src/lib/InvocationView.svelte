@@ -31,10 +31,19 @@
     oncompare?: (workspace: string, invocationId: string, targetId: string) => void;
   } = $props();
   const selected = $derived(view.invocation);
-  const shown = $derived(selected ? (view.detail?.record ?? selected.record) : undefined);
+  const selectedOwner = $derived(
+    selected?.record.workspace ?? selected?.execution?.workspace ?? view.selectedInvocationWorkspace,
+  );
+  const detail = $derived(
+    selected &&
+      view.detail?.record.id === selected.record.id &&
+      (view.detail.record.workspace ?? selectedOwner) === selectedOwner
+      ? view.detail
+      : undefined,
+  );
+  const shown = $derived(detail?.record ?? selected?.record);
   const execution = $derived(selected?.execution);
   const diagnostic = $derived(selected?.diagnostic ?? null);
-  const detail = $derived(view.detail?.record.id === shown?.id ? view.detail : undefined);
   const bep = $derived(sectionData(detail?.bep));
   function triggerRerun(cmd: BazelCommand, pattern: string) {
     const { flags, notice } = rerunPrompt(bep?.options);
@@ -124,13 +133,14 @@
       aria-labelledby="invocation-tab-{active}"
     >
       {#if active === "Compare"}
-        {#key `${view.state?.workspace ?? ""}:${shown.id}`}
+        {#key `${selectedOwner ?? view.state?.workspace ?? ""}:${shown.id}`}
           <ComparisonPanel
-            left={view.detail?.record.id === shown.id ? view.detail : null}
+            left={detail ?? null}
             leftLoading={view.detailLoading}
             leftError={view.detailError}
-            workspace={view.state?.workspace ?? ""}
-            runningIds={view.core?.invocations.map((entry) => entry.id) ?? []}
+            ownerWorkspace={selectedOwner ?? view.state?.workspace ?? ""}
+            readWorkspace={view.state?.workspace ?? ""}
+            runningInvocations={view.core?.invocations ?? []}
             history={view.invocations}
             rememberedId={view.compareTargetId}
             onremember={oncompare}
@@ -144,7 +154,7 @@
             <section class="invocation-section" aria-labelledby={active === "All" ? `invocation-heading-${section}` : `invocation-tab-${section}`}>
               {#if active === "All"}<h2 class="panel-heading" id="invocation-heading-{section}">{section}</h2>{/if}
               {#if section === "Targets"}
-                {#key `${view.state?.workspace ?? ""}:${shown.id}`}
+                {#key `${selectedOwner ?? view.state?.workspace ?? ""}:${shown.id}`}
                   <TargetsPanel
                     section={view.detail?.bep}
                     index={targetIndex}

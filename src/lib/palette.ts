@@ -11,7 +11,7 @@ export type PaletteAction =
   | { readonly kind: "refresh" }
   | { readonly kind: "open-workspace" }
   | { readonly kind: "target"; readonly label: string }
-  | { readonly kind: "invocation"; readonly id: string };
+  | { readonly kind: "invocation"; readonly id: string; readonly workspace?: string };
 
 export interface PaletteItem {
   readonly id: string;
@@ -96,12 +96,13 @@ function commandMatches(command: PaletteCommand, needle: string): boolean {
 function invocationItem(row: InvocationRow): PaletteItem {
   const { record } = row;
   const status = rowStatus(row);
+  const workspace = record.workspace ?? row.execution?.workspace ?? row.diagnostic?.workspace;
   return {
-    id: `invocation:${record.id}`,
+    id: `invocation:${workspace ?? ""}:${record.id}`,
     group: "invocations",
     label: `${record.cmd ?? "?"} ${record.pattern ?? record.id}`,
     detail: `${status.label} · ${record.id.slice(0, 8)}`,
-    action: { kind: "invocation", id: record.id },
+    action: { kind: "invocation", id: record.id, workspace },
   };
 }
 

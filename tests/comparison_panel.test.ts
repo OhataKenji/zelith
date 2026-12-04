@@ -24,8 +24,9 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
         left: detail(),
         leftLoading: false,
         leftError: null,
-        workspace: "/workspace",
-        runningIds: [],
+        ownerWorkspace: "/workspace",
+        readWorkspace: "/workspace",
+        runningInvocations: [],
         ...overrides,
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
@@ -69,14 +70,25 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
   });
 
   await t.test("disables the input while the compared invocation is running", () => {
-    const html = output({ runningIds: ["left-id"] });
+    const html = output({
+      runningInvocations: [{ id: "left-id", workspace: "/workspace" }],
+    });
     assert.match(inputTag(html), /\bdisabled\b/);
     assert.ok(html.includes("Comparison is available"));
   });
 
   await t.test("keeps the input enabled when a different invocation is running", () => {
-    const html = output({ runningIds: ["other-id"] });
+    const html = output({ runningInvocations: [{ id: "other-id", workspace: "/workspace" }] });
     assert.doesNotMatch(inputTag(html), /\bdisabled\b/);
+  });
+
+  await t.test("does not mistake the same ID in another workspace for the selected run", () => {
+    const html = output({
+      left: detail({ workspace: "/sibling" }),
+      runningInvocations: [{ id: "left-id", workspace: "/workspace" }],
+    });
+    assert.doesNotMatch(inputTag(html), /\bdisabled\b/);
+    assert.doesNotMatch(html, /Comparison is available after the invocation finishes/);
   });
 
   await t.test("renders cleanly with a remembered baseline prop", () => {

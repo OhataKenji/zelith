@@ -90,7 +90,11 @@ test("empty and whitespace queries return commands plus the five most recent inv
     const invocations = items.filter((item) => item.group === "invocations");
     assert.deepEqual(
       invocations.map((item) => item.action),
-      ROWS.slice(0, 5).map((entry) => ({ kind: "invocation", id: entry.record.id })),
+      ROWS.slice(0, 5).map((entry) => ({
+        kind: "invocation",
+        id: entry.record.id,
+        workspace: entry.record.workspace,
+      })),
     );
     assert.equal(
       items.some((item) => item.group === "targets"),
@@ -161,7 +165,27 @@ test("invocation ids, patterns and commands match as substrings", () => {
   assert.match(found[0]?.detail ?? "", new RegExp(ROWS[1].record.id.slice(0, 8)));
 
   const byId = paletteItems(input({ query: "run-c" }));
-  assert.ok(byId.some((item) => item.id === "invocation:run-c"));
+  assert.ok(byId.some((item) => item.id === "invocation:/workspace:run-c"));
+});
+
+test("invocation matches keep their workspace in palette actions", () => {
+  const items = paletteItems(
+    input({
+      query: "shared",
+      invocations: [
+        row("shared", { workspace: "/workspace" }),
+        row("shared", { workspace: "/sibling" }),
+      ],
+    }),
+  ).filter((item) => item.group === "invocations");
+  assert.deepEqual(
+    items.map((item) => item.action),
+    [
+      { kind: "invocation", id: "shared", workspace: "/workspace" },
+      { kind: "invocation", id: "shared", workspace: "/sibling" },
+    ],
+  );
+  assert.notEqual(items[0]?.id, items[1]?.id);
 });
 
 test("an unknown UUID appends one lowercase-normalized lookup item", () => {
@@ -180,7 +204,7 @@ test("an unknown UUID appends one lowercase-normalized lookup item", () => {
 test("a UUID already in history does not duplicate the lookup item", () => {
   const items = paletteItems(input({ query: KNOWN_UUID.toUpperCase() }));
   assert.equal(items.filter((item) => item.detail === "Look up invocation ID").length, 0);
-  const found = items.filter((item) => item.id === `invocation:${KNOWN_UUID}`);
+  const found = items.filter((item) => item.id === `invocation:/workspace:${KNOWN_UUID}`);
   assert.equal(found.length, 1);
 });
 
@@ -193,7 +217,11 @@ test("an exact UUID id is promoted ahead of rows that only contain it", () => {
   );
   const invocations = items.filter((item) => item.group === "invocations");
   assert.equal(invocations.length, 8);
-  assert.deepEqual(invocations[0]?.action, { kind: "invocation", id: KNOWN_UUID });
+  assert.deepEqual(invocations[0]?.action, {
+    kind: "invocation",
+    id: KNOWN_UUID,
+    workspace: "/workspace",
+  });
   assert.equal(invocations[1]?.action.kind === "invocation" && invocations[1].action.id, "fill-0");
   assert.equal(
     items.some((item) => item.detail === "Look up invocation ID"),

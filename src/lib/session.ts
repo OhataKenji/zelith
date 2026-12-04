@@ -49,6 +49,10 @@ interface Reader<T> {
   state: ReadState<T>;
 }
 
+interface SavedReader extends Reader<InvocationDetail> {
+  refreshQueued: boolean;
+}
+
 interface TargetSelection {
   selection: ExplorerSelection;
   /** Static detail: fetched once per selection, independent of tab/flags. */
@@ -60,7 +64,8 @@ interface TargetSelection {
 
 type HistoryCriteria = { filter: AnalyticsFilter; day: string | null };
 type HistoryRead = { kind: "idle" } | { kind: "reading" | "queued"; criteria: HistoryCriteria };
-type InvocationSelection = { kind: "automatic" | "explicit"; id: string };
+/** The selected record's owner, or null until an off-list UUID resolves. */
+type InvocationSelection = { kind: "automatic" | "explicit"; id: string; workspace: string | null };
 
 interface Workspace {
   path: string;
@@ -116,7 +121,7 @@ interface SessionState {
   error: string | null;
   /** Saved detail for the selected history invocation; its identity is the
    * race token that orphans in-flight reads on scope changes. */
-  saved: Reader<InvocationDetail>;
+  saved: SavedReader;
   /** Session-scoped LRU cache of manually chosen Compare baselines keyed by
    * `(workspace, invocationId)` so tab/page/invocation/workspace round trips
    * preserve the active comparison. */
@@ -143,8 +148,8 @@ function targetSelection(selection: ExplorerSelection = null): TargetSelection {
   };
 }
 
-function savedReader(): Reader<InvocationDetail> {
-  return reader<InvocationDetail>();
+function savedReader(): SavedReader {
+  return { ...reader<InvocationDetail>(), refreshQueued: false };
 }
 
 function initialState(page: Page): SessionState {
@@ -169,8 +174,26 @@ function matchesOwner(record: InvocationRecord, execution: OwnedInvocation): boo
   return record.id === execution.id && record.workspace === execution.workspace;
 }
 
+function invocationWorkspace(row: InvocationRow, fallback: string): string {
+  return row.execution?.workspace ?? row.diagnostic?.workspace ?? row.record.workspace ?? fallback;
+}
+
+function invocationKey(id: string, workspace: string): string {
+  return `${workspace}\0${id}`;
+}
+
+function rowKey(row: InvocationRow, fallback: string): string {
+  return invocationKey(row.record.id, invocationWorkspace(row, fallback));
+}
+
 function visibleExecution(state: SessionState, id: string): OwnedInvocation | undefined {
-  return selectedRow(state, id)?.execution;
+  const selection = state.invocationSelection;
+  return selectedRow(
+    state,
+    selection?.id === id
+      ? selection
+      : { kind: "explicit", id, workspace: state.workspace?.path ?? "" },
+  )?.execution;
 }
 
 function selectedInvocationId(state: SessionState): string | null {
@@ -178,9 +201,9 @@ function selectedInvocationId(state: SessionState): string | null {
 }
 
 function savedEligible(state: SessionState): boolean {
-  const id = selectedInvocationId(state);
-  if (id === null || state.core === null || state.workspace === null) return false;
-  const row = selectedRow(state, id);
+  if (selectedInvocationId(state) === null || state.core === null || state.workspace === null)
+    return false;
+  const row = selectedRow(state, state.invocationSelection);
   return (
     !row?.diagnostic &&
     (!row?.execution || (!row.execution.console && row.execution !== row.record))
@@ -205,6 +228,10 @@ function historyRows(state: SessionState): InvocationRow[] {
   }));
 }
 
+function displayedHistoryRows(state: SessionState): InvocationRow[] {
+  return state.workspace?.criteria.day === null ? invocationRows(state) : historyRows(state);
+}
+
 /** Live executions in the current repository, even before BEP registration. */
 function pinnedInvocations(state: SessionState): OwnedInvocation[] {
   const core = state.core;
@@ -220,15 +247,16 @@ function pinnedInvocations(state: SessionState): OwnedInvocation[] {
   }
   // Sharing history does not transfer ownership. A sibling with a reused
   // id cannot hide a local saved record or diagnostic behind its console.
-  const localIds = new Set(
+  const localRows = new Set(
     [...ws.history, ...ws.diagnostics]
       .filter((entry) => entry.workspace === path)
-      .map((entry) => entry.id),
+      .map((entry) => invocationKey(entry.id, path)),
   );
   return core.invocations
     .filter(
       (entry) =>
-        entry.workspace === path || (owners.has(entry.workspace) && !localIds.has(entry.id)),
+        entry.workspace === path ||
+        (owners.has(entry.workspace) && !localRows.has(invocationKey(entry.id, entry.workspace))),
     )
     .sort((a, b) => b.startedAt - a.startedAt);
 }
@@ -239,39 +267,34 @@ function pinnedInvocations(state: SessionState): OwnedInvocation[] {
 function addSavedRows(state: SessionState, ws: Workspace, rows: Map<string, InvocationRow>) {
   const executions = state.core?.invocations ?? [];
   for (const record of ws.history) {
-    const pinned = rows.get(record.id)?.execution;
+    const key = invocationKey(record.id, record.workspace ?? ws.path);
+    const pinned = rows.get(key)?.execution;
     if (pinned && !matchesOwner(record, pinned)) continue;
-    rows.set(record.id, {
+    rows.set(key, {
       record,
       execution: pinned ?? executions.find((entry) => matchesOwner(record, entry)),
     });
   }
 }
 
-/** This workspace's diagnostics fill ids no same-owner row claims; a
- * foreign same-id record yields to the local diagnostic. */
+/** Local diagnostics fill a gap only when no row exists for the same owner. */
 function addDiagnosticRows(ws: Workspace, rows: Map<string, InvocationRow>) {
   for (const diagnostic of ws.diagnostics) {
     if (diagnostic.workspace !== ws.path) continue;
-    if (rows.get(diagnostic.id)?.record.workspace === ws.path) continue;
-    rows.set(diagnostic.id, { record: diagnostic, diagnostic });
+    const key = invocationKey(diagnostic.id, diagnostic.workspace);
+    if (rows.has(key)) continue;
+    rows.set(key, { record: diagnostic, diagnostic });
   }
 }
 
-/** Palette and detail projection, including rows outside the SQL list.
- * Live executions keep the head — their
- * local start time can differ from the timestamp a record later reports —
- * and the rest sort newest first with undated rows last. A saved record
- * replaces its pinned row only when the execution owns it; a diagnostic
- * yields to any same-owner row — live or saved — and takes the place of a
- * foreign same-id record, which is a different build that stays in saved
- * history only. */
+/** Owner-scoped projection of saved rows, live executions and diagnostics.
+ * Live rows keep the head; the rest sort newest first with undated rows last. */
 function invocationRows(state: SessionState): InvocationRow[] {
   const ws = state.workspace;
   if (!ws) return [];
   const rows = new Map<string, InvocationRow>();
   for (const execution of pinnedInvocations(state)) {
-    rows.set(execution.id, { record: execution, execution });
+    rows.set(invocationKey(execution.id, execution.workspace), { record: execution, execution });
   }
   const pinnedCount = rows.size;
   addSavedRows(state, ws, rows);
@@ -285,13 +308,30 @@ function invocationRows(state: SessionState): InvocationRow[] {
   ];
 }
 
-function selectedRow(state: SessionState, id: string): InvocationRow | null {
-  const saved = state.workspace?.criteria.day ? historyRows(state) : [];
+function selectedRow(
+  state: SessionState,
+  selection: InvocationSelection | null,
+): InvocationRow | null {
+  if (selection === null) return null;
+  const rows = invocationRows(state).filter((entry) => entry.record.id === selection.id);
   const row =
-    saved.find((entry) => entry.record.id === id) ??
-    invocationRows(state).find((entry) => entry.record.id === id);
+    selection.workspace === null
+      ? rows.length === 1
+        ? rows[0]
+        : null
+      : rows.find(
+          (entry) =>
+            rowKey(entry, selection.workspace!) ===
+            invocationKey(selection.id, selection.workspace!),
+        );
   const record = state.saved.state.value?.record;
-  return row ?? (record?.id === id ? { record } : null);
+  return (
+    row ??
+    (record?.id === selection.id &&
+    (selection.workspace === null || record.workspace === selection.workspace)
+      ? { record }
+      : null)
+  );
 }
 
 /** Flat projection of session state consumed by the Svelte views. */
@@ -304,12 +344,16 @@ function sessionView(state: SessionState) {
   const history = ws?.history ?? [];
   const rows = invocationRows(state);
   const selectedId = state.invocationSelection?.id ?? null;
-  const selected = selectedId ? selectedRow(state, selectedId) : null;
+  const selected = selectedRow(state, state.invocationSelection);
+  const selectedWorkspace =
+    state.invocationSelection?.workspace ??
+    (selected ? invocationWorkspace(selected, ws?.path ?? "") : null);
   const target = ws?.target ?? null;
   const saved = state.saved;
   return {
     page: state.page,
     selectedInvocationId: selectedId,
+    selectedInvocationWorkspace: selectedWorkspace,
     invocation: state.page === "history" ? (selected ?? null) : null,
     core,
     state: wsEntry(core, ws?.path ?? null),
@@ -317,7 +361,7 @@ function sessionView(state: SessionState) {
     workspaceInfoLoading: ws?.info.state.phase === "loading",
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
-    historyRows: ws?.criteria.day ? historyRows(state) : rows,
+    historyRows: displayedHistoryRows(state),
     filter: ws?.criteria.filter ?? DEFAULT_INVOCATION_FILTER,
     historyDay: ws?.criteria.day ?? null,
     historyWorkspaces: ws?.historyWorkspaces ?? [],
@@ -334,8 +378,9 @@ function sessionView(state: SessionState) {
     modules: ws?.modules.state ?? null,
     invocationTab: ws?.invocationTab ?? "All",
     compareTargetId:
-      ws !== null && selectedId !== null
-        ? (state.compareTargets.get(compareKey(ws.path, selectedId)) ?? null)
+      state.invocationSelection !== null && selectedWorkspace !== null
+        ? (state.compareTargets.get(compareKey(selectedWorkspace, state.invocationSelection.id)) ??
+          null)
         : null,
     starting: state.startFeedback !== null,
     error: state.error,
@@ -414,24 +459,28 @@ export function createSession(
     slot: Reader<T>,
     operation: () => Promise<T>,
     current: () => boolean,
+    repeat?: () => boolean,
   ): Promise<boolean> {
     if (disposed || slot.state.phase === "loading" || !current()) return false;
     const cached = slot.state.value;
     slot.state = { phase: "loading", value: cached };
     publish();
-    let next: ReadState<T>;
-    try {
-      next = { phase: "ready", value: await operation() };
-    } catch (error) {
-      next = { phase: "failed", value: cached, error: String(error) };
+    while (true) {
+      let next: ReadState<T>;
+      try {
+        next = { phase: "ready", value: await operation() };
+      } catch (error) {
+        next = { phase: "failed", value: cached, error: String(error) };
+      }
+      if (!current()) {
+        slot.state = cachedState(cached);
+        return false;
+      }
+      if (repeat?.()) continue;
+      slot.state = next;
+      publish();
+      return current() && next.phase === "ready";
     }
-    if (!current()) {
-      slot.state = cachedState(cached);
-      return false;
-    }
-    slot.state = next;
-    publish();
-    return current() && next.phase === "ready";
   }
 
   /** The active non-Definition phase read; a no-op on Definition or away.
@@ -601,9 +650,14 @@ export function createSession(
   }
 
   function setHistorySelection(ws: Workspace, selection: InvocationSelection | null): boolean {
-    const previousId = state.invocationSelection?.id ?? null;
+    const previous = state.invocationSelection;
+    const unchanged =
+      previous?.id === selection?.id && previous?.workspace === selection?.workspace;
+    if (unchanged) {
+      if (previous && selection) previous.kind = selection.kind;
+      return false;
+    }
     state.invocationSelection = selection;
-    if ((selection?.id ?? null) === previousId) return false;
     ws.invocationTab = "All";
     state.saved = savedReader();
     return true;
@@ -613,10 +667,35 @@ export function createSession(
     const ws = state.workspace;
     if (!ws || state.page !== "history") return false;
     const selection = state.invocationSelection;
-    if (selection?.kind === "explicit" || ws.history.some((row) => row.id === selection?.id))
+    const rows = displayedHistoryRows(state);
+    if (selection?.kind === "explicit") {
+      if (selection.workspace === null) {
+        const matches = rows.filter((row) => row.record.id === selection.id);
+        if (matches.length === 1) selection.workspace = invocationWorkspace(matches[0]!, ws.path);
+      }
       return false;
-    const first = ws.history[0];
-    return setHistorySelection(ws, first ? { kind: "automatic", id: first.id } : null);
+    }
+    if (
+      selection !== null &&
+      rows.some(
+        (row) =>
+          selection.workspace !== null &&
+          rowKey(row, ws.path) === invocationKey(selection.id, selection.workspace),
+      )
+    ) {
+      return false;
+    }
+    const first = rows[0];
+    return setHistorySelection(
+      ws,
+      first
+        ? {
+            kind: "automatic",
+            id: first.record.id,
+            workspace: invocationWorkspace(first, ws.path),
+          }
+        : null,
+    );
   }
 
   function changeHistoryCriteria(ws: Workspace, criteria: HistoryCriteria) {
@@ -660,9 +739,19 @@ export function createSession(
       return;
     }
     const records = result.saved.Ok;
-    const id = state.invocationSelection?.id;
-    const next = records.find((record) => record.id === id);
-    const previous = ws.history.find((record) => record.id === id);
+    const selection = state.invocationSelection;
+    if (selection?.workspace === null) {
+      const matches = records.filter((record) => record.id === selection.id);
+      if (matches.length === 1) selection.workspace = matches[0]!.workspace ?? ws.path;
+    }
+    const next = records.find(
+      (record) =>
+        record.id === selection?.id && (record.workspace ?? ws.path) === selection?.workspace,
+    );
+    const previous = ws.history.find(
+      (record) =>
+        record.id === selection?.id && (record.workspace ?? ws.path) === selection?.workspace,
+    );
     const changed = JSON.stringify(previous ?? null) !== JSON.stringify(next ?? null);
     const detail = state.saved.state;
     const detailMismatch =
@@ -673,9 +762,7 @@ export function createSession(
     // is not raised by the display-size cap, so pending or incomplete logs
     // — and an in-flight first read — can still gain events.
     const awaitingEvents =
-      detail.value?.log.status === "pending" ||
-      detail.value?.log.status === "incomplete" ||
-      (next !== undefined && detail.phase === "loading" && detail.value === null);
+      detail.value?.log.status === "pending" || detail.value?.log.status === "incomplete";
     ws.diagnostics = result.diagnostics;
     ws.history = records;
     ws.historyWorkspaces = result.workspaces;
@@ -730,15 +817,15 @@ export function createSession(
   function savedContext() {
     const ws = state.workspace;
     const saved = state.saved;
-    const id = selectedInvocationId(state);
-    if (disposed || !ws || !id || !savedEligible(state)) return null;
+    const selection = state.invocationSelection;
+    if (disposed || !ws || !selection || !savedEligible(state)) return null;
     const current = () =>
       !disposed &&
       state.workspace === ws &&
       state.saved === saved &&
-      selectedInvocationId(state) === id &&
+      state.invocationSelection === selection &&
       savedEligible(state);
-    return { ws, saved, id, current };
+    return { ws, readWorkspace: ws.path, saved, selection, current };
   }
 
   function readSavedDetail() {
@@ -746,12 +833,21 @@ export function createSession(
     if (!ctx) return;
     void read(
       ctx.saved,
-      () =>
-        transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
-          workspace: ctx.ws.path,
-          id: ctx.id,
-        }),
+      async () => {
+        const detail = await transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
+          workspace: ctx.readWorkspace,
+          id: ctx.selection.id,
+        });
+        if (ctx.current() && ctx.selection.workspace === null)
+          ctx.selection.workspace = detail.record.workspace ?? null;
+        return detail;
+      },
       ctx.current,
+      () => {
+        const queued = ctx.saved.refreshQueued;
+        ctx.saved.refreshQueued = false;
+        return queued;
+      },
     );
   }
 
@@ -768,7 +864,7 @@ export function createSession(
     if ((wasEligible && !eligible) || (event === "refresh" && state.page !== "history")) {
       state.saved = savedReader();
     } else if (event === "refresh") {
-      state.saved = reader(state.saved.state.value);
+      state.saved = { ...reader(state.saved.state.value), refreshQueued: false };
       if (eligible) readSavedDetail();
     } else if (eligible) {
       ensureSaved();
@@ -820,20 +916,32 @@ export function createSession(
     if (state.page === "workspace") loadWorkspaceInfo();
   }
 
-  function openInvocation(id: string) {
+  function openInvocation(id: string, owner?: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    const previousId = selectedInvocationId(state);
+    const rows = invocationRows(state).filter((row) => row.record.id === id);
+    const row =
+      owner === undefined
+        ? rows.length === 1
+          ? rows[0]
+          : null
+        : rows.find((candidate) => invocationWorkspace(candidate, ws.path) === owner);
+    const workspace =
+      owner ??
+      (row
+        ? invocationWorkspace(row, ws.path)
+        : state.invocationSelection?.id === id
+          ? state.invocationSelection.workspace
+          : null);
     state.page = "history";
     state.startFeedback = null;
-    if (!setHistorySelection(ws, { kind: "explicit", id }) && previousId !== id)
-      state.saved = savedReader();
+    setHistorySelection(ws, { kind: "explicit", id, workspace });
     publish();
     ensureSaved(true);
   }
 
-  function selectInvocation(id: string) {
-    openInvocation(id);
+  function selectInvocation(id: string, workspace?: string) {
+    openInvocation(id, workspace);
   }
 
   function maybeLoadWorkspaceInfo() {
@@ -853,8 +961,8 @@ export function createSession(
     if (
       disposed ||
       !targetId ||
-      state.workspace?.path !== workspace ||
-      state.invocationSelection?.id !== invocationId
+      state.invocationSelection?.workspace !== workspace ||
+      state.invocationSelection.id !== invocationId
     ) {
       return;
     }
@@ -999,6 +1107,7 @@ export function createSession(
   async function stop(id: string) {
     if (disposed) return;
     const ws = state.workspace;
+    const selection = state.invocationSelection;
     const execution = visibleExecution(state, id);
     if (!execution?.stoppable || execution.stopping) return;
     try {
@@ -1008,7 +1117,11 @@ export function createSession(
       });
     } catch (error) {
       if (disposed) return;
-      if (state.workspace === ws && selectedInvocationId(state) === id) {
+      if (
+        state.workspace === ws &&
+        state.invocationSelection?.id === id &&
+        state.invocationSelection.workspace === selection?.workspace
+      ) {
         state.error = String(error);
         publish();
       }
@@ -1058,7 +1171,11 @@ export function createSession(
     try {
       initialization.phase = "registeringHistory";
       const removeHistory = await transport.listen<void>("invocations-changed", () => {
-        if (!disposed) requestHistory();
+        if (disposed) return;
+        if (savedEligible(state) && state.saved.state.phase === "loading") {
+          state.saved.refreshQueued = true;
+        }
+        requestHistory();
       });
       if (disposed) {
         removeHistory();

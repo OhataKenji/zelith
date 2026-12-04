@@ -4,12 +4,14 @@
   import { COMMANDS } from "../commands";
   import {
     comparisonRows,
+    isComparisonCandidate,
+    invocationIsRunning,
     previousSuccessfulInvocation,
     type ComparisonInvocation,
   } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
   import { createIndex, labelTarget } from "../search";
-  import type { InvocationDetail, InvocationRecord } from "../types";
+  import type { InvocationDetail, InvocationRecord, OwnedInvocation } from "../types";
   import Notice from "../Notice.svelte";
   import SearchInput from "../SearchInput.svelte";
 
@@ -17,8 +19,9 @@
     left,
     leftLoading,
     leftError,
-    workspace,
-    runningIds,
+    ownerWorkspace,
+    readWorkspace,
+    runningInvocations,
     history = [],
     rememberedId = null,
     onremember,
@@ -27,16 +30,29 @@
     left: InvocationDetail | null;
     leftLoading: boolean;
     leftError: string | null;
-    workspace: string;
-    runningIds: readonly string[];
+    ownerWorkspace: string | null;
+    readWorkspace: string;
+    runningInvocations: readonly OwnedInvocation[];
     history?: readonly InvocationRecord[];
     rememberedId?: string | null;
     onremember?: (workspace: string, invocationId: string, targetId: string) => void;
     load?: (id: string) => Promise<InvocationDetail>;
   } = $props();
   const fetchDetail = $derived(
-    load ?? ((id: string) => invoke<InvocationDetail>(COMMANDS.getInvocation, { workspace, id })),
+    load ??
+      ((id: string) =>
+        invoke<InvocationDetail>(COMMANDS.getInvocation, { workspace: readWorkspace, id })),
   );
+
+  function isRunning(record: InvocationRecord): boolean {
+    return invocationIsRunning(record, runningInvocations, readWorkspace);
+  }
+
+  function isRunningId(id: string, workspace?: string): boolean {
+    if (workspace !== undefined) return invocationIsRunning({ id, workspace }, runningInvocations);
+    const record = history.find((candidate) => candidate.id === id);
+    return record ? isRunning(record) : runningInvocations.some((execution) => execution.id === id);
+  }
 
   let input = $state("");
   type Comparison =
@@ -51,48 +67,58 @@
   });
 
   const leftReady = $derived(
-    !!left && !leftLoading && !leftError && !runningIds.includes(left.record.id),
+    !!left && !leftLoading && !leftError && !isRunning(left.record),
   );
-  const leftActive = $derived(!!left && runningIds.includes(left.record.id));
+  const leftActive = $derived(!!left && isRunning(left.record));
   const right = $derived(comparison.kind === "ready" ? comparison.right : null);
-  const rightReady = $derived(right !== null && !runningIds.includes(right.record.id));
-  const rightActive = $derived(right !== null && runningIds.includes(right.record.id));
+  const rightReady = $derived(right !== null && !isRunning(right.record));
+  const rightActive = $derived(right !== null && isRunning(right.record));
   const previousSuccess = $derived(
-    left ? previousSuccessfulInvocation(left.record, history, runningIds) : null,
+    left ? previousSuccessfulInvocation(left.record, history, runningInvocations, readWorkspace) : null,
   );
   const historyCandidates = $derived.by(() => {
-    const running = new Set(runningIds);
-    const byLabel = new Map<string, string>();
+    const byLabel = new Map<string, { id: string; workspace: string }>();
     const targets = history
-      .filter((rec) => rec.id !== left?.record.id && !running.has(rec.id))
+      .filter((rec) =>
+        left
+          ? isComparisonCandidate(rec, left.record, runningInvocations, readWorkspace)
+          : !isRunning(rec),
+      )
       .map((rec) => {
         const label = `${rec.cmd ?? "?"} ${rec.pattern ?? rec.id} (${rec.id.slice(0, 8)})`;
-        byLabel.set(label, rec.id);
+        byLabel.set(label, { id: rec.id, workspace: rec.workspace ?? readWorkspace });
+        const workspace = rec.workspace ?? readWorkspace;
         const status =
           rec.exitCode === 0 ? "ok" : rec.exitCode !== undefined ? `exit ${rec.exitCode}` : "";
         const secs =
           rec.startedAt !== undefined && rec.finishedAt !== undefined && rec.finishedAt >= rec.startedAt
             ? `${((rec.finishedAt - rec.startedAt) / 1000).toFixed(1)}s`
             : "";
-        return labelTarget(label, [status, secs].filter(Boolean).join(" · "));
+        return labelTarget(label, [workspace, status, secs].filter(Boolean).join(" · "));
       });
     return { index: createIndex(targets), byLabel };
   });
   const rows = $derived(comparisonRows(leftReady ? left : null, rightReady ? right : null));
 
-  async function loadComparison(rawId: string, remember: boolean) {
+  async function loadComparison(rawId: string, remember: boolean, candidateWorkspace?: string) {
     const id = rawId.trim();
-    if (!id || !leftReady || !left || comparison.kind === "loading" || comparison.kind === "disposed") {
+    if (
+      !id ||
+      !leftReady ||
+      !left ||
+      comparison.kind === "loading" ||
+      comparison.kind === "disposed"
+    ) {
       return;
     }
-    if (runningIds.includes(id)) {
+    if (isRunningId(id, candidateWorkspace)) {
       comparison = {
         kind: "failed",
         error: "Comparison is available after the invocation finishes.",
       };
       return;
     }
-    const ownerWorkspace = workspace;
+    const baselineOwner = ownerWorkspace ?? left.record.workspace ?? readWorkspace;
     const ownerId = left.record.id;
     const request = { kind: "loading" } as const;
     comparison = request;
@@ -100,7 +126,7 @@
       const detail = await fetchDetail(id);
       if (comparison === request) {
         comparison = { kind: "ready", right: { record: detail.record, bep: detail.bep } };
-        if (remember) onremember?.(ownerWorkspace, ownerId, detail.record.id);
+        if (remember) onremember?.(baselineOwner, ownerId, detail.record.id);
       }
     } catch (cause) {
       if (comparison === request) comparison = { kind: "failed", error: String(cause) };
@@ -109,8 +135,8 @@
 
   function handleInput(value: string) {
     const pickedId = historyCandidates.byLabel.get(value);
-    input = pickedId ?? value;
-    if (pickedId) void loadComparison(pickedId, true);
+    input = pickedId?.id ?? value;
+    if (pickedId) void loadComparison(pickedId.id, true, pickedId.workspace);
   }
 
   function submit(event: SubmitEvent) {
@@ -119,10 +145,14 @@
   }
 
   $effect(() => {
-    const target = rememberedId ?? previousSuccess?.id ?? null;
-    if (!leftReady || !target || comparison.kind !== "idle") return;
-    input = target;
-    void loadComparison(target, rememberedId !== null);
+    if (!leftReady || !left || comparison.kind !== "idle") return;
+    if (rememberedId !== null) {
+      input = rememberedId;
+      void loadComparison(rememberedId, true);
+    } else if (previousSuccess !== null) {
+      input = previousSuccess.id;
+      void loadComparison(previousSuccess.id, false, previousSuccess.workspace ?? readWorkspace);
+    }
   });
 </script>
 

@@ -1008,7 +1008,7 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
   assert.equal(h.view.detail?.record.workspace, OTHER);
   assert.equal(h.view.detail?.record.id, sibling.id);
   assert.equal(h.view.invocationTab, "Compare");
-  h.session.setCompareTarget(WS, sibling.id, COMPLETED_RECORD.id);
+  h.session.setCompareTarget(OTHER, sibling.id, COMPLETED_RECORD.id);
   assert.equal(h.view.compareTargetId, COMPLETED_RECORD.id);
 });
 
@@ -1033,7 +1033,7 @@ test("history refresh preserves a newly selected shared run through release", as
   assert.deepEqual(pendingRequest(h, "get_invocation").args, { workspace: WS, id: record.id });
 });
 
-test("a sibling console with a reused id cannot take over a local record or diagnostic", async () => {
+test("ordinary History keeps same-id sibling consoles separate from local saved and diagnostic rows", async () => {
   const h = harness(
     Promise.resolve(
       coreState({
@@ -1045,13 +1045,19 @@ test("a sibling console with a reused id cannot take over a local record or diag
   await initReady(h);
   const diag = diagnostic("no-bep");
   await loadHistory(h, [RECORD], [diag]);
-  assert.deepEqual(h.view.invocationRows, [
-    { record: diag, diagnostic: diag },
-    { record: RECORD, execution: undefined },
-  ]);
-  for (const { record } of h.view.invocationRows) {
-    await h.session.stop(record.id);
-  }
+  const row = (id: string, workspace: string) =>
+    h.view.invocationRows.find(
+      (entry) => entry.record.id === id && entry.record.workspace === workspace,
+    );
+  assert.equal(row(RECORD.id, OTHER)?.execution?.workspace, OTHER);
+  assert.equal(row(RECORD.id, WS)?.execution, undefined);
+  assert.equal(row("no-bep", OTHER)?.execution?.workspace, OTHER);
+  assert.equal(row("no-bep", WS)?.diagnostic, diag);
+
+  h.session.selectInvocation(RECORD.id, WS);
+  await h.session.stop(RECORD.id);
+  h.session.selectInvocation("no-bep", WS);
+  await h.session.stop("no-bep");
   assert.equal(requestCount(h, "stop_invocation"), 0);
 });
 
@@ -1176,7 +1182,7 @@ test("a diagnostic row fills the gap until saved history supersedes it", async (
   assert.deepEqual(h.view.invocations, [{ ...RECORD, id: "b-run", finishedAt: 3, exitCode: 0 }]);
 });
 
-test("live History rows do not displace the selected saved result", async () => {
+test("ordinary History claims its first row and keeps selection as more rows arrive", async () => {
   const h = harness(Promise.resolve(coreState({ revision: 1 })), "history");
   await initReady(h);
   const diag = { ...diagnostic("b-run"), startedAt: 30 };
@@ -1184,15 +1190,15 @@ test("live History rows do not displace the selected saved result", async () => 
   const older = { ...RECORD, id: "s-old", startedAt: 10, finishedAt: 11, exitCode: 0 };
   const undatedA: InvocationRecord = { id: "s-none-a", workspace: WS };
   const undatedB: InvocationRecord = { id: "s-none-b", workspace: WS };
-  // Diagnostics are visible in ordinary History but not in SQL results.
+  // Diagnostics appear in ordinary History but not in the saved SQL result.
   await loadHistory(h, [newest, older, undatedA, undatedB], [diagnostic("c-run", OTHER), diag]);
-  assert.equal(h.view.selectedInvocationId, "s-new");
+  assert.equal(h.view.selectedInvocationId, "b-run");
   assert.deepEqual(
     h.view.invocationRows.map((row) => row.record.id),
     ["b-run", "s-new", "s-old", "s-none-a", "s-none-b"],
   );
-  assert.equal(h.view.invocation?.record.id, "s-new");
-  // An older live execution appears in ordinary History, ahead of the saved results.
+  assert.equal(h.view.invocation?.diagnostic?.id, "b-run");
+  // An older live execution also appears in ordinary History.
   const live = owned("live-old", WS, { startedAt: 5 });
   h.emit("app-state", coreState({ revision: 2, invocations: [live] }));
   await settle();
@@ -1201,12 +1207,11 @@ test("live History rows do not displace the selected saved result", async () => 
     ["live-old", "b-run", "s-new", "s-old", "s-none-a", "s-none-b"],
   );
   assert.equal(h.view.invocationRows[0]?.execution, live);
-  assert.equal(h.view.selectedInvocationId, "s-new");
+  assert.equal(h.view.selectedInvocationId, "b-run");
   assert.deepEqual(
-    h.view.invocations.map((row) => row.id),
-    ["s-new", "s-old", "s-none-a", "s-none-b"],
+    h.view.historyRows.map((row) => row.record.id),
+    ["live-old", "b-run", "s-new", "s-old", "s-none-a", "s-none-b"],
   );
-  assert.deepEqual(h.view.historyRows, h.view.invocationRows);
 });
 
 test("a same-id record owned elsewhere cannot displace a local diagnostic", async () => {
@@ -1225,16 +1230,17 @@ test("a same-id record owned elsewhere cannot displace a local diagnostic", asyn
   const foreign = { ...OTHER_RECORD, finishedAt: 3, exitCode: 0 };
   await loadHistory(h, [foreign], [diagB]);
   await loadHistory(h, [foreign], [diagB]);
-  assert.deepEqual(
-    h.view.invocationRows.map((row) => row.record.id),
-    ["a-run", "b-run"],
+  const siblingRun = h.view.invocationRows.find(
+    (row) => row.record.id === "b-run" && row.record.workspace === OTHER,
   );
-  const rowB = h.view.invocationRows[1];
-  assert.equal(rowB?.diagnostic?.id, "b-run");
-  assert.equal(rowB?.record.workspace, WS);
+  const localDiagnostic = h.view.invocationRows.find(
+    (row) => row.record.id === "b-run" && row.record.workspace === WS,
+  );
+  assert.equal(siblingRun?.record.exitCode, 0);
+  assert.equal(localDiagnostic?.diagnostic?.id, "b-run");
   // The foreign record still feeds saved-history analytics unchanged.
   assert.deepEqual(h.view.invocations, [foreign]);
-  h.session.selectInvocation("b-run");
+  h.session.selectInvocation("b-run", WS);
   await settle();
   assert.equal(h.view.invocation?.diagnostic?.id, "b-run");
   assert.equal(requestCount(h, "get_invocation"), 0);
@@ -2253,14 +2259,15 @@ test("a history note orphans an in-flight detail read for a recorded result", as
   await settle();
   await loadHistory(h, [COMPLETED_RECORD]);
   await settle();
-  assert.equal(requestCount(h, "get_invocation"), 2);
+  assert.equal(requestCount(h, "get_invocation"), 1);
 
-  // The superseded read's late reply is discarded; the fresh read wins.
+  // The queued follow-up starts after the old read settles and suppresses its reply.
   pendingRequest(h, "get_invocation").reply.resolve({
     ...PENDING_DETAIL,
     record: COMPLETED_RECORD,
   });
   await settle();
+  assert.equal(requestCount(h, "get_invocation"), 2);
   const landed = h.view.detail;
   assert.equal(landed, null);
   lastPendingRequest(h, "get_invocation").reply.resolve({
@@ -2538,6 +2545,7 @@ test("an off-list UUID refreshes pending detail when its events arrive", async (
   await settle();
   assert.equal(h.view.detail?.log.status, "pending");
   h.emit("invocations-changed", null);
+  h.emit("invocations-changed", null);
   await loadHistory(h, []);
   const refreshed = lastPendingRequest(h, "get_invocation");
   assert.equal(refreshed.args?.id, OFF_WINDOW_ID);
@@ -2545,6 +2553,100 @@ test("an off-list UUID refreshes pending detail when its events arrive", async (
   await settle();
   assert.equal(h.view.detail?.log.status, "ok");
   assert.equal(h.view.historyRows.length, 0);
+});
+
+test("an off-list completion notification during the first detail read queues one refresh", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, []);
+  h.session.selectInvocation(OFF_WINDOW_ID);
+  const first = lastPendingRequest(h, "get_invocation");
+
+  h.emit("invocations-changed", null);
+  await loadHistory(h, []);
+  first.reply.resolve({
+    ...PENDING_DETAIL,
+    record: { ...offWindowRecord(), exitCode: undefined, finishedAt: undefined },
+  });
+  await settle();
+
+  assert.equal(requestCount(h, "get_invocation"), 2);
+  await loadHistory(h, []);
+  const refresh = lastPendingRequest(h, "get_invocation");
+  refresh.reply.resolve({ ...COMPLETED, record: offWindowRecord() });
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+});
+
+test("ordinary History includes live and diagnostic rows but day drill-down stays saved-only", async () => {
+  const live = owned("live", WS, { startedAt: 5 });
+  const failed = diagnostic("diagnostic");
+  const h = harness(Promise.resolve(coreState({ invocations: [live] })));
+  await initReady(h);
+  await loadHistory(h, [RECORD], [failed]);
+  h.session.showPage("history");
+
+  assert.deepEqual(
+    new Set(h.view.historyRows.map((row) => row.record.id)),
+    new Set([live.id, RECORD.id, failed.id]),
+  );
+
+  h.session.openHistoryDay("1970-01-01");
+  await loadHistory(h, [RECORD], [failed]);
+  assert.deepEqual(
+    h.view.historyRows.map((row) => row.record.id),
+    [RECORD.id],
+  );
+});
+
+test("selecting a saved sibling row does not open or stop a same-id local console", async () => {
+  const id = "shared-invocation-id";
+  const local = owned(id, WS);
+  const siblingRecord = { ...RECORD, id, workspace: OTHER, finishedAt: 2, exitCode: 0 };
+  const state = coreState({
+    workspaces: [wsEntry(WS, { repositoryGroup: 0 })],
+    invocations: [local],
+  });
+  const h = harness(Promise.resolve(state));
+  await initReady(h);
+  await loadHistory(h, [siblingRecord]);
+  h.session.showPage("history");
+  h.session.selectInvocation(id, OTHER);
+
+  assert.equal(h.view.selectedInvocationWorkspace, OTHER);
+  assert.equal(h.view.invocation?.record.workspace, OTHER);
+  assert.equal(h.view.invocation?.execution, undefined);
+  await h.session.stop(id);
+  assert.equal(requestCount(h, "stop_invocation"), 0);
+  const detail = pendingRequest(h, "get_invocation");
+  assert.equal(detail.args?.workspace, WS);
+  detail.reply.resolve({ ...COMPLETED, record: siblingRecord });
+  await settle();
+  assert.equal(h.view.detail?.record.workspace, OTHER);
+});
+
+test("an unresolved UUID learns its owner from detail returned through the active workspace", async () => {
+  const h = harness(Promise.resolve(coreState({ workspaces: [wsEntry(WS)] })));
+  await initReady(h);
+  await loadHistory(h, []);
+  h.session.selectInvocation(OFF_WINDOW_ID);
+
+  const detail = pendingRequest(h, "get_invocation");
+  assert.deepEqual(detail.args, { workspace: WS, id: OFF_WINDOW_ID });
+  assert.equal(h.view.selectedInvocationWorkspace, null);
+  h.session.setCompareTarget(WS, OFF_WINDOW_ID, "before-owner-resolution");
+  assert.equal(h.view.compareTargetId, null);
+  detail.reply.resolve({
+    ...COMPLETED,
+    record: { ...offWindowRecord(), workspace: OTHER },
+  });
+  await settle();
+
+  assert.equal(h.view.selectedInvocationWorkspace, OTHER);
+  assert.equal(h.view.invocation?.record.workspace, OTHER);
+  assert.equal(h.view.detail?.record.workspace, OTHER);
+  h.session.setCompareTarget(OTHER, OFF_WINDOW_ID, "after-owner-resolution");
+  assert.equal(h.view.compareTargetId, "after-owner-resolution");
 });
 
 test("an unknown off-window UUID surfaces the detail error without fetching History", async () => {
@@ -2686,8 +2788,8 @@ test("launch opens the live detail without resetting the shared filter", async (
   await settle();
   assert.equal(h.view.invocation?.execution?.id, "new");
   assert.equal(h.view.filter.outcome, "failed");
-  assert.deepEqual(h.view.invocations, []);
   assert.equal(h.view.historyRows[0]?.execution?.id, "new");
+  assert.deepEqual(h.view.invocations, []);
 });
 
 test("opening the same saved build from Analytics retries failed detail", async () => {
@@ -2752,7 +2854,7 @@ test("history updates on the history page claim the first row once", async () =>
   assert.equal(requestCount(h, "get_invocation"), 1);
 });
 
-test("a live invocation arriving on empty History is visible outside the saved list", async () => {
+test("a live invocation arriving on empty History appears without becoming saved", async () => {
   const h = harness(Promise.resolve(READY), "history");
   await initReady(h);
   await loadHistory(h, []);
@@ -2762,9 +2864,9 @@ test("a live invocation arriving on empty History is visible outside the saved l
   h.emit("app-state", coreState({ revision: 2, invocations: [owned("live-1", WS)] }));
   await settle();
 
-  assert.equal(h.view.selectedInvocationId, null);
-  assert.deepEqual(h.view.invocations, []);
+  assert.equal(h.view.selectedInvocationId, "live-1");
   assert.equal(h.view.historyRows[0]?.execution?.id, "live-1");
+  assert.deepEqual(h.view.invocations, []);
   h.session.selectInvocation("live-1");
   assert.equal(h.view.invocation?.record.id, "live-1");
   // A console execution is not saved-reader eligible, so nothing was fetched.
@@ -2816,7 +2918,7 @@ test("a late modules reply cannot populate the next workspace's empty state", as
   assert.equal(requestCount(h, "get_modules"), 1);
 });
 
-test("auto-selection never fires off the history page or over a selection", async () => {
+test("auto-selection follows the first displayed row only on the History page", async () => {
   const h = harness(Promise.resolve(READY), "query");
   await initReady(h);
   await loadHistory(h, [RECORD]);
@@ -2829,7 +2931,7 @@ test("auto-selection never fires off the history page or over a selection", asyn
 
   h.session.showPage("history");
   await settle();
-  assert.equal(h.view.selectedInvocationId, RECORD.id);
+  assert.equal(h.view.selectedInvocationId, "live-1");
 });
 
 test("Invocation active tab survives page navigation and resets on workspace switch", async () => {
@@ -2840,7 +2942,7 @@ test("Invocation active tab survives page navigation and resets on workspace swi
   assert.equal(h.view.invocationTab, "All");
 
   h.session.showPage("history");
-  h.session.selectInvocation("inv-1");
+  h.session.selectInvocation("inv-1", WS);
   h.session.setInvocationTab("Timing");
   assert.equal(h.view.invocationTab, "Timing");
 
@@ -2849,7 +2951,7 @@ test("Invocation active tab survives page navigation and resets on workspace swi
   assert.equal(h.view.invocationTab, "Timing");
 
   // Switching to a different invocation resets the sub-tab to All (DiagnosticFlow.tla).
-  h.session.selectInvocation("inv-2");
+  h.session.selectInvocation("inv-2", WS);
   assert.equal(h.view.invocationTab, "All");
 
   h.session.setInvocationTab("Logs");
@@ -2869,7 +2971,7 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
   await initReady(h);
 
   h.session.showPage("history");
-  h.session.selectInvocation("inv-1");
+  h.session.selectInvocation("inv-1", WS);
   h.session.setInvocationTab("Compare");
   assert.equal(h.view.compareTargetId, null);
 
@@ -2887,7 +2989,7 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
   assert.equal(h.view.compareTargetId, "base-a");
 
   // Switching invocations keeps independent baselines per invocation.
-  h.session.selectInvocation("inv-2");
+  h.session.selectInvocation("inv-2", WS);
   assert.equal(h.view.compareTargetId, null);
   // A stale callback from inv-1 (or another workspace) cannot contaminate inv-2.
   h.session.setCompareTarget(WS, "inv-1", "stale-from-inv-1");
@@ -2896,7 +2998,7 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
   h.session.setCompareTarget(WS, "inv-2", "base-b");
   assert.equal(h.view.compareTargetId, "base-b");
 
-  h.session.selectInvocation("inv-1");
+  h.session.selectInvocation("inv-1", WS);
   assert.equal(h.view.compareTargetId, "base-a");
 
   // Switching workspaces isolates keys by workspace and preserves prior workspace baselines.
@@ -2906,7 +3008,7 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
     state: coreState({ revision: 3, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
   });
   await settle();
-  h.session.selectInvocation("inv-1");
+  h.session.selectInvocation("inv-1", OTHER);
   assert.equal(h.view.compareTargetId, null);
   h.session.setCompareTarget(OTHER, "inv-1", "other-base");
   assert.equal(h.view.compareTargetId, "other-base");
@@ -2917,7 +3019,7 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
     state: coreState({ revision: 4, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
   });
   await settle();
-  h.session.selectInvocation("inv-1");
+  h.session.selectInvocation("inv-1", WS);
   assert.equal(h.view.compareTargetId, "base-a");
 
   // LRU eviction: fill to capacity, promote entry 0 to MRU without extra publish, then overflow.
@@ -2925,27 +3027,27 @@ test("Compare baseline persists across tab, page, invocation, and workspace swit
   await initReady(h2);
   h2.session.showPage("history");
   for (let i = 0; i < MAX_COMPARE_BASELINES; i += 1) {
-    h2.session.selectInvocation(`id-${i}`);
+    h2.session.selectInvocation(`id-${i}`, WS);
     h2.session.setCompareTarget(WS, `id-${i}`, `target-${i}`);
   }
-  h2.session.selectInvocation("id-0");
+  h2.session.selectInvocation("id-0", WS);
   assert.equal(h2.view.compareTargetId, "target-0");
   const publishesBeforePromote = h2.selections.length;
   h2.session.setCompareTarget(WS, "id-0", "target-0");
   assert.equal(h2.selections.length, publishesBeforePromote);
 
   // Inserting one more evicts id-1 (oldest), while promoted id-0 survives.
-  h2.session.selectInvocation("id-overflow");
+  h2.session.selectInvocation("id-overflow", WS);
   h2.session.setCompareTarget(WS, "id-overflow", "target-overflow");
-  h2.session.selectInvocation("id-0");
+  h2.session.selectInvocation("id-0", WS);
   assert.equal(h2.view.compareTargetId, "target-0");
-  h2.session.selectInvocation("id-1");
+  h2.session.selectInvocation("id-1", WS);
   assert.equal(h2.view.compareTargetId, null);
-  h2.session.selectInvocation("id-overflow");
+  h2.session.selectInvocation("id-overflow", WS);
   assert.equal(h2.view.compareTargetId, "target-overflow");
 
   // Empty target and post-dispose calls are ignored.
-  h2.session.selectInvocation("id-0");
+  h2.session.selectInvocation("id-0", WS);
   h2.session.setCompareTarget(WS, "id-0", "");
   assert.equal(h2.view.compareTargetId, "target-0");
 
