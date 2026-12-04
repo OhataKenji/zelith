@@ -206,6 +206,7 @@ export interface ProcessDiagnostic {
 export type InvocationHistory = {
   saved: { Ok: InvocationRecord[] } | { Err: string };
   diagnostics: ProcessDiagnostic[];
+  workspaces: { id: string; path: string }[];
 };
 
 /** The aggregate core snapshot pushed on every change; `revision` grows

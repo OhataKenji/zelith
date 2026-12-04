@@ -313,6 +313,7 @@ test("spawn cache hits, tests row, and previousSuccessfulInvocation", () => {
 
   const history: InvocationRecord[] = [
     { id: "cur", cmd: "test", pattern: "//app:t", exitCode: 3, startedAt: 3000 },
+    { id: "older", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 1000 },
     { id: "running", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2500 },
     { id: "prev", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2000 },
     { id: "other", cmd: "build", pattern: "//app:t", exitCode: 0, startedAt: 2900 },

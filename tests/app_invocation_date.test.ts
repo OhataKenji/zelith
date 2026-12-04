@@ -43,7 +43,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
       core: CORE,
       state: WS,
       invocations: [record],
-      invocationRows: [{ record }],
+      historyRows: [{ record }],
     });
     return render(AppView, { props: { view, session } }).body;
   }
@@ -103,7 +103,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     });
   }
 
-  await t.test("distinguishes simultaneous live rows by workspace", () => {
+  await t.test("distinguishes saved rows with simultaneous live owners by workspace", () => {
     const local: OwnedInvocation = {
       id: "local",
       workspace: WS.workspace,
@@ -119,7 +119,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
       ...emptyView("history"),
       core: CORE,
       state: WS,
-      invocationRows: [
+      historyRows: [
         { record: local, execution: local },
         { record: foreign, execution: foreign },
       ],
@@ -238,27 +238,16 @@ test("AppView shows lookup states without invocation tabs when the record is una
     assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);
   });
 
-  await t.test("a completed build drops out of Running details when its process exits", () => {
-    const record = { id: "pending", cmd: "build", pattern: "//app:app", exitCode: 0 };
-    const html = output({
-      historyFilter: { status: "running", commands: "core", day: null },
-      invocation: { record },
-      invocationRows: [{ record }],
-    });
-    assert.match(html, /No running build\/test\/run invocations/);
-    assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);
-  });
-
-  await t.test("history loading shows a pending state instead of not-found", () => {
-    const html = output({ historyLoading: true });
+  await t.test("detail loading shows a pending state instead of not-found", () => {
+    const html = output({ detailLoading: true });
     assert.match(html, /Loading invocation…/);
     assert.doesNotMatch(html, /No invocation record found/);
     assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);
   });
 
-  await t.test("a failed history lookup surfaces the error", () => {
-    const html = output({ invocationsError: "history unavailable" });
-    assert.match(html, /history unavailable/);
+  await t.test("a failed detail lookup surfaces the error", () => {
+    const html = output({ detailError: "detail unavailable" });
+    assert.match(html, /detail unavailable/);
     assert.doesNotMatch(html, /No invocation record found/);
     assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);
   });

@@ -150,17 +150,19 @@ export function previousSuccessfulInvocation(
   if (!current.pattern) return null;
   const running = new Set(runningIds);
   return (
-    history.find(
-      (rec) =>
-        rec.id !== current.id &&
-        !running.has(rec.id) &&
-        rec.exitCode === 0 &&
-        rec.cmd === current.cmd &&
-        rec.pattern === current.pattern &&
-        (current.startedAt === undefined ||
-          rec.startedAt === undefined ||
-          rec.startedAt <= current.startedAt),
-    ) ?? null
+    history
+      .toSorted((a, b) => (b.startedAt ?? -1) - (a.startedAt ?? -1))
+      .find(
+        (rec) =>
+          rec.id !== current.id &&
+          !running.has(rec.id) &&
+          rec.exitCode === 0 &&
+          rec.cmd === current.cmd &&
+          rec.pattern === current.pattern &&
+          (current.startedAt === undefined ||
+            rec.startedAt === undefined ||
+            rec.startedAt <= current.startedAt),
+      ) ?? null
   );
 }
 

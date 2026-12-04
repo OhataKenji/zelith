@@ -264,13 +264,13 @@
       {/if}
     </div>
   </div>
-{:else if view.historyLoading}
+{:else if view.detailLoading}
   <p class="panel-empty" role="status">Loading invocation…</p>
-{:else if view.invocationsError}
-  <Notice tone="error">{view.invocationsError}</Notice>
+{:else if view.detailError}
+  <Notice tone="error" onaction={reload}>{view.detailError}</Notice>
 {:else}
   <Notice tone="neutral">
-    No invocation record found for <code>{view.selectedInvocationId}</code>. It may be older than
-    the retained history, or the command may have exited before sending build events.
+    No invocation record found for <code>{view.selectedInvocationId}</code>. The command may have
+    exited before sending build events.
   </Notice>
 {/if}

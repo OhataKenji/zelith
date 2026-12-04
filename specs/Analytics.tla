@@ -24,7 +24,7 @@ Activate(t) == /\ ~visible /\ owner # "disposed" /\ visible' = TRUE
 \* A hidden history notification creates no work. Hiding a view leaves any
 \* request already admitted free to finish and cache its response.
 Notify(t) == IF visible /\ input \in Filters THEN Load(t,input) ELSE UNCHANGED vars
-ClickDay == /\ visible /\ chart # None /\ owner # "disposed"
+ClickDay == /\ visible /\ phase = "ready" /\ chart # None /\ owner # "disposed"
             /\ drilled' = chart /\ visible' = FALSE
             /\ UNCHANGED <<jobs,owner,latest,input,chart,phase>>
 Reply(t,ok) == /\ t \in Pending /\ jobs' = [jobs EXCEPT ![t] = None]
@@ -47,5 +47,5 @@ Drain == (owner = "disposed") ~> (Pending = {})
 VisibleAdmission == [][Pending' \ Pending # {} => visible']_vars
 ReloadOnShow == [][~visible /\ visible' /\ input \in Filters =>
                    Pending' \ Pending # {} /\ input' = input]_vars
-DisplayedDrilldown == [][drilled # drilled' => visible /\ drilled' = chart]_vars
+DisplayedDrilldown == [][drilled # drilled' => visible /\ phase = "ready" /\ drilled' = chart /\ chart = input]_vars
 =============================================================================

@@ -24,12 +24,14 @@ fn ordered(id: &str, sequence: i64, event: bep::BuildEvent) -> wire::OrderedBuil
     }
 }
 
+#[allow(deprecated)]
 fn started(id: &str, workspace: &std::path::Path) -> bep::BuildEvent {
     bep::BuildEvent {
         payload: Some(bep::build_event::Payload::Started(bep::BuildStarted {
             uuid: id.into(),
             workspace_directory: workspace.to_string_lossy().into_owned(),
             command: "build".into(),
+            start_time_millis: 1000,
             ..Default::default()
         })),
         ..Default::default()
@@ -90,9 +92,19 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
     let file = zelith_lib::open_invocation_artifact(&data, &temp.0, &id, "bep.binpb.zst").unwrap();
     assert!(file.metadata().unwrap().len() > 0);
     assert_eq!(
-        zelith_lib::list_invocation_records(&data, &temp.0, &[])
-            .unwrap()
-            .len(),
+        zelith_lib::list_invocation_records(
+            &data,
+            &temp.0,
+            &zelith_lib::InvocationFilter {
+                start: Some("1969-12-31".into()),
+                end: Some("1970-01-02".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+        .0
+        .len(),
         1
     );
     assert!(!data.join("invocations").join(&id).join("log.txt").exists());

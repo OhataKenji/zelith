@@ -1,30 +1,72 @@
 ------------------------------ MODULE History ------------------------------
-EXTENDS Naturals
+EXTENDS Naturals, Sequences
 
 \* One workspace object, not one path. Switching away retires this object;
 \* opening the same path later creates another instance.
-VARIABLES phase, live, outstanding, owed
-vars == <<phase, live, outstanding, owed>>
+Filters == {"core", "test"}
+Days == {"range", "day1", "day2"}
+Criteria == Filters \X Days
+Ids == {"A", "B"}
+Lists == {<<>>, <<"A">>, <<"B">>, <<"A", "B">>, <<"B", "A">>}
+None == <<"none", "none">>
+VARIABLES phase, live, outstanding, owed, criteria, fresh, rows, onHistory, selection
+vars == <<phase, live, outstanding, owed, criteria, fresh, rows, onHistory, selection>>
 Init == /\ phase = "idle" /\ live = TRUE /\ outstanding = 0 /\ owed = FALSE
+        /\ criteria = <<"core", "range">> /\ fresh = FALSE /\ rows = <<>>
+        /\ onHistory \in BOOLEAN /\ selection = None
 
-Request == /\ live
-           /\ phase' = IF phase = "idle" THEN "reading" ELSE "queued"
-           /\ outstanding' = IF phase = "idle" THEN outstanding + 1 ELSE outstanding
-           /\ owed' = (outstanding > 0)
-           /\ UNCHANGED live
+Reconcile(list, visible) ==
+    IF ~visible \/ selection[1] = "explicit" \/
+       (\E i \in DOMAIN list : list[i] = selection[2])
+    THEN selection
+    ELSE IF list = <<>> THEN None ELSE <<"automatic", Head(list)>>
 
-\* Success, failure, and a retry to pin a new selection have the same
-\* scheduling semantics (the pin first requests a follow-up).
-Reply == /\ outstanding > 0
-         /\ IF live /\ phase = "queued"
-               THEN /\ phase' = "reading" /\ outstanding' = outstanding - 1 + 1
-               ELSE /\ phase' = "idle" /\ outstanding' = outstanding - 1
-         /\ owed' = FALSE /\ UNCHANGED live
+Navigate == /\ live /\ onHistory' = ~onHistory
+            /\ selection' = Reconcile(rows, onHistory')
+            /\ UNCHANGED <<phase, live, outstanding, owed, criteria, fresh, rows>>
+Open(id) == /\ live /\ onHistory' = TRUE /\ selection' = <<"explicit", id>>
+            /\ UNCHANGED <<phase, live, outstanding, owed, criteria, fresh, rows>>
 
-Retire == /\ live /\ live' = FALSE /\ owed' = FALSE /\ UNCHANGED <<phase, outstanding>>
+Queue == /\ phase' = IF phase = "idle" THEN "reading" ELSE "queued"
+         /\ outstanding' = 1 /\ owed' = (outstanding > 0)
+Request == /\ live /\ Queue
+           /\ fresh' = ((outstanding = 0) \/ fresh)
+           /\ UNCHANGED <<live, criteria, rows, selection, onHistory>>
+
+\* Fresh abstracts identity, not equality of the criteria tuple.
+\* Editing A -> B -> A never makes the first A reply current again.
+Change(c, visible) == /\ live /\ c \in Criteria /\ Queue /\ criteria' = c
+                      /\ fresh' = (outstanding = 0) /\ rows' = <<>> /\ selection' = None
+                      /\ onHistory' = visible /\ UNCHANGED live
+EditFromHistory(f) == /\ onHistory /\ Change(<<f, "range">>, TRUE)
+EditFromAnalytics(f) == /\ ~onHistory /\ Change(<<f, "range">>, FALSE)
+DrillDown(d) == Change(<<criteria[1], d>>, TRUE)
+ClearDay == /\ criteria[2] # "range" /\ Change(<<criteria[1], "range">>, onHistory)
+
+Reply(value, outcome) ==
+    /\ outstanding > 0
+    /\ LET follow == live /\ phase = "queued"
+       IN /\ phase' = IF follow THEN "reading" ELSE "idle"
+          /\ outstanding' = IF follow THEN 1 ELSE 0
+          /\ fresh' = follow
+    /\ (IF live /\ fresh
+        THEN LET nextRows == IF outcome = "ok" THEN value ELSE rows
+             IN /\ rows' = nextRows
+                /\ selection' = IF outcome = "transportError" THEN selection
+                                 ELSE Reconcile(nextRows, onHistory)
+        ELSE UNCHANGED <<rows, selection>>)
+    /\ owed' = FALSE
+    /\ UNCHANGED <<live, criteria, onHistory>>
+Settle == (\E value \in Lists : Reply(value, "ok")) \/
+          (\E outcome \in {"storeError", "transportError"} : Reply(<<>>, outcome))
+Retire == /\ live /\ live' = FALSE /\ owed' = FALSE
+          /\ UNCHANGED <<phase, outstanding, criteria, fresh, rows, selection, onHistory>>
 Quiescent == /\ ~live /\ outstanding = 0 /\ UNCHANGED vars
-Next == Request \/ Reply \/ Retire \/ Quiescent
-Spec == Init /\ [][Next]_vars /\ WF_vars(Reply)
+Next == Request \/ Settle \/ Retire \/ Quiescent \/ ClearDay \/ Navigate
+        \/ (\E id \in Ids : Open(id))
+        \/ (\E f \in Filters : EditFromHistory(f) \/ EditFromAnalytics(f))
+        \/ (\E d \in Days \ {"range"} : DrillDown(d))
+Spec == Init /\ [][Next]_vars /\ WF_vars(Settle)
 
 SingleFlight == outstanding \in 0..1
 Accounting == live => /\ (phase = "idle") = (outstanding = 0)
@@ -32,4 +74,14 @@ Accounting == live => /\ (phase = "idle") = (outstanding = 0)
 FollowUp == owed ~> ~owed
 ServeQueued == [][live /\ live' /\ owed /\ ~owed' =>
                    phase' = "reading" /\ outstanding' = 1]_vars
+NoStalePublication == [][Settle /\ (~live \/ ~fresh) =>
+                           UNCHANGED <<rows, selection>>]_vars
+DayPreservesFilter == [][(ClearDay \/ (\E d \in Days \ {"range"} : DrillDown(d))) =>
+                          criteria'[1] = criteria[1]]_vars
+ChangeClearsList == [][(\E c \in Criteria, visible \in BOOLEAN : Change(c,visible)) =>
+                        rows' = <<>> /\ selection' = None]_vars
+ExplicitSurvivesReply == [][Settle /\ selection[1] = "explicit" =>
+                            selection' = selection]_vars
+AutomaticIsInList == onHistory /\ selection[1] = "automatic" =>
+                     \E i \in DOMAIN rows : rows[i] = selection[2]
 =============================================================================

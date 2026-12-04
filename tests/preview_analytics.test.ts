@@ -1,10 +1,42 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { previewAnalytics } from "../src/preview/analytics.ts";
+import { previewAnalytics, previewHistory } from "../src/preview/analytics.ts";
 import type { AnalyticsFilter } from "../src/lib/analytics.ts";
 
 const NOW = new Date(2026, 2, 30, 12).getTime();
 const PERIOD = { start: "2026-03-30", end: "2026-03-31" };
+
+test("opening an Analytics day returns the matching demo runs longest first", () => {
+  const build = { cmd: "build", pattern: "//:a", workspace: "/demo", exitCode: 0 };
+  const records = [
+    { ...build, id: "short", startedAt: NOW, finishedAt: NOW + 100 },
+    { ...build, id: "long", startedAt: NOW - 500, finishedAt: NOW + 100 },
+    { ...build, id: "other-pattern", pattern: "//:b", startedAt: NOW },
+    { ...build, id: "other-command", cmd: "test", startedAt: NOW },
+    { ...build, id: "other-outcome", exitCode: 1, startedAt: NOW },
+    { ...build, id: "other-workspace", workspace: "/other", startedAt: NOW },
+    { ...build, id: "tomorrow", startedAt: new Date(2026, 2, 31, 12).getTime() },
+  ];
+  const filter = {
+    ...PERIOD,
+    cmd: "build",
+    outcome: "ok",
+    pattern: "//:a",
+    workspaceId: "/demo",
+  } satisfies Partial<AnalyticsFilter>;
+  const analytics = previewAnalytics(records, filter, NOW);
+  const day = analytics.days[0];
+  const drillDown = previewHistory(records, analytics.filter, day.day, NOW);
+  assert.equal(drillDown.length, day.count);
+  assert.deepEqual(
+    drillDown.map((inv) => inv.id),
+    ["long", "short"],
+  );
+  assert.deepEqual(
+    previewHistory(records, analytics.filter, null, NOW).map((inv) => inv.id),
+    ["tomorrow", "short", "long"],
+  );
+});
 
 test("pattern selection limits daily counts but preserves the ranking and untimed invocations", () => {
   const records = [

@@ -10,6 +10,19 @@ export interface AnalyticsFilter {
   pattern: string | null;
   workspaceId: string | null;
 }
+
+export const DEFAULT_INVOCATION_FILTER: AnalyticsFilter = {
+  start: null,
+  end: null,
+  cmd: null,
+  outcome: null,
+  pattern: null,
+  workspaceId: null,
+};
+
+export const OUTCOMES = ["ok", "failed", "interrupted", "unknown"] satisfies readonly NonNullable<
+  AnalyticsFilter["outcome"]
+>[];
 /** Daily and per-pattern-list aggregates returned by the core. */
 export interface DailyAnalytics {
   filter: AnalyticsFilter;
@@ -50,14 +63,7 @@ export interface AnalyticsView {
 /** Creates the empty state before the first analytics query. */
 export function emptyAnalytics(): AnalyticsView {
   return {
-    filter: {
-      start: null,
-      end: null,
-      cmd: null,
-      outcome: null,
-      pattern: null,
-      workspaceId: null,
-    },
+    filter: DEFAULT_INVOCATION_FILTER,
     data: null,
     loading: false,
     error: null,

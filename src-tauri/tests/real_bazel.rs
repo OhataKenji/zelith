@@ -15,8 +15,9 @@ async fn real_bazel_records_invocation_and_accepts_standard_input() {
     fixture.records_invocation("test", "//:check").await;
     fixture.accepts_standard_input().await;
     assert_eq!(
-        zelith_lib::list_invocation_records(&fixture.data, &fixture.ws, &[])
+        zelith_lib::list_invocation_records(&fixture.data, &fixture.ws, &Default::default(), None)
             .unwrap()
+            .0
             .len(),
         3
     );
