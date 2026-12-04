@@ -166,30 +166,6 @@ export function isComparisonCandidate(
   );
 }
 
-/** Finds the latest settled successful invocation among the loaded rows. */
-export function previousSuccessfulInvocation(
-  current: InvocationRecord,
-  history: readonly InvocationRecord[],
-  running: readonly Pick<OwnedInvocation, "id" | "workspace">[],
-  readWorkspace: string,
-): InvocationRecord | null {
-  if (!current.pattern) return null;
-  return (
-    history
-      .toSorted((a, b) => (b.startedAt ?? -1) - (a.startedAt ?? -1))
-      .find(
-        (rec) =>
-          isComparisonCandidate(rec, current, running, readWorkspace) &&
-          rec.exitCode === 0 &&
-          rec.cmd === current.cmd &&
-          rec.pattern === current.pattern &&
-          (current.startedAt === undefined ||
-            rec.startedAt === undefined ||
-            rec.startedAt <= current.startedAt),
-      ) ?? null
-  );
-}
-
 export function comparisonRows(
   left: ComparisonInvocation | null,
   right: ComparisonInvocation | null,

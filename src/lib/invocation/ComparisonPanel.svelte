@@ -6,7 +6,6 @@
     comparisonRows,
     isComparisonCandidate,
     invocationIsRunning,
-    previousSuccessfulInvocation,
     type ComparisonInvocation,
   } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
@@ -26,6 +25,7 @@
     rememberedId = null,
     onremember,
     load,
+    lookupPrevious,
   }: {
     left: InvocationDetail | null;
     leftLoading: boolean;
@@ -37,11 +37,17 @@
     rememberedId?: string | null;
     onremember?: (workspace: string, invocationId: string, targetId: string) => void;
     load?: (id: string) => Promise<InvocationDetail>;
+    lookupPrevious?: (id: string) => Promise<string | null>;
   } = $props();
   const fetchDetail = $derived(
     load ??
       ((id: string) =>
         invoke<InvocationDetail>(COMMANDS.getInvocation, { workspace: readWorkspace, id })),
+  );
+  const fetchPrevious = $derived(
+    lookupPrevious ??
+      ((id: string) =>
+        invoke<string | null>(COMMANDS.previousSuccessfulInvocation, { workspace: readWorkspace, id })),
   );
 
   function isRunning(record: InvocationRecord): boolean {
@@ -57,6 +63,8 @@
   let input = $state("");
   type Comparison =
     | { kind: "idle" }
+    | { kind: "looking" }
+    | { kind: "none" }
     | { kind: "loading" }
     | { kind: "failed"; error: string }
     | { kind: "ready"; right: ComparisonInvocation }
@@ -73,11 +81,9 @@
   const right = $derived(comparison.kind === "ready" ? comparison.right : null);
   const rightReady = $derived(right !== null && !isRunning(right.record));
   const rightActive = $derived(right !== null && isRunning(right.record));
-  const previousSuccess = $derived(
-    left ? previousSuccessfulInvocation(left.record, history, runningInvocations, readWorkspace) : null,
-  );
   const historyCandidates = $derived.by(() => {
     const byLabel = new Map<string, { id: string; workspace: string }>();
+    const leftWorkspace = left?.record.workspace ?? ownerWorkspace ?? readWorkspace;
     const targets = history
       .filter((rec) =>
         left
@@ -107,6 +113,7 @@
       !leftReady ||
       !left ||
       comparison.kind === "loading" ||
+      comparison.kind === "looking" ||
       comparison.kind === "disposed"
     ) {
       return;
@@ -144,14 +151,31 @@
     void loadComparison(input, true);
   }
 
+  async function loadPreviousSuccess(id: string) {
+    const request = { kind: "looking" } as const;
+    comparison = request;
+    try {
+      const baseline = await fetchPrevious(id);
+      if (comparison !== request) return;
+      if (baseline === null) {
+        comparison = { kind: "none" };
+        return;
+      }
+      input = baseline;
+      comparison = { kind: "idle" };
+      void loadComparison(baseline, false);
+    } catch (cause) {
+      if (comparison === request) comparison = { kind: "failed", error: String(cause) };
+    }
+  }
+
   $effect(() => {
     if (!leftReady || !left || comparison.kind !== "idle") return;
     if (rememberedId !== null) {
       input = rememberedId;
       void loadComparison(rememberedId, true);
-    } else if (previousSuccess !== null) {
-      input = previousSuccess.id;
-      void loadComparison(previousSuccess.id, false, previousSuccess.workspace ?? readWorkspace);
+    } else {
+      void loadPreviousSuccess(left.record.id);
     }
   });
 </script>
@@ -186,11 +210,11 @@
             oninput={handleInput}
             onfocus={(e: FocusEvent & { currentTarget: HTMLInputElement }) =>
               e.currentTarget.select()}
-            disabled={comparison.kind === "loading" || !leftReady}
+            disabled={comparison.kind === "loading" || comparison.kind === "looking" || !leftReady}
             placeholder="Search recent builds or paste invocation ID…"
           />
         </form>
-        {#if comparison.kind === "loading"}
+        {#if comparison.kind === "loading" || comparison.kind === "looking"}
           <p class="compare-status" role="status">Loading…</p>
         {:else if comparison.kind === "failed" && comparison.error}
           <Notice tone="error">{comparison.error}</Notice>

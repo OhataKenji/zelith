@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   comparisonRows,
   invocationIsRunning,
-  previousSuccessfulInvocation,
   isComparisonCandidate,
 } from "../src/lib/invocation-diff.ts";
 import type { ComparisonInvocation, ComparisonPart } from "../src/lib/invocation-diff.ts";
@@ -337,29 +336,5 @@ test("running state is matched by both invocation ID and workspace", () => {
   assert.equal(
     invocationIsRunning(record, [...running, { id: "shared", workspace: "/sibling" }]),
     true,
-  );
-});
-
-test("loaded Compare baseline is chronological and owner-qualified", () => {
-  const left = { id: "cur", cmd: "test", pattern: "//app:t", exitCode: 3, startedAt: 3000 };
-  const history: InvocationRecord[] = [
-    { id: "cur", cmd: "test", pattern: "//app:t", exitCode: 3, startedAt: 3000 },
-    { id: "older", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 1000 },
-    { id: "running", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2500 },
-    { id: "prev", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2000 },
-    { id: "other", cmd: "build", pattern: "//app:t", exitCode: 0, startedAt: 2900 },
-  ];
-  assert.equal(
-    previousSuccessfulInvocation(
-      left,
-      history,
-      [{ id: "running", workspace: "/workspace" }],
-      "/workspace",
-    )?.id,
-    "prev",
-  );
-  assert.equal(
-    previousSuccessfulInvocation({ id: "none", cmd: "test" }, history, [], "/workspace"),
-    null,
   );
 });

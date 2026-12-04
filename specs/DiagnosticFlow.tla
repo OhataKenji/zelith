@@ -14,7 +14,7 @@
 \*     while preserving the remembered baseline cache across tab, page,
 \*     invocation, and workspace switches,
 \*   - a remembered baseline for <<ws, selected>> takes precedence over
-\*     one-shot AutoCompare when returning to the Compare tab,
+\*     one native baseline lookup when returning to the Compare tab,
 \*   - auto-selection and failed loads never pollute or overwrite the cache,
 \*   - the LRU cache stays bounded by `MaxRemembered` with unique <<ws, left>> keys.
 EXTENDS FiniteSets, Sequences, Naturals
@@ -25,7 +25,7 @@ None == "none"
 Pages == {"targets", "history", "analytics", "workspace"}
 Tabs == {"all", "targets", "details", "logs", "timing", "compare"}
 ReaderPhases == {"empty", "loading", "ready", "failed"}
-ComparePhases == {"idle", "loading", "ready", "failed"}
+ComparePhases == {"idle", "looking", "none", "loading", "ready", "failed"}
 
 VARIABLES
   ws,
@@ -168,7 +168,7 @@ RestoreCompare ==
                 /\ compareRemember' = TRUE
   /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
 
-AutoCompare(other) ==
+StartBaselineLookup ==
   /\ page = "history"
   /\ tab = "compare"
   /\ selected # None
@@ -176,11 +176,26 @@ AutoCompare(other) ==
   /\ detail = "ready"
   /\ compare = "idle"
   /\ LookupRemembered(remembered, ws, selected) = None
-  /\ other \in Inv
-  /\ other # selected
-  /\ other \notin running
-  /\ compare' = "loading"
-  /\ compareTarget' = other
+  /\ compare' = "looking"
+  /\ compareTarget' = None
+  /\ compareRemember' = FALSE
+  /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
+
+FinishBaselineLookup(other) ==
+  /\ compare = "looking"
+  /\ other \in Inv \cup {None}
+  /\ IF other = None
+     THEN /\ compare' = "none" /\ compareTarget' = None
+          /\ compareRemember' = FALSE
+     ELSE /\ other # selected /\ other \notin running
+          /\ compare' = "loading" /\ compareTarget' = other
+          /\ compareRemember' = FALSE
+  /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
+
+FailBaselineLookup ==
+  /\ compare = "looking"
+  /\ compare' = "failed"
+  /\ compareTarget' = None
   /\ compareRemember' = FALSE
   /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
 
@@ -190,7 +205,7 @@ StartCompare(other) ==
   /\ selected # None
   /\ selected \notin running
   /\ detail = "ready"
-  /\ compare # "loading"
+  /\ compare \notin {"loading", "looking"}
   /\ other \in Inv
   /\ IF other \in running
      THEN /\ compare' = "failed"
@@ -240,7 +255,9 @@ Next ==
   \/ FinishDetail(TRUE)
   \/ FinishDetail(FALSE)
   \/ RestoreCompare
-  \/ \E i \in Inv : AutoCompare(i)
+  \/ StartBaselineLookup
+  \/ \E i \in Inv \cup {None} : FinishBaselineLookup(i)
+  \/ FailBaselineLookup
   \/ \E i \in Inv : StartCompare(i)
   \/ FinishCompare(TRUE)
   \/ FinishCompare(FALSE)
@@ -255,7 +272,7 @@ SavedReadsOnlyWhenSettled ==
     (selected # None /\ selected \notin running)
 
 CompareRequiresReadyLeft ==
-  compare \in {"loading", "ready"} =>
+  compare \in {"looking", "loading", "ready"} =>
     (page = "history" /\ tab = "compare" /\ selected # None /\ selected \notin running /\ detail = "ready")
 
 \* Running right ids hide the displayed right-hand values without evicting
@@ -289,7 +306,7 @@ RememberedUniqueKeys ==
 
 \* Action properties
 AutoCompareNeverOverridesRemembered ==
-  [][compare = "idle" /\ compare' = "loading" /\ ~compareRemember' =>
+  [][compare = "idle" /\ compare' = "looking" /\ ~compareRemember' =>
       LookupRemembered(remembered, ws, selected) = None]_vars
 
 FailurePreservesRemembered ==
