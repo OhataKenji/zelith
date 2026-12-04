@@ -656,6 +656,14 @@ mod tests {
             .unwrap();
         drop(store);
 
+        let failed = Filter {
+            outcome: Some("failed".into()),
+            ..fixture_filter()
+        };
+        let (visible, _) = list_history(&f.data, &f.ws, &failed, None).unwrap();
+        assert!(visible.iter().any(|record| record.id == current));
+        assert!(visible.iter().all(|record| record.exit_code == Some(1)));
+
         assert_eq!(
             previous_successful_id(&f.data, &f.ws, &current, &["running".into()]).unwrap(),
             Some("latest".into())
