@@ -14,6 +14,8 @@
   import Notice from "../Notice.svelte";
   import SearchInput from "../SearchInput.svelte";
 
+  type Baseline = Pick<InvocationRecord, "id" | "workspace">;
+
   let {
     left,
     leftLoading,
@@ -37,7 +39,7 @@
     rememberedId?: string | null;
     onremember?: (workspace: string, invocationId: string, targetId: string) => void;
     load?: (id: string) => Promise<InvocationDetail>;
-    lookupPrevious?: (id: string) => Promise<string | null>;
+    lookupPrevious?: (id: string) => Promise<Baseline | null>;
   } = $props();
   const fetchDetail = $derived(
     load ??
@@ -47,7 +49,7 @@
   const fetchPrevious = $derived(
     lookupPrevious ??
       ((id: string) =>
-        invoke<string | null>(COMMANDS.previousSuccessfulInvocation, { workspace: readWorkspace, id })),
+        invoke<Baseline | null>(COMMANDS.previousSuccessfulInvocation, { workspace: readWorkspace, id })),
   );
 
   function isRunning(record: InvocationRecord): boolean {
@@ -83,7 +85,6 @@
   const rightActive = $derived(right !== null && isRunning(right.record));
   const historyCandidates = $derived.by(() => {
     const byLabel = new Map<string, { id: string; workspace: string }>();
-    const leftWorkspace = left?.record.workspace ?? ownerWorkspace ?? readWorkspace;
     const targets = history
       .filter((rec) =>
         left
@@ -161,9 +162,9 @@
         comparison = { kind: "none" };
         return;
       }
-      input = baseline;
+      input = baseline.id;
       comparison = { kind: "idle" };
-      void loadComparison(baseline, false);
+      void loadComparison(baseline.id, false, baseline.workspace);
     } catch (cause) {
       if (comparison === request) comparison = { kind: "failed", error: String(cause) };
     }

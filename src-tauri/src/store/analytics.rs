@@ -1,8 +1,8 @@
 //! Read-only projections of Bazel invocation facts.
 //! Artifacts and live runner state never participate in counting or filtering.
-use super::database::{RECORD_COLS, row_record};
+use super::database::{RECORD_COLS, row_record, workspace_id};
 use super::{ErrorKind, InvocationRecord, LIST_LIMIT, Store, StoreError};
-use rusqlite::{Connection, OptionalExtension, named_params, params};
+use rusqlite::{Connection, named_params, params};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -186,16 +186,6 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
         patterns,
         workspaces,
     })
-}
-
-fn workspace_id(conn: &Connection, ws: &Path) -> Result<Option<String>, StoreError> {
-    Ok(conn
-        .query_row(
-            "SELECT id FROM workspace WHERE canonical_path=?1",
-            [ws.as_os_str().as_encoded_bytes()],
-            |r| r.get(0),
-        )
-        .optional()?)
 }
 
 fn filter_dates(

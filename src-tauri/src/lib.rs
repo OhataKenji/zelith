@@ -471,18 +471,18 @@ async fn previous_successful_invocation(
     core: State<'_, Arc<Core>>,
     workspace: String,
     id: String,
-) -> Result<Option<String>, String> {
+) -> Result<Option<InvocationRecord>, String> {
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
     let running = core
         .state
         .lock()
         .expect("application state lock poisoned")
         .invocations
-        .keys()
-        .cloned()
+        .iter()
+        .map(|(id, run)| (id.clone(), run.workspace.clone()))
         .collect::<Vec<_>>();
     tauri::async_runtime::spawn_blocking(move || {
-        store::previous_successful_id(&data, &ws, &id, &running).map_err(|e| e.to_string())
+        store::previous_successful_record(&data, &ws, &id, &running).map_err(|e| e.to_string())
     })
     .await
     .map_err(|_| "comparison lookup worker failed".to_string())?

@@ -208,6 +208,16 @@ fn validate_sidecars(root: &Dir, exists: bool) -> Result<(), StoreError> {
 pub(super) const RECORD_COLS: &str =
     "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path";
 const WORKSPACE_SCOPE: &str = "FROM invocation r JOIN workspace w ON w.id=r.workspace_id JOIN workspace current ON current.canonical_path=?1 WHERE (w.id=current.id OR w.repo_url=current.repo_url)";
+
+pub(super) fn workspace_id(conn: &Connection, ws: &Path) -> Result<Option<String>, StoreError> {
+    Ok(conn
+        .query_row(
+            "SELECT id FROM workspace WHERE canonical_path=?1",
+            [ws.as_os_str().as_bytes()],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
 /// Maximum saved invocation records returned by a History query.
 pub const LIST_LIMIT: usize = 100;
 pub(super) fn row_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvocationRecord> {
@@ -245,15 +255,21 @@ pub fn read_record(
     )?)
 }
 
-pub(crate) fn previous_successful_id(
+pub(crate) fn previous_successful_record(
     data: &Path,
     ws: &Path,
     invocation_id: &str,
-    running: &[String],
-) -> Result<Option<String>, StoreError> {
+    running: &[(String, PathBuf)],
+) -> Result<Option<InvocationRecord>, StoreError> {
     let ws = workspace_path(ws)?;
     let store = Store::open(data)?;
-    let running = serde_json::to_string(running).map_err(|_| fail(ErrorKind::Invalid))?;
+    let mut active = Vec::new();
+    for (id, owner) in running {
+        if let Some(workspace_id) = workspace_id(&store.conn, owner)? {
+            active.push((id, workspace_id));
+        }
+    }
+    let active = serde_json::to_string(&active).map_err(|_| fail(ErrorKind::Invalid))?;
     Ok(store
         .conn
         .query_row(
@@ -261,7 +277,7 @@ pub(crate) fn previous_successful_id(
                 "WITH compared AS (
                     SELECT r.cmd,r.target_pattern,r.started_at_ms {WORKSPACE_SCOPE} AND r.id=?2
                 )
-                SELECT r.id {WORKSPACE_SCOPE} AND r.id<>?2 AND r.exit_code=0
+                SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id<>?2 AND r.exit_code=0
                   AND r.cmd IS (SELECT cmd FROM compared)
                   AND r.target_pattern=(SELECT target_pattern FROM compared)
                   AND (SELECT target_pattern FROM compared) IS NOT NULL
@@ -269,11 +285,14 @@ pub(crate) fn previous_successful_id(
                   AND r.target_pattern<>''
                   AND ((SELECT started_at_ms FROM compared) IS NULL
                        OR r.started_at_ms IS NULL OR r.started_at_ms<=(SELECT started_at_ms FROM compared))
-                  AND r.id NOT IN (SELECT value FROM json_each(?3))
+                  AND NOT EXISTS (
+                      SELECT 1 FROM json_each(?3) AS active
+                      WHERE active.value->>0=r.id AND active.value->>1=r.workspace_id
+                  )
                 ORDER BY r.started_at_ms DESC,r.id LIMIT 1"
             ),
-            params![ws.as_os_str().as_bytes(), id(invocation_id)?, running],
-            |row| row.get(0),
+            params![ws.as_os_str().as_bytes(), id(invocation_id)?, active],
+            row_record,
         )
         .optional()?)
 }
@@ -622,10 +641,10 @@ mod tests {
     }
     #[test]
     fn comparison_baseline_uses_latest_matching_success_and_rejects_empty_patterns() {
-        let f = Fixture::new();
-        f.complete();
+        let (f, sibling) = shared_repo_pair();
         let store = Store::open(&f.data).unwrap();
         let ws = workspace_id(&store, &f.ws);
+        let sibling_ws = workspace_id(&store, &sibling.ws);
         let current = uuid::Uuid::new_v4().to_string();
         for (id, command, pattern, started, finished, exit_code) in [
             (current.as_str(), "build", "//:app", 500, 501, 1),
@@ -641,7 +660,15 @@ mod tests {
                 .execute(
                     "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms,finished_at_ms,exit_code)
                      VALUES (?1,?2,?3,?4,?5,?6,?7)",
-                    params![id, ws, command, pattern, started, finished, exit_code],
+                    params![
+                        id,
+                        if id == "latest" { &sibling_ws } else { &ws },
+                        command,
+                        pattern,
+                        started,
+                        finished,
+                        exit_code
+                    ],
                 )
                 .unwrap();
         }
@@ -664,12 +691,27 @@ mod tests {
         assert!(visible.iter().any(|record| record.id == current));
         assert!(visible.iter().all(|record| record.exit_code == Some(1)));
 
+        let active = [
+            ("running".into(), f.ws.canonicalize().unwrap()),
+            ("latest".into(), f.ws.canonicalize().unwrap()),
+        ];
+        let baseline = previous_successful_record(&f.data, &f.ws, &current, &active)
+            .unwrap()
+            .unwrap();
+        assert_eq!(baseline.id, "latest");
         assert_eq!(
-            previous_successful_id(&f.data, &f.ws, &current, &["running".into()]).unwrap(),
-            Some("latest".into())
+            baseline.workspace,
+            Some(
+                sibling
+                    .ws
+                    .canonicalize()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            )
         );
         assert_eq!(
-            previous_successful_id(&f.data, &f.ws, &empty, &[]).unwrap(),
+            previous_successful_record(&f.data, &f.ws, &empty, &[]).unwrap(),
             None
         );
     }
@@ -681,13 +723,8 @@ mod tests {
         assert_eq!(fixture_list(&f.data, &f.ws).unwrap().len(), 1);
     }
     fn workspace_id(store: &Store, ws: &Path) -> String {
-        store
-            .conn
-            .query_row(
-                "SELECT id FROM workspace WHERE canonical_path=?1",
-                [ws.canonicalize().unwrap().as_os_str().as_bytes()],
-                |r| r.get(0),
-            )
+        super::workspace_id(&store.conn, &ws.canonicalize().unwrap())
+            .unwrap()
             .unwrap()
     }
 
