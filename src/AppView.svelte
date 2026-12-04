@@ -480,7 +480,11 @@
           {/if}
         {:else if view.page === "history"}
           {#if view.selectedInvocationId === null}
-            <p class="workspace-empty dim">{view.historyLoading ? "Loading invocations…" : historyEmpty}</p>
+            <p class="workspace-empty dim">
+              {view.historyRows.length > 0
+                ? "Select an invocation."
+                : view.historyLoading ? "Loading invocations…" : historyEmpty}
+            </p>
           {:else if invocation?.execution?.console}
             {#key `${invocation.execution.workspace}:${invocation.execution.id}`}
               <div class="console-container">

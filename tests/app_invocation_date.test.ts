@@ -128,6 +128,8 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     assert.match(html, /aria-label="run \/\/app:app: ● running — \/workspace"/);
     assert.match(html, /aria-label="run \/\/app:app: ● running — \/other\/workspace"/);
     assert.match(html, />\/other\/workspace<\/small>/);
+    assert.match(html, /Select an invocation\./);
+    assert.doesNotMatch(html, /No matching invocations/);
   });
 
   await t.test("shows the owning workspace next to the Stop control", async () => {
