@@ -646,29 +646,21 @@ mod tests {
         let ws = workspace_id(&store, &f.ws);
         let sibling_ws = workspace_id(&store, &sibling.ws);
         let current = uuid::Uuid::new_v4().to_string();
-        for (id, command, pattern, started, finished, exit_code) in [
-            (current.as_str(), "build", "//:app", 500, 501, 1),
-            ("longest", "build", "//:app", 100, 480, 0),
-            ("latest", "build", "//:app", 200, 201, 0),
-            ("running", "build", "//:app", 300, 301, 0),
-            ("wrong-command", "test", "//:app", 400, 401, 0),
-            ("future", "build", "//:app", 600, 601, 0),
-            ("empty-pattern", "build", "", 450, 451, 0),
+        for (id, owner, command, pattern, started, finished, exit_code) in [
+            (current.as_str(), &ws, "build", "//:app", 500, 501, 1),
+            ("longest", &ws, "build", "//:app", 100, 480, 0),
+            ("latest", &sibling_ws, "build", "//:app", 200, 201, 0),
+            ("running", &ws, "build", "//:app", 300, 301, 0),
+            ("wrong-command", &ws, "test", "//:app", 400, 401, 0),
+            ("future", &ws, "build", "//:app", 600, 601, 0),
+            ("empty-pattern", &ws, "build", "", 450, 451, 0),
         ] {
             store
                 .conn
                 .execute(
                     "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms,finished_at_ms,exit_code)
                      VALUES (?1,?2,?3,?4,?5,?6,?7)",
-                    params![
-                        id,
-                        if id == "latest" { &sibling_ws } else { &ws },
-                        command,
-                        pattern,
-                        started,
-                        finished,
-                        exit_code
-                    ],
+                    params![id, owner, command, pattern, started, finished, exit_code],
                 )
                 .unwrap();
         }
