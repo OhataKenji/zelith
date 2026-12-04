@@ -200,10 +200,10 @@ function selectedInvocationId(state: SessionState): string | null {
   return state.page === "history" ? (state.invocationSelection?.id ?? null) : null;
 }
 
-function savedEligible(state: SessionState): boolean {
+function savedEligible(state: SessionState, selected?: InvocationRow | null): boolean {
   if (selectedInvocationId(state) === null || state.core === null || state.workspace === null)
     return false;
-  const row = selectedRow(state, state.invocationSelection);
+  const row = selected === undefined ? selectedRow(state, state.invocationSelection) : selected;
   return (
     !row?.diagnostic &&
     (!row?.execution || (!row.execution.console && row.execution !== row.record))
@@ -228,12 +228,14 @@ function historyRows(state: SessionState): InvocationRow[] {
   }));
 }
 
-function displayedHistoryRows(state: SessionState): InvocationRow[] {
-  return state.workspace?.criteria.day === null ? invocationRows(state) : historyRows(state);
+function displayedHistoryRows(state: SessionState, ordinary?: InvocationRow[]): InvocationRow[] {
+  return state.workspace?.criteria.day === null
+    ? (ordinary ?? invocationRows(state))
+    : historyRows(state);
 }
 
 /** Live executions in the current repository, even before BEP registration. */
-function pinnedInvocations(state: SessionState): OwnedInvocation[] {
+function repositoryExecutions(state: SessionState): OwnedInvocation[] {
   const core = state.core;
   const ws = state.workspace;
   if (!core?.invocations.length || !ws) return [];
@@ -245,19 +247,8 @@ function pinnedInvocations(state: SessionState): OwnedInvocation[] {
       if (entry.repositoryGroup === group) owners.add(entry.workspace);
     }
   }
-  // Sharing history does not transfer ownership. A sibling with a reused
-  // id cannot hide a local saved record or diagnostic behind its console.
-  const localRows = new Set(
-    [...ws.history, ...ws.diagnostics]
-      .filter((entry) => entry.workspace === path)
-      .map((entry) => invocationKey(entry.id, path)),
-  );
   return core.invocations
-    .filter(
-      (entry) =>
-        entry.workspace === path ||
-        (owners.has(entry.workspace) && !localRows.has(invocationKey(entry.id, entry.workspace))),
-    )
+    .filter((entry) => entry.workspace === path || owners.has(entry.workspace))
     .sort((a, b) => b.startedAt - a.startedAt);
 }
 
@@ -293,7 +284,7 @@ function invocationRows(state: SessionState): InvocationRow[] {
   const ws = state.workspace;
   if (!ws) return [];
   const rows = new Map<string, InvocationRow>();
-  for (const execution of pinnedInvocations(state)) {
+  for (const execution of repositoryExecutions(state)) {
     rows.set(invocationKey(execution.id, execution.workspace), { record: execution, execution });
   }
   const pinnedCount = rows.size;
@@ -311,40 +302,33 @@ function invocationRows(state: SessionState): InvocationRow[] {
 function selectedRow(
   state: SessionState,
   selection: InvocationSelection | null,
+  rows?: InvocationRow[],
 ): InvocationRow | null {
   if (selection === null) return null;
-  const rows = invocationRows(state).filter((entry) => entry.record.id === selection.id);
-  const row =
-    selection.workspace === null
-      ? rows.length === 1
-        ? rows[0]
-        : null
-      : rows.find(
-          (entry) =>
-            rowKey(entry, selection.workspace!) ===
-            invocationKey(selection.id, selection.workspace!),
-        );
-  const record = state.saved.state.value?.record;
-  return (
-    row ??
-    (record?.id === selection.id &&
-    (selection.workspace === null || record.workspace === selection.workspace)
-      ? { record }
-      : null)
+  const { id, workspace } = selection;
+  const scope = state.workspace?.path ?? "";
+  const matches = (rows ?? invocationRows(state)).filter(
+    (row) =>
+      row.record.id === id && (workspace === null || invocationWorkspace(row, scope) === workspace),
   );
+  if (matches.length === 1) return matches[0]!;
+  const record = state.saved.state.value?.record;
+  return record?.id === id && (workspace === null || record.workspace === workspace)
+    ? { record }
+    : null;
 }
 
 /** Flat projection of session state consumed by the Svelte views. */
 export type SessionView = ReturnType<typeof sessionView>;
 
 function sessionView(state: SessionState) {
-  const eligible = savedEligible(state);
   const core = state.core;
   const ws = state.workspace;
   const history = ws?.history ?? [];
   const rows = invocationRows(state);
   const selectedId = state.invocationSelection?.id ?? null;
-  const selected = selectedRow(state, state.invocationSelection);
+  const selected = selectedRow(state, state.invocationSelection, rows);
+  const eligible = savedEligible(state, selected);
   const selectedWorkspace =
     state.invocationSelection?.workspace ??
     (selected ? invocationWorkspace(selected, ws?.path ?? "") : null);
@@ -361,7 +345,7 @@ function sessionView(state: SessionState) {
     workspaceInfoLoading: ws?.info.state.phase === "loading",
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
-    historyRows: displayedHistoryRows(state),
+    historyRows: displayedHistoryRows(state, rows),
     filter: ws?.criteria.filter ?? DEFAULT_INVOCATION_FILTER,
     historyDay: ws?.criteria.day ?? null,
     historyWorkspaces: ws?.historyWorkspaces ?? [],
