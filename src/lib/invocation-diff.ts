@@ -170,7 +170,7 @@ export function isComparisonCandidate(
 export function previousSuccessfulInvocation(
   current: InvocationRecord,
   history: readonly InvocationRecord[],
-  running: readonly OwnedInvocation[],
+  running: readonly Pick<OwnedInvocation, "id" | "workspace">[],
   readWorkspace: string,
 ): InvocationRecord | null {
   if (!current.pattern) return null;
