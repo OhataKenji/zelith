@@ -1176,7 +1176,7 @@ test("a diagnostic row fills the gap until saved history supersedes it", async (
   assert.deepEqual(h.view.invocations, [{ ...RECORD, id: "b-run", finishedAt: 3, exitCode: 0 }]);
 });
 
-test("History claims the first saved result; palette-only rows do not change selection", async () => {
+test("live History rows do not displace the selected saved result", async () => {
   const h = harness(Promise.resolve(coreState({ revision: 1 })), "history");
   await initReady(h);
   const diag = { ...diagnostic("b-run"), startedAt: 30 };
@@ -1184,7 +1184,7 @@ test("History claims the first saved result; palette-only rows do not change sel
   const older = { ...RECORD, id: "s-old", startedAt: 10, finishedAt: 11, exitCode: 0 };
   const undatedA: InvocationRecord = { id: "s-none-a", workspace: WS };
   const undatedB: InvocationRecord = { id: "s-none-b", workspace: WS };
-  // Diagnostics are available to the palette, not included in SQL results.
+  // Diagnostics are visible in ordinary History but not in SQL results.
   await loadHistory(h, [newest, older, undatedA, undatedB], [diagnostic("c-run", OTHER), diag]);
   assert.equal(h.view.selectedInvocationId, "s-new");
   assert.deepEqual(
@@ -1192,7 +1192,7 @@ test("History claims the first saved result; palette-only rows do not change sel
     ["b-run", "s-new", "s-old", "s-none-a", "s-none-b"],
   );
   assert.equal(h.view.invocation?.record.id, "s-new");
-  // An older live execution appears in the palette, not the History list.
+  // An older live execution appears in ordinary History, ahead of the saved results.
   const live = owned("live-old", WS, { startedAt: 5 });
   h.emit("app-state", coreState({ revision: 2, invocations: [live] }));
   await settle();
@@ -1203,9 +1203,10 @@ test("History claims the first saved result; palette-only rows do not change sel
   assert.equal(h.view.invocationRows[0]?.execution, live);
   assert.equal(h.view.selectedInvocationId, "s-new");
   assert.deepEqual(
-    h.view.historyRows.map((row) => row.record.id),
+    h.view.invocations.map((row) => row.id),
     ["s-new", "s-old", "s-none-a", "s-none-b"],
   );
+  assert.deepEqual(h.view.historyRows, h.view.invocationRows);
 });
 
 test("a same-id record owned elsewhere cannot displace a local diagnostic", async () => {
@@ -2685,7 +2686,8 @@ test("launch opens the live detail without resetting the shared filter", async (
   await settle();
   assert.equal(h.view.invocation?.execution?.id, "new");
   assert.equal(h.view.filter.outcome, "failed");
-  assert.deepEqual(h.view.historyRows, []);
+  assert.deepEqual(h.view.invocations, []);
+  assert.equal(h.view.historyRows[0]?.execution?.id, "new");
 });
 
 test("opening the same saved build from Analytics retries failed detail", async () => {
@@ -2750,7 +2752,7 @@ test("history updates on the history page claim the first row once", async () =>
   assert.equal(requestCount(h, "get_invocation"), 1);
 });
 
-test("a live invocation arriving on empty History stays outside the saved list", async () => {
+test("a live invocation arriving on empty History is visible outside the saved list", async () => {
   const h = harness(Promise.resolve(READY), "history");
   await initReady(h);
   await loadHistory(h, []);
@@ -2761,7 +2763,8 @@ test("a live invocation arriving on empty History stays outside the saved list",
   await settle();
 
   assert.equal(h.view.selectedInvocationId, null);
-  assert.deepEqual(h.view.historyRows, []);
+  assert.deepEqual(h.view.invocations, []);
+  assert.equal(h.view.historyRows[0]?.execution?.id, "live-1");
   h.session.selectInvocation("live-1");
   assert.equal(h.view.invocation?.record.id, "live-1");
   // A console execution is not saved-reader eligible, so nothing was fetched.
