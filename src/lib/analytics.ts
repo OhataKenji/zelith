@@ -55,7 +55,6 @@ export interface DailyAnalytics {
 }
 /** Query state shown by the analytics view. */
 export interface AnalyticsView {
-  filter: AnalyticsFilter;
   data: DailyAnalytics | null;
   loading: boolean;
   error: string | null;
@@ -63,7 +62,6 @@ export interface AnalyticsView {
 /** Creates the empty state before the first analytics query. */
 export function emptyAnalytics(): AnalyticsView {
   return {
-    filter: DEFAULT_INVOCATION_FILTER,
     data: null,
     loading: false,
     error: null,
@@ -88,11 +86,11 @@ export function createAnalytics(
 ) {
   let view = emptyAnalytics();
   let owner: object | "disposed" | null = null;
-  async function load(filter = view.filter) {
+  async function load(filter: AnalyticsFilter) {
     if (owner === "disposed") return;
     if (analyticsDateError(filter)) {
       owner = null;
-      view = { filter: { ...filter }, data: null, loading: false, error: null };
+      view = emptyAnalytics();
       changed(view);
       return;
     }
@@ -100,15 +98,15 @@ export function createAnalytics(
     owner = request;
     // Keep the previous charts visible while the reload runs; an error
     // still drops stale data so it never sits next to an error banner.
-    view = { filter: { ...filter }, data: view.data, loading: true, error: null };
+    view = { data: view.data, loading: true, error: null };
     changed(view);
     try {
       const data = await transport.invoke<DailyAnalytics>(COMMANDS.getAnalytics, {
         workspace,
-        filter: view.filter,
+        filter,
       });
       if (request !== owner) return;
-      view = { filter: data.filter, data, loading: false, error: null };
+      view = { data, loading: false, error: null };
     } catch (error) {
       if (request !== owner) return;
       view = { ...view, data: null, loading: false, error: String(error) };
