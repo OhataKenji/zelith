@@ -1076,7 +1076,6 @@ export function createSession(
 
   async function stop(id: string) {
     if (disposed) return;
-    const ws = state.workspace;
     const selection = state.invocationSelection;
     const execution = visibleExecution(state, id);
     if (!execution?.stoppable || execution.stopping) return;
@@ -1087,11 +1086,7 @@ export function createSession(
       });
     } catch (error) {
       if (disposed) return;
-      if (
-        state.workspace === ws &&
-        state.invocationSelection?.id === id &&
-        state.invocationSelection.workspace === selection?.workspace
-      ) {
+      if (state.invocationSelection === selection && selectedInvocationId(state) === id) {
         state.error = String(error);
         publish();
       }
