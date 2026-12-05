@@ -2481,6 +2481,12 @@ test("a stop failure surfaces only while its invocation is displayed", async () 
   await settle();
   h.session.stop("a-run");
   await settle();
+  h.session.showPage("analytics");
+  lastPendingRequest(h, "stop_invocation").reply.reject(new Error("late stop"));
+  await settle();
+  assert.equal(h.view.error, null);
+  h.session.showPage("history");
+  h.session.stop("a-run");
   lastPendingRequest(h, "stop_invocation").reply.reject(new Error("stop failed"));
   await settle();
   assert.match(h.view.error ?? "", /stop failed/);
