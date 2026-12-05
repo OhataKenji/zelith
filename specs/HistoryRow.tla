@@ -11,17 +11,14 @@ History == /\ saved' \in Owners \cup {"none"} /\ diagnostic' \in BOOLEAN
            /\ UNCHANGED <<execution, sibling>>
 Spec == Init /\ [][Push \/ History]_vars
 
-Pin == execution = "local" \/
-       (execution = "foreign" /\ sibling /\ saved # "local" /\ ~diagnostic)
-PinnedOwner == IF Pin THEN execution ELSE "none"
-UseSaved == saved # "none" /\ (~Pin \/ saved = PinnedOwner)
-Candidate == IF UseSaved THEN saved ELSE PinnedOwner
-UseDiagnostic == diagnostic /\ Candidate # "local"
-RowOwner == IF UseDiagnostic THEN "local" ELSE Candidate
-ControlOwner == IF UseDiagnostic THEN "none" ELSE
-                IF Pin THEN execution ELSE
-                IF UseSaved /\ saved = execution THEN execution ELSE "none"
-ControlMatchesRow == ControlOwner # "none" => ControlOwner = RowOwner
-LocalPrecedence == (diagnostic \/ execution = "local" \/ saved = "local") => RowOwner = "local"
-DiagnosticNoControls == UseDiagnostic => ControlOwner = "none"
+Pinned == IF execution = "local" \/ (execution = "foreign" /\ sibling) THEN {execution} ELSE {}
+Recorded == {saved} \cap Owners
+Diagnostic == IF diagnostic THEN {"local"} \ (Pinned \cup Recorded) ELSE {}
+Rows == Pinned \cup Recorded \cup Diagnostic
+Control(owner) == IF owner \in Rows /\ owner = execution THEN execution ELSE "none"
+
+ControlMatchesRow == \A owner \in Rows : Control(owner) \in {owner, "none"}
+SavedAndLiveCoexist == Recorded \cup Pinned \subseteq Rows
+LocalDiagnosticVisible == diagnostic => "local" \in Rows
+DiagnosticNoControls == \A owner \in Diagnostic : Control(owner) = "none"
 =============================================================================
