@@ -29,7 +29,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_BODY: |
-            - macOS (Apple Silicon): DMG (ad-hoc signed, not notarized).
+            - macOS (Apple Silicon): DMG containing a signed and notarized app.
             - Linux (x86_64 or ARM64): AppImage or `.deb`.
 
             Install Bazelisk or Bazel separately. Update Zelith manually.
@@ -53,11 +53,13 @@ jobs:
         include:
           - platform: macos-latest
             args: --target aarch64-apple-darwin --bundles dmg
+            environment: macos-release
           - platform: ubuntu-22.04
             args: --bundles appimage,deb
           - platform: ubuntu-22.04-arm
             args: --bundles appimage,deb
     runs-on: ${{ matrix.platform }}
+    environment: ${{ matrix.environment }}
     permissions:
       contents: write
     steps:
@@ -70,12 +72,31 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build packages and upload to draft release
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+      - name: Write App Store Connect API key
+        if: runner.os == 'macOS'
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: printf '%s\n' "${APPLE_API_KEY_P8:?Missing Apple API private key}" > "$RUNNER_TEMP/apple-api-key.p8"
+
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_PATH: ${{ runner.temp }}/apple-api-key.p8
         with:
-          args: ${{ matrix.args }} -- --locked
           releaseId: ${{ needs.create-draft.outputs.release_id }}
           uploadUpdaterJson: false
+          args: ${{ matrix.args }} -- --locked
+
+      - name: Verify the macOS app before approving the draft
+        if: runner.os == 'macOS'
+        run: |
+          mount="$RUNNER_TEMP/zelith-dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          xcrun stapler validate "$mount/Zelith.app"
+          spctl --assess --type execute "$mount/Zelith.app"
