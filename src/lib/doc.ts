@@ -75,15 +75,6 @@ function normalizeWhitespace(text: string): string {
 /** Converts rule and attribute documentation to displayable plain text. */
 export function formatDoc(text: string, attribute = false): { full: string; summary: string } {
   const full = normalizeWhitespace(normalizeHtml(text));
-  if (!full) return { full, summary: full };
-  const first = full.split("\n\n", 1)[0];
-  if (attribute) return { full, summary: first.split(/(?<=[.!?])\s/u, 1)[0] };
-  const summary =
-    first === full && first.length > 280
-      ? first
-          .split(/(?<=[.!?])(?=\s)/u)
-          .slice(0, 2)
-          .join("")
-      : first;
-  return { full, summary };
+  const paragraph = full.split("\n\n", 1)[0];
+  return { full, summary: attribute ? paragraph.split(/(?<=[.!?])\s/u, 1)[0] : paragraph };
 }

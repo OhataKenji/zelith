@@ -10,13 +10,9 @@ test("rule docs use the first paragraph and preserve paragraph boundaries", () =
   assert.equal(doc.full, "First paragraph.\n\nSecond paragraph\nwith a line.");
 });
 
-test("a long single rule paragraph shortens to one or two sentences", () => {
-  const first = `A first sentence ${"with detail ".repeat(8)}.`;
-  const doc = formatDoc(
-    `${first} Second sentence adds context. Third sentence is omitted ${"with filler ".repeat(20)}.`,
-  );
-  assert.equal(doc.summary, `${first} Second sentence adds context.`);
-  assert.notEqual(doc.summary, doc.full);
+test("a single rule paragraph stays visible regardless of length", () => {
+  const text = `First sentence. Second sentence. ${"Additional detail. ".repeat(20).trimEnd()}`;
+  assert.deepEqual(formatDoc(text), { summary: text, full: text });
 });
 
 test("attribute docs use only the first sentence, not the whole paragraph", () => {

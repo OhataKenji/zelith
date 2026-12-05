@@ -34,10 +34,12 @@ keep their state in their views.
   workspace's applied build flags; Target issues no phase read. Static detail
   carries Bazel's rule documentation, origin and instantiation stack. Those are
   declaration metadata: a Starlark macro frame is not itself a concrete rule.
-  The UI
-  stages the Configured tab's three `read_target` steps — configuration,
-  transitions, outputs — each a `config(label, target)` cquery scoped to the
-  selected target's own configuration, so a tab, flag, or
+  Rule documentation shows the first paragraph as its always-visible summary
+  and attribute documentation the first sentence of the first paragraph; a
+  native disclosure exists only for remaining text. The UI stages the
+  Configured tab's three `read_target` steps — configuration, transitions,
+  outputs — each a `config(label, target)` cquery scoped to the selected
+  target's own configuration, so a tab, flag, or
   selection change can stop between them; each step is one Bazel process and
   `--noblock_for_lock` applies per process, never across them. Applied
   flags persist verbatim; `read_target` rejects malformed or reserved
