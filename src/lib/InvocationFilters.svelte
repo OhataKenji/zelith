@@ -9,7 +9,8 @@
   const dateError = $derived(analyticsDateError(filter));
 </script>
 
-<div class="filters">
+<div class="filters" role="group" aria-labelledby="invocation-filters-label">
+  <strong id="invocation-filters-label">Filter saved invocations</strong>
   <div class="date-filters">
     <label
       >Start date <input

@@ -63,7 +63,6 @@ interface TargetSelection {
 }
 
 type HistoryCriteria = { filter: AnalyticsFilter; day: string | null };
-type HistoryRead = { kind: "idle" } | { kind: "reading" | "queued"; criteria: HistoryCriteria };
 /** The selected record's owner, or null until an off-list UUID resolves. */
 type InvocationSelection = { kind: "automatic" | "explicit"; id: string; workspace: string | null };
 
@@ -87,7 +86,7 @@ interface Workspace {
   historyWorkspaces: DailyAnalytics["workspaces"];
   history: InvocationRecord[];
   historyError: string | null;
-  historyRead: HistoryRead;
+  historyRead: "idle" | "reading" | "queued";
   /** This workspace's local diagnostics from the last history reply. */
   diagnostics: ProcessDiagnostic[];
 }
@@ -363,7 +362,7 @@ function sessionView(state: SessionState) {
     error: state.error,
     invocations: history,
     invocationsError: ws?.historyError ?? null,
-    historyLoading: ws !== null && ws.historyRead.kind !== "idle",
+    historyLoading: ws !== null && ws.historyRead !== "idle",
     detail: saved.state.value,
     detailError: readError(saved.state),
     detailLoading: eligible && saved.state.phase === "loading",
@@ -754,22 +753,17 @@ export function createSession(
   function requestHistory() {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    const request = ws.historyRead;
-    if (request.kind === "idle") void readHistory(ws);
-    else if (request.kind === "reading") ws.historyRead = { ...request, kind: "queued" };
+    if (ws.historyRead === "idle") void readHistory(ws);
+    else ws.historyRead = "queued";
   }
 
   async function readHistory(ws: Workspace) {
     const criteria = ws.criteria;
-    ws.historyRead = { kind: "reading", criteria };
+    ws.historyRead = "reading";
     ws.historyError = null;
     publish();
     const current = () => !disposed && state.workspace === ws;
-    const acceptsReply = () =>
-      current() &&
-      ws.historyRead.kind !== "idle" &&
-      ws.historyRead.criteria === criteria &&
-      ws.criteria === criteria;
+    const acceptsReply = () => current() && ws.criteria === criteria;
     try {
       const result = await transport.invoke<InvocationHistory>(COMMANDS.listInvocations, {
         workspace: ws.path,
@@ -784,9 +778,9 @@ export function createSession(
   }
 
   function finishHistory(ws: Workspace) {
-    if (ws.historyRead.kind === "queued") void readHistory(ws);
+    if (ws.historyRead === "queued") void readHistory(ws);
     else {
-      ws.historyRead = { kind: "idle" };
+      ws.historyRead = "idle";
       publish();
     }
   }
@@ -883,7 +877,7 @@ export function createSession(
       historyWorkspaces: [],
       history: [],
       historyError: null,
-      historyRead: { kind: "idle" },
+      historyRead: "idle",
       diagnostics: [],
     };
     state.invocationSelection = null;

@@ -63,7 +63,7 @@ flowchart LR
     BES -->|"保存の通知・履歴・集計"| UI
 ```
 
-実行管理がプロセスを回収した後に、履歴が BES の記録を公開することがあります。反対に、`bazel run` では実行中にビルド結果が届きます。History 一覧と Analytics 集計は UI セッションの共有 filter と同じ SQLite 条件を使います。History 一覧は最大100件です。起動した実行や UUID で指定した実行の詳細は一覧への追加なしで開きます。状態を保持する場所とイベントの対応は[状態モデル索引](../../specs/README.md)にまとめています。
+実行管理がプロセスを回収した後に、履歴が BES の記録を公開することがあります。反対に、`bazel run` では実行中にビルド結果が届きます。History 一覧と Analytics 集計は UI セッションの共有 filter と同じ SQLite 条件を使います。保存済みの一致行は最大100件です。通常の History は実行中の Console とローカル診断も表示します。グラフの日付を選ぶと保存済みの一致行だけを表示します。UUID で指定した実行の詳細は一覧の外でも開けます。状態を保持する場所とイベントの対応は[状態モデル索引](../../specs/README.md)にまとめています。
 
 保存済み invocation の IPC は `saved_invocation_scope` で UUID・登録済み workspace・保存先を検証します。SQLite の可視範囲は `WORKSPACE_SCOPE` が決めます。
 
