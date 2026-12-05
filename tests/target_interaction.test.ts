@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright-core";
+import { createServer } from "vite";
 
 const chrome = process.env.ZELITH_TEST_CHROME;
-const previewUrl = process.env.ZELITH_TEST_PREVIEW_URL;
 const label = "//api:python";
 const generated = "bazel-out/bin/api/generated.txt";
 const missing = "api/missing.txt";
@@ -61,114 +61,118 @@ const actionsPayload = {
   truncated: false,
 };
 
-test(
-  "target documentation and producer handoff interactions",
-  { skip: !chrome || !previewUrl },
-  async () => {
-    const browser = await chromium.launch({ executablePath: chrome, headless: true });
-    try {
-      const page = await browser.newPage();
-      await page.goto(`${previewUrl}/?preview`);
-      await page.evaluate(
-        ({ detail, actionsPayload }) => {
-          const internals = (
-            window as unknown as {
-              __TAURI_INTERNALS__: {
-                invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
-              };
-            }
-          ).__TAURI_INTERNALS__;
-          const original = internals.invoke.bind(internals);
-          (window as unknown as { __runQueryCount: number }).__runQueryCount = 0;
-          internals.invoke = async (cmd, args) => {
-            if (cmd === "run_query") {
-              (window as unknown as { __runQueryCount: number }).__runQueryCount += 1;
-            }
-            if (cmd === "get_target_detail" && args?.label === detail.target.label) {
-              return structuredClone(detail);
-            }
-            if (
-              cmd === "read_target" &&
-              args?.label === detail.target.label &&
-              args.step === "actions"
-            ) {
-              return structuredClone(actionsPayload);
-            }
-            return original(cmd, args);
-          };
-        },
-        { detail, actionsPayload },
-      );
+test("target documentation and producer handoff interactions", { skip: !chrome }, async (t) => {
+  const server = await createServer({
+    mode: "preview",
+    server: { host: "127.0.0.1", port: 0, open: false },
+    logLevel: "error",
+  });
+  t.after(() => server.close());
+  await server.listen();
+  const url = server.resolvedUrls?.local[0];
+  assert.ok(url);
+  const browser = await chromium.launch({ executablePath: chrome, headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.goto(new URL("/?preview", url).href);
+    await page.getByRole("button", { name: "Expand //api" }).waitFor();
+    await page.evaluate(
+      ({ detail, actionsPayload }) => {
+        const internals = (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__;
+        const original = internals.invoke.bind(internals);
+        (window as unknown as { __runQueryCount: number }).__runQueryCount = 0;
+        internals.invoke = async (cmd, args) => {
+          if (cmd === "run_query") {
+            (window as unknown as { __runQueryCount: number }).__runQueryCount += 1;
+          }
+          if (cmd === "get_target_detail" && args?.label === detail.target.label) {
+            return structuredClone(detail);
+          }
+          if (
+            cmd === "read_target" &&
+            args?.label === detail.target.label &&
+            args.step === "actions"
+          ) {
+            return structuredClone(actionsPayload);
+          }
+          return original(cmd, args);
+        };
+      },
+      { detail, actionsPayload },
+    );
 
-      await page.getByRole("button", { name: "Expand //api" }).click();
-      await page.getByRole("button", { name: ":python" }).click();
-      await page.getByRole("button", { name: "Show full rule docs" }).waitFor();
+    await page.getByRole("button", { name: "Expand //api" }).click();
+    await page.getByRole("button", { name: ":python" }).click();
+    await page.getByRole("button", { name: "Show full rule docs" }).waitFor();
 
-      assert.equal(await page.getByText("Rule summary.").isVisible(), true);
-      assert.equal(await page.getByText("Rule details follow.").count(), 0);
-      await page.getByRole("button", { name: "Show full rule docs" }).click();
-      assert.equal(await page.getByText("Rule details follow.").isVisible(), true);
-      assert.equal(
-        await page.getByRole("button", { name: "Show less" }).getAttribute("aria-expanded"),
-        "true",
-      );
+    assert.equal(await page.getByText("Rule summary.").isVisible(), true);
+    assert.equal(await page.getByText("Rule details follow.").count(), 0);
+    await page.getByRole("button", { name: "Show full rule docs" }).click();
+    assert.equal(await page.getByText("Rule details follow.").isVisible(), true);
+    assert.equal(
+      await page.getByRole("button", { name: "Show less" }).getAttribute("aria-expanded"),
+      "true",
+    );
 
-      assert.equal(await page.getByText("Source summary.", { exact: true }).isVisible(), true);
-      assert.equal(await page.getByText("Source detail.").count(), 0);
-      await page.getByRole("button", { name: "more", exact: true }).click();
-      assert.equal(await page.getByText("Source detail.").isVisible(), true);
-      await page.getByRole("button", { name: "Show less" }).click();
-      assert.equal(await page.getByText("Rule details follow.").count(), 0);
-      assert.equal(await page.getByText("Source detail.").isVisible(), true);
-      await page.getByRole("button", { name: "less", exact: true }).click();
-      assert.equal(await page.getByText("Source detail.").count(), 0);
+    assert.equal(await page.getByText("Source summary.", { exact: true }).isVisible(), true);
+    assert.equal(await page.getByText("Source detail.").count(), 0);
+    await page.getByRole("button", { name: "more", exact: true }).click();
+    assert.equal(await page.getByText("Source detail.").isVisible(), true);
+    await page.getByRole("button", { name: "Show less" }).click();
+    assert.equal(await page.getByText("Rule details follow.").count(), 0);
+    assert.equal(await page.getByText("Source detail.").isVisible(), true);
+    await page.getByRole("button", { name: "less", exact: true }).click();
+    assert.equal(await page.getByText("Source detail.").count(), 0);
 
-      await page.getByRole("tab", { name: "Actions" }).click();
-      await page.getByRole("button", { name: "+ Flags" }).click();
-      await page.getByLabel("Build flags").fill("--config=applied");
-      await page.getByRole("button", { name: "Apply" }).click();
-      await page.getByText("--config=applied").waitFor();
-      await page.getByRole("button", { name: "Edit" }).click();
-      await page.getByLabel("Build flags").fill("--config=draft");
+    await page.getByRole("tab", { name: "Actions" }).click();
+    await page.getByRole("button", { name: "+ Flags" }).click();
+    await page.getByLabel("Build flags").fill("--config=applied");
+    await page.getByRole("button", { name: "Apply" }).click();
+    await page.getByText("--config=applied").waitFor();
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Build flags").fill("--config=draft");
 
-      await page.locator(".action-summary", { hasText: "FinalCompile" }).click();
-      await page.locator(".action-input", { hasText: "generated.txt" }).click();
-      assert.equal(
-        (await page.locator(".rail-btn[aria-current='page']").innerText()).trim(),
-        "Targets",
-      );
-      assert.equal(
-        await page.locator(".action-item.highlighted", { hasText: "Generate" }).count(),
-        1,
-      );
+    await page.locator(".action-summary", { hasText: "FinalCompile" }).click();
+    await page.locator(".action-input", { hasText: "generated.txt" }).click();
+    assert.equal(
+      (await page.locator(".rail-btn[aria-current='page']").innerText()).trim(),
+      "Targets",
+    );
+    assert.equal(
+      await page.locator(".action-item.highlighted", { hasText: "Generate" }).count(),
+      1,
+    );
 
-      await page.locator(".action-input", { hasText: "missing.txt" }).click();
-      await page.getByLabel("Bazel query expression").waitFor();
-      assert.equal(
-        (await page.locator(".rail-btn[aria-current='page']").innerText()).trim(),
-        "Query",
-      );
-      assert.equal(
-        await page.getByRole("tab", { name: "aquery" }).getAttribute("aria-selected"),
-        "true",
-      );
-      assert.equal(
-        await page.getByRole("tab", { name: "Table" }).getAttribute("aria-selected"),
-        "true",
-      );
-      assert.equal(
-        await page.getByLabel("Bazel query expression").inputValue(),
-        'outputs("^api/missing\\.txt$", deps(//api:python))',
-      );
-      assert.equal(await page.getByLabel("Build flags").inputValue(), "--config=applied");
-      assert.equal(
-        await page.evaluate(
-          () => (window as unknown as { __runQueryCount: number }).__runQueryCount,
-        ),
-        0,
-      );
-    } finally {
-      await browser.close();
-    }
-  },
-);
+    await page.locator(".action-input", { hasText: "missing.txt" }).click();
+    await page.getByLabel("Bazel query expression").waitFor();
+    assert.equal(
+      (await page.locator(".rail-btn[aria-current='page']").innerText()).trim(),
+      "Query",
+    );
+    assert.equal(
+      await page.getByRole("tab", { name: "aquery" }).getAttribute("aria-selected"),
+      "true",
+    );
+    assert.equal(
+      await page.getByRole("tab", { name: "Table" }).getAttribute("aria-selected"),
+      "true",
+    );
+    assert.equal(
+      await page.getByLabel("Bazel query expression").inputValue(),
+      'outputs("^api/missing\\.txt$", deps(//api:python))',
+    );
+    assert.equal(await page.getByLabel("Build flags").inputValue(), "--config=applied");
+    assert.equal(
+      await page.evaluate(() => (window as unknown as { __runQueryCount: number }).__runQueryCount),
+      0,
+    );
+  } finally {
+    await browser.close();
+  }
+});

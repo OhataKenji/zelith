@@ -94,14 +94,9 @@ pub fn target_detail(
     label: &str,
 ) -> Result<snapshot::TargetDetail, String> {
     let query = crate::scope::target_query(label)?;
-    let mut args = query_args(&query, "proto");
-    args.extend([
-        "--proto:instantiation_stack=true".into(),
-        "--proto:rule_classes=true".into(),
-    ]);
     let (query, status) = match fetch(
         &core,
-        runner::spawn_query(&core, ws, "query", &query, &args),
+        runner::spawn_query(&core, ws, "query", &query, &detail_query_args(&query)),
         || core.emit(&app),
         query_proto::parse_query,
         |query: &ParsedQuery| !query.rules.is_empty(),
@@ -228,6 +223,15 @@ fn query_args(query: &str, output: &str) -> Vec<String> {
         "--noimplicit_deps".into(),
         "--keep_going".into(),
     ]
+}
+
+fn detail_query_args(query: &str) -> Vec<String> {
+    let mut args = query_args(query, "proto");
+    args.extend([
+        "--proto:instantiation_stack=true".into(),
+        "--proto:rule_classes=true".into(),
+    ]);
+    args
 }
 
 /// Run one scoped query and parse stdout.
@@ -493,7 +497,7 @@ exit "$code"
                 fixture.workspace.to_str().unwrap(),
                 "query",
                 scenario,
-                &query_args(scenario, "proto"),
+                &detail_query_args(scenario),
             ),
             || (),
             query_proto::parse_query,
@@ -618,6 +622,17 @@ exit "$code"
                 "--output=label_kind",
                 "--noimplicit_deps",
                 "--keep_going"
+            ]
+        );
+        assert_eq!(
+            detail_query_args("//app:chosen"),
+            [
+                "//app:chosen",
+                "--output=proto",
+                "--noimplicit_deps",
+                "--keep_going",
+                "--proto:instantiation_stack=true",
+                "--proto:rule_classes=true"
             ]
         );
     }

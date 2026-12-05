@@ -38,12 +38,19 @@ test("HTML conversion strips tags and scripts without erasing comparisons", () =
   assert.equal(doc.summary, doc.full);
 });
 
-test("Bazel macros disappear while anchor text remains", () => {
+test("Bazel link directives disappear while anchor text remains", () => {
   const doc = formatDoc(
-    '<a href="${link common-definitions#configurable-attributes}">nonconfigurable</a>; ${link stale/reference}; ${x.refmynesteddoctag}; ${cc_common-definitions#x}',
+    '<a href="${link common-definitions#configurable-attributes}">nonconfigurable</a>; ${link stale/reference}',
   );
-  assert.ok(doc.full.startsWith("nonconfigurable;"));
-  assert.doesNotMatch(doc.full, /\$\{/);
+  assert.equal(doc.full, "nonconfigurable;");
+  assert.equal(formatDoc("Before\n\n${link foo}After").full, "Before\n\nAfter");
+});
+
+test("other dollar-brace text and indentation are preserved", () => {
+  assert.equal(
+    formatDoc("Sets ${FOO} and ${foo}.\n\n<pre>run\n  ${HOME}/bin</pre>").full,
+    "Sets ${FOO} and ${foo}.\n\nrun\n  ${HOME}/bin",
+  );
 });
 
 test("basic entities decode exactly once after tags are stripped", () => {

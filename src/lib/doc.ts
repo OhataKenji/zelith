@@ -59,7 +59,7 @@ function normalizeHtml(text: string): string {
     .replace(/\r\n?/g, "\n")
     .replace(/<\s*(script|style)(?:\s[^>]*)?>[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/\s*\$\{[a-z][\w.#-]*(?:\s+[^}]*)?\}/gi, "")
+    .replace(/\$\{link[ \t]+[^{}\r\n]+\}/g, "")
     .replace(HTML_TAG, stripTag);
 }
 
