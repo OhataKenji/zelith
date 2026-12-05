@@ -20,8 +20,8 @@
 ## リリースする（約30分）
 
 1. `src-tauri/tauri.conf.json`と`src-tauri/Cargo.toml`のバージョンを上げ、`cargo update --manifest-path src-tauri/Cargo.toml --workspace`で更新した`Cargo.lock`と一緒に`main`へマージします。
-2. `Actions → Release → Run workflow`で`main`を実行します。同じバージョンを新しいコミットで実行し直すときは、先に古いドラフトを削除します。
-3. 3環境のビルドが成功し、ドラフトのタグ対象が実行のコミットSHAで、5ファイルあることを確認します。失敗したジョブは`Re-run failed jobs`で再実行します。
+2. `Actions → Release → Run workflow`で`main`を実行します。この実行のコミットを指すドラフトが作られ、3環境がそのドラフトにパッケージを追加します。
+3. macOSジョブはアプリの公証チケットとGatekeeperの判定を確認します。3環境のジョブが成功し、ドラフトのタグ対象が実行のコミットSHAで、5ファイルあることを確認します。失敗したジョブは`Re-run failed jobs`で同じドラフトに再実行します。新しいコミットで同じバージョンを作り直す場合は古いドラフトを先に削除します。
 4. 次のパッケージ確認をして、`Publish release`を押します。
    - **macOS:** ブラウザーでダウンロードしたDMGからApplicationsへコピーし、確認ダイアログの`開く`だけで起動できること。
    - **Linux:** x86_64とARM64でAppImageと`.deb`（`sudo apt install ./ファイル名.deb`）が起動すること。

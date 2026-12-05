@@ -11,10 +11,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish-tauri:
+  create-draft:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create draft release
+        id: draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_BODY: |
+            - macOS (Apple Silicon): DMG containing a signed and notarized app.
+            - Linux (x86_64 or ARM64): AppImage or `.deb`.
+
+            Install Bazelisk or Bazel separately. Update Zelith manually.
+        run: |
+          version=$(jq -er '.version | strings | select(length > 0)' src-tauri/tauri.conf.json)
+          tag="v$version"
+          existing_tag=$(git ls-remote --tags --refs origin "refs/tags/$tag")
+          if [[ -n "$existing_tag" ]]; then
+            echo "::error::Tag $tag already exists. Use a new version."
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="$tag" -f name="Zelith $tag" -f target_commitish="$GITHUB_SHA" \
+            -f body="$RELEASE_BODY" -F draft=true --jq '"release_id=\(.id)"' >> "$GITHUB_OUTPUT"
+
+  build-packages:
+    needs: create-draft
     strategy:
       fail-fast: false
       matrix:
@@ -28,6 +60,8 @@ jobs:
             args: --bundles appimage,deb
     runs-on: ${{ matrix.platform }}
     environment: ${{ matrix.environment }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,7 +76,7 @@ jobs:
         if: runner.os == 'macOS'
         env:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-        run: printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/apple-api-key.p8"
+        run: printf '%s\n' "${APPLE_API_KEY_P8:?Missing Apple API private key}" > "$RUNNER_TEMP/apple-api-key.p8"
 
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
@@ -54,14 +88,15 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_PATH: ${{ runner.temp }}/apple-api-key.p8
         with:
-          tagName: v__VERSION__
-          releaseName: Zelith v__VERSION__
-          releaseBody: |
-            - macOS (Apple Silicon): DMG containing a signed and notarized app.
-            - Linux (x86_64 or ARM64): AppImage or `.deb`.
-
-            Install Bazelisk or Bazel separately. Update Zelith manually.
-          releaseDraft: true
-          prerelease: false
+          releaseId: ${{ needs.create-draft.outputs.release_id }}
           uploadUpdaterJson: false
           args: ${{ matrix.args }} -- --locked
+
+      - name: Verify the macOS app before approving the draft
+        if: runner.os == 'macOS'
+        run: |
+          mount="$RUNNER_TEMP/zelith-dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          xcrun stapler validate "$mount/Zelith.app"
+          spctl --assess --type execute "$mount/Zelith.app"
