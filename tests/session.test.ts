@@ -2248,7 +2248,7 @@ test("an identical history row refreshes details as events arrive", async () => 
   assert.equal(requestCount(h, "get_invocation"), settled);
 });
 
-test("a history note orphans an in-flight detail read for a recorded result", async () => {
+test("a changed history row queues a fresh detail read after the current read", async () => {
   const h = harness();
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD]);
@@ -2257,7 +2257,7 @@ test("a history note orphans an in-flight detail read for a recorded result", as
   // The first detail read is still in flight when the flush notification lands.
   h.emit("invocations-changed", null);
   await settle();
-  await loadHistory(h, [COMPLETED_RECORD]);
+  await loadHistory(h, [{ ...COMPLETED_RECORD, finishedAt: 42 }]);
   await settle();
   assert.equal(requestCount(h, "get_invocation"), 1);
 
@@ -2481,6 +2481,12 @@ test("a stop failure surfaces only while its invocation is displayed", async () 
   await settle();
   h.session.stop("a-run");
   await settle();
+  h.session.showPage("analytics");
+  lastPendingRequest(h, "stop_invocation").reply.reject(new Error("late stop"));
+  await settle();
+  assert.equal(h.view.error, null);
+  h.session.showPage("history");
+  h.session.stop("a-run");
   lastPendingRequest(h, "stop_invocation").reply.reject(new Error("stop failed"));
   await settle();
   assert.match(h.view.error ?? "", /stop failed/);
@@ -2647,6 +2653,15 @@ test("an unresolved UUID learns its owner from detail returned through the activ
   assert.equal(h.view.detail?.record.workspace, OTHER);
   h.session.setCompareTarget(OTHER, OFF_WINDOW_ID, "after-owner-resolution");
   assert.equal(h.view.compareTargetId, "after-owner-resolution");
+
+  h.session.selectInvocation(OFF_WINDOW_ID, WS);
+  lastPendingRequest(h, "get_invocation").reply.resolve({
+    ...COMPLETED,
+    record: { ...offWindowRecord(), workspace: OTHER },
+  });
+  await settle();
+  assert.equal(h.view.detail, null);
+  assert.match(h.view.detailError ?? "", /another workspace/);
 });
 
 test("an unknown off-window UUID surfaces the detail error without fetching History", async () => {
@@ -2674,6 +2689,7 @@ test("a start reply selects its invocation without an extra history read", async
   await settle();
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, "inv-new");
+  assert.equal(h.view.selectedInvocationWorkspace, WS);
   assert.equal(h.view.invocation, null);
   assert.equal(requestCount(h, "list_invocations"), reads);
 });

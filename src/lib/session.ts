@@ -63,7 +63,6 @@ interface TargetSelection {
 }
 
 type HistoryCriteria = { filter: AnalyticsFilter; day: string | null };
-type HistoryRead = { kind: "idle" } | { kind: "reading" | "queued"; criteria: HistoryCriteria };
 /** The selected record's owner, or null until an off-list UUID resolves. */
 type InvocationSelection = { kind: "automatic" | "explicit"; id: string; workspace: string | null };
 
@@ -87,7 +86,7 @@ interface Workspace {
   historyWorkspaces: DailyAnalytics["workspaces"];
   history: InvocationRecord[];
   historyError: string | null;
-  historyRead: HistoryRead;
+  historyRead: "idle" | "reading" | "queued";
   /** This workspace's local diagnostics from the last history reply. */
   diagnostics: ProcessDiagnostic[];
 }
@@ -106,10 +105,6 @@ interface Initialization {
 
 /** Maximum number of `(workspace, invocationId) -> baselineId` entries retained per session. */
 export const MAX_COMPARE_BASELINES = 64;
-
-function compareKey(workspace: string, invocationId: string): string {
-  return `${workspace}\0${invocationId}`;
-}
 
 interface SessionState {
   core: AppState | null;
@@ -180,10 +175,6 @@ function invocationWorkspace(row: InvocationRow, fallback: string): string {
 
 function invocationKey(id: string, workspace: string): string {
   return `${workspace}\0${id}`;
-}
-
-function rowKey(row: InvocationRow, fallback: string): string {
-  return invocationKey(row.record.id, invocationWorkspace(row, fallback));
 }
 
 function visibleExecution(state: SessionState, id: string): OwnedInvocation | undefined {
@@ -363,14 +354,15 @@ function sessionView(state: SessionState) {
     invocationTab: ws?.invocationTab ?? "All",
     compareTargetId:
       state.invocationSelection !== null && selectedWorkspace !== null
-        ? (state.compareTargets.get(compareKey(selectedWorkspace, state.invocationSelection.id)) ??
-          null)
+        ? (state.compareTargets.get(
+            invocationKey(state.invocationSelection.id, selectedWorkspace),
+          ) ?? null)
         : null,
     starting: state.startFeedback !== null,
     error: state.error,
     invocations: history,
     invocationsError: ws?.historyError ?? null,
-    historyLoading: ws !== null && ws.historyRead.kind !== "idle",
+    historyLoading: ws !== null && ws.historyRead !== "idle",
     detail: saved.state.value,
     detailError: readError(saved.state),
     detailLoading: eligible && saved.state.phase === "loading",
@@ -663,8 +655,8 @@ export function createSession(
       selection !== null &&
       rows.some(
         (row) =>
-          selection.workspace !== null &&
-          rowKey(row, ws.path) === invocationKey(selection.id, selection.workspace),
+          row.record.id === selection.id &&
+          invocationWorkspace(row, ws.path) === selection.workspace,
       )
     ) {
       return false;
@@ -761,22 +753,17 @@ export function createSession(
   function requestHistory() {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    const request = ws.historyRead;
-    if (request.kind === "idle") void readHistory(ws);
-    else if (request.kind === "reading") ws.historyRead = { ...request, kind: "queued" };
+    if (ws.historyRead === "idle") void readHistory(ws);
+    else ws.historyRead = "queued";
   }
 
   async function readHistory(ws: Workspace) {
     const criteria = ws.criteria;
-    ws.historyRead = { kind: "reading", criteria };
+    ws.historyRead = "reading";
     ws.historyError = null;
     publish();
     const current = () => !disposed && state.workspace === ws;
-    const acceptsReply = () =>
-      current() &&
-      ws.historyRead.kind !== "idle" &&
-      ws.historyRead.criteria === criteria &&
-      ws.criteria === criteria;
+    const acceptsReply = () => current() && ws.criteria === criteria;
     try {
       const result = await transport.invoke<InvocationHistory>(COMMANDS.listInvocations, {
         workspace: ws.path,
@@ -791,9 +778,9 @@ export function createSession(
   }
 
   function finishHistory(ws: Workspace) {
-    if (ws.historyRead.kind === "queued") void readHistory(ws);
+    if (ws.historyRead === "queued") void readHistory(ws);
     else {
-      ws.historyRead = { kind: "idle" };
+      ws.historyRead = "idle";
       publish();
     }
   }
@@ -809,7 +796,7 @@ export function createSession(
       state.saved === saved &&
       state.invocationSelection === selection &&
       savedEligible(state);
-    return { ws, readWorkspace: ws.path, saved, selection, current };
+    return { workspace: ws.path, saved, selection, current };
   }
 
   function readSavedDetail() {
@@ -819,11 +806,13 @@ export function createSession(
       ctx.saved,
       async () => {
         const detail = await transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
-          workspace: ctx.readWorkspace,
+          workspace: ctx.workspace,
           id: ctx.selection.id,
         });
-        if (ctx.current() && ctx.selection.workspace === null)
-          ctx.selection.workspace = detail.record.workspace ?? null;
+        const owner = detail.record.workspace ?? ctx.workspace;
+        if (ctx.selection.workspace !== null && ctx.selection.workspace !== owner)
+          throw new Error("Saved invocation belongs to another workspace.");
+        if (ctx.current() && !ctx.saved.refreshQueued) ctx.selection.workspace = owner;
         return detail;
       },
       ctx.current,
@@ -848,8 +837,8 @@ export function createSession(
     if ((wasEligible && !eligible) || (event === "refresh" && state.page !== "history")) {
       state.saved = savedReader();
     } else if (event === "refresh") {
-      state.saved = { ...reader(state.saved.state.value), refreshQueued: false };
-      if (eligible) readSavedDetail();
+      if (state.saved.state.phase === "loading") state.saved.refreshQueued = true;
+      else if (eligible) readSavedDetail();
     } else if (eligible) {
       ensureSaved();
     }
@@ -888,7 +877,7 @@ export function createSession(
       historyWorkspaces: [],
       history: [],
       historyError: null,
-      historyRead: { kind: "idle" },
+      historyRead: "idle",
       diagnostics: [],
     };
     state.invocationSelection = null;
@@ -900,32 +889,23 @@ export function createSession(
     if (state.page === "workspace") loadWorkspaceInfo();
   }
 
-  function openInvocation(id: string, owner?: string) {
+  function selectInvocation(id: string, owner?: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    const rows = invocationRows(state).filter((row) => row.record.id === id);
-    const row =
-      owner === undefined
-        ? rows.length === 1
-          ? rows[0]
-          : null
-        : rows.find((candidate) => invocationWorkspace(candidate, ws.path) === owner);
-    const workspace =
-      owner ??
-      (row
+    const selection: InvocationSelection = { kind: "explicit", id, workspace: owner ?? null };
+    if (selection.workspace === null) {
+      const row = selectedRow(state, selection);
+      selection.workspace = row
         ? invocationWorkspace(row, ws.path)
         : state.invocationSelection?.id === id
           ? state.invocationSelection.workspace
-          : null);
+          : null;
+    }
     state.page = "history";
     state.startFeedback = null;
-    setHistorySelection(ws, { kind: "explicit", id, workspace });
+    setHistorySelection(ws, selection);
     publish();
     ensureSaved(true);
-  }
-
-  function selectInvocation(id: string, workspace?: string) {
-    openInvocation(id, workspace);
   }
 
   function maybeLoadWorkspaceInfo() {
@@ -950,7 +930,7 @@ export function createSession(
     ) {
       return;
     }
-    const key = compareKey(workspace, invocationId);
+    const key = invocationKey(invocationId, workspace);
     const previous = state.compareTargets.get(key);
     state.compareTargets.delete(key);
     state.compareTargets.set(key, targetId);
@@ -1079,7 +1059,7 @@ export function createSession(
       const result = await dispatchStart(ws.path, cmd, pattern, argumentsText);
       if (!result) return;
       applyState(result.state);
-      if (state.startFeedback === token) openInvocation(result.id);
+      if (state.startFeedback === token) selectInvocation(result.id, ws.path);
     } catch (error) {
       if (disposed) return;
       if (state.startFeedback === token) state.startFeedback = null;
@@ -1090,7 +1070,6 @@ export function createSession(
 
   async function stop(id: string) {
     if (disposed) return;
-    const ws = state.workspace;
     const selection = state.invocationSelection;
     const execution = visibleExecution(state, id);
     if (!execution?.stoppable || execution.stopping) return;
@@ -1101,11 +1080,7 @@ export function createSession(
       });
     } catch (error) {
       if (disposed) return;
-      if (
-        state.workspace === ws &&
-        state.invocationSelection?.id === id &&
-        state.invocationSelection.workspace === selection?.workspace
-      ) {
+      if (state.invocationSelection === selection && selectedInvocationId(state) === id) {
         state.error = String(error);
         publish();
       }

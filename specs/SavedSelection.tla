@@ -46,8 +46,7 @@ Navigate ==
 \* mismatch. Those comparisons are abstract input predicates, not clocks.
 \* A store error that only updates diagnostics takes the Push path. List
 \* queuing and workspace disposal are outside this instance.
-AwaitingEvents(present) == cache["detail"] \in {"pending", "incomplete"} \/
-                           (present /\ phase["detail"] = "loading" /\ cache["detail"] = "none")
+AwaitingEvents == cache["detail"] \in {"pending", "incomplete"}
 Update(r, reason) ==
     /\ row' = r /\ UNCHANGED <<id, onPage>>
     /\ historyTick' = IF reason # "push" THEN ~historyTick ELSE historyTick
@@ -56,9 +55,11 @@ Update(r, reason) ==
     /\ LET eligible == onPage /\ Readable(r)
            refresh == reason \in {"changed", "mismatch"} \/
                       (reason \in {"unchangedPresent", "absent"} /\ phase["detail"] # "failed" /\
-                       AwaitingEvents(reason = "unchangedPresent"))
+                       AwaitingEvents)
        IN IF Eligible /\ ~eligible THEN Replace(Empty, FALSE)
-          ELSE IF refresh THEN Replace(IF onPage THEN cache ELSE Empty, eligible)
+          ELSE IF refresh /\ ~onPage THEN Replace(Empty, FALSE)
+          ELSE IF refresh /\ eligible THEN /\ phase' = Phases("loading")
+                                           /\ UNCHANGED <<cache, retired, wrapper>>
           ELSE IF ~Eligible /\ eligible THEN Ensure
           ELSE UNCHANGED <<cache, phase, retired, wrapper>>
 
@@ -103,8 +104,8 @@ FreshSelection == [][id # id' => cache' = Empty /\
                      phase' = Phases(IF Readable(row') THEN "loading" ELSE "empty")]_vars
 LoseEligibility == [][Eligible /\ onPage' /\ ~Readable(row') =>
                       cache' = Empty /\ phase' = Phases("empty") /\ wrapper' # wrapper]_vars
-RetainedRefresh == [][id' = id /\ Eligible /\ row' = "saved" /\ wrapper' # wrapper =>
-                      cache' = cache /\ phase' = Phases("loading")]_vars
+RetainedRefresh == [][historyTick' # historyTick /\ Eligible /\ Readable(row') =>
+                      cache' = cache /\ wrapper' = wrapper]_vars
 RetireBoth == [][wrapper' # wrapper => Loading \subseteq retired']_vars
 StartOnlyEligible == [][\A k \in Kinds : phase[k] # "loading" /\ phase'[k] = "loading" =>
                         onPage' /\ Readable(row')]_vars
@@ -112,7 +113,7 @@ FailureKeepsValue == [][\A k \in Loading : phase'[k] = "failed" =>
                         cache'[k] = cache[k]]_vars
 HistoryDuringReceipt ==
     [][historyTick' # historyTick /\ Eligible /\ Readable(row') /\
-       phase["detail"] # "failed" /\ AwaitingEvents(row' = "saved") => wrapper' # wrapper]_vars
+       phase["detail"] \notin {"failed", "loading"} /\ AwaitingEvents => phase' = Phases("loading")]_vars
 NewValueRequiresRead ==
     [][\A k \in Kinds : cache'[k] # "none" /\ cache'[k] # cache[k] =>
        Eligible /\ k \in Loading /\ phase'[k] = "ready" /\
