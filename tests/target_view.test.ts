@@ -199,13 +199,70 @@ test("TargetView renders target details", async (t) => {
     assert.ok(html.includes("unparsed frame"));
     assert.doesNotMatch(html, /aria-label="Copy source location unparsed frame"/);
     assert.ok(html.includes("Rule summary."));
-    assert.doesNotMatch(html, /Full detail\./);
     assert.doesNotMatch(html, /document\.write/);
-    assert.match(html, /aria-expanded="false"[^>]*>\s*Show full rule docs/);
+    const ruleDoc = /<section class="target-rule-doc">([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
+    assert.ok(ruleDoc);
+    assert.ok(ruleDoc.indexOf("Rule summary.") < ruleDoc.indexOf("<details"));
+    assert.ok(ruleDoc.indexOf("Full detail.") > ruleDoc.indexOf("<details"));
+    assert.match(ruleDoc, /<details(?![^>]*\bopen\b)/);
+    assert.doesNotMatch(ruleDoc, /aria-expanded/);
+    assert.match(ruleDoc, /<span class="when-closed[^"]*">Show full rule docs<\/span>/);
+    assert.match(ruleDoc, /<span class="when-open[^"]*">Show less<\/span>/);
+
     assert.ok(html.includes("Sources first sentence."));
-    assert.doesNotMatch(html, /Sources detail\./);
-    assert.match(html, /aria-expanded="false"[^>]*>\s*more/);
+    const attributeDoc = html.slice(html.indexOf("Sources first sentence."));
+    assert.ok(attributeDoc.indexOf("Sources detail.") > attributeDoc.indexOf("<details"));
+    assert.match(attributeDoc, /<span class="when-closed[^"]*">more<\/span>/);
+    assert.match(attributeDoc, /<span class="when-open[^"]*">less<\/span>/);
   });
+
+  await t.test("short documentation has no details disclosure", () => {
+    const html = view({
+      detail: {
+        ...DETAIL,
+        edges: [{ from: PARSER.label, to: "//dep:lib", attr: "srcs" }],
+        ruleClassInfo: {
+          originKey: null,
+          docString: "Short rule documentation.",
+          attributeDocs: { srcs: "Short attribute documentation." },
+        },
+      },
+    });
+    assert.ok(html.includes("Short rule documentation."));
+    assert.ok(html.includes("Short attribute documentation."));
+    assert.doesNotMatch(html, /<details class="svelte/);
+  });
+
+  await t.test(
+    "duplicate origin text is hidden without dropping copy or distinct name-only origins",
+    () => {
+      const duplicate = view({
+        detail: {
+          ...DETAIL,
+          ruleClassInfo: {
+            originKey: { file: "", name: PARSER.ruleClass },
+            docString: "",
+            attributeDocs: {},
+          },
+        },
+      });
+      assert.doesNotMatch(duplicate, /target-origin/);
+      assert.match(duplicate, new RegExp(`aria-label="Copy rule origin ${PARSER.ruleClass}"`));
+
+      const distinct = view({
+        detail: {
+          ...DETAIL,
+          ruleClassInfo: {
+            originKey: { file: "", name: "my_library" },
+            docString: "",
+            attributeDocs: {},
+          },
+        },
+      });
+      assert.match(distinct, /target-origin[^>]*>my_library</);
+      assert.match(distinct, /aria-label="Copy rule origin my_library"/);
+    },
+  );
 
   await t.test("synthetic outs never show rule attribute documentation", () => {
     const html = view({

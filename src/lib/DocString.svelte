@@ -3,22 +3,20 @@
 
   let { text, attribute = false }: { text: string; attribute?: boolean } = $props();
   const doc = $derived(formatDoc(text, attribute));
-  let expanded = $state(false);
   const expandable = $derived(doc.full !== doc.summary);
 </script>
 
 {#if doc.full}
   <div class="doc-string">
-    <div class="doc-text" class:dim={attribute}>{expanded ? doc.full : doc.summary}</div>
+    <div class="doc-text" class:dim={attribute}>{doc.summary}</div>
     {#if expandable}
-      <button
-        type="button"
-        class="button button-ghost doc-toggle"
-        aria-expanded={expanded}
-        onclick={() => (expanded = !expanded)}
-      >
-        {#if attribute}{expanded ? "less" : "more"}{:else}{expanded ? "Show less" : "Show full rule docs"}{/if}
-      </button>
+      <details>
+        <summary class="button button-ghost doc-toggle"
+          ><span class="when-closed">{attribute ? "more" : "Show full rule docs"}</span
+          ><span class="when-open">{attribute ? "less" : "Show less"}</span></summary
+        >
+        <div class="doc-text" class:dim={attribute}>{doc.full.slice(doc.summary.length)}</div>
+      </details>
     {/if}
   </div>
 {/if}
@@ -33,8 +31,18 @@
     overflow-wrap: anywhere;
   }
 
+  .when-open,
+  details[open] .when-closed {
+    display: none;
+  }
+
+  details[open] .when-open {
+    display: inline;
+  }
+
   .doc-toggle {
     padding: 0;
     font-size: inherit;
+    cursor: pointer;
   }
 </style>

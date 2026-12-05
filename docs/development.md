@@ -36,17 +36,6 @@ All of the above run in CI (`.github/workflows/`).
 
 To check the finite-state models with TLC, follow [Run the models](../specs/README.md#run-the-models).
 
-The browser interaction test starts and stops its own Vite server on an ephemeral
-loopback port. It is mandatory in frontend CI and skipped locally unless the Chrome
-executable is set:
-
-```sh
-ZELITH_TEST_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-node --test tests/target_interaction.test.ts
-```
-
-Playwright uses a fresh temporary browser profile outside the repository.
-
 The modules graph parser is tested against a fixture captured from a real
 `bazel mod graph --output=json` run (`src-tauri/tests/fixtures/`). `bazel mod
 explain` needs an explicit `--depth`: its default view hides transitive

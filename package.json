@@ -36,7 +36,6 @@
     "lefthook": "^2.2.2",
     "oxfmt": "^0.80.0",
     "oxlint": "^1.88.0",
-    "playwright-core": "^1.65.1",
     "sirv": "^3.0.2",
     "svelte": "^5.57.0",
     "svelte-check": "^4.7.6",

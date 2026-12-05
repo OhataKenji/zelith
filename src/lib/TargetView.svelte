@@ -220,7 +220,9 @@
     <div class="target-head-meta">
       <span class="badge">{target.ruleClass}</span>
       {#if origin}
-        <span class="target-origin mono" title={origin}>{origin}</span>
+        {#if origin !== target.ruleClass}
+          <span class="target-origin mono" title={origin}>{origin}</span>
+        {/if}
         <CopyButton text={origin} label={`Copy rule origin ${origin}`} />
       {/if}
       {#if target.location && detail.instantiationStack.length === 0}
