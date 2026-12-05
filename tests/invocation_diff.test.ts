@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   comparisonRows,
+  comparisonTarget,
   invocationIsRunning,
   isComparisonCandidate,
 } from "../src/lib/invocation-diff.ts";
@@ -336,5 +337,16 @@ test("running state is matched by both invocation ID and workspace", () => {
   assert.equal(
     invocationIsRunning(record, [...running, { id: "shared", workspace: "/sibling" }]),
     true,
+  );
+});
+
+test("Compare uses the returned workspace for a pasted ID and retains only the comparison fields", () => {
+  const right = invocation({ id: "shared", workspace: "/sibling" });
+  const detail = { ...right, log: { status: "ok" as const, data: "unused" } };
+  const active = { id: "shared", workspace: "/workspace" };
+  assert.deepEqual(comparisonTarget(detail, [active], "/workspace"), right);
+  assert.equal(
+    comparisonTarget(detail, [{ ...active, workspace: "/sibling" }], "/workspace"),
+    null,
   );
 });

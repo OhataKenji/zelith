@@ -3,7 +3,8 @@
 \* text stands for trimmed path / comparison ID / scope, with two different
 \* nonempty values. gate is Bazel AND nonblank patterns for a prompt, or a
 \* settled, non-running, error-free left side for a comparison. running is
-\* right-ID membership, not a permanent ban on receiving its reply.
+\* membership of the returned (workspace, id) pair. This form model covers
+\* manual input. DiagnosticFlow owns automatic lookup, misses and restoration.
 \* last records the result of the last continuation, not UI state.
 Text == {"blank", "A", "B"}
 VARIABLES kind, phase, mounted, pending, text, gate, running, opening,
@@ -38,10 +39,7 @@ Submit == kind = "prompt" /\ gate /\ text # "blank" /\ Begin("submitting")
 Save == kind = "scope" /\ text # "blank" /\ Begin("saving")
 Compare ==
     /\ kind = "comparison" /\ mounted /\ ~Busy /\ gate /\ text # "blank"
-    /\ IF running THEN /\ phase' = "failed" /\ last' = "running"
-                       /\ UNCHANGED <<kind, mounted, pending, text, gate, running,
-                                      opening, canClose, closeTick>>
-       ELSE Begin("loading")
+    /\ Begin("loading")
 
 Cancel == /\ kind = "prompt" /\ mounted /\ ~Busy /\ canClose
           /\ closeTick' = ~closeTick /\ last' = "cancel"
@@ -62,7 +60,7 @@ Outcomes ==
 Finish(result) ==
     /\ result \in Outcomes /\ pending' = "none" /\ last' = result
     /\ phase' = CASE phase = "disposed" -> "disposed"
-                  [] result = "error" -> "failed"
+                  [] result = "error" \/ (result = "detail" /\ running) -> "failed"
                   [] result = "detail" -> "ready"
                   [] OTHER -> "idle"
     /\ text' = IF pending = "choosing" /\ result \in {"A","B"} THEN result ELSE text
@@ -83,7 +81,7 @@ Admission ==
        mounted /\ ~Busy /\
        CASE pending' = "choosing" -> kind = "prompt"
          [] pending' = "submitting" -> kind = "prompt" /\ gate /\ text # "blank" /\ opening'
-         [] pending' = "loading" -> kind = "comparison" /\ gate /\ ~running /\ text # "blank"
+         [] pending' = "loading" -> kind = "comparison" /\ gate /\ text # "blank"
          [] OTHER -> kind = "scope" /\ text # "blank"]_vars
 PromptCompletion ==
     [][pending = "submitting" /\ pending' = "none" =>
@@ -98,7 +96,7 @@ ComparisonOwnership ==
     [][kind = "comparison" =>
        (phase = "disposed" => phase' = "disposed") /\
        (phase # "ready" /\ phase' = "ready" =>
-        mounted /\ phase = "loading" /\ pending = "loading" /\ last' = "detail")]_vars
+        mounted /\ phase = "loading" /\ pending = "loading" /\ ~running /\ last' = "detail")]_vars
 SaveLocalResult ==
     [][pending = "saving" /\ pending' = "none" =>
        phase' = (IF last' = "error" THEN "failed" ELSE "idle") /\ UNCHANGED text]_vars

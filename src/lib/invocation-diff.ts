@@ -152,6 +152,14 @@ export function invocationIsRunning(
   );
 }
 
+export function comparisonTarget(
+  { record, bep }: InvocationDetail,
+  running: readonly Pick<OwnedInvocation, "id" | "workspace">[],
+  readWorkspace: string,
+): ComparisonInvocation | null {
+  return invocationIsRunning(record, running, readWorkspace) ? null : { record, bep };
+}
+
 export function isComparisonCandidate(
   record: InvocationRecord,
   left: InvocationRecord,

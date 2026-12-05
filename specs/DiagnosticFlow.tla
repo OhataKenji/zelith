@@ -159,13 +159,9 @@ RestoreCompare ==
   /\ compare = "idle"
   /\ LET target == LookupRemembered(remembered, ws, selected)
      IN /\ target # None
-        /\ IF target \in running
-           THEN /\ compare' = "failed"
-                /\ compareTarget' = None
-                /\ compareRemember' = FALSE
-           ELSE /\ compare' = "loading"
-                /\ compareTarget' = target
-                /\ compareRemember' = TRUE
+        /\ compare' = "loading"
+        /\ compareTarget' = target
+        /\ compareRemember' = TRUE
   /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
 
 StartBaselineLookup ==
@@ -187,9 +183,10 @@ FinishBaselineLookup(other) ==
   /\ other \in Inv \cup {None}
   /\ other # selected
   /\ IF other = None
-     THEN compare' = "none"
-     ELSE compare' = "ready"
-  /\ compareTarget' = other
+     THEN /\ compare' = "none" /\ compareTarget' = None
+     ELSE IF other \in running
+          THEN /\ compare' = "failed" /\ compareTarget' = None
+          ELSE /\ compare' = "ready" /\ compareTarget' = other
   /\ UNCHANGED <<ws, page, selected, tab, detail, compareRemember, remembered, running>>
 
 StartCompare(other) ==
@@ -200,18 +197,14 @@ StartCompare(other) ==
   /\ detail = "ready"
   /\ compare # "loading"
   /\ other \in Inv
-  /\ IF other \in running
-     THEN /\ compare' = "failed"
-          /\ compareTarget' = None
-          /\ compareRemember' = FALSE
-     ELSE /\ compare' = "loading"
-          /\ compareTarget' = other
-          /\ compareRemember' = TRUE
+  /\ compare' = "loading"
+  /\ compareTarget' = other
+  /\ compareRemember' = TRUE
   /\ UNCHANGED <<ws, page, selected, tab, detail, remembered, running>>
 
 FinishCompare(ok) ==
   /\ compare = "loading"
-  /\ IF ok
+  /\ IF ok /\ compareTarget \notin running
      THEN /\ compareTarget \in Inv
           /\ compare' = "ready"
           /\ compareRemember' = FALSE
@@ -268,11 +261,12 @@ CompareRequiresReadyLeft ==
   compare \in {"loading", "ready"} =>
     (page = "history" /\ tab = "compare" /\ selected # None /\ selected \notin running /\ detail = "ready")
 
-\* Running right ids hide the displayed right-hand values without evicting
-\* the chosen baseline or cancelling an already admitted request.
+\* running denotes membership of the resolved (workspace, id) pair. Another
+\* workspace's run with the same id is abstracted as nonmembership.
+\* A run starting after acceptance only hides the displayed values.
 CompareTargetKnown == (compare = "ready" \/ compareRemember) => compareTarget \in Inv
-RightAdmission == [][compare # "loading" /\ compare' = "loading" =>
-                      compareTarget' \notin running]_vars
+RightAcceptance == [][compare = "loading" /\ compare' = "ready" =>
+                       compareTarget' \notin running]_vars
 RightVisibilityOnly == [][running # running' /\ selected \notin (running' \ running) =>
                            UNCHANGED <<compare,compareTarget,remembered>>]_vars
 \* On overflow the oldest *other* key goes, including after an earlier
@@ -301,6 +295,11 @@ RememberedUniqueKeys ==
 AutoCompareNeverOverridesRemembered ==
   [][compare # "loading" /\ compare' = "loading" /\ compareTarget' = None =>
       LookupRemembered(remembered, ws, selected) = None]_vars
+
+\* Once the native search found no match, only a user choice can start a
+\* new read on this mount. This also rules out an automatic retry loop.
+NoMatchWaitsForChoice ==
+  [][compare = "none" /\ compare' = "loading" => compareRemember']_vars
 
 FailurePreservesRemembered ==
   [][compare = "loading" /\ compare' = "failed" => remembered' = remembered]_vars
