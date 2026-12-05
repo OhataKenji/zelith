@@ -30,7 +30,14 @@ const INDEX: TargetIndex = {
   meta: { fetchedAt: 1, status: "ok" },
   targets: [PARSER, HELPER],
 };
-const DETAIL: TargetDetail = { target: PARSER, edges: [], files: [], status: "ok" };
+const DETAIL: TargetDetail = {
+  target: PARSER,
+  edges: [],
+  files: [],
+  instantiationStack: [],
+  ruleClassInfo: null,
+  status: "ok",
+};
 const CONFIGURED: ConfiguredTarget = {
   configuration: { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef0123" },
   outputs: {
@@ -86,7 +93,7 @@ test("TargetView renders target details", async (t) => {
         detail: options.detail ?? { ...DETAIL, target: options.target ?? PARSER },
         phaseData: options.phaseData ?? null,
         phaseError: options.phaseError ?? null,
-        tab: options.tab ?? "definition",
+        tab: options.tab ?? "target",
         flags: options.flags ?? "",
         wsRoot: "/ws",
         onselect: () => {},
@@ -94,6 +101,7 @@ test("TargetView renders target details", async (t) => {
         onopenflags: () => {},
         ontab: () => {},
         onapply: () => {},
+        oninputclick: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
@@ -111,10 +119,10 @@ test("TargetView renders target details", async (t) => {
 
   await t.test("three tabs render; the tab prop selects the panel", () => {
     const html = view();
-    for (const label of ["Definition", "Configured", "Actions"]) {
+    for (const label of ["Target", "Configured", "Actions"]) {
       assert.match(html, new RegExp(`role="tab"[^>]*>${label}`));
     }
-    assert.match(html, /id="target-tab-definition"[^>]*aria-selected="true"/);
+    assert.match(html, /id="target-tab-target"[^>]*aria-selected="true"/);
     assert.match(html, /id="target-tab-configured"[^>]*aria-selected="false"/);
     assert.match(html, /id="target-tab-actions"[^>]*aria-selected="false"/);
     assert.match(html, />Attributes</);
@@ -141,7 +149,7 @@ test("TargetView renders target details", async (t) => {
     assert.equal((flagged.match(/tab-flag/g) ?? []).length, 2);
   });
 
-  await t.test("definition keeps attributes and declared outs without phase reads", () => {
+  await t.test("target keeps attributes and declared outs without phase reads", () => {
     const html = view();
     assert.match(html, />Attributes</);
     assert.match(html, />outs</);
@@ -155,6 +163,72 @@ test("TargetView renders target details", async (t) => {
       },
     });
     assert.ok(withOuts.includes("libparser.jar"));
+  });
+
+  await t.test("target metadata shows origin, docs, stack frames, and copy values", () => {
+    const html = view({
+      detail: {
+        ...DETAIL,
+        target: {
+          ...PARSER,
+          location: { file: "/ws/app/lib/BUILD.bazel", line: 14 },
+        },
+        edges: [{ from: PARSER.label, to: "//dep:lib", attr: "srcs" }],
+        instantiationStack: [
+          "/ws/a b/BUILD:3:1: <toplevel>",
+          "/ws/a:b/defs.bzl:8:5 my_macro",
+          "unparsed frame",
+        ],
+        ruleClassInfo: {
+          originKey: { file: "//tools:defs.bzl", name: "my_library" },
+          docString:
+            '<p>Rule summary.</p><p>Full detail.</p><script>document.write("bad")</script>',
+          attributeDocs: { srcs: "Sources first sentence. Sources detail." },
+        },
+      },
+    });
+    assert.ok(html.includes("//tools:defs.bzl%my_library"));
+    assert.match(html, /aria-label="Copy rule origin \/\/tools:defs\.bzl%my_library"/);
+    assert.doesNotMatch(html, /BUILD\.bazel:14/);
+    assert.ok(
+      html.indexOf("/ws/a b/BUILD:3:1: &lt;toplevel&gt;") <
+        html.indexOf("/ws/a:b/defs.bzl:8:5 my_macro"),
+    );
+    assert.match(html, /aria-label="Copy source location \/ws\/a b\/BUILD:3"/);
+    assert.match(html, /aria-label="Copy source location \/ws\/a:b\/defs\.bzl:8"/);
+    assert.ok(html.includes("unparsed frame"));
+    assert.doesNotMatch(html, /aria-label="Copy source location unparsed frame"/);
+    assert.ok(html.includes("Rule summary."));
+    assert.doesNotMatch(html, /Full detail\./);
+    assert.doesNotMatch(html, /document\.write/);
+    assert.match(html, /aria-expanded="false"[^>]*>\s*Show full rule docs/);
+    assert.ok(html.includes("Sources first sentence."));
+    assert.doesNotMatch(html, /Sources detail\./);
+    assert.match(html, /aria-expanded="false"[^>]*>\s*more/);
+  });
+
+  await t.test("synthetic outs never show rule attribute documentation", () => {
+    const html = view({
+      detail: {
+        ...DETAIL,
+        files: [{ path: "app/lib/out.jar", owner: PARSER.label, role: "out" }],
+        ruleClassInfo: {
+          originKey: null,
+          docString: "",
+          attributeDocs: { outs: "Output documentation that must not render." },
+        },
+      },
+    });
+    assert.match(html, />outs</);
+    assert.doesNotMatch(html, /Output documentation/);
+  });
+
+  await t.test("absent rule metadata renders no documentation or origin UI", () => {
+    const html = view();
+    assert.doesNotMatch(html, /target-origin/);
+    assert.doesNotMatch(html, /target-rule-doc/);
+    assert.doesNotMatch(html, /target-stack/);
+    assert.doesNotMatch(html, /doc-toggle/);
   });
 
   await t.test("the shared flags bar shows Default or the applied flags", () => {
@@ -375,6 +449,8 @@ test("TargetView renders target details", async (t) => {
         owner: PARSER.label,
         role: "srcs",
       })),
+      instantiationStack: [],
+      ruleClassInfo: null,
       status: "ok",
     };
     const manyHtml = render(TargetView, {
@@ -383,12 +459,13 @@ test("TargetView renders target details", async (t) => {
         detail: MANY,
         phaseData: { actions: { actions: [], truncated: false } },
         phaseError: null,
-        tab: "definition",
+        tab: "target",
         flags: "",
         wsRoot: "/ws",
         onselect: () => {},
         ontab: () => {},
         onapply: () => {},
+        oninputclick: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
 

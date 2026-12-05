@@ -568,3 +568,29 @@ button.chip:hover {
     gap: 0 12px;
   }
 }
+
+.target-origin {
+  max-width: 100%;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.target-rule-doc {
+  padding-top: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.target-stack-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12px;
+}
+
+.target-stack-list li {
+  padding: 2px 0;
+}
+
+.target-stack-list code {
+  overflow-wrap: anywhere;
+}

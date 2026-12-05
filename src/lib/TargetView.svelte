@@ -19,6 +19,8 @@
   import ActionPair from "./ActionPair.svelte";
   import ActionsSection from "./TargetActions.svelte";
   import CopyButton from "./CopyButton.svelte";
+  import DocString from "./DocString.svelte";
+  import { stackLocation } from "./target";
 
   let {
     index,
@@ -34,6 +36,7 @@
     onopenflags,
     ontab,
     onapply,
+    oninputclick,
   }: {
     index: TargetIndex;
     detail: TargetDetail;
@@ -48,6 +51,7 @@
     onopenflags?: (cmd: BazelCommand, pattern: string) => void;
     ontab: (tab: TargetTab) => void;
     onapply: (flags: string) => void;
+    oninputclick: (path: string, owner: string) => void;
   } = $props();
   const rel = $derived(relations(detail));
   const configured = $derived(
@@ -57,8 +61,13 @@
     phaseData && "actions" in phaseData ? phaseData.actions : null,
   );
   const customFlags = $derived(flags.trim() !== "");
+  const ruleInfo = $derived(detail.ruleClassInfo);
+  const origin = $derived.by(() => {
+    const key = ruleInfo?.originKey;
+    return key ? [key.file, key.name].filter(Boolean).join("%") : "";
+  });
   const tabs = [
-    { id: "definition" as const, label: "Definition" },
+    { id: "target" as const, label: "Target" },
     { id: "configured" as const, label: "Configured" },
     { id: "actions" as const, label: "Actions" },
   ];
@@ -78,6 +87,10 @@
   let flagsDraft = $state<string | null>(null);
   function location(file: string, line: number) {
     return `${file.startsWith(wsRoot + "/") ? file.slice(wsRoot.length + 1) : file}:${line}`;
+  }
+  function attributeDoc(name: string): string | undefined {
+    const docs = ruleInfo?.attributeDocs;
+    return docs && Object.hasOwn(docs, name) ? docs[name] : undefined;
   }
   function applyFlags(event: SubmitEvent) {
     event.preventDefault();
@@ -206,7 +219,11 @@
     <h1>{target.label}</h1>
     <div class="target-head-meta">
       <span class="badge">{target.ruleClass}</span>
-      {#if target.location}
+      {#if origin}
+        <span class="target-origin mono" title={origin}>{origin}</span>
+        <CopyButton text={origin} label={`Copy rule origin ${origin}`} />
+      {/if}
+      {#if target.location && detail.instantiationStack.length === 0}
         <span class="source-location" title={target.location.file}>
           {location(target.location.file, target.location.line)}
         </span>
@@ -238,7 +255,7 @@
         onkeydown={tabKeydown}>{t.label}{#if t.id === "actions" && actions}<span
             class="dim"
             > ({actions.actions.length}{actions.truncated ? "+" : ""})</span
-          >{/if}{#if customFlags && t.id !== "definition"}<span
+          >{/if}{#if customFlags && t.id !== "target"}<span
             class="tab-flag"
             aria-hidden="true">•</span
           >{/if}</button
@@ -246,10 +263,37 @@
     {/each}
   </div>
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
-    {#if tab === "definition"}
+    {#if tab === "target"}
+      {#if ruleInfo?.docString}
+        <section class="target-rule-doc">
+          {#key ruleInfo.docString}
+            <DocString text={ruleInfo.docString} />
+          {/key}
+        </section>
+      {/if}
+      {#if detail.instantiationStack.length > 0}
+        <section class="target-stack">
+          <h2 class="attributes-head">Instantiation stack</h2>
+          <ol class="target-stack-list">
+            {#each detail.instantiationStack as raw, index (index)}
+              {@const frame = stackLocation(raw)}
+              <li>
+                <code>{raw}</code>
+                {#if frame}
+                  <CopyButton
+                    text={frame}
+                    label={`Copy source location ${frame}`}
+                  />
+                {/if}
+              </li>
+            {/each}
+          </ol>
+        </section>
+      {/if}
       <h2 class="attributes-head">Attributes</h2>
       <dl class="relations">
         {#each rel.attributes as attribute (attribute.name)}
+          {@const doc = attributeDoc(attribute.name)}
           <dt>{attribute.name}</dt>
           <dd>
             {#if attribute.labels.length}
@@ -260,6 +304,11 @@
             {/if}
             {#if !attribute.labels.length && !attribute.files.length}
               <span class="dim">None</span>
+            {/if}
+            {#if doc}
+              {#key doc}
+                <DocString text={doc} attribute />
+              {/key}
             {/if}
           </dd>
         {/each}
@@ -355,7 +404,7 @@
           </section>
         {/if}
       {:else}
-        <ActionsSection actions={actions} error={phaseError} showHeading={false} />
+        <ActionsSection actions={actions} error={phaseError} showHeading={false} {oninputclick} />
       {/if}
     {/if}
   </div>

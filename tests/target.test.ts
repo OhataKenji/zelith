@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { targetError } from "../src/lib/target.ts";
+import { stackLocation, targetError } from "../src/lib/target.ts";
 
 test("labels and patterns pass through verbatim", () => {
   for (const raw of [
@@ -48,4 +48,10 @@ test("rejections explain the rule that was broken", () => {
     "A target or pattern cannot contain whitespace or control characters",
   );
   assert.equal(targetError("-//a:b"), 'A target or pattern cannot start with "-"');
+});
+
+test("instantiation stack frames copy file and line through paths with colons or spaces", () => {
+  assert.equal(stackLocation("/ws/a b/BUILD:12:3: macro"), "/ws/a b/BUILD:12");
+  assert.equal(stackLocation("/ws/a:b/defs.bzl:12:3 macro"), "/ws/a:b/defs.bzl:12");
+  assert.equal(stackLocation("not a stack frame"), null);
 });

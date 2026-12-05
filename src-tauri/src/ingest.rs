@@ -94,9 +94,14 @@ pub fn target_detail(
     label: &str,
 ) -> Result<snapshot::TargetDetail, String> {
     let query = crate::scope::target_query(label)?;
+    let mut args = query_args(&query, "proto");
+    args.extend([
+        "--proto:instantiation_stack=true".into(),
+        "--proto:rule_classes=true".into(),
+    ]);
     let (query, status) = match fetch(
         &core,
-        runner::spawn_query(&core, ws, "query", &query, &query_args(&query, "proto")),
+        runner::spawn_query(&core, ws, "query", &query, &args),
         || core.emit(&app),
         query_proto::parse_query,
         |query: &ParsedQuery| !query.rules.is_empty(),
@@ -105,7 +110,7 @@ pub fn target_detail(
         Outcome::Partial(query, _) => (query, Status::Partial),
         Outcome::Failed(error) => return Err(error.summary),
     };
-    snapshot::select_detail(snapshot::build(&query, status), label)
+    snapshot::select_detail(query, status, label)
         .ok_or_else(|| "target not found in the current Scope".to_string())
 }
 
@@ -192,7 +197,7 @@ pub enum TargetReadData {
 }
 
 /// One inspector read for the selected target under the applied build
-/// flags: a single `cquery`/`aquery` process per call. Definition never
+/// flags: a single `cquery`/`aquery` process per call. Target never
 /// reaches this command.
 #[tracing::instrument(target = "zelith::operations", name = "target.read", skip_all)]
 pub fn read_target(

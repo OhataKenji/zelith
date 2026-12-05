@@ -1007,13 +1007,16 @@ export function createQuery(workspace: string, t: Transport, changed: (s: QueryS
       result: next.phase === "ready" ? next.result : null,
     });
   }
+  function clear() {
+    update({ phase: inFlight() ? "draining" : "idle" });
+  }
   function select(args: QueryInputs) {
     if (state.phase === "disposed") return;
     const previous = selected;
     const keys = Object.keys(args) as Array<keyof QueryInputs>;
     if (previous && keys.every((key) => previous[key] === args[key])) return;
     selected = args;
-    update({ phase: inFlight() ? "draining" : "idle" });
+    clear();
   }
   async function run(args: QueryInputs): Promise<void> {
     if (state.phase === "disposed" || inFlight()) return;
@@ -1034,5 +1037,5 @@ export function createQuery(workspace: string, t: Transport, changed: (s: QueryS
   function dispose() {
     state = { phase: "disposed" };
   }
-  return { select, run, dispose };
+  return { select, run, clear, dispose };
 }

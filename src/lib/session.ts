@@ -56,7 +56,7 @@ interface TargetSelection {
   selection: ExplorerSelection;
   /** Static detail: fetched once per selection, independent of tab/flags. */
   detail: Reader<TargetDetail>;
-  /** The active non-Definition phase's tagged result; replaced whenever its
+  /** The active non-Target phase's tagged result; replaced whenever its
    * tab (re)activates or the applied flags change. */
   phase: Reader<TargetPhaseData>;
 }
@@ -307,7 +307,7 @@ function sessionView(state: SessionState) {
     selection: target?.selection ?? null,
     targetDetail: target?.detail.state.value ?? null,
     targetDetailError: readError(target?.detail.state),
-    targetTab: ws?.targetTab ?? "definition",
+    targetTab: ws?.targetTab ?? "target",
     targetFlags: ws?.targetFlags ?? "",
     targetPhase: target?.phase.state.value ?? null,
     targetPhaseError: readError(target?.phase.state),
@@ -414,7 +414,7 @@ export function createSession(
     return current() && next.phase === "ready";
   }
 
-  /** The active non-Definition phase read; a no-op on Definition or away.
+  /** The active non-Target phase read; a no-op on Target or away.
    * Configured stages its three `read_target` steps so a stale context
    * stops between them; leaving the targets page aborts without recording
    * an error and the next visit restarts the read. */
@@ -425,7 +425,7 @@ export function createSession(
     current: () => boolean,
   ) {
     const phase = ws.targetTab;
-    if (state.page !== "targets" || phase === "definition") return;
+    if (state.page !== "targets" || phase === "target") return;
     const slot = target.phase;
     if (slot.state.phase !== "empty") return;
     const active = () => current() && state.page === "targets";
@@ -451,7 +451,7 @@ export function createSession(
 
   /**
    * The selected target's reads: static detail once per selection, then only
-   * the active non-Definition phase while the targets page is showing. Tab
+   * the active non-Target phase while the targets page is showing. Tab
    * and flag changes replace `ws.target`, so every awaited step re-checks
    * that its reader is still current before scheduling another read.
    */
@@ -782,7 +782,7 @@ export function createSession(
       refresh: null,
       target: targetSelection(),
       targetBusy: false,
-      targetTab: "definition",
+      targetTab: "target",
       targetFlags: "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       invocationTab: "All",
@@ -913,8 +913,8 @@ export function createSession(
     reloadTargetPhase(ws);
   }
 
-  /** Applies build flags; the active non-Definition phase reloads, even
-   * for unchanged flags. Definition keeps its static read. Malformed or
+  /** Applies build flags; the active non-Target phase reloads, even
+   * for unchanged flags. Target keeps its static read. Malformed or
    * reserved flags are rejected by the backend before any Bazel process
    * spawns and surface as the phase error. */
   function applyTargetFlags(flags: string) {

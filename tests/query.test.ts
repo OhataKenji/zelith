@@ -723,6 +723,30 @@ test("selecting clears the result without IPC and a stale reply never displays",
   assert.equal(h.calls.length, 3);
 });
 
+test("clear invalidates a settled identical result without dispatching", async () => {
+  const h = harness();
+  const pending = h.runner.run(loading('outputs("^out$", deps(//a))'));
+  h.calls[0].resolve(OUTPUT);
+  await pending;
+  assert.deepEqual(h.state.result, OUTPUT);
+  h.runner.clear();
+  assert.equal(h.state.result, null);
+  assert.equal(h.state.running, false);
+  assert.equal(h.calls.length, 1);
+});
+
+test("clear during an identical handoff drains the old reply without dispatching", async () => {
+  const h = harness();
+  const pending = h.runner.run(loading('outputs("^out$", deps(//a))'));
+  h.runner.clear();
+  assert.equal(h.state.running, true);
+  assert.equal(h.calls.length, 1);
+  h.calls[0].resolve(OUTPUT);
+  await pending;
+  assert.equal(h.state.running, false);
+  assert.equal(h.state.result, null);
+});
+
 test("editing back to the original query keeps its slot but discards its reply", async () => {
   const h = harness();
   const pending = h.runner.run(loading("deps(//a)"));

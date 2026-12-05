@@ -146,7 +146,14 @@ function offWindowRecord(id = OFF_WINDOW_ID): InvocationRecord {
 function targetDetail(label: string): TargetDetail {
   const target = SNAPSHOT.targets.find((item) => item.label === label);
   assert.ok(target);
-  return { target, edges: [], files: [], status: "ok" };
+  return {
+    target,
+    edges: [],
+    files: [],
+    instantiationStack: [],
+    ruleClassInfo: null,
+    status: "ok",
+  };
 }
 
 const CONFIGURED: ConfiguredTarget = {
@@ -544,7 +551,7 @@ test("tab navigation keeps an accepted start but drops its reply's routing", asy
   h.session.setTargetTab("configured");
   await settle();
   h.session.start("build", "//app:first");
-  h.session.setTargetTab("definition");
+  h.session.setTargetTab("target");
   pendingRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
   await settle();
   assert.equal(requestCount(h, "start_invocation"), 1);
@@ -557,7 +564,7 @@ test("tab navigation keeps an accepted start but drops its reply's routing", asy
   pendingRequest(h, "start_invocation").reply.resolve({ id: "tab-inv", state: READY });
   await settle();
   assert.equal(h.view.page, "targets");
-  assert.equal(h.view.targetTab, "definition");
+  assert.equal(h.view.targetTab, "target");
   assert.equal(h.view.selectedInvocationId, null);
   assert.equal(h.view.error, null);
 });
@@ -1335,6 +1342,8 @@ test("scope change invalidates stale target results and readers name the workspa
     target: SNAPSHOT.targets[0],
     edges: [],
     files: [],
+    instantiationStack: [],
+    ruleClassInfo: null,
     status: "ok",
   } satisfies TargetDetail);
   await settle();
@@ -1785,7 +1794,7 @@ test("rapid target selection queues the newest target without concurrent detail 
   assert.equal(latest.args?.label, "//app:first");
   latest.reply.resolve(targetDetail("//app:first"));
   await settle();
-  // Definition is the default tab: the static detail alone is enough and no
+  // Target is the default tab: the static detail alone is enough and no
   // configured/actions read runs until its tab activates.
   assert.equal(phaseRequests(h, "configured").length, 0);
   assert.equal(phaseRequests(h, "actions").length, 0);
@@ -1812,7 +1821,7 @@ test("a package selection issues no target reads and drops the in-flight detail"
   assert.equal(phaseRequests(h, "actions").length, 0);
 });
 
-test("definition loads only static detail; each tab reads only its own phase", async () => {
+test("target loads only static detail; each tab reads only its own phase", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -1821,7 +1830,7 @@ test("definition loads only static detail; each tab reads only its own phase", a
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
   assert.equal(h.view.targetDetail?.target.label, "//app:first");
-  assert.equal(h.view.targetTab, "definition");
+  assert.equal(h.view.targetTab, "target");
   assert.equal(phaseRequests(h, "configured").length, 0);
   assert.equal(phaseRequests(h, "actions").length, 0);
 
@@ -1876,7 +1885,7 @@ test("applyTargetFlags reloads the active phase, even for unchanged flags", asyn
   assert.equal(phaseRequests(h, "configured").length, 0);
 });
 
-test("flags stored on Definition reach the phase read when its tab opens", async () => {
+test("flags stored on Target reach the phase read when its tab opens", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -1884,7 +1893,7 @@ test("flags stored on Definition reach the phase read when its tab opens", async
   await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  // Applying flags on Definition issues no phase read by itself.
+  // Applying flags on Target issues no phase read by itself.
   await applyFlags(h, "--config=opt");
   assert.equal(h.view.targetFlags, "--config=opt");
   assert.equal(phaseRequests(h, "configured").length, 0);
@@ -1946,7 +1955,7 @@ test("tab and flags survive refresh and reselection but reset on workspace switc
     }),
   });
   await settle();
-  assert.equal(h.view.targetTab, "definition");
+  assert.equal(h.view.targetTab, "target");
   assert.equal(h.view.targetFlags, "");
 });
 
