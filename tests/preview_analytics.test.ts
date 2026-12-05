@@ -20,6 +20,8 @@ test("Compare finds a prior settled demo build independently of the History filt
     previewPreviousSuccess([current, running, later, previous], "current", ["running"]),
     previous,
   );
+  const tied = { ...previous, id: "aaa" };
+  assert.equal(previewPreviousSuccess([current, previous, tied], current.id, []), tied);
 });
 
 test("opening an Analytics day returns the matching demo runs longest first", () => {

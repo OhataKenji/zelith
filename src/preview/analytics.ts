@@ -20,7 +20,7 @@ export function previewPreviousSuccess<T extends AnalyticsRecord & { id: string 
   running: readonly string[],
 ): T | null {
   const current = rows.find((row) => row.id === id);
-  if (!current?.pattern) return null;
+  if (!current?.cmd || !current.pattern) return null;
   return (
     rows
       .filter(
@@ -32,7 +32,7 @@ export function previewPreviousSuccess<T extends AnalyticsRecord & { id: string 
           row.startedAt <= current.startedAt &&
           !running.includes(row.id),
       )
-      .sort((a, b) => b.startedAt - a.startedAt)[0] ?? null
+      .sort((a, b) => b.startedAt - a.startedAt || a.id.localeCompare(b.id))[0] ?? null
   );
 }
 

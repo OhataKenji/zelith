@@ -1,6 +1,7 @@
 use super::securefs::Dir;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::File;
 use std::io;
@@ -259,42 +260,35 @@ pub(crate) fn previous_successful_record(
     data: &Path,
     ws: &Path,
     invocation_id: &str,
-    running: &[(String, PathBuf)],
+    running: &BTreeMap<String, PathBuf>,
 ) -> Result<Option<InvocationRecord>, StoreError> {
     let ws = workspace_path(ws)?;
     let store = Store::open(data)?;
-    let mut active = Vec::new();
-    for (id, owner) in running {
-        if let Some(workspace_id) = workspace_id(&store.conn, owner)? {
-            active.push((id, workspace_id));
+    let mut stmt = store.conn.prepare(&format!(
+        "WITH compared AS (SELECT r.cmd,r.target_pattern,r.started_at_ms {WORKSPACE_SCOPE} AND r.id=?2)
+         SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id<>?2 AND r.exit_code=0
+           AND r.cmd<>'' AND r.target_pattern<>'' AND EXISTS (
+               SELECT 1 FROM compared c WHERE r.cmd=c.cmd AND r.target_pattern=c.target_pattern
+                 AND r.started_at_ms<=c.started_at_ms)
+         ORDER BY r.started_at_ms DESC,r.id LIMIT ?3"
+    ))?;
+    // Each active run can disqualify at most one record (id is the primary key).
+    let mut rows = stmt.query(params![
+        ws.as_os_str().as_bytes(),
+        id(invocation_id)?,
+        running.len() as i64 + 1
+    ])?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let path: Vec<u8> = row.get(6)?;
+        if !running
+            .get(&id)
+            .is_some_and(|owner| owner.as_os_str().as_bytes() == path)
+        {
+            return Ok(Some(row_record(row)?));
         }
     }
-    let active = serde_json::to_string(&active).map_err(|_| fail(ErrorKind::Invalid))?;
-    Ok(store
-        .conn
-        .query_row(
-            &format!(
-                "WITH compared AS (
-                    SELECT r.cmd,r.target_pattern,r.started_at_ms {WORKSPACE_SCOPE} AND r.id=?2
-                )
-                SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id<>?2 AND r.exit_code=0
-                  AND r.target_pattern<>''
-                  AND EXISTS (
-                      SELECT 1 FROM compared c
-                      WHERE r.cmd IS c.cmd AND r.target_pattern=c.target_pattern
-                        AND (c.started_at_ms IS NULL OR r.started_at_ms IS NULL
-                             OR r.started_at_ms<=c.started_at_ms)
-                  )
-                  AND NOT EXISTS (
-                      SELECT 1 FROM json_each(?3) AS active
-                      WHERE active.value->>0=r.id AND active.value->>1=r.workspace_id
-                  )
-                ORDER BY r.started_at_ms DESC,r.id LIMIT 1"
-            ),
-            params![ws.as_os_str().as_bytes(), id(invocation_id)?, active],
-            row_record,
-        )
-        .optional()?)
+    Ok(None)
 }
 
 pub(crate) fn persisted_ids<'a>(
@@ -673,6 +667,11 @@ mod tests {
                 params![empty, ws],
             )
             .unwrap();
+        let undated = uuid::Uuid::new_v4().to_string();
+        store.conn.execute(
+            "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,exit_code) VALUES (?1,?2,'build','//:app',1)",
+            params![undated, ws],
+        ).unwrap();
         drop(store);
 
         let failed = Filter {
@@ -683,10 +682,14 @@ mod tests {
         assert!(visible.iter().any(|record| record.id == current));
         assert!(visible.iter().all(|record| record.exit_code == Some(1)));
 
-        let active = [
+        let active = BTreeMap::from([
             ("running".into(), f.ws.canonicalize().unwrap()),
             ("latest".into(), f.ws.canonicalize().unwrap()),
-        ];
+        ]);
+        assert_eq!(
+            previous_successful_record(&f.data, &f.ws, &undated, &active).unwrap(),
+            None
+        );
         let baseline = previous_successful_record(&f.data, &f.ws, &current, &active)
             .unwrap()
             .unwrap();
@@ -703,7 +706,7 @@ mod tests {
             )
         );
         assert_eq!(
-            previous_successful_record(&f.data, &f.ws, &empty, &[]).unwrap(),
+            previous_successful_record(&f.data, &f.ws, &empty, &active).unwrap(),
             None
         );
     }

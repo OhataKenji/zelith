@@ -65,7 +65,7 @@ flowchart LR
 
 実行管理がプロセスを回収した後に、履歴が BES の記録を公開することがあります。反対に、`bazel run` では実行中にビルド結果が届きます。History 一覧と Analytics 集計は UI セッションの共有 filter と同じ SQLite 条件を使います。History 一覧は最大100件です。起動した実行や UUID で指定した実行の詳細は一覧への追加なしで開きます。状態を保持する場所とイベントの対応は[状態モデル索引](../../specs/README.md)にまとめています。
 
-保存済み invocation の IPC は `saved_invocation_scope` で UUID・登録済み workspace・保存先を検証します。SQLite の可視範囲は `WORKSPACE_SCOPE` が決めます。
+保存済み invocation の IPC は `saved_invocation_scope` で UUID・登録済み workspace・保存先を検証します。SQLite の可視範囲は `WORKSPACE_SCOPE` が決めます。Compare はこの範囲から同じコマンドと対象の成功を開始時刻順に探します。コアは実行中の所有元を除き、最初の一致の詳細を返します。History を失敗だけに絞っても比較できます。
 
 ## 実行と観測
 

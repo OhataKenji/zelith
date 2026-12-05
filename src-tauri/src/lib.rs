@@ -480,7 +480,7 @@ async fn previous_successful_invocation(
         .invocations
         .iter()
         .map(|(id, run)| (id.clone(), run.workspace.clone()))
-        .collect::<Vec<_>>();
+        .collect();
     tauri::async_runtime::spawn_blocking(move || {
         let baseline = store::previous_successful_record(&data, &ws, &id, &running)
             .map_err(|e| e.to_string())?;
