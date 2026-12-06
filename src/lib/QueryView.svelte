@@ -258,8 +258,11 @@
     void controller.run(request);
   }
 
-  function traceArtifactProducer(path: string, owner: string) {
+  export function traceArtifactProducer(path: string, owner: string, appliedFlags = buildFlags) {
+    selectKind("aquery");
+    buildFlags = appliedFlags;
     code = { draft: producerQuery(path, owner), error: null };
+    controller.clear();
   }
 
   // Mirrors the core's `validate_expr` so Execute is never enabled for an

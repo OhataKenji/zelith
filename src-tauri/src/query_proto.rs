@@ -11,6 +11,8 @@ use crate::protocol::query as proto;
 use crate::protocol::query::attribute::Discriminator as AttributeType;
 use crate::protocol::query::target::Discriminator as TargetType;
 use prost::Message;
+use serde::Serialize;
+use std::collections::BTreeMap;
 use std::io::Read;
 
 /// One `Rule` message as decoded from the query stream.
@@ -27,6 +29,45 @@ pub struct RawRule {
     pub label_attrs: Vec<(String, String)>,
     /// `rule_output` values: declared outputs of the rule.
     pub outputs: Vec<String>,
+    /// Starlark instantiation stack, outermost frame first.
+    pub instantiation_stack: Vec<String>,
+    /// API documentation Bazel attached to this rule class.
+    pub rule_class_info: Option<RuleClassInfo>,
+}
+
+/// Documentation and origin Bazel reports for one rule class.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleClassInfo {
+    pub origin_key: Option<OriginKey>,
+    pub doc_string: String,
+    pub attribute_docs: BTreeMap<String, String>,
+}
+
+/// Module file and exported name where a rule class was declared.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OriginKey {
+    pub file: String,
+    pub name: String,
+}
+
+impl From<crate::protocol::stardoc_output::RuleInfo> for RuleClassInfo {
+    fn from(info: crate::protocol::stardoc_output::RuleInfo) -> Self {
+        Self {
+            origin_key: info.origin_key.map(|key| OriginKey {
+                file: key.file,
+                name: key.name,
+            }),
+            doc_string: info.doc_string,
+            attribute_docs: info
+                .attribute
+                .into_iter()
+                .filter(|attribute| !attribute.doc_string.is_empty())
+                .map(|attribute| (attribute.name, attribute.doc_string))
+                .collect(),
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -101,6 +142,8 @@ fn parse_rule(rule: proto::Rule) -> Result<RawRule, String> {
         location: rule.location.as_deref().and_then(parse_location),
         label_attrs,
         outputs: rule.rule_output,
+        instantiation_stack: rule.instantiation_stack,
+        rule_class_info: rule.rule_class_info.map(Into::into),
     })
 }
 
@@ -277,6 +320,62 @@ mod tests {
         assert_eq!(rule.location, Some(("/ws/app/BUILD:b".to_string(), 12)));
         assert_eq!(rule.outputs, ["//app:out.txt"]);
         assert_eq!(parsed.source_files, ["//app:input.txt"]);
+    }
+
+    #[test]
+    fn keeps_instantiation_stack_and_rule_class_info() {
+        use crate::protocol::stardoc_output::{AttributeInfo, OriginKey, RuleInfo};
+
+        let mut r = rule("//app:main");
+        r.instantiation_stack = vec![
+            "/ws/app/BUILD:3:1: <toplevel>".into(),
+            "/ws/app/defs.bzl:8:5: my_macro".into(),
+        ];
+        r.rule_class_info = Some(RuleInfo {
+            rule_name: "my_library".into(),
+            doc_string: "Rule docs.".into(),
+            attribute: vec![
+                AttributeInfo {
+                    name: "srcs".into(),
+                    doc_string: "Source files.".into(),
+                    ..Default::default()
+                },
+                AttributeInfo {
+                    name: "deps".into(),
+                    doc_string: String::new(),
+                    ..Default::default()
+                },
+            ],
+            origin_key: Some(OriginKey {
+                name: "my_library".into(),
+                file: "//tools:defs.bzl".into(),
+            }),
+            ..Default::default()
+        });
+        let parsed = parse_query(&wrap_rule(r)[..]).unwrap();
+        let rule = &parsed.rules[0];
+        assert_eq!(
+            rule.instantiation_stack,
+            [
+                "/ws/app/BUILD:3:1: <toplevel>",
+                "/ws/app/defs.bzl:8:5: my_macro"
+            ]
+        );
+        let info = rule.rule_class_info.as_ref().unwrap();
+        let origin = info.origin_key.as_ref().unwrap();
+        assert_eq!(origin.file, "//tools:defs.bzl");
+        assert_eq!(origin.name, "my_library");
+        assert_eq!(info.doc_string, "Rule docs.");
+        assert_eq!(info.attribute_docs.len(), 1);
+        assert_eq!(info.attribute_docs["srcs"], "Source files.");
+    }
+
+    #[test]
+    fn empty_rule_metadata_stays_empty() {
+        let parsed = parse_query(&wrap_rule(rule("//app:main"))[..]).unwrap();
+        let rule = &parsed.rules[0];
+        assert!(rule.instantiation_stack.is_empty());
+        assert!(rule.rule_class_info.is_none());
     }
 
     #[test]

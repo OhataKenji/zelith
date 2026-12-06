@@ -24,3 +24,8 @@ export function targetError(raw: string): string | null {
   }
   return null;
 }
+
+/** Returns the copyable file and line in Bazel's instantiation-stack frame. */
+export function stackLocation(frame: string): string | null {
+  return /^(.+:\d+):\d+:?\s+\S/.exec(frame)?.[1] ?? null;
+}

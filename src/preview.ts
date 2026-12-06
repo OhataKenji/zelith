@@ -498,6 +498,8 @@ export function installPreview() {
         target: selected,
         edges: capture.edges.filter((edge) => edge.from === label || edge.to === label),
         files: capture.files.filter((file) => file.owner === label),
+        instantiationStack: [],
+        ruleClassInfo: null,
         status: "ok",
       });
     },

@@ -1,6 +1,7 @@
 ------------------------------- MODULE Query -------------------------------
-\* Flight is the transport's outstanding call; eligible records whether
-\* an edit or unmount occurred since dispatch (even A -> B -> A).
+\* Flight is the transport's outstanding call; eligible records that no edit,
+\* explicit clear, or unmount occurred since dispatch (even A -> B -> A).
+\* Edit also represents an identical producer handoff: it invalidates without dispatching.
 VARIABLES phase, flight, eligible, publication
 vars == <<phase, flight, eligible, publication>>
 Init == /\ phase = "idle" /\ flight = FALSE /\ eligible = FALSE /\ publication = "none"

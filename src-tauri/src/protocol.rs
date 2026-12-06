@@ -14,3 +14,5 @@ pub mod bep {
 pub mod query {
     pub use super::generated::blaze_query::*;
 }
+
+pub use generated::stardoc_output;
