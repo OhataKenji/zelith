@@ -1,20 +1,28 @@
 # Release guide
 
-1. `src-tauri/tauri.conf.json`と`src-tauri/Cargo.toml`のバージョンをそろえ、次のコマンドで更新した`Cargo.lock`と一緒に`main`へマージします。
+## 初回だけ: Appleの署名を設定する（約30分）
+
+1. [Tauriの手順](https://v2.tauri.app/distribute/sign/macos/)で`Developer ID Application`証明書を作り、パスワード付き`.p12`に書き出します。
+2. App Store Connectで`Developer`ロールのAPIキーを作り、`.p8`、Key ID、Issuer IDを控えます。
+3. `Settings → Environments`で`main`だけに限定した`macos-release`を作り、6つのSecretを登録します（リポジトリのSecretsには登録しません）。
 
    ```sh
-   cargo update --manifest-path src-tauri/Cargo.toml --workspace
+   openssl base64 -A -in certificate.p12 | gh secret set APPLE_CERTIFICATE --env macos-release
+   gh secret set APPLE_CERTIFICATE_PASSWORD --env macos-release
+   gh secret set APPLE_SIGNING_IDENTITY --env macos-release # security find-identity -v -p codesigning の "Developer ID Application: …" 全体
+   gh secret set APPLE_API_KEY --env macos-release          # Key ID
+   gh secret set APPLE_API_ISSUER --env macos-release       # Issuer ID
+   gh secret set APPLE_API_KEY_P8 --env macos-release < AuthKey_XXXXXXXXXX.p8
    ```
 
-2. `Actions → Release → Run workflow`で`main`を選びます。
-   実行ごとに新しいドラフトを作成します。公開済みのタグは使えません。
-3. 同じコミットの`CI`と`Build`、この実行の3環境のビルドがすべて成功したことを確認します。
-   パッケージのビルドが失敗した場合は、同じ実行の`Re-run failed jobs`で同じドラフトにアップロードし直します。
-4. この実行で作成したドラフトのタグ対象が実行のコミットSHAと一致することを確認します。
-   そのドラフトの5ファイルを以下の手順で検証し、変更内容を追記して`Publish release`を押します。
+完了の目安: `macos-release`に6つのSecretが表示されます。
 
-## パッケージの確認
+## リリースする（約30分）
 
-- **macOS（Apple Silicon）:** DMGからApplicationsへコピーし、Finderで起動します。初回起動をブロックされた場合は[Tauriのad-hoc署名ガイド](https://v2.tauri.app/distribute/sign/macos/#ad-hoc-signing)を参照してください。
-- **Linux（x86_64、ARM64）:** 各環境でAppImageに実行権限を付けて起動し、`.deb`もファイル名を指定してインストールし、起動します（`sudo apt install ./ファイル名.deb`）。
-- **全パッケージ:** Bazelの検出、ターゲット検索、ビルドとキャンセル、再起動後の履歴を確認します。
+1. `src-tauri/tauri.conf.json`と`src-tauri/Cargo.toml`のバージョンを上げ、`cargo update --manifest-path src-tauri/Cargo.toml --workspace`で更新した`Cargo.lock`と一緒に`main`へマージします。
+2. `Actions → Release → Run workflow`で`main`を実行します。この実行のコミットを指すドラフトが作られ、3環境がそのドラフトにパッケージを追加します。
+3. macOSジョブはアプリの公証チケットとGatekeeperの判定を確認します。3環境のジョブが成功し、ドラフトのタグ対象が実行のコミットSHAで、5ファイルあることを確認します。失敗したジョブは`Re-run failed jobs`で同じドラフトに再実行します。新しいコミットで同じバージョンを作り直す場合は古いドラフトを先に削除します。
+4. 次のパッケージ確認をして、`Publish release`を押します。
+   - **macOS:** ブラウザーでダウンロードしたDMGからApplicationsへコピーし、確認ダイアログの`開く`だけで起動できること。
+   - **Linux:** x86_64とARM64でAppImageと`.deb`（`sudo apt install ./ファイル名.deb`）が起動すること。
+   - **全パッケージ:** Bazelの検出、ターゲット検索、ビルドとキャンセル、再起動後の履歴。
