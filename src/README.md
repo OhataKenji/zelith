@@ -31,10 +31,15 @@ keep their state in their views.
   once per snapshot.
 - Target reads have two lifetimes: static detail once per selection, then one
   phase reader for the active target detail tab (configured or actions) under the
-  workspace's applied build flags; Definition issues no phase read. The UI
-  stages the Configured tab's three `read_target` steps — configuration,
-  transitions, outputs — each a `config(label, target)` cquery scoped to the
-  selected target's own configuration, so a tab, flag, or
+  workspace's applied build flags; Target issues no phase read. Static detail
+  carries Bazel's rule documentation, origin and instantiation stack. Those are
+  declaration metadata: a Starlark macro frame is not itself a concrete rule.
+  Rule documentation shows the first paragraph as its always-visible summary
+  and attribute documentation the first sentence of the first paragraph; a
+  native disclosure exists only for remaining text. The UI stages the
+  Configured tab's three `read_target` steps — configuration, transitions,
+  outputs — each a `config(label, target)` cquery scoped to the selected
+  target's own configuration, so a tab, flag, or
   selection change can stop between them; each step is one Bazel process and
   `--noblock_for_lock` applies per process, never across them. Applied
   flags persist verbatim; `read_target` rejects malformed or reserved
@@ -50,7 +55,13 @@ keep their state in their views.
 - The selected workspace keeps the module graph, selection, and explanation across
   page navigation. Switching workspaces discards them. Search and depth filters
   are local to the Modules page and reset when you leave it.
-- Query input changes clear results; execution is explicit.
+- Query input changes clear results; execution is explicit. An artifact input
+  click first looks for a producer in the bounded action list already shown. A
+  missing producer hands a replacement `aquery` draft and the applicable build
+  flags to the workspace-keyed editor without dispatching it; identical repeated
+  handoffs still retire the old result or in-flight reply. The action list and
+  per-action inputs are capped, so a missing local producer is not proof that no
+  producer exists.
 - Clipboard actions use `CopyButton` with a target-specific accessible label.
   Inline and overlay placement share the same copy, success, and failure
   feedback.

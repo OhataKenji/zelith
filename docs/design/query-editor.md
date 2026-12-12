@@ -53,16 +53,18 @@ intersect を選ぶと左右に空の target 入力が現れ、それぞれの k
 undo/redo も持たない。間違えた式は選び直すか Code で直す。
 
 Builder と Code は serialize/parse で往復する。
-結果は Raw(label 出力)と Graph(DOT の有向グラフ)の二つの見方で示す。
-一回の `bazel query` は一つの `--output` しか持てないため、二つの見方は別の呼び出しで取得する。
+結果は kind に応じて Raw・Table・Graph で示す。
+`query` は Raw(label 出力)と Graph(DOT の有向グラフ)、`cquery` は Raw と configured target の Table、`aquery` は Raw と action の Table を持つ。
+`query` の Graph は別の `--output` が必要なため切り替えで結果を破棄するが、`cquery` と `aquery` の Table/Raw は同じ実行結果を共有する。
 
 ```mermaid
 flowchart LR
     AST["式ノードの木<br/>(call / binary / target)"] -->|serialize| Q["query 文字列"]
     CODE["Code 編集"] -->|parse| AST
     Q --> CMD["bazel query 'expr'<br/>--noimplicit_deps --notool_deps"]
-    CMD -->|Raw 選択時| LBL["--output=label<br/>1行1label"] --> RAW["Raw 表示"]
-    CMD -->|Graph 選択時| DOT["--output=graph<br/>DOT"] --> GRAPH["Graph 表示"]
+    CMD -->|Raw| LBL["label / transitions / jsonproto の本文"] --> RAW["Raw 表示"]
+    CMD -->|query の Graph| DOT["--output=graph<br/>DOT"] --> GRAPH["Graph 表示"]
+    CMD -->|cquery / aquery| JSON["configured target / action"] --> TABLE["Table 表示"]
 ```
 
 ## Detailed Design
@@ -164,16 +166,39 @@ query が非0終了した場合は、結果欄に exit code と stderr の末尾
 結果は一件だけ保持し、新しい実行を始めると前回結果を消す。非0終了も結果として表示する。
 式・flag・出力形式を変更すると結果と実行エラーを消す。実行中に変更した場合は、その実行の遅れた応答も表示しない。
 
+### artifact の producer 追跡
+
+Target の Actions と `aquery` の Table に並ぶ入力 file は、producer 追跡の入口である。
+クリック時は、まず表示中の action list の `outputs` から一致する action を探し、見つかればその行を開いて highlight する。
+見つからなければ、workspace ごとに保持している query editor へ式を渡し、Query ページへ移る。
+
+受け渡しは実行ではなく編集である。
+editor は kind を `aquery`、表示を Table にし、Code draft を `outputs("^path$", deps(owner))` に置き換える。
+正規表現の path は quote し、owner が安全な label として読めない場合だけ探索範囲を `//...` に落とす。
+Target からの受け渡しでは Target に apply 済みの build flags を写し、Query 内の受け渡しでは現在の editor flags を使う。
+Builder tree は編集の正本として残るが、未確定の Code draft・既存の結果・実行中 response の公開資格は破棄する。
+Execute は利用者が押すまで走らない。
+
+action list は表示用に bounded である。
+core は先頭100 action、各 action 500 input、全体20,000 input pathまでを保持し、超過分は truncated として示す。
+したがって local hit しなかったことは producer が存在しない証明ではない。
+外部への受け渡しは、この bounded list と target 側の aquery が別の expression で取り直す範囲を埋めるためのものである。
+
+`aquery` は analysis が作る action graph を返す。
+action が表示されても、その action が実際に実行されたことや成功したことは意味しない。
+実行結果の証拠は BEP と履歴が持つ。
+
 ### 結果の見方
 
-結果は Raw と Graph の二つの見方だけを提供する。
-実行は現在選択中の出力形式で行い、結果は一件だけ保持する。
-出力形式を切り替えたら結果を消し、次の Execute を待つ。前の形式に戻しても結果は復元しない。
+結果は一件だけ保持する。
+`query` では出力形式を切り替えたら結果を消し、次の Execute を待つ。前の形式に戻しても結果は復元しない。
+`cquery` と `aquery` では Table/Raw が同じ出力を参照する。
 
-- **Raw**：`--output=label` の1行1label テキスト。件数の多い結果の表示は保証範囲に含めない
-- **Graph**：`--output=graph` の DOT を Graphviz で描画し、SVG を `<img>` の blob URL で表示する。v1 では rule class や target の詳細は出さない
+- **Raw**：コマンドの stdout を1行単位で示す。件数の多い結果の表示は保証範囲に含めない
+- **Table**：`cquery` では configured target、`aquery` では action の command・input・output を示す
+- **Graph**：`query` の `--output=graph` の DOT を Graphviz で描画し、SVG を `<img>` の blob URL で表示する。rule class や target の詳細は出さない
 
-「Copy output」は現在の見方の出力をコピーする(Raw なら label 一覧、Graph なら DOT テキスト)。
+「Copy output」は Raw の出力をコピーする。
 
 Graph は `--nograph:factored` を付けて target とノードを1対1に保つ。
 既定の factored 出力は同値の target を一つのノードに併合するため、個々の target に対応付けられない。
@@ -223,7 +248,9 @@ attribute 名(`attr` の `name`、`labels` の `attr_name`)は静的な候補リ
 - Graph の見通しは Graphviz に委ねる。大きな結果での見やすさは自前で制御しない
 - `set`・`let`・`$name` を含む式は Code では実行できるが Builder には戻せない
 - `cquery`・`aquery` で使えない関数や型制約は今回の catalog に表れない。別モードの設計とする
-- `aquery` には `--output=graph` がない。Graph は `query`・`cquery` のみの見方とする
+- `aquery` には `--output=graph` がない。Graph は `query` のみの見方とする
+- action list の local hit は retained な行だけを対象にする。truncated な list で producer が見つからなくても、Bazel 上に producer がないとは限らない
+- `aquery` の Table は analysis 結果であり、action の実行や成功を証明しない
 
 ## Security Concerns
 

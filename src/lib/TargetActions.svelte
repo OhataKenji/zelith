@@ -13,7 +13,7 @@
   }: {
     actions: TargetActions | null;
     error: string | null;
-    oninputclick?: (path: string, owner: string) => void;
+    oninputclick: (path: string, owner: string) => void;
     showHeading?: boolean;
     showOwner?: boolean;
   } = $props();
@@ -31,7 +31,7 @@
   async function trace(path: string, owner: string) {
     const producer = actions?.actions.findIndex((a) => a.outputs.includes(path)) ?? -1;
     if (producer < 0) {
-      oninputclick?.(path, owner);
+      oninputclick(path, owner);
       return;
     }
     open[producer] = true;
@@ -61,17 +61,13 @@
   <ul class="action-paths">
     {#each action.inputs as path}
       <li>
-        {#if oninputclick}
-          <button
-            type="button"
-            class="button button-ghost action-input"
-            title="Trace producer"
-            onclick={() => trace(path, action.owner)}
-            ><code title={path}>{shortOutputPath(path)}</code></button
-          >
-        {:else}
-          <code title={path}>{shortOutputPath(path)}</code>
-        {/if}
+        <button
+          type="button"
+          class="button button-ghost action-input"
+          title="Trace producer"
+          onclick={() => trace(path, action.owner)}
+          ><code title={path}>{shortOutputPath(path)}</code></button
+        >
       </li>
     {/each}
   </ul>

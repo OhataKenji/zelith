@@ -20,12 +20,12 @@ ToBuilder == draft # "none" /\ UNCHANGED <<kind,view>>
                 ELSE tree' = draft /\ draft' = "none" /\ error' = FALSE
 Revert == draft # "none" /\ draft' = "none" /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
 Example(v) == tree' = v /\ draft' = "none" /\ error' = FALSE /\ UNCHANGED <<kind,view>>
-TraceProducer == draft' = "B" /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
+TraceProducer(f) == draft' = "B" /\ error' = FALSE /\ kind' = "aquery" /\ view' = "table" /\ buildFlags' = f /\ UNCHANGED <<tree,options>>
 SelectKind(k) == kind # k /\ kind' = k /\ error' = FALSE
                  /\ view' = (IF k = "query" THEN "raw" ELSE "table")
                  /\ UNCHANGED <<tree,draft>>
 ChooseView(v) == v \in Views(kind) /\ view' = v /\ UNCHANGED <<tree,draft,error,kind>>
-EditorStep == ToCode \/ ToBuilder \/ Revert \/ TraceProducer
+EditorStep == ToCode \/ ToBuilder \/ Revert
         \/ (\E v \in Texts : EditTree(v) \/ EditCode(v))
         \/ (\E k \in Kinds : SelectKind(k)) \/ (\E v \in Views(kind) : ChooseView(v))
 LoadExample(v) == Example(v) /\ options' = {"noImplicit"} /\ UNCHANGED buildFlags
@@ -34,13 +34,18 @@ Toggle(o) == (o # "transitions" \/ kind = "cquery")
              /\ UNCHANGED <<Fields,buildFlags>>
 EditFlags(f) == kind # "query" /\ buildFlags' = f /\ UNCHANGED <<Fields,options>>
 Next == (EditorStep /\ UNCHANGED <<options,buildFlags>>)
+        \/ (\E f \in {"blank","args"} : TraceProducer(f))
         \/ (\E v \in {"A","B"} : LoadExample(v))
         \/ (\E o \in Options : Toggle(o)) \/ (\E f \in {"blank","args"} : EditFlags(f))
 Spec == Init /\ [][Next]_vars
 ValidEditor == tree \in Texts /\ draft \in Texts \cup {"none"} /\ view \in Views(kind)
                /\ (error => draft = "bad")
 FailedConversionPreservesBoth == [][ToBuilder /\ draft = "bad" => UNCHANGED <<tree,draft>>]_vars
-ChangeKindPreservesWork == [][kind' # kind => UNCHANGED <<tree,draft>>]_vars
+ChangeKindPreservesWork == [][(\E k \in Kinds : SelectKind(k)) => UNCHANGED <<tree,draft>>]_vars
+TraceProducerReplacesWork == [][(\E f \in {"blank","args"} : TraceProducer(f)) =>
+                                  draft' = "B" /\ error' = FALSE /\ kind' = "aquery"
+                                  /\ view' = "table" /\ buildFlags' \in {"blank","args"}
+                                  /\ tree' = tree /\ options' = options]_vars
 ExampleKeepsBuildFlags == [][(\E v \in {"A","B"} : LoadExample(v)) => UNCHANGED buildFlags]_vars
 EditingCodePreservesBuilder == [][draft' # "none" => tree' = tree]_vars
 =============================================================================

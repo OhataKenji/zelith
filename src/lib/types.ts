@@ -66,11 +66,26 @@ export interface TargetIndex {
   targets: Target[];
 }
 
-/** Relationships loaded only after a target is selected. */
+/** Where Bazel says a rule class was originally declared. */
+export interface RuleOriginKey {
+  file: string;
+  name: string;
+}
+
+/** Rule documentation attached by Bazel to one rule class. */
+export interface RuleClassInfo {
+  originKey: RuleOriginKey | null;
+  docString: string;
+  attributeDocs: Record<string, string>;
+}
+
+/** Relationships and rule metadata loaded only after a target is selected. */
 export interface TargetDetail {
   target: Target;
   edges: Edge[];
   files: FileEntry[];
+  instantiationStack: string[];
+  ruleClassInfo: RuleClassInfo | null;
   status: "ok" | "partial";
 }
 
@@ -113,9 +128,9 @@ export interface TargetActions {
   truncated: boolean;
 }
 
-/** The selected inspector tab. `definition` is static; the other two run
+/** The selected inspector tab. `target` is static; the other two run
  * configured-target reads under the applied build flags. */
-export type TargetTab = "definition" | "configured" | "actions";
+export type TargetTab = "target" | "configured" | "actions";
 
 /** The configuration selected by `cquery` for this target. */
 export interface ConfigSummary {

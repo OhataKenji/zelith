@@ -95,6 +95,8 @@ test("forward attributes retain target and file inputs under their original name
       { owner: "//app:generated", path: "app/generated.txt", role: "out" },
       { owner: "//other:target", path: "other/input.txt", role: "srcs" },
     ],
+    instantiationStack: [],
+    ruleClassInfo: null,
     status: "ok",
   };
   const result = relations(detail);

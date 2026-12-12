@@ -67,6 +67,11 @@ flowchart LR
 
 保存済み invocation の IPC は `saved_invocation_scope` で UUID・登録済み workspace・保存先を検証します。SQLite の可視範囲は `WORKSPACE_SCOPE` が決めます。
 
+Target の静的詳細は対象選択時の proto query が読み、rule class の docs・origin・instantiation stack を含めます。
+instantiation stack は Bazel が報告する生成経路であり、Starlark macro は concrete rule そのものではありません。
+artifact 入力から producer を辿る操作は query editor へ `aquery` 式を受け渡すだけで、実行は利用者が明示します。
+`aquery` の結果は analysis 時の action graph であり、実行や成功の記録ではありません。
+
 ## 実行と観測
 
 コアは canonical path で workspace を登録し、Zelith が起動した実行を ID で保持します。

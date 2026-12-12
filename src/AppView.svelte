@@ -74,6 +74,7 @@
     | { kind: "palette" }
     | { kind: "run"; cmd: BazelCommand; pattern: string; flags: string; notice?: string };
   let surface = $state<Surface | null>(null);
+  let queryEditor = $state<ReturnType<typeof QueryView>>();
 
   const canOpenPalette = $derived(
     st !== null && (surface === null || surface.kind === "palette"),
@@ -507,6 +508,10 @@
                       onopenflags={openRunDialog}
                       ontab={session.setTargetTab}
                       onapply={session.applyTargetFlags}
+                      oninputclick={(path, owner) => {
+                        queryEditor?.traceArtifactProducer(path, owner, view.targetFlags);
+                        session.showPage("query");
+                      }}
                     />
                   {/key}
                 {:else if view.targetDetailError}
@@ -569,6 +574,7 @@
         <div class="page-center" hidden={view.page !== "query"}>
           {#key st.workspace}
             <QueryView
+              bind:this={queryEditor}
               {targetIndex}
               workspace={st.workspace}
               bazelAvailable={core !== null && core.bazel !== null}

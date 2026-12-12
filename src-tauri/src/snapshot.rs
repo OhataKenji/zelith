@@ -1,11 +1,11 @@
 //! The target index and the relationships fetched for one selected target.
 //!
-//! The index has labels and rule classes. A detail query builds a temporary
-//! full snapshot, then retains only the selected rule's edges and files.
+//! The index has labels and rule classes. A detail query retains only the
+//! selected rule's edges, files, and rule metadata.
 
 use crate::label;
 use crate::label::LabelParts;
-use crate::query_proto::{ParsedQuery, RawRule};
+use crate::query_proto::{ParsedQuery, RawRule, RuleClassInfo};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::io::BufRead;
@@ -64,14 +64,6 @@ pub struct Meta {
     pub status: Status,
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct Snapshot {
-    pub meta: Meta,
-    pub targets: Vec<Target>,
-    pub edges: Vec<Edge>,
-    pub files: Vec<FileEntry>,
-}
-
 /// The small workspace-wide index sent to the tree and search UI.
 #[derive(Clone, Debug, Serialize)]
 pub struct TargetIndex {
@@ -86,6 +78,8 @@ pub struct TargetDetail {
     pub target: Target,
     pub edges: Vec<Edge>,
     pub files: Vec<FileEntry>,
+    pub instantiation_stack: Vec<String>,
+    pub rule_class_info: Option<RuleClassInfo>,
     pub status: Status,
 }
 
@@ -135,24 +129,40 @@ pub fn build_index(mut targets: Vec<Target>, status: Status) -> TargetIndex {
 
 /// Keep only facts visible in the selected target's details pane.
 #[must_use]
-pub fn select_detail(snapshot: Snapshot, label: &str) -> Option<TargetDetail> {
-    let target = snapshot
-        .targets
+pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<TargetDetail> {
+    let rule = query
+        .rules
         .into_iter()
-        .find(|target| target.label == label)?;
+        .find(|rule| label::normalize(&rule.label) == label)?;
+    let sources: HashSet<String> = query
+        .source_files
+        .iter()
+        .map(|source| label::normalize(source))
+        .collect();
+    let normalized = label::normalize(&rule.label);
+    let LabelParts { package, name } = label::split(&normalized);
+    let mut edges = HashSet::new();
+    let mut files = HashSet::new();
+    rule_relationships(&rule, &sources, &mut edges, &mut files);
+    let mut edges: Vec<Edge> = edges.into_iter().collect();
+    edges.sort_by(|a, b| (&a.from, &a.attr, &a.to).cmp(&(&b.from, &b.attr, &b.to)));
+    let mut files: Vec<FileEntry> = files.into_iter().collect();
+    files.sort_by(|a, b| (&a.path, &a.owner, &a.role).cmp(&(&b.path, &b.owner, &b.role)));
     Some(TargetDetail {
-        target,
-        edges: snapshot
-            .edges
-            .into_iter()
-            .filter(|edge| edge.from == label)
-            .collect(),
-        files: snapshot
-            .files
-            .into_iter()
-            .filter(|file| file.owner == label)
-            .collect(),
-        status: snapshot.meta.status,
+        target: Target {
+            label: normalized,
+            pkg: package,
+            name,
+            rule_class: rule.rule_class,
+            location: rule
+                .location
+                .map(|(file, line)| TargetLocation { file, line }),
+        },
+        edges,
+        files,
+        instantiation_stack: rule.instantiation_stack,
+        rule_class_info: rule.rule_class_info,
+        status,
     })
 }
 
@@ -161,66 +171,6 @@ fn fetched_at() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis() as u64)
         .unwrap_or(0)
-}
-
-/// Build a snapshot from parsed rules. Labels are normalized before being
-/// classified: only explicit source-file metadata identifies input files.
-/// Other references remain edges, including targets outside the selected scope.
-#[tracing::instrument(target = "zelith::operations", name = "snapshot.build", skip_all)]
-#[must_use]
-pub fn build(query: &ParsedQuery, status: Status) -> Snapshot {
-    let sources: HashSet<String> = query
-        .source_files
-        .iter()
-        .map(|s| label::normalize(s))
-        .collect();
-    let (edges, files) = relationships(&query.rules, &sources);
-    Snapshot {
-        meta: Meta {
-            fetched_at: fetched_at(),
-            status,
-        },
-        targets: rule_targets(&query.rules),
-        edges,
-        files,
-    }
-}
-
-/// Sorted target rows, one per parsed rule.
-fn rule_targets(rules: &[RawRule]) -> Vec<Target> {
-    let mut targets = Vec::new();
-    for r in rules {
-        let lbl = label::normalize(&r.label);
-        let LabelParts { package, name } = label::split(&lbl);
-        targets.push(Target {
-            label: lbl,
-            pkg: package,
-            name,
-            rule_class: r.rule_class.clone(),
-            location: r
-                .location
-                .clone()
-                .map(|(file, line)| TargetLocation { file, line }),
-        });
-    }
-    targets.sort_by(|a, b| a.label.cmp(&b.label));
-    targets
-}
-
-/// Edges and file entries from every rule's dep-ish attrs and declared
-/// outputs. `sources` is the normalized label set of the source files.
-fn relationships(rules: &[RawRule], sources: &HashSet<String>) -> (Vec<Edge>, Vec<FileEntry>) {
-    let mut edges = HashSet::new();
-    let mut files = HashSet::new();
-    for r in rules {
-        rule_relationships(r, sources, &mut edges, &mut files);
-    }
-
-    let mut edges: Vec<Edge> = edges.into_iter().collect();
-    edges.sort_by(|a, b| (&a.from, &a.attr, &a.to).cmp(&(&b.from, &b.attr, &b.to)));
-    let mut files: Vec<FileEntry> = files.into_iter().collect();
-    files.sort_by(|a, b| (&a.path, &a.owner, &a.role).cmp(&(&b.path, &b.owner, &b.role)));
-    (edges, files)
 }
 
 /// One rule's references: dep-ish attrs land as edges or file entries, and
@@ -277,7 +227,6 @@ fn dep_label(attr: &str, raw: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
     use std::io::Cursor;
 
     fn rule(label: &str, attrs: &[(&str, &str)], outputs: &[&str]) -> RawRule {
@@ -291,6 +240,10 @@ mod tests {
             outputs: outputs.iter().map(|output| (*output).into()).collect(),
             ..Default::default()
         }
+    }
+
+    fn detail(query: ParsedQuery, label: &str) -> TargetDetail {
+        select_detail(query, Status::Ok, label).unwrap()
     }
 
     fn fixture_rules() -> ParsedQuery {
@@ -352,11 +305,13 @@ mod tests {
     }
 
     #[test]
-    fn target_index_json_omits_snapshot_fields() {
+    fn target_index_json_omits_detail_fields() {
         let targets = parse_label_kind(Cursor::new("cc_test rule //app:test\n")).unwrap();
         let json = serde_json::to_value(build_index(targets, Status::Ok)).unwrap();
         assert!(json.get("edges").is_none());
         assert!(json.get("files").is_none());
+        assert!(json.get("instantiationStack").is_none());
+        assert!(json.get("ruleClassInfo").is_none());
     }
 
     #[test]
@@ -382,7 +337,7 @@ mod tests {
             ],
             source_files: vec!["//app:input.txt".into(), "//app:other.txt".into()],
         };
-        let detail = select_detail(build(&query, Status::Ok), "//app:chosen").unwrap();
+        let detail = detail(query, "//app:chosen");
         assert_eq!(detail.edges.len(), 1);
         assert!(detail.edges.iter().all(|edge| edge.from == "//app:chosen"));
         assert_eq!(detail.files.len(), 2);
@@ -391,8 +346,42 @@ mod tests {
     }
 
     #[test]
+    fn detail_carries_location_and_rule_metadata() {
+        let mut selected = rule("//app:chosen", &[], &[]);
+        selected.rule_class = "my_library".into();
+        selected.location = Some(("/ws/app/BUILD".into(), 12));
+        selected.instantiation_stack = vec![
+            "/ws/app/BUILD:3:1: <toplevel>".into(),
+            "/ws/app/defs.bzl:8:5: my_macro".into(),
+        ];
+        let detail = detail(
+            ParsedQuery {
+                rules: vec![selected],
+                source_files: vec![],
+            },
+            "//app:chosen",
+        );
+        assert_eq!(detail.target.rule_class, "my_library");
+        assert_eq!(
+            detail
+                .target
+                .location
+                .as_ref()
+                .map(|location| &location.file),
+            Some(&"/ws/app/BUILD".to_string())
+        );
+        assert_eq!(
+            detail.instantiation_stack,
+            [
+                "/ws/app/BUILD:3:1: <toplevel>",
+                "/ws/app/defs.bzl:8:5: my_macro"
+            ]
+        );
+    }
+
+    #[test]
     fn conditions_packages_keep_rule_and_file_inputs() {
-        let rules = ParsedQuery {
+        let query = ParsedQuery {
             rules: vec![
                 rule(
                     "//app:direct",
@@ -410,14 +399,14 @@ mod tests {
                 "//tools/conditions:input.txt".into(),
             ],
         };
-        let snapshot = build(&rules, Status::Ok);
-        assert!(snapshot.edges.contains(&Edge {
+        let detail = detail(query, "//app:direct");
+        assert!(detail.edges.contains(&Edge {
             from: "//app:direct".into(),
             to: "//conditions:inputs".into(),
             attr: "srcs".into(),
         }));
         for path in ["conditions/input.txt", "tools/conditions/input.txt"] {
-            assert!(snapshot.files.contains(&FileEntry {
+            assert!(detail.files.contains(&FileEntry {
                 owner: "//app:direct".into(),
                 path: path.into(),
                 role: "srcs".into(),
@@ -426,7 +415,7 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_targets_normalize_bare_labels() {
+    fn detail_target_normalizes_bare_labels() {
         let query = ParsedQuery {
             rules: vec![RawRule {
                 label: "//app".into(),
@@ -434,128 +423,134 @@ mod tests {
             }],
             ..Default::default()
         };
-        let snap = build(&query, Status::Ok);
-        // `//app` normalizes to `//app:app`.
-        assert_eq!(snap.targets[0].label, "//app:app");
-    }
-
-    fn edge_set(snap: &Snapshot) -> HashSet<(&str, &str, &str)> {
-        snap.edges
-            .iter()
-            .map(|e| (e.from.as_str(), e.to.as_str(), e.attr.as_str()))
-            .collect()
+        let detail = detail(query, "//app:app");
+        assert_eq!(detail.target.label, "//app:app");
+        assert_eq!(detail.target.pkg, "app");
+        assert_eq!(detail.target.name, "app");
     }
 
     #[test]
     fn dep_attrs_produce_edges_under_their_attr_name() {
-        let snap = build(&fixture_rules(), Status::Ok);
-        let edges = edge_set(&snap);
-
-        assert!(edges.contains(&("//app/lib:parser", "//app/lib:parser_proto", "deps")));
-        // External canonical names are not apparent names without a repo mapping.
-        assert!(edges.contains(&(
+        let parser = detail(fixture_rules(), "//app/lib:parser");
+        let edge_set: HashSet<(&str, &str, &str)> = parser
+            .edges
+            .iter()
+            .map(|edge| (edge.from.as_str(), edge.to.as_str(), edge.attr.as_str()))
+            .collect();
+        assert!(edge_set.contains(&("//app/lib:parser", "//app/lib:parser_proto", "deps")));
+        assert!(edge_set.contains(&(
             "//app/lib:parser",
             "@@maven+//:com_google_guava_guava",
             "deps"
         )));
-        // `data` pointing at a rule is an edge, not a file.
-        assert!(edges.contains(&("//app/lib:parser", "//app:grammars", "data")));
-        // Non-deps/data attrs still become edges with their attribute name.
-        assert!(edges.contains(&("//app:app", "//tools:launcher", "tools")));
-        assert!(edges.contains(&("//app/lib:parser_test", "//app/lib:parser", "deps")));
+        assert!(edge_set.contains(&("//app/lib:parser", "//app:grammars", "data")));
+
+        let app = detail(fixture_rules(), "//app:app");
+        assert!(app.edges.contains(&Edge {
+            from: "//app:app".into(),
+            to: "//tools:launcher".into(),
+            attr: "tools".into(),
+        }));
     }
 
     #[test]
     fn non_dep_attrs_produce_no_edges() {
-        let snap = build(&fixture_rules(), Status::Ok);
-        let edges = edge_set(&snap);
-
-        // Excluded: visibility, implicit `$` attrs, select() branch keys.
-        assert!(!edges.iter().any(|e| e.1 == "//visibility:public"));
-        assert!(!edges.iter().any(|e| e.2 == "$cc_toolchain"));
-        assert!(!edges.iter().any(|e| e.1.contains("conditions")));
-    }
-
-    /// File entries grouped by path as (owner, role) pairs.
-    fn owners_by_path(snap: &Snapshot) -> HashMap<&str, Vec<(&str, &str)>> {
-        let mut owners: HashMap<&str, Vec<(&str, &str)>> = HashMap::new();
-        for f in &snap.files {
-            owners
-                .entry(f.path.as_str())
-                .or_default()
-                .push((f.owner.as_str(), f.role.as_str()));
-        }
-        owners
+        let detail = detail(fixture_rules(), "//app/lib:parser");
+        assert!(
+            !detail
+                .edges
+                .iter()
+                .any(|edge| edge.to == "//visibility:public")
+        );
+        assert!(!detail.edges.iter().any(|edge| edge.attr == "$cc_toolchain"));
+        assert!(
+            !detail
+                .edges
+                .iter()
+                .any(|edge| edge.to.contains("conditions"))
+        );
     }
 
     #[test]
     fn file_inputs_carry_owner_and_attr_role() {
-        let snap = build(&fixture_rules(), Status::Ok);
-        let owners = owners_by_path(&snap);
+        let parser = detail(fixture_rules(), "//app/lib:parser");
+        assert!(parser.files.contains(&FileEntry {
+            path: "app/lib/Parser.java".into(),
+            owner: "//app/lib:parser".into(),
+            role: "srcs".into(),
+        }));
+        assert!(parser.files.contains(&FileEntry {
+            path: "app/lib/grammars.txt".into(),
+            owner: "//app/lib:parser".into(),
+            role: "data".into(),
+        }));
 
-        // File referenced by two rules' srcs has both owners.
-        let mut pj = owners["app/lib/Parser.java"].clone();
-        pj.sort();
-        assert_eq!(
-            pj,
-            [
-                ("//app/lib:parser", "srcs"),
-                ("//app/lib:parser_test", "srcs"),
-            ]
+        let test = detail(fixture_rules(), "//app/lib:parser_test");
+        assert!(test.files.contains(&FileEntry {
+            path: "app/lib/Parser.java".into(),
+            owner: "//app/lib:parser_test".into(),
+            role: "srcs".into(),
+        }));
+        assert!(
+            !test
+                .files
+                .iter()
+                .any(|file| file.path == "app/lib/grammars.txt")
         );
 
-        // `data` label to a file lands in files with role `data`.
-        assert_eq!(
-            owners["app/lib/grammars.txt"],
-            [("//app/lib:parser", "data")]
-        );
-        assert_eq!(owners["app/server.cfg"], [("//app:app", "data")]);
+        let app = detail(fixture_rules(), "//app:app");
+        assert!(app.files.contains(&FileEntry {
+            path: "app/server.cfg".into(),
+            owner: "//app:app".into(),
+            role: "data".into(),
+        }));
     }
 
     #[test]
     fn declared_outputs_are_files_with_out_role() {
-        let snap = build(&fixture_rules(), Status::Ok);
-        let owners = owners_by_path(&snap);
-
-        // Outputs carry role `out`; a genrule's `outs` is an output-typed
-        // attribute, so its file entry comes only from `rule_output`.
-        assert_eq!(
-            owners["app/lib/libparser.jar"],
-            [("//app/lib:parser", "out")]
-        );
-        assert_eq!(owners["tools/launcher.sh"], [("//tools:launcher", "out")]);
+        let parser = detail(fixture_rules(), "//app/lib:parser");
+        assert!(parser.files.contains(&FileEntry {
+            path: "app/lib/libparser.jar".into(),
+            owner: "//app/lib:parser".into(),
+            role: "out".into(),
+        }));
+        let launcher = detail(fixture_rules(), "//tools:launcher");
+        assert!(launcher.files.contains(&FileEntry {
+            path: "tools/launcher.sh".into(),
+            owner: "//tools:launcher".into(),
+            role: "out".into(),
+        }));
     }
 
     #[test]
-    fn file_entries_are_unique_per_path_owner_role() {
-        let snap = build(&fixture_rules(), Status::Ok);
-        let uniq: HashSet<(&str, &str, &str)> = snap
-            .files
-            .iter()
-            .map(|f| (f.path.as_str(), f.owner.as_str(), f.role.as_str()))
-            .collect();
-        assert_eq!(uniq.len(), snap.files.len());
-    }
-
-    #[test]
-    fn edges_dedup() {
-        let rules = ParsedQuery {
-            rules: vec![
-                rule("//a:x", &[("deps", "//a:y"), ("deps", "//a:y")], &[]),
-                rule("//a:y", &[], &[]),
-            ],
+    fn edges_and_file_entries_dedup_and_sort() {
+        let query = ParsedQuery {
+            rules: vec![rule(
+                "//a:x",
+                &[("deps", "//a:z"), ("deps", "//a:y"), ("deps", "//a:y")],
+                &["//a:out"],
+            )],
             source_files: vec![],
         };
-        let snap = build(&rules, Status::Ok);
+        let detail = detail(query, "//a:x");
         assert_eq!(
-            snap.edges,
-            [Edge {
-                from: "//a:x".into(),
-                to: "//a:y".into(),
-                attr: "deps".into()
-            }]
+            detail.edges,
+            [
+                Edge {
+                    from: "//a:x".into(),
+                    to: "//a:y".into(),
+                    attr: "deps".into()
+                },
+                Edge {
+                    from: "//a:x".into(),
+                    to: "//a:z".into(),
+                    attr: "deps".into()
+                }
+            ]
         );
+        assert_eq!(detail.files.len(), 1);
     }
+
     #[test]
     fn references_outside_scope_are_not_assumed_to_be_files() {
         let query = ParsedQuery {
@@ -566,10 +561,14 @@ mod tests {
             )],
             source_files: vec!["//app:main.rs".into()],
         };
-        let snap = build(&query, Status::Ok);
-        assert_eq!(snap.targets.len(), 1);
-        assert_eq!(snap.edges[0].to, "//other:generated");
-        assert_eq!(snap.files.len(), 1);
-        assert_eq!(snap.files[0].path, "app/main.rs");
+        let detail = detail(query, "//app:main");
+        assert_eq!(detail.edges[0].to, "//other:generated");
+        assert_eq!(detail.files.len(), 1);
+        assert_eq!(detail.files[0].path, "app/main.rs");
+    }
+
+    #[test]
+    fn absent_selected_target_returns_none() {
+        assert!(select_detail(fixture_rules(), Status::Ok, "//app:missing").is_none());
     }
 }

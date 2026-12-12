@@ -6,14 +6,14 @@
 \* which must drain before the replacement can start (ws.targetBusy).
 VARIABLES target, page, tab, detail, phase, job, current
 vars == <<target,page,tab,detail,phase,job,current>>
-Tabs == {"definition","actions","configured"}
+Tabs == {"target","actions","configured"}
 States == {"empty","ready","failed"}
 Work == {"idle","detail","phase"}
-Init == /\ target = FALSE /\ page = TRUE /\ tab = "definition"
+Init == /\ target = FALSE /\ page = TRUE /\ tab = "target"
         /\ detail = "empty" /\ phase = "empty" /\ job = "idle" /\ current = FALSE
 Needed(t,p,b,d,f) == CASE ~t -> "idle"
                        [] d = "empty" -> "detail"
-                       [] d = "ready" /\ p /\ b # "definition" /\ f = "empty" -> "phase"
+                       [] d = "ready" /\ p /\ b # "target" /\ f = "empty" -> "phase"
                        [] OTHER -> "idle"
 \* Scheduling and the old job's finally block are atomic at the IPC boundary.
 Schedule(t,p,b,d,f,retire) ==
@@ -36,7 +36,7 @@ Next == Navigate \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in Tabs : Configure
         (\E v \in {"ready","failed"} : Finish(v))
 Spec == Init /\ [][Next]_vars
 NoBusyLeak == job = "idle" => Needed(target,page,tab,detail,phase) = "idle"
-PhaseAfterDetail == current /\ job = "phase" => target /\ tab # "definition" /\ detail = "ready"
+PhaseAfterDetail == current /\ job = "phase" => target /\ tab # "target" /\ detail = "ready"
 NoRetiredPublication == [][(~current \/ job = "idle") =>
                             (detail' = "ready" => detail = "ready") /\
                             (phase' = "ready" => phase = "ready")]_vars
