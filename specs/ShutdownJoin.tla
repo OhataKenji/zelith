@@ -83,10 +83,14 @@ KillOnce ==
        /\ signals'.kill \subseteq ((captured' \ captured) \cup signals'.foreground \cup
             (IF exit = "grace" /\ exit' = "confirm" THEN Signalable ELSE {}))]_vars
 ForegroundOnEscalation == [][signals'.foreground = Grace \cap Confirming']_vars
+CapturePreservesStopPhase ==
+    [][~(captured' \subseteq captured) => UNCHANGED slot /\ signals'.foreground = {}]_vars
 ShutdownCompletesRequests ==
     [][exit = "grace" /\ exit' = "confirm" => signals'.kill = (Signalable \ accepted)
                                              /\ signals'.foreground = Grace]_vars
-NoWorkerDeadlineDuringExit == [][exit # "open" => signals'.timeout = {}]_vars
+NoWorkerDeadlineDuringExit ==
+    [][exit # "open" => signals'.timeout = {} /\
+        (signals'.foreground # {} => exit = "grace" /\ exit' = "confirm")]_vars
 TimeoutIsNotJoin == [][exit # "timedOut" /\ exit' = "timedOut" =>
     exit = "confirm" /\ ~Joined /\ Held' = Held /\ moduleBusy' = moduleBusy /\
     {s \in Slots : slot'[s] = "reaped"} = {s \in Slots : slot[s] = "reaped"}]_vars
