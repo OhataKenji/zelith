@@ -15,21 +15,13 @@ run = [{ task = "check:frontend" }, { task = "check:rust" }, { task = "check:act
 
 [tasks."check:frontend"]
 description = "Format check, lint, test, type check and build the frontend"
-run = [
-  "pnpm exec oxfmt --check",
-  "pnpm lint",
-  "pnpm test",
-  "pnpm check",
-  { task = "build:frontend" },
-]
+run = ["pnpm exec oxfmt --check", "pnpm lint", "pnpm test", "pnpm check", "pnpm build"]
 
 [tasks."check:rust"]
 description = "cargo fmt check, clippy and test"
 dir = "src-tauri"
-# Formatting needs no build. frontendDist is required only by the compile steps.
 run = [
   "cargo fmt --all -- --check",
-  { task = "build:frontend" },
   "cargo clippy --locked --all-targets -- -D warnings",
   "cargo test --locked",
 ]
@@ -38,10 +30,6 @@ run = [
 description = "Lint GitHub Actions workflows"
 tools = { actionlint = "1.7.12" }
 run = "actionlint"
-
-[tasks."build:frontend"]
-hide = true
-run = "pnpm build"
 
 [tasks.fmt]
 description = "Format frontend and rust code"

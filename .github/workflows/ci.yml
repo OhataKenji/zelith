@@ -125,9 +125,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      # rustup reads rust-toolchain.toml. The cache key includes the rustc version.
+      - name: Set up the pinned Rust toolchain
+        run: rustc --version
 
-      # After the toolchain install: the cache key includes the rustc version.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
@@ -135,12 +136,6 @@ jobs:
       - name: cargo fmt
         run: cargo fmt --all -- --check
         working-directory: src-tauri
-
-      # frontendDist must exist for tauri::generate_context!
-      - name: Build frontend
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
 
       - name: cargo clippy
         run: cargo clippy --locked --all-targets -- -D warnings
