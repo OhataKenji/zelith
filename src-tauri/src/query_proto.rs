@@ -198,24 +198,28 @@ mod tests {
         let mut selected = rule("//app:chosen");
         let text = "Use <filename>.\n  Keep this line.";
         selected.rule_class_info = Some(RuleInfo {
-            attribute: [("srcs", text), ("deps", "  ")]
-                .into_iter()
-                .map(|(name, doc)| AttributeInfo {
-                    name: name.into(),
-                    doc_string: doc.into(),
-                    ..Default::default()
-                })
-                .collect(),
+            attribute: [
+                ("srcs", text),
+                ("deps", "  "),
+                ("outs", "Synthetic"),
+                ("unused", "Hidden"),
+            ]
+            .into_iter()
+            .map(|(name, doc)| AttributeInfo {
+                name: name.into(),
+                doc_string: doc.into(),
+                ..Default::default()
+            })
+            .collect(),
             ..Default::default()
         });
         let query = parse_query(&wrap_rule(selected)[..]).unwrap();
         let detail =
             crate::snapshot::select_detail(query, crate::snapshot::Status::Ok, "//app:chosen")
                 .unwrap();
-        assert_eq!(
-            detail.attribute_docs,
-            BTreeMap::from([("srcs".into(), text.into())])
-        );
+        assert_eq!(detail.attributes["srcs"].doc.as_deref(), Some(text));
+        assert!(detail.attributes["deps"].doc.is_none());
+        assert_eq!(detail.attributes.len(), 3);
     }
 
     #[test]

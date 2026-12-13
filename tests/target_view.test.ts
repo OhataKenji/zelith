@@ -32,9 +32,8 @@ const INDEX: TargetIndex = {
 };
 const DETAIL: TargetDetail = {
   target: PARSER,
-  edges: [],
-  files: [],
-  attributeDocs: {},
+  attributes: {},
+  outputs: [],
   status: "ok",
 };
 const CONFIGURED: ConfiguredTarget = {
@@ -157,7 +156,7 @@ test("TargetView renders target details", async (t) => {
     const withOuts = view({
       detail: {
         ...DETAIL,
-        files: [{ path: "app/lib/libparser.jar", owner: PARSER.label, role: "out" }],
+        outputs: ["app/lib/libparser.jar"],
       },
     });
     assert.ok(withOuts.includes("libparser.jar"));
@@ -167,11 +166,13 @@ test("TargetView renders target details", async (t) => {
     const html = view({
       detail: {
         ...DETAIL,
-        files: [{ owner: PARSER.label, path: "app/lib/Parser.java", role: "srcs" }],
-        attributeDocs: {
-          srcs: "Use <filename>.\n  Keep indentation.",
-          data: "Runtime files.",
-          outs: "Not a declared attribute.",
+        attributes: {
+          srcs: {
+            labels: [],
+            files: ["app/lib/Parser.java"],
+            doc: "Use <filename>.\n  Keep indentation.",
+          },
+          data: { labels: [], files: [], doc: "Runtime files." },
         },
       },
     });
@@ -180,7 +181,6 @@ test("TargetView renders target details", async (t) => {
       /<dt>srcs<\/dt>\s*<dd>.*?Parser\.java.*?<details class="attribute-doc dim">\s*<summary>Use &lt;filename>\.<\/summary>\n  Keep indentation\.<\/details>/s,
     );
     assert.match(html, /<div class="attribute-doc dim">Runtime files\.<\/div>/);
-    assert.doesNotMatch(html, /Not a declared attribute/);
     assert.doesNotMatch(view(), /attribute-doc/);
   });
 
@@ -392,16 +392,17 @@ test("TargetView renders target details", async (t) => {
     }));
     const MANY: TargetDetail = {
       ...DETAIL,
-      edges: Array.from({ length: 14 }, (_, i) => ({
-        from: PARSER.label,
-        to: `//dep:lib${String(i).padStart(2, "0")}`,
-        attr: "attrdeps",
-      })),
-      files: Array.from({ length: 18 }, (_, i) => ({
-        path: `app/lib/file${String(i).padStart(2, "0")}.ts`,
-        owner: PARSER.label,
-        role: "srcs",
-      })),
+      attributes: {
+        attrdeps: { labels: deps.map((dep) => dep.label), files: [], doc: null },
+        srcs: {
+          labels: [],
+          doc: null,
+          files: Array.from(
+            { length: 18 },
+            (_, i) => `app/lib/file${String(i).padStart(2, "0")}.ts`,
+          ),
+        },
+      },
     };
     const manyHtml = render(TargetView, {
       props: {
