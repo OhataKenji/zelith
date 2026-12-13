@@ -188,7 +188,7 @@ pub fn start(
     let result = id.clone();
 
     thread::spawn(move || {
-        let _guard = InvocationGuard {
+        let guard = InvocationGuard {
             core: &core,
             id: &id,
             emit: || core.emit(&app),
@@ -200,14 +200,17 @@ pub fn start(
         if let Err(error) = &waited {
             log::warn!("Could not confirm invocation exit: {error}");
         }
-        if let Err(error) = capture.finish() {
-            crate::report_incomplete_console(&id, &error);
-        }
+        let capture_result = capture.finish();
         let data = app.path().app_data_dir().ok();
         match remember_diagnostic(&core, data.as_deref(), &id, retain_wait_result(&waited)) {
             Ok(true) => crate::emit_invocations_changed(&app),
             Ok(false) => {}
             Err(error) => log::warn!("Failed to retain invocation diagnostics: {error}"),
+        }
+        drop(guard);
+        if let Err(error) = capture_result {
+            let log_dir = app.path().app_log_dir().ok();
+            crate::terminal::report_incomplete_capture(log_dir.as_deref(), &id, &error);
         }
     });
     Ok(result)

@@ -34,12 +34,10 @@ pub use store::{
 use detail::InvocationDetail;
 use query::QueryOutput;
 use state::{AppStateDto, Core, OpenWorkspaceResult, RegisteredWorkspace, StartInvocationResult};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
-
-const CONSOLE_CAPTURE_LOG: &str = "zelith::console_capture";
 
 /// Validate the invocation UUID, registered workspace, and app data directory
 /// that every saved-invocation read command must pass identically.
@@ -616,17 +614,6 @@ fn emit_invocations_changed(app: &AppHandle) {
     }
 }
 
-fn report_incomplete_console(id: &str, error: &io::Error) {
-    if log::log_enabled!(target: CONSOLE_CAPTURE_LOG, log::Level::Warn) {
-        log::warn!(target: CONSOLE_CAPTURE_LOG, "Console output for {id} is incomplete: {error}");
-    } else {
-        let _ = writeln!(
-            io::stderr(),
-            "Console output for {id} is incomplete: {error}"
-        );
-    }
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -639,20 +626,12 @@ pub fn run() {
             });
         })
         .setup(|app| {
-            let logging = tauri_plugin_log::Builder::default();
             if cfg!(debug_assertions) {
-                app.handle()
-                    .plugin(logging.level(log::LevelFilter::Info).build())?;
-            } else if let Err(error) = app.handle().plugin(
-                logging
-                    .level(log::LevelFilter::Warn)
-                    .filter(|metadata| metadata.target() == CONSOLE_CAPTURE_LOG)
-                    .build(),
-            ) {
-                let _ = writeln!(
-                    io::stderr(),
-                    "Could not enable Console capture logging: {error}"
-                );
+                app.handle().plugin(
+                    tauri_plugin_log::Builder::default()
+                        .level(log::LevelFilter::Info)
+                        .build(),
+                )?;
             }
             telemetry::init(app);
             let core = Arc::new(Core::new());

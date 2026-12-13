@@ -9,6 +9,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::{Child, Command};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -87,6 +88,26 @@ impl Drop for Capture {
     fn drop(&mut self) {
         let _ = self.finish();
     }
+}
+
+pub fn report_incomplete_capture(log_dir: Option<&Path>, id: &str, error: &io::Error) {
+    let warning = format!("Console output for {id} is incomplete: {error}\n");
+    if let Some(dir) = log_dir
+        && append_capture_warning(dir, warning.as_bytes()).is_ok()
+    {
+        return;
+    }
+    let _ = io::stderr().write_all(warning.as_bytes());
+}
+
+fn append_capture_warning(dir: &Path, warning: &[u8]) -> io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(dir.join("console-capture.log"))?
+        .write_all(warning)
 }
 
 /// The console session's captured output: a temp file unlinked on creation,
@@ -259,6 +280,20 @@ mod tests {
     use std::path::PathBuf;
 
     const WS: &str = "/ws-terminal";
+
+    #[test]
+    fn incomplete_capture_reporting_is_local_and_best_effort() {
+        let dir = std::env::temp_dir().join(format!("zelith-console-{}", uuid::Uuid::new_v4()));
+        let error = io::Error::from_raw_os_error(libc::ENOSPC);
+        report_incomplete_capture(Some(&dir), "first", &error);
+        report_incomplete_capture(Some(&dir), "second", &error);
+        let log = dir.join("console-capture.log");
+        let warnings = std::fs::read_to_string(&log).unwrap();
+        assert!(warnings.contains("Console output for first is incomplete"));
+        assert!(warnings.contains("Console output for second is incomplete"));
+        report_incomplete_capture(Some(&log), "unwritable-log-directory", &error);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     struct Fixture {
         log: File,
