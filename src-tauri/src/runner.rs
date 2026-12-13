@@ -353,10 +353,13 @@ enum SignalScope {
 /// a competing stop request nor a failed syscall restarts the transition.
 fn apply_stop(process: &mut ActiveInvocation, request: StopRequest) -> bool {
     if let StopRequest::Interrupt { since } = request
-        && let ProcessGroup::KillRequested { confirm_by, .. } = &mut process.group
+        && let ProcessGroup::KillRequested {
+            confirm_by: confirm_by @ None,
+            ..
+        } = &mut process.group
     {
-        confirm_by.get_or_insert(since + STOP_CONFIRM);
-        return false;
+        *confirm_by = Some(since + STOP_CONFIRM);
+        return true;
     }
     let (pgid, group, signal, scope) = match (&process.group, request) {
         (&ProcessGroup::Running(pgid), StopRequest::Interrupt { since }) => (
