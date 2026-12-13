@@ -20,9 +20,10 @@ keep their state in their views.
   workspace, not as an invocation. Disposing the session cancels unsent
   starts. User invocations do not wait for other user invocations: Bazel
   still rejects output-base lock contention immediately.
-- Opening a directory registers it. Switching to a registered workspace changes
-  only the startup preference in Rust; either pick blocks session restoration even
-  after failure. A scope save updates discovery metadata without making a pick.
+- Opening a directory registers it. Switching checks that the registered root
+  still has a Bazel marker and updates the startup preference without registering
+  again. Either pick blocks session restoration even after failure. A scope save
+  updates discovery metadata without making a pick.
 - The target explorer builds one package tree per snapshot: the sidebar tree
   walks the nodes while `packageContents` projects a selection into the
   package table's direct targets, its `//path:all` heading and action

@@ -15,8 +15,9 @@ Origins == {"none","origin1","origin2"}
 Inputs == [path : Paths, scope : Scopes]
 Unavailable(reason) == [path |-> reason, scope |-> "none"]
 Unused == Unavailable("missing")
-Request(kind,req) == [kind |-> kind, path |-> req.path, scope |-> req.scope]
-Idle == Request("none",Unused)
+Request(kind,req,rootPresent) ==
+    [kind |-> kind, path |-> req.path, scope |-> req.scope, rootPresent |-> rootPresent]
+Idle == Request("none",Unused,FALSE)
 Empty == [p \in Roots |-> [scope |-> "none", origin |-> "none"]]
 Keys == {p \in Roots : registry[p].scope # "none"}
 Startup == {"restoreOK","restoreBlocked"}
@@ -37,13 +38,14 @@ Restore ==
     /\ UNCHANGED <<input,saved,revision,dto>>
 
 InvalidOpen == {Unavailable(r) : r \in {"scope","notDir","noMarker","unresolvable","nonUTF8"}}
-Begin(kind,req) ==
+Begin(kind,req,rootPresent) ==
     /\ stage = "ready" /\ (kind = "select" \/ revision < MaxRevision)
-    /\ input' = Request(kind,req) /\ stage' = "validate"
+    /\ input' = Request(kind,req,rootPresent) /\ stage' = "validate"
     /\ UNCHANGED <<saved,registry,last,revision,dto>>
 Invalid ==
     \/ (input.kind = "open" /\ input.scope = "none")
     \/ (input.kind # "open" /\ input.path \notin Keys)
+    \/ (input.kind = "select" /\ ~input.rootPresent)
     \/ (input.kind = "scope" /\ input.scope \notin Scopes)
 Apply ==
     /\ stage = "validate" /\ ~Invalid /\ UNCHANGED input
@@ -78,9 +80,9 @@ Snapshot == /\ stage \in {"reply","ready"} /\ revision < MaxRevision
                        rows |-> [p \in Keys |-> [scope |-> registry[p].scope, group |-> Group(p)]]]
             /\ stage' = "ready" /\ input' = Idle
             /\ UNCHANGED <<registry,last,saved>>
-Next == Restore \/ (\E req \in Inputs \cup InvalidOpen : Begin("open",req))
-        \/ (\E p \in Paths : Begin("select",[path |-> p, scope |-> "none"]))
-        \/ (\E req \in Inputs \cup {[path |-> p, scope |-> "none"] : p \in Paths} : Begin("scope",req))
+Next == Restore \/ (\E req \in Inputs \cup InvalidOpen : Begin("open",req,FALSE))
+        \/ (\E p \in Paths, present \in BOOLEAN : Begin("select",[path |-> p, scope |-> "none"],present))
+        \/ (\E req \in Inputs \cup {[path |-> p, scope |-> "none"] : p \in Paths} : Begin("scope",req,FALSE))
         \/ Apply \/ Reject \/ Save \/ Snapshot \/ (stage = "ready" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars
 

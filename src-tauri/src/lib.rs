@@ -205,7 +205,7 @@ fn open_workspace(
     })
 }
 
-/// Select an already registered workspace without reading the repository.
+/// Select a registered root without repeating registration.
 #[tauri::command]
 fn select_workspace(
     app: AppHandle,
