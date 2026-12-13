@@ -24,7 +24,7 @@ test("WorkspaceView info rows offer per-value copy buttons", async (t) => {
       error: null,
       besEndpoint: null,
       onretry: () => {},
-      onsavescope: async () => true,
+      onsavescope: async () => {},
     },
   }).body;
 
@@ -47,7 +47,7 @@ test("a Bazel info retry does not lock the scope editor", async (t) => {
       error: null,
       besEndpoint: null,
       onretry: () => {},
-      onsavescope: async () => true,
+      onsavescope: async () => {},
     },
   }).body;
 

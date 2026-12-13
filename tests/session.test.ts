@@ -1309,14 +1309,13 @@ test("scope change invalidates stale target results and readers name the workspa
   await settle();
   const oldScopeRefresh = lastPendingRequest(h, "refresh");
   assert.deepEqual(oldScopeRefresh.args?.scope, { include: ["//app/..."] });
-  // Rescoped state arrives: selection, snapshot, and in-flight detail drop.
-  h.emit(
-    "app-state",
-    coreState({
-      revision: 2,
-      workspaces: [wsEntry(WS, { scope: { include: ["//other/..."] } })],
-    }),
-  );
+  // The scope reply alone invalidates the previous snapshot and readers.
+  const scope = { include: ["//other/..."] };
+  const saving = h.session.setWorkspaceScope(WS, scope);
+  const save = pendingRequest(h, "set_workspace_scope");
+  assert.deepEqual(save.args, { workspace: WS, scope });
+  save.reply.resolve(coreState({ revision: 2, workspaces: [wsEntry(WS, { scope })] }));
+  await saving;
   await settle();
   const newScopeRefresh = lastPendingRequest(h, "refresh");
   assert.deepEqual(newScopeRefresh.args?.scope, { include: ["//other/..."] });
@@ -2375,6 +2374,50 @@ test("stale open replies update core but not the selection", async () => {
   assert.equal(h.view.core?.revision, 5);
   assert.equal(h.view.state?.workspace, OTHER);
   assert.equal(lastPendingRequest(h, "refresh").args?.workspace, OTHER);
+});
+
+test("a registered switch needs only its acknowledgement and supersedes an open", async () => {
+  const h = harness(Promise.resolve(coreState({ workspaces: [wsEntry(WS), wsEntry(OTHER)] })));
+  await initReady(h);
+  const opening = h.session.openWorkspace(THIRD, { include: ["//..."] });
+  const switching = h.session.switchWorkspace(OTHER);
+  const request = pendingRequest(h, "select_workspace");
+  assert.deepEqual(request.args, { workspace: OTHER });
+  request.reply.resolve(undefined);
+  assert.equal(await switching, true);
+  assert.equal(h.view.state?.workspace, OTHER);
+  assert.deepEqual(lastPendingRequest(h, "refresh").args?.scope, wsEntry(OTHER).scope);
+
+  pendingRequest(h, "open_workspace").reply.resolve({
+    workspace: THIRD,
+    state: coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER), wsEntry(THIRD)] }),
+  });
+  assert.equal(await opening, false);
+  assert.equal(h.view.state?.workspace, OTHER);
+  assert.equal(h.view.core?.revision, 2);
+});
+
+test("saving the old workspace's scope neither supersedes a switch nor refreshes its destination", async () => {
+  const h = harness(Promise.resolve(coreState({ workspaces: [wsEntry(WS), wsEntry(OTHER)] })));
+  await initReady(h);
+  const switching = h.session.switchWorkspace(OTHER);
+  const scope = { include: ["//new/..."] };
+  const saving = h.session.setWorkspaceScope(WS, scope);
+  pendingRequest(h, "select_workspace").reply.resolve(undefined);
+  assert.equal(await switching, true);
+  const refreshes = requestCount(h, "refresh");
+
+  pendingRequest(h, "set_workspace_scope").reply.resolve(
+    coreState({
+      revision: 2,
+      lastWorkspace: OTHER,
+      workspaces: [wsEntry(WS, { scope }), wsEntry(OTHER)],
+    }),
+  );
+  await saving;
+  assert.equal(h.view.state?.workspace, OTHER);
+  assert.equal(requestCount(h, "refresh"), refreshes);
+  assert.deepEqual(h.view.core?.workspaces.find((entry) => entry.workspace === WS)?.scope, scope);
 });
 
 test("explicit open intent blocks saved-workspace restore, even after failure", async () => {

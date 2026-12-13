@@ -129,7 +129,7 @@
   // Registered workspaces switch in place; anything else (BES history paths)
   // goes through the prompt so a stray click cannot start `bazel query //...`.
   async function switchWorkspace(path: string) {
-    const registered = core?.workspaces.find((w) => w.workspace === path);
+    const registered = core?.workspaces.some((w) => w.workspace === path);
     if (!registered) {
       openWorkspacePrompt(path);
       return;
@@ -138,7 +138,7 @@
     opening = true;
     switchError = null;
     try {
-      const ok = await session.openWorkspace(registered.workspace, registered.scope);
+      const ok = await session.switchWorkspace(path);
       if (ok && surface?.kind === "workspace") surface = null;
     } catch (e) {
       switchError = String(e);
@@ -469,7 +469,7 @@
                 error={view.workspaceInfoError}
                 besEndpoint={core.besEndpoint}
                 onretry={session.loadWorkspaceInfo}
-                onsavescope={(scope) => session.openWorkspace(st.workspace, scope)}
+                onsavescope={(scope) => session.setWorkspaceScope(st.workspace, scope)}
               />
             {/key}
           </div>

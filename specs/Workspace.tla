@@ -5,31 +5,40 @@ VARIABLES calls, latest, revision, workspace, live, badPick
 vars == <<calls, latest, revision, workspace, live, badPick>>
 Init == /\ calls = {} /\ latest = "none" /\ revision = 0
         /\ workspace = "none" /\ live = TRUE /\ badPick = FALSE
-\* The latest token is retained on failure: saved preferences never regain
-\* ownership after an explicit open. Do not recycle a live token.
-Open(t) == /\ live /\ t \notin calls /\ t # latest
-           /\ calls' = calls \cup {t} /\ latest' = t
-           /\ UNCHANGED <<revision, workspace, live, badPick>>
+\* Only open and switch own selection. A scope save publishes data, not a pick.
+\* Keep the latest pick token after failure so restore cannot regain ownership.
+Kinds == {"open", "select", "scope"}
+Send(t,k,p) == /\ live /\ t \notin {c.token : c \in calls} /\ t # latest
+               /\ (k = "scope" => workspace # "none")
+               /\ calls' = calls \cup {[token |-> t, kind |-> k, path |-> p]}
+               /\ latest' = IF k = "scope" THEN latest ELSE t
+               /\ UNCHANGED <<revision, workspace, live, badPick>>
 Restore(r,p) == IF r > revision /\ latest = "none" /\ workspace = "none"
                 THEN p ELSE workspace
 Push(r,p) == /\ live /\ revision' = IF r > revision THEN r ELSE revision
              /\ workspace' = Restore(r,p) /\ UNCHANGED <<calls, latest, live, badPick>>
-Reply(t,r,p) == /\ t \in calls /\ calls' = calls \ {t}
-                /\ revision' = IF live /\ r > revision THEN r ELSE revision
-                /\ workspace' = IF live /\ latest = t THEN p ELSE workspace
-                /\ badPick' = (workspace' # workspace /\ (latest # t \/ ~live))
-                /\ UNCHANGED <<latest, live>>
-Reject(t) == /\ t \in calls /\ calls' = calls \ {t}
+Reply(c,r) == /\ calls' = calls \ {c}
+              /\ revision' = IF live /\ c.kind # "select" /\ r > revision THEN r ELSE revision
+              /\ workspace' = IF live /\ c.kind # "scope" /\ latest = c.token
+                                 THEN c.path ELSE workspace
+              /\ badPick' = (workspace' # workspace /\ (latest # c.token \/ ~live))
+              /\ UNCHANGED <<latest, live>>
+Reject(c) == /\ calls' = calls \ {c}
              /\ UNCHANGED <<latest, workspace, revision, live, badPick>>
 Dispose == /\ live /\ live' = FALSE /\ UNCHANGED <<calls, latest, workspace, revision, badPick>>
 Quiet == /\ ~live /\ calls = {} /\ UNCHANGED vars
-Next == (\E t \in Requests : Open(t) \/ Reject(t))
-        \/ (\E p \in Paths, r \in 1..MaxRevision :
-               Push(r,p) \/ (\E t \in Requests : Reply(t,r,p)))
+Next == (\E t \in Requests, k \in Kinds, p \in Paths : Send(t,k,p))
+        \/ (\E c \in calls : Reject(c) \/ (\E r \in 1..MaxRevision : Reply(c,r)))
+        \/ (\E p \in Paths, r \in 1..MaxRevision : Push(r,p))
         \/ Dispose \/ Quiet
 Spec == Init /\ [][Next]_vars
 LatestSelects == ~badPick
 MonotoneSnapshot == [][revision' >= revision]_vars
-NoRestoreAfterOpen == [][latest # "none" /\ calls' = calls => workspace' = workspace]_vars
+NoRestoreAfterPick == [][latest # "none" /\ calls' = calls => workspace' = workspace]_vars
+ScopeCannotPick == [][((\E t \in Requests, p \in Paths : Send(t,"scope",p)) \/
+                     (\E c \in calls, r \in 1..MaxRevision :
+                        c.kind = "scope" /\ Reply(c,r))) => UNCHANGED <<latest, workspace>>]_vars
+SelectHasNoSnapshot == [][(\E c \in calls, r \in 1..MaxRevision :
+                          c.kind = "select" /\ Reply(c,r)) => UNCHANGED revision]_vars
 Frozen == [][~live => UNCHANGED <<revision, workspace>>]_vars
 =============================================================================

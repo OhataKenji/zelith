@@ -199,11 +199,49 @@ fn open_workspace(
     if let Some(dir) = data {
         workspace::save(&dir, &ws, &scope);
     }
-    core.emit(&app);
     Ok(OpenWorkspaceResult {
         workspace: ws.to_string_lossy().into_owned(),
         state: core.dto(),
     })
+}
+
+/// Select an already registered workspace without reading the repository.
+#[tauri::command]
+fn select_workspace(
+    app: AppHandle,
+    core: State<Arc<Core>>,
+    workspace: String,
+) -> Result<(), String> {
+    let preference = core
+        .state
+        .lock()
+        .expect("application state lock poisoned")
+        .select_workspace(&workspace)?;
+    if let Ok(dir) = app.path().app_data_dir() {
+        workspace::save(&dir, &preference.path, &preference.scope);
+    }
+    Ok(())
+}
+
+/// Update the registered discovery scope without selecting the workspace.
+#[tauri::command]
+fn set_workspace_scope(
+    app: AppHandle,
+    core: State<Arc<Core>>,
+    workspace: String,
+    scope: scope::Scope,
+) -> Result<AppStateDto, String> {
+    let preference = core
+        .state
+        .lock()
+        .expect("application state lock poisoned")
+        .set_workspace_scope(&workspace, scope)?;
+    if let Some(preference) = preference
+        && let Ok(dir) = app.path().app_data_dir()
+    {
+        workspace::save(&dir, &preference.path, &preference.scope);
+    }
+    Ok(core.dto())
 }
 
 /// Manual refresh: run the target-list query for `workspace` under `scope`
@@ -664,6 +702,8 @@ pub fn run() {
             write_console,
             resize_console,
             open_workspace,
+            select_workspace,
+            set_workspace_scope,
             refresh,
             list_workspaces,
             start_invocation,
