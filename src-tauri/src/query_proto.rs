@@ -97,19 +97,19 @@ fn parse_rule(rule: proto::Rule) -> Result<RawRule, String> {
     for attr in rule.attribute {
         append_labels(attr, &mut label_attrs)?;
     }
-    let mut attribute_docs = BTreeMap::new();
-    for attr in rule.rule_class_info.unwrap_or_default().attribute {
-        if !attr.doc_string.trim().is_empty() {
-            attribute_docs.insert(attr.name, attr.doc_string);
-        }
-    }
+    let info = rule.rule_class_info.unwrap_or_default();
     Ok(RawRule {
         label: rule.name,
         rule_class: rule.rule_class,
         location: rule.location.as_deref().and_then(parse_location),
         label_attrs,
         outputs: rule.rule_output,
-        attribute_docs,
+        attribute_docs: info
+            .attribute
+            .into_iter()
+            .filter(|attr| !attr.doc_string.trim().is_empty())
+            .map(|attr| (attr.name, attr.doc_string))
+            .collect(),
     })
 }
 
