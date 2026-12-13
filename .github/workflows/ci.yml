@@ -120,14 +120,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # https://v2.tauri.app/start/prerequisites/#linux
-      - name: Install Tauri system dependencies
+      - name: Set up Rust and Tauri system dependencies
         run: |
+          # rustup installs the pinned toolchain independently of apt.
+          rustc --version &
+          rust_pid=$!
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
-
-      # rustup reads rust-toolchain.toml. The cache key includes the rustc version.
-      - name: Set up the pinned Rust toolchain
-        run: rustc --version
+          wait "$rust_pid"
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
