@@ -4,11 +4,11 @@ EXTENDS FiniteSets
 CONSTANT Paths, Slots, Jobs
 ASSUME Cardinality(Jobs) = 1
 VARIABLES reads, workspace, live, launch, target, feedback, detached, focus,
-          receiver, shutdown, process, signalled, decision, observedReady
+          receiver, shutdown, process, signalled, killAttempts, decision, observedReady
 UI == INSTANCE Launch
 Core == INSTANCE Invocation
 uiVars == <<reads, workspace, live, launch, target, feedback, detached, focus>>
-coreVars == <<receiver, shutdown, process, signalled>>
+coreVars == <<receiver, shutdown, process, signalled, killAttempts>>
 vars == <<uiVars, coreVars, decision, observedReady>>
 Init == UI!Init /\ Core!Init /\ decision = "none" /\ observedReady = FALSE
 
@@ -21,8 +21,8 @@ Client == /\ ((\E s \in Slots : UI!Read(s) \/ UI!FinishRead(s))
               \/ (\E j \in Jobs : UI!Dispatch(j) \/
                     (observedReady /\ UI!Submit(j))))
           /\ UNCHANGED <<coreVars, decision, observedReady>>
-Server == /\ (Core!Bind \/ Core!Fail \/ Core!Stop \/ Core!Exit \/ Core!Escalate \/
-              Core!Revoke \/ Core!Release \/ Core!CaptureFailed \/ Core!ExitKill)
+Server == /\ (Core!Bind \/ Core!Fail \/ Core!Stop \/ Core!Exit \/ Core!Kill \/
+              Core!Revoke \/ Core!Release)
           /\ UNCHANGED <<uiVars, decision, observedReady>>
 Decide(j) == /\ launch[j] = "sent" /\ decision = "none"
              /\ ((Core!Start /\ decision' = "accept") \/

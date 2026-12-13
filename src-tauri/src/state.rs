@@ -107,12 +107,12 @@ pub struct StartInvocationResult {
 }
 
 /// Signal ownership for an invocation. Revocation drops the group id so a
-/// racing stop cannot signal a recycled group, but retains the first stop time.
+/// racing stop cannot signal a recycled group, but retains whether stop was requested.
 pub enum ProcessGroup {
     Running(i32),
     Interrupting { pgid: i32, since: Instant },
-    Escalated { pgid: i32, since: Instant },
-    Revoked { stop_started: Option<Instant> },
+    KillRequested { pgid: i32, confirm_by: Instant },
+    Revoked { stopping: bool },
 }
 
 impl ProcessGroup {
@@ -120,22 +120,22 @@ impl ProcessGroup {
         match *self {
             Self::Running(pgid)
             | Self::Interrupting { pgid, .. }
-            | Self::Escalated { pgid, .. } => Some(pgid),
+            | Self::KillRequested { pgid, .. } => Some(pgid),
             Self::Revoked { .. } => None,
         }
     }
 
-    pub fn stop_started(&self) -> Option<Instant> {
+    pub fn stopping(&self) -> bool {
         match *self {
-            Self::Running(_) => None,
-            Self::Interrupting { since, .. } | Self::Escalated { since, .. } => Some(since),
-            Self::Revoked { stop_started } => stop_started,
+            Self::Running(_) => false,
+            Self::Interrupting { .. } | Self::KillRequested { .. } => true,
+            Self::Revoked { stopping } => stopping,
         }
     }
 
     pub fn revoke(&mut self) {
         *self = Self::Revoked {
-            stop_started: self.stop_started(),
+            stopping: self.stopping(),
         };
     }
 }
@@ -280,7 +280,7 @@ fn owned_dto(id: &str, invocation: &OwnedInvocation) -> OwnedInvocationDto {
         pattern: invocation.pattern.clone(),
         started_at: invocation.started_at,
         stoppable: invocation.process.group.pgid().is_some(),
-        stopping: invocation.process.group.stop_started().is_some(),
+        stopping: invocation.process.group.stopping(),
         console: invocation.console.is_some(),
     }
 }

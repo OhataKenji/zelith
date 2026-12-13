@@ -49,7 +49,7 @@ PublishReturn == /\ result # "reading" /\ ~exited /\ exited' = TRUE
                  /\ failed' = (result = "ioError")
                  /\ UNCHANGED <<draining, result, logBit, capture, child>>
 
-\* runner.rs: poll_capture can acquire the failure flag while try_wait still
+\* runner.rs: poll_child can acquire the failure flag while try_wait still
 \* reports a live child. Observing it does not imply successful termination.
 PollFailure == /\ owner = "open" /\ childLive /\ failed /\ ~observed /\ observed' = TRUE
                /\ UNCHANGED <<childLive, capture, worker>>

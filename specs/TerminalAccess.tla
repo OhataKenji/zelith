@@ -9,6 +9,7 @@ Init == /\ phase = "absent" /\ owner = None /\ pty = FALSE /\ held = None /\ eff
 Spawn(p, terminal) == /\ phase = "absent" /\ phase' = "running" /\ owner' = p
                       /\ pty' = terminal /\ effect' = "none" /\ UNCHANGED held
 Process(next) == /\ <<phase,next>> \in {<<"running","interrupting">>,<<"interrupting","escalated">>,
+                                          <<"running","escalated">>,
                                           <<"running","draining">>,<<"interrupting","draining">>,
                                           <<"escalated","draining">>,<<"draining","absent">>}
                  /\ phase' = next /\ owner' = IF next = "absent" THEN None ELSE owner

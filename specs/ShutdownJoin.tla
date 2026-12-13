@@ -1,5 +1,5 @@
 ---------------------------- MODULE ShutdownJoin ----------------------------
-\* runner.rs: spawn, interrupt, observe_process, InvocationGuard::drop,
+\* runner.rs: spawn, apply_stop, observe_process, InvocationGuard::drop,
 \* exit_stop; state.rs: ProcessGroup::revoke; modules.rs: ModulesOperation.
 \* Two reusable slots and one modules guard. "Joined" means their map/set
 \* entries are gone, not that an OS thread was joined or a child died.
@@ -8,55 +8,63 @@
 \* and condvar wakeups into rechecks. No signal delivery, PID reuse, panic,
 \* scheduler fairness or real-time guarantee. Worker KILL timing is abstract.
 CONSTANT Slots
-VARIABLES exit, slot, stamp, moduleBusy, signals
-vars == <<exit, slot, stamp, moduleBusy, signals>>
+VARIABLES exit, slot, moduleBusy, signals
+vars == <<exit, slot, moduleBusy, signals>>
 Held == {s \in Slots : slot[s] # "empty"}
-Signalable == {s \in Slots : slot[s] = "owned"}
+Running == {s \in Slots : slot[s] = "running"}
+Killable == {s \in Slots : slot[s] \in {"running", "interrupt"}}
+Signalable == Killable \cup {s \in Slots : slot[s] = "kill"}
 Joined == Held = {} /\ ~moduleBusy
-Init == /\ exit = "open" /\ moduleBusy = FALSE /\ signals = {}
-        /\ slot = [s \in Slots |-> "empty"] /\ stamp = [s \in Slots |-> "none"]
+NoSignal == [int |-> {}, kill |-> {}]
+Init == /\ exit = "open" /\ moduleBusy = FALSE /\ signals = NoSignal
+        /\ slot = [s \in Slots |-> "empty"]
 
 Spawn(s) == /\ exit = "open" /\ s \notin Held
-            /\ slot' = [slot EXCEPT ![s] = "owned"] /\ signals' = {}
-            /\ UNCHANGED <<exit, stamp, moduleBusy>>
-Acquire == /\ exit = "open" /\ ~moduleBusy /\ moduleBusy' = TRUE /\ signals' = {}
-           /\ UNCHANGED <<exit, slot, stamp>>
-DropModule == /\ moduleBusy /\ moduleBusy' = FALSE /\ signals' = {}
-              /\ UNCHANGED <<exit, slot, stamp>>
-Stop(s) == /\ s \in Signalable /\ stamp[s] = "none"
-           /\ stamp' = [stamp EXCEPT ![s] = "beforeExit"] /\ signals' = {s}
-           /\ UNCHANGED <<exit, slot, moduleBusy>>
-WorkerKill(s) == /\ s \in Signalable /\ stamp[s] # "none" /\ signals' = {s}
-                 /\ UNCHANGED <<exit, slot, stamp, moduleBusy>>
-Observe(s) == /\ slot[s] \in {"owned", "unconfirmed"}
-              /\ \E result \in {"reaped", "unconfirmed"} :
-                    slot' = [slot EXCEPT ![s] = result]
-              /\ signals' = {} /\ UNCHANGED <<exit, stamp, moduleBusy>>
+            /\ slot' = [slot EXCEPT ![s] = "running"] /\ signals' = NoSignal
+            /\ UNCHANGED <<exit, moduleBusy>>
+Acquire == /\ exit = "open" /\ ~moduleBusy /\ moduleBusy' = TRUE /\ signals' = NoSignal
+           /\ UNCHANGED <<exit, slot>>
+DropModule == /\ moduleBusy /\ moduleBusy' = FALSE /\ signals' = NoSignal
+              /\ UNCHANGED <<exit, slot>>
+Stop(s) == /\ s \in Running
+           /\ slot' = [slot EXCEPT ![s] = "interrupt"]
+           /\ signals' = [NoSignal EXCEPT !.int = {s}]
+           /\ UNCHANGED <<exit, moduleBusy>>
+RequestKill(targets) ==
+    /\ targets \subseteq Killable
+    /\ slot' = [s \in Slots |-> IF s \in targets THEN "kill" ELSE slot[s]]
+    /\ signals' = [NoSignal EXCEPT !.kill = targets]
+WorkerKill(s) == /\ RequestKill({s}) /\ UNCHANGED <<exit, moduleBusy>>
+Observe(s) == /\ \/ /\ s \in Signalable \/ slot[s] = "unconfirmed"
+                    /\ slot' = [slot EXCEPT ![s] = "reaped"]
+                 \/ /\ s \in Signalable
+                    /\ slot' = [slot EXCEPT ![s] = "unconfirmed"]
+              /\ signals' = NoSignal /\ UNCHANGED <<exit, moduleBusy>>
 Release(s) == /\ slot[s] \in {"reaped", "unconfirmed"}
               /\ slot' = [slot EXCEPT ![s] = "empty"]
-              /\ stamp' = [stamp EXCEPT ![s] = "none"] /\ signals' = {}
+              /\ signals' = NoSignal
               /\ UNCHANGED <<exit, moduleBusy>>
 
 BeginExit == /\ exit = "open" /\ exit' = "grace"
-             /\ signals' = {s \in Signalable : stamp[s] = "none"}
-             /\ stamp' = [s \in Slots |-> IF s \in signals' THEN "atExit" ELSE stamp[s]]
-             /\ UNCHANGED <<slot, moduleBusy>>
+             /\ signals' = [NoSignal EXCEPT !.int = Running]
+             /\ slot' = [s \in Slots |-> IF s \in Running THEN "interrupt" ELSE slot[s]]
+             /\ UNCHANGED moduleBusy
 KillAt == /\ exit = "grace" /\ ~Joined /\ exit' = "confirm"
-          /\ signals' = Signalable /\ UNCHANGED <<slot, stamp, moduleBusy>>
+          /\ RequestKill(Killable) /\ UNCHANGED moduleBusy
 FinishAt == /\ exit = "confirm" /\ ~Joined /\ exit' = "timedOut"
             /\ slot' = [s \in Slots |-> IF s \in Signalable THEN "unconfirmed" ELSE slot[s]]
-            /\ signals' = {} /\ UNCHANGED <<stamp, moduleBusy>>
+            /\ signals' = NoSignal /\ UNCHANGED moduleBusy
 ReturnJoined == /\ exit \in {"grace", "confirm"} /\ Joined /\ exit' = "drained"
-                /\ signals' = {} /\ UNCHANGED <<slot, stamp, moduleBusy>>
+                /\ signals' = NoSignal /\ UNCHANGED <<slot, moduleBusy>>
 Next == Acquire \/ DropModule \/ BeginExit \/ KillAt \/ FinishAt \/ ReturnJoined
         \/ (\E s \in Slots : Spawn(s) \/ Stop(s) \/ WorkerKill(s) \/ Observe(s) \/ Release(s))
         \/ (exit \in {"drained", "timedOut"} /\ Joined /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars
 
-SignalOnlyOwned == [][signals' \subseteq Signalable]_vars
+SignalOnlyOwned == [][signals'.int \cup signals'.kill \subseteq Signalable]_vars
 AdmissionClosed == [][exit # "open" => Held' \subseteq Held /\ (moduleBusy' => moduleBusy)]_vars
-StopTimePreserved == [][\A s \in Held \cap Held' :
-    (stamp[s] # "none" \/ slot'[s] = "reaped") => stamp'[s] = stamp[s]]_vars
+KillOnce == [][/\ signals'.kill = {s \in Killable : slot'[s] = "kill"}
+              /\ (Signalable \ Killable) \cap Killable' = {}]_vars
 TimeoutIsNotJoin == [][exit # "timedOut" /\ exit' = "timedOut" =>
     exit = "confirm" /\ ~Joined /\ Held' = Held /\ moduleBusy' = moduleBusy /\
     {s \in Slots : slot'[s] = "reaped"} = {s \in Slots : slot[s] = "reaped"}]_vars

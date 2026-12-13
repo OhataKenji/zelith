@@ -20,8 +20,8 @@ use std::os::unix::fs::FileExt;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
@@ -40,7 +40,7 @@ const DIAGNOSTICS_MAX: usize = 32;
 /// SIGKILL, shared across every owned invocation. A reaped child's in-progress
 /// save is joined separately.
 const EXIT_GRACE: Duration = Duration::from_secs(1);
-const EXIT_POLL: Duration = Duration::from_millis(25);
+const WAIT_POLL: Duration = Duration::from_millis(25);
 
 /// Shown when the group was killed but no exit was confirmed.
 const STOP_UNCONFIRMED: &str = "Could not confirm the stop";
@@ -195,7 +195,7 @@ pub fn start(
         // Drop capture before the guard on unwind, so Console completion can
         // never precede the capture worker's final drain.
         let mut capture = capture;
-        let waited = wait(&core, &id, |pgid| poll_capture(&mut child, &capture, pgid));
+        let waited = wait(&core, &id, || poll_child(&mut child, Some(&capture)));
         if let Err(error) = &waited {
             log::warn!("Could not confirm invocation exit: {error}");
         }
@@ -275,20 +275,24 @@ fn remember_diagnostic(
     Ok(true)
 }
 
-/// A capture failure must stop the still-owned child before its output blocks.
-fn poll_capture(
-    child: &mut std::process::Child,
-    capture: &crate::terminal::Capture,
-    pgid: Option<i32>,
-) -> io::Result<Option<i32>> {
-    let status = child.try_wait()?;
-    if status.is_none()
-        && capture.failed()
-        && let Some(pgid) = pgid
-    {
-        let _ = signal_group(pgid, Signal::KILL);
+enum Observation {
+    Running,
+    CaptureFailed,
+    Exited(i32),
+}
+
+fn poll_child(
+    child: &mut Child,
+    capture: Option<&crate::terminal::Capture>,
+) -> io::Result<Observation> {
+    if let Some(status) = child.try_wait()? {
+        return Ok(Observation::Exited(status.code().unwrap_or(-1)));
     }
-    Ok(status.map(|status| status.code().unwrap_or(-1)))
+    Ok(if capture.is_some_and(crate::terminal::Capture::failed) {
+        Observation::CaptureFailed
+    } else {
+        Observation::Running
+    })
 }
 
 fn receiver_endpoint(st: &CoreState) -> Result<&str, String> {
@@ -302,61 +306,76 @@ fn receiver_endpoint(st: &CoreState) -> Result<&str, String> {
 
 /// Stop the owned invocation `id` in `ws` through the process-group lifecycle.
 pub fn stop(app: AppHandle, core: Arc<Core>, ws: &Path, id: &str) -> Result<(), String> {
-    begin_stop(
+    if begin_stop(
         &mut core.state.lock().expect("application state lock poisoned"),
         ws,
         id,
-    )?;
-    core.emit(&app);
+    )? {
+        core.emit(&app);
+    }
     Ok(())
 }
 
 /// Signal the invocation's group once. A foreign entry is rejected; a
 /// missing, repeated, or already-reaped entry is an idempotent no-op so a
 /// stale Stop can never fail or signal a recycled group.
-fn begin_stop(st: &mut CoreState, ws: &Path, id: &str) -> Result<(), String> {
+fn begin_stop(st: &mut CoreState, ws: &Path, id: &str) -> Result<bool, String> {
     let Some(invocation) = st.invocations.get_mut(id) else {
-        return Ok(());
+        return Ok(false);
     };
     if invocation.workspace != ws {
         return Err("invocation belongs to another workspace".to_string());
     }
-    interrupt(&mut invocation.process);
-    Ok(())
+    Ok(apply_stop(
+        &mut invocation.process,
+        StopRequest::Interrupt {
+            since: Instant::now(),
+        },
+    ))
 }
 
-fn interrupt(process: &mut ActiveInvocation) {
-    let ProcessGroup::Running(pgid) = process.group else {
-        return;
+enum StopRequest {
+    Interrupt { since: Instant },
+    Kill { confirm_by: Instant },
+}
+
+/// Under the state lock, commit the signal attempt before making it. Neither
+/// a competing stop request nor a failed syscall restarts the transition.
+fn apply_stop(process: &mut ActiveInvocation, request: StopRequest) -> bool {
+    let (pgid, group, signal) = match (&process.group, request) {
+        (&ProcessGroup::Running(pgid), StopRequest::Interrupt { since }) => (
+            pgid,
+            ProcessGroup::Interrupting { pgid, since },
+            Signal::INT,
+        ),
+        (
+            &ProcessGroup::Running(pgid) | &ProcessGroup::Interrupting { pgid, .. },
+            StopRequest::Kill { confirm_by },
+        ) => (
+            pgid,
+            ProcessGroup::KillRequested { pgid, confirm_by },
+            Signal::KILL,
+        ),
+        _ => return false,
     };
-    process.group = ProcessGroup::Interrupting {
-        pgid,
-        since: Instant::now(),
-    };
-    if let Err(e) = signal_process(process, pgid, Signal::INT) {
-        log::warn!("SIGINT to invocation group failed: {e}");
+    process.group = group;
+    if let Err(error) = signal_process(process, pgid, signal) {
+        log::warn!("{signal:?} to invocation group failed: {error}");
     }
+    true
 }
 
-fn wait(
-    core: &Core,
-    id: &str,
-    poll: impl FnMut(Option<i32>) -> io::Result<Option<i32>>,
-) -> io::Result<i32> {
+fn wait(core: &Core, id: &str, poll: impl FnMut() -> io::Result<Observation>) -> io::Result<i32> {
     observe_process(core, id, poll, STOP_GRACE, STOP_CONFIRM)
 }
 
 pub(crate) fn wait_query(core: &Core, id: &str, child: &mut Child) -> Result<i32, String> {
-    let waited = wait(core, id, |_| {
-        child
-            .try_wait()
-            .map(|status| status.map(|status| status.code().unwrap_or(-1)))
-    });
+    let waited = wait(core, id, || poll_child(child, None));
     let st = core.state.lock().expect("application state lock poisoned");
     let stopping = st
         .invocations
         .get(id)
-        .is_some_and(|invocation| invocation.process.group.stop_started().is_some());
+        .is_some_and(|invocation| invocation.process.group.stopping());
     drop(st);
     let exit = waited.map_err(|error| format!("failed to wait on query: {error}"))?;
     if stopping {
@@ -372,7 +391,7 @@ pub(crate) fn wait_query(core: &Core, id: &str, child: &mut Child) -> Result<i32
 fn observe_process(
     core: &Core,
     id: &str,
-    mut poll: impl FnMut(Option<i32>) -> io::Result<Option<i32>>,
+    mut poll: impl FnMut() -> io::Result<Observation>,
     grace: Duration,
     confirm: Duration,
 ) -> io::Result<i32> {
@@ -385,35 +404,45 @@ fn observe_process(
         else {
             return Err(io::Error::other("invocation no longer owned"));
         };
-        match poll(process.group.pgid()) {
-            Ok(Some(code)) => {
+        let capture_failed = match poll() {
+            Ok(Observation::Exited(code)) => {
                 process.group.revoke();
                 return Ok(code);
             }
-            Ok(None) => (),
+            Ok(Observation::CaptureFailed) => true,
+            Ok(Observation::Running) => false,
             Err(error) => {
                 // A failed wait can mean another reaper already consumed the
                 // child. Its former PID is no longer safe to signal.
                 process.group.revoke();
                 return Err(error);
             }
+        };
+        let now = Instant::now();
+        let kill_at = match process.group {
+            ProcessGroup::Interrupting { since, .. } if now >= since + grace => Some(since + grace),
+            _ if capture_failed => Some(now),
+            _ => None,
+        };
+        if let Some(kill_at) = kill_at {
+            apply_stop(
+                process,
+                StopRequest::Kill {
+                    confirm_by: kill_at + confirm,
+                },
+            );
         }
-        if let ProcessGroup::Interrupting { pgid, since } = process.group
-            && since.elapsed() >= grace
-        {
-            process.group = ProcessGroup::Escalated { pgid, since };
-            if let Err(error) = signal_process(process, pgid, Signal::KILL) {
-                log::warn!("SIGKILL to invocation group failed: {error}");
-            }
-        }
-        if let Some(started) = process.group.stop_started()
-            && started.elapsed() >= grace + confirm
-        {
+        let timed_out = match process.group {
+            ProcessGroup::KillRequested { confirm_by, .. } => now >= confirm_by,
+            ProcessGroup::Revoked { stopping } => stopping,
+            _ => false,
+        };
+        if timed_out {
             process.group.revoke();
             return Err(io::Error::new(io::ErrorKind::TimedOut, STOP_UNCONFIRMED));
         }
         drop(st);
-        thread::sleep(EXIT_POLL);
+        thread::sleep(WAIT_POLL);
     }
 }
 
@@ -444,19 +473,6 @@ impl<F: Fn()> Drop for InvocationGuard<'_, F> {
     }
 }
 
-/// Signal every still-owned process group during app exit. `pgid` was
-/// revoked at reap, so this never addresses a recycled group.
-fn kill_invocation_groups(st: &CoreState) {
-    for invocation in st.invocations.values() {
-        let Some(pgid) = invocation.process.group.pgid() else {
-            continue;
-        };
-        if let Err(error) = signal_process(&invocation.process, pgid, Signal::KILL) {
-            log::warn!("SIGKILL to invocation group failed: {error}");
-        }
-    }
-}
-
 /// The exit deadline passed without a confirmed stop: revoke every group's
 /// signal ownership so no later stop can address a possibly recycled pid.
 fn revoke_unconfirmed_groups(st: &mut CoreState) {
@@ -471,38 +487,40 @@ fn revoke_unconfirmed_groups(st: &mut CoreState) {
 /// in-progress saves and modules guards are joined through the condvar. New
 /// starts are rejected by `shutting_down`.
 pub fn exit_stop(core: &Core) {
-    {
-        let mut st = core.state.lock().expect("application state lock poisoned");
-        st.shutting_down.store(true, Ordering::Relaxed);
-        for invocation in st.invocations.values_mut() {
-            interrupt(&mut invocation.process);
-        }
-        if st.invocations.is_empty() && st.modules_running.is_empty() {
-            return;
-        }
+    let mut st = core.state.lock().expect("application state lock poisoned");
+    st.shutting_down.store(true, Ordering::Relaxed);
+    let since = Instant::now();
+    for invocation in st.invocations.values_mut() {
+        apply_stop(&mut invocation.process, StopRequest::Interrupt { since });
     }
-    let kill_at = Instant::now() + EXIT_GRACE;
+    let kill_at = since + EXIT_GRACE;
     let finish_at = kill_at + STOP_CONFIRM;
-    let mut killed = false;
-    loop {
-        let mut st = core.state.lock().expect("application state lock poisoned");
-        if st.invocations.is_empty() && st.modules_running.is_empty() {
-            return;
-        }
-        let now = Instant::now();
-        if now >= kill_at && !killed {
-            kill_invocation_groups(&st);
-            killed = true;
-        }
-        if now >= finish_at {
-            revoke_unconfirmed_groups(&mut st);
-            return;
-        }
-        let _ = core
-            .invocation_finished
-            .wait_timeout(st, EXIT_POLL)
-            .unwrap_or_else(|error| error.into_inner());
+    let mut st = wait_for_owners(core, st, kill_at);
+    for invocation in st.invocations.values_mut() {
+        apply_stop(
+            &mut invocation.process,
+            StopRequest::Kill {
+                confirm_by: finish_at,
+            },
+        );
     }
+    let mut st = wait_for_owners(core, st, finish_at);
+    revoke_unconfirmed_groups(&mut st);
+}
+
+fn wait_for_owners<'a>(
+    core: &Core,
+    st: MutexGuard<'a, CoreState>,
+    deadline: Instant,
+) -> MutexGuard<'a, CoreState> {
+    core.invocation_finished
+        .wait_timeout_while(
+            st,
+            deadline.saturating_duration_since(Instant::now()),
+            |st| !st.invocations.is_empty() || !st.modules_running.is_empty(),
+        )
+        .unwrap_or_else(|error| error.into_inner())
+        .0
 }
 
 /// An invocation's process group must not address the caller's group (0) or
@@ -687,7 +705,7 @@ mod tests {
                 process: ActiveInvocation {
                     terminal: None,
                     group: pgid.map_or(
-                        ProcessGroup::Revoked { stop_started: None },
+                        ProcessGroup::Revoked { stopping: false },
                         ProcessGroup::Running,
                     ),
                 },
@@ -705,7 +723,7 @@ mod tests {
     fn is_stopping(st: &CoreState, id: &str) -> bool {
         st.invocations
             .get(id)
-            .is_some_and(|invocation| invocation.process.group.stop_started().is_some())
+            .is_some_and(|invocation| invocation.process.group.stopping())
     }
 
     fn process_count(st: &CoreState) -> usize {
@@ -784,11 +802,12 @@ mod tests {
             assert!(Instant::now() < deadline, "capture did not fail");
             thread::sleep(Duration::from_millis(10));
         }
-        wait(&core, "invocation", |pgid| {
+        wait(&core, "invocation", || {
             assert!(Instant::now() < deadline, "child did not exit");
-            let status = poll_capture(&mut child, &capture, pgid)?;
-            // After polling, let an unsignalled shell complete normally.
-            File::create(&release)?;
+            let status = poll_child(&mut child, Some(&capture))?;
+            if revoked {
+                File::create(&release)?;
+            }
             Ok(status)
         })
         .unwrap()
@@ -798,6 +817,48 @@ mod tests {
     fn capture_failure_kills_only_a_still_owned_group() {
         assert_eq!(capture_failure_exit(false), -1);
         assert_eq!(capture_failure_exit(true), 7);
+    }
+
+    #[test]
+    fn a_kill_attempt_cannot_be_restarted_even_when_signalling_fails() {
+        let core = Core::new();
+        let ws = Path::new(WS);
+        hold_process(&core, ws, "invocation", Some(1)); // Invalid group: signalling fails.
+        let mut st = core.state.lock().unwrap();
+        assert!(begin_stop(&mut st, ws, "invocation").unwrap());
+        let process = &mut st.invocations.get_mut("invocation").unwrap().process;
+        let first = Instant::now();
+        assert!(apply_stop(process, StopRequest::Kill { confirm_by: first }));
+        assert!(!apply_stop(
+            process,
+            StopRequest::Kill {
+                confirm_by: first + STOP_CONFIRM
+            },
+        ));
+        assert!(matches!(
+            process.group,
+            ProcessGroup::KillRequested { confirm_by, .. } if confirm_by == first
+        ));
+        drop(st);
+        let mut polled = false;
+        let error = observe_process(
+            &core,
+            "invocation",
+            || {
+                assert!(
+                    !std::mem::replace(&mut polled, true),
+                    "KILL deadline was extended"
+                );
+                Ok(Observation::CaptureFailed)
+            },
+            STOP_GRACE,
+            STOP_CONFIRM,
+        )
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        let mut st = core.state.lock().unwrap();
+        assert!(held_pgid(&st, "invocation").is_none());
+        assert!(!begin_stop(&mut st, ws, "invocation").unwrap());
     }
 
     #[test]
@@ -1538,7 +1599,7 @@ mod tests {
         let waited = observe_process(
             &core,
             &id,
-            |pgid| poll_capture(&mut child, &capture, pgid),
+            || poll_child(&mut child, Some(&capture)),
             STOP_GRACE,
             STOP_CONFIRM,
         );
@@ -1666,7 +1727,7 @@ mod tests {
         let exit = observe_process(
             &core,
             "invocation",
-            |_| Ok(None),
+            || Ok(Observation::Running),
             Duration::ZERO,
             Duration::ZERO,
         )
@@ -1701,7 +1762,7 @@ mod tests {
         let exit = observe_process(
             &core,
             "invocation",
-            |_| Ok(None),
+            || Ok(Observation::Running),
             Duration::ZERO,
             Duration::ZERO,
         )
@@ -1954,11 +2015,7 @@ mod tests {
         let exit = observe_process(
             &core,
             "invocation",
-            |_| {
-                child
-                    .try_wait()
-                    .map(|status| status.map(|status| status.code().unwrap_or(-1)))
-            },
+            || poll_child(&mut child, None),
             Duration::from_millis(10),
             Duration::from_secs(2),
         )
@@ -1975,7 +2032,7 @@ mod tests {
         let error = observe_process(
             &core,
             "invocation",
-            |_| Err(io::Error::from_raw_os_error(libc::ECHILD)),
+            || Err(io::Error::from_raw_os_error(libc::ECHILD)),
             Duration::ZERO,
             Duration::ZERO,
         )
@@ -2005,7 +2062,7 @@ mod tests {
             observe_process(
                 &core,
                 "invocation",
-                |_| Ok(Some(7)),
+                || Ok(Observation::Exited(7)),
                 STOP_GRACE,
                 STOP_CONFIRM
             )
@@ -2038,12 +2095,7 @@ mod tests {
     }
 
     fn wait_child(core: &Core, id: &str, child: &mut Child) -> i32 {
-        wait(core, id, |_| {
-            child
-                .try_wait()
-                .map(|status| status.map(|status| status.code().unwrap_or(-1)))
-        })
-        .unwrap()
+        wait(core, id, || poll_child(child, None)).unwrap()
     }
 
     fn assert_three_owned_processes(st: &CoreState) {
@@ -2133,12 +2185,14 @@ mod tests {
         hold_process(&core, ws, "other", Some(i32::MAX));
         let mut st = core.state.lock().unwrap();
         begin_stop(&mut st, ws, "invocation").unwrap();
-        let first = st.invocations["invocation"].process.group.stop_started();
-        begin_stop(&mut st, ws, "invocation").unwrap();
-        assert_eq!(
-            st.invocations["invocation"].process.group.stop_started(),
-            first
-        );
+        let ProcessGroup::Interrupting { since: first, .. } =
+            st.invocations["invocation"].process.group
+        else {
+            panic!("first stop did not interrupt");
+        };
+        assert!(!begin_stop(&mut st, ws, "invocation").unwrap());
+        assert!(matches!(st.invocations["invocation"].process.group,
+            ProcessGroup::Interrupting { since, .. } if since == first));
         assert!(!is_stopping(&st, "other"));
     }
 
@@ -2180,7 +2234,7 @@ mod tests {
             let st = core.state.lock().unwrap();
             let process = &st.invocations["query"].process;
             assert!(process.group.pgid().is_none());
-            assert!(process.group.stop_started().is_some());
+            assert!(process.group.stopping());
         }
         release_process(&core, "query");
         assert!(!core.state.lock().unwrap().invocations.contains_key("query"));
@@ -2195,7 +2249,7 @@ mod tests {
             observe_process(
                 &core,
                 "old",
-                |_| panic!("old owner polled"),
+                || panic!("old owner polled"),
                 Duration::ZERO,
                 Duration::ZERO
             )
@@ -2243,10 +2297,10 @@ mod tests {
         let (polling_tx, polling_rx) = mpsc::sync_channel(1);
         let (release_tx, release_rx) = mpsc::sync_channel(1);
         let owner_core = core.clone();
-        let poll = move |_| {
+        let poll = move || {
             polling_tx.send(()).unwrap();
             release_rx.recv().unwrap();
-            Ok(Some(0))
+            Ok(Observation::Exited(0))
         };
         let owner = thread::spawn(move || {
             observe_process(&owner_core, "invocation", poll, STOP_GRACE, STOP_CONFIRM)
