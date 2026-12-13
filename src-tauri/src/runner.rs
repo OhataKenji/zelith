@@ -2097,23 +2097,13 @@ mod tests {
             };
             st.invocations.get_mut("live-run").unwrap().cmd = "run".into();
         }
-        for (read, path, flag) in [
-            (
-                spawn_target_read as fn(_, _, _, _, _) -> _,
-                &sibling,
-                "--block_for_lock",
-            ),
-            (spawn_target_read, &ws, "--noblock_for_lock"),
-            (spawn_query, &sibling, "--noblock_for_lock"),
+        for (output, path, flag) in [
+            (Output::TargetRead, &sibling, "--block_for_lock"),
+            (Output::TargetRead, &ws, "--noblock_for_lock"),
+            (Output::Pipes, &sibling, "--noblock_for_lock"),
         ] {
-            let (mut child, id) = read(
-                &core,
-                path.to_str().unwrap(),
-                "query",
-                "//...",
-                &[flag.into()],
-            )
-            .unwrap();
+            let (mut child, _, id) =
+                spawn_bazel(&core, path, "query", "//...", &[flag.into()], output).unwrap();
             assert_eq!(wait_query(&core, &id, &mut child).unwrap(), 0);
         }
     }
