@@ -201,7 +201,7 @@ pub fn start(
             log::warn!("Could not confirm invocation exit: {error}");
         }
         if let Err(error) = capture.finish() {
-            log::warn!("Failed to capture terminal output: {error}");
+            crate::report_incomplete_console(&id, &error);
         }
         let data = app.path().app_data_dir().ok();
         match remember_diagnostic(&core, data.as_deref(), &id, retain_wait_result(&waited)) {
