@@ -146,7 +146,7 @@ function offWindowRecord(id = OFF_WINDOW_ID): InvocationRecord {
 function targetDetail(label: string): TargetDetail {
   const target = SNAPSHOT.targets.find((item) => item.label === label);
   assert.ok(target);
-  return { target, edges: [], files: [], status: "ok" };
+  return { target, attributes: {}, outputs: [], status: "ok" };
 }
 
 const CONFIGURED: ConfiguredTarget = {

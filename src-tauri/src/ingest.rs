@@ -105,7 +105,7 @@ pub fn target_detail(
         Outcome::Partial(query, _) => (query, Status::Partial),
         Outcome::Failed(error) => return Err(error.summary),
     };
-    snapshot::select_detail(snapshot::build(&query, status), label)
+    snapshot::select_detail(query, status, label)
         .ok_or_else(|| "target not found in the current Scope".to_string())
 }
 
