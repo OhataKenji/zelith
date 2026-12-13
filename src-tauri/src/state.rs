@@ -138,7 +138,8 @@ impl ProcessGroup {
     pub fn stopping(&self) -> bool {
         match *self {
             Self::Running(_) => false,
-            Self::Interrupting { .. } | Self::KillRequested { .. } => true,
+            Self::Interrupting { .. } => true,
+            Self::KillRequested { confirm_by, .. } => confirm_by.is_some(),
             Self::Revoked { stopping } => stopping,
         }
     }

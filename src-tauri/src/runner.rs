@@ -891,6 +891,26 @@ mod tests {
     }
 
     #[test]
+    fn capture_failure_does_not_disable_the_stop_button() {
+        let core = Core::new();
+        let ws = Path::new(WS);
+        hold_process(&core, ws, "invocation", Some(1));
+        let mut st = core.state.lock().unwrap();
+        let process = &mut st.invocations.get_mut("invocation").unwrap().process;
+        assert!(apply_stop(
+            process,
+            StopRequest::Kill {
+                confirm_by: None,
+                cause: KillCause::Capture,
+            },
+        ));
+        assert!(!is_stopping(&st, "invocation"));
+        assert!(begin_stop(&mut st, ws, "invocation").unwrap());
+        assert!(is_stopping(&st, "invocation"));
+        assert!(!begin_stop(&mut st, ws, "invocation").unwrap());
+    }
+
+    #[test]
     fn another_worker_signal_cannot_restart_a_failed_kill() {
         let core = Core::new();
         let ws = Path::new(WS);
