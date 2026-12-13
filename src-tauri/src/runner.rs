@@ -204,7 +204,7 @@ pub fn start(
         }
         let data = app.path().app_data_dir().ok();
         match remember_diagnostic(&core, data.as_deref(), &id, retain_wait_result(&waited)) {
-            Ok(true) => crate::emit_invocations_changed(&app),
+            Ok(true) => crate::emit_invocations_changed(&app, None),
             Ok(false) => {}
             Err(error) => log::warn!("Failed to retain invocation diagnostics: {error}"),
         }

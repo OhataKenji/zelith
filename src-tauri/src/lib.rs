@@ -608,8 +608,8 @@ fn restore_workspace(app: &tauri::App, core: Arc<Core>) {
     }
 }
 
-fn emit_invocations_changed(app: &AppHandle) {
-    if let Err(error) = app.emit("invocations-changed", ()) {
+fn emit_invocations_changed(app: &AppHandle, publication: Option<store::events::Publication>) {
+    if let Err(error) = app.emit("invocations-changed", publication) {
         log::warn!("emit invocations-changed failed: {error}");
     }
 }
@@ -646,7 +646,9 @@ pub fn run() {
                     data,
                     receiver_core.clone(),
                     || receiver_core.emit(&handle),
-                    move || emit_invocations_changed(&invocations_handle),
+                    move |publication| {
+                        emit_invocations_changed(&invocations_handle, Some(publication))
+                    },
                 )
                 .await;
             });
