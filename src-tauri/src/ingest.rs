@@ -58,7 +58,7 @@ pub fn request(
     let query = scope.validated()?.rules_query();
     let outcome = fetch(
         &core,
-        runner::spawn_target_read(
+        runner::spawn_query(
             &core,
             ws,
             "query",
@@ -96,7 +96,7 @@ pub fn target_detail(
     let query = crate::scope::target_query(label)?;
     let (query, status) = match fetch(
         &core,
-        runner::spawn_target_read(&core, ws, "query", &query, &query_args(&query, "proto")),
+        runner::spawn_query(&core, ws, "query", &query, &query_args(&query, "proto")),
         || core.emit(&app),
         query_proto::parse_query,
         |query: &ParsedQuery| !query.rules.is_empty(),
@@ -206,7 +206,7 @@ pub fn read_target(
     let (args, cmd, expr) = step.command(label, flags)?;
     match fetch(
         &core,
-        runner::spawn_target_read(&core, ws, cmd, &expr, &args),
+        runner::spawn_query(&core, ws, cmd, &expr, &args),
         || core.emit(&app),
         move |input| step.parse(input),
         |_| false,
@@ -471,7 +471,7 @@ exit "$code"
     fn fetch_list(fixture: &QueryFixture, scenario: &str) -> Outcome<Vec<Target>> {
         fetch(
             &fixture.core,
-            runner::spawn_target_read(
+            runner::spawn_query(
                 &fixture.core,
                 fixture.workspace.to_str().unwrap(),
                 "query",
@@ -487,7 +487,7 @@ exit "$code"
     fn fetch_detail(fixture: &QueryFixture, scenario: &str) -> Outcome<ParsedQuery> {
         fetch(
             &fixture.core,
-            runner::spawn_target_read(
+            runner::spawn_query(
                 &fixture.core,
                 fixture.workspace.to_str().unwrap(),
                 "query",
@@ -577,7 +577,7 @@ exit "$code"
     #[test]
     fn spawn_query_rejects_an_unregistered_workspace_without_a_child() {
         let fixture = QueryFixture::new();
-        let spawned = runner::spawn_target_read(
+        let spawned = runner::spawn_query(
             &fixture.core,
             "/missing",
             "query",

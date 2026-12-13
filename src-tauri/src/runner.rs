@@ -48,7 +48,6 @@ const STOP_UNCONFIRMED: &str = "Could not confirm the stop";
 enum Output {
     Terminal(File),
     Pipes,
-    TargetRead,
 }
 
 /// What one spawned operation is: where it runs and what it runs. The id is
@@ -78,18 +77,11 @@ fn spawn_bazel(
     let bazel = state.bazel.as_ref().ok_or("no bazel")?;
     let endpoint = receiver_endpoint(&state)?;
     let id = uuid::Uuid::new_v4().to_string();
-    let bes = (!matches!(output, Output::Terminal(_))).then_some(endpoint);
-    // A Run's program can outlive the Bazel lock; let one Target read wait on
-    // that lock, not the program. Build/Test admission stays in the session.
-    let wait_for_lock = matches!(output, Output::TargetRead)
-        && state
-            .invocations
-            .values()
-            .any(|run| run.workspace == workspace && run.cmd == "run");
+    let bes = matches!(output, Output::Pipes).then_some(endpoint);
     let mut command = Command::new(bazel);
     command
         .current_dir(workspace)
-        .args(argv(cmd, args, bes, &id, wait_for_lock));
+        .args(argv(cmd, args, bes, &id));
     let (child, capture) = spawn(
         &mut state,
         &mut command,
@@ -114,17 +106,6 @@ pub(crate) fn spawn_query(
     args: &[String],
 ) -> Result<(Child, String), String> {
     let (child, _, id) = spawn_bazel(core, Path::new(ws), cmd, expr, args, Output::Pipes)?;
-    Ok((child, id))
-}
-
-pub(crate) fn spawn_target_read(
-    core: &Core,
-    ws: &str,
-    cmd: &str,
-    expr: &str,
-    args: &[String],
-) -> Result<(Child, String), String> {
-    let (child, _, id) = spawn_bazel(core, Path::new(ws), cmd, expr, args, Output::TargetRead)?;
     Ok((child, id))
 }
 
@@ -154,7 +135,7 @@ fn spawn(
             let (child, terminal, capture) = crate::terminal::spawn(command, &log)?;
             (child, Some(terminal), Some(capture), Some(log))
         }
-        Output::Pipes | Output::TargetRead => (
+        Output::Pipes => (
             command
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
@@ -1117,13 +1098,7 @@ mod tests {
                 .current_dir(ws)
                 .args(["--batch", "--nosystem_rc", "--nohome_rc"])
                 .arg(format!("--output_user_root={}", root.display()))
-                .args(argv(
-                    cmd,
-                    &[pattern.into()],
-                    Some(&self.endpoint),
-                    id,
-                    false,
-                ));
+                .args(argv(cmd, &[pattern.into()], Some(&self.endpoint), id));
             command
         }
     }
@@ -1637,10 +1612,7 @@ mod tests {
             "//a:\u{ad}b",
         ] {
             assert!(validate_pattern(pattern).is_ok(), "{pattern:?}");
-            assert_eq!(
-                argv("build", &[pattern.into()], None, "abc", false)[2],
-                pattern
-            );
+            assert_eq!(argv("build", &[pattern.into()], None, "abc")[2], pattern);
         }
     }
 
@@ -2072,40 +2044,6 @@ mod tests {
                 .map(|status| status.map(|status| status.code().unwrap_or(-1)))
         })
         .unwrap()
-    }
-
-    #[test]
-    fn only_target_reads_wait_for_the_lock_during_an_owned_run_in_the_same_workspace() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let temp = LogDir::new();
-        let ws = temp.0.canonicalize().unwrap();
-        let sibling = ws.join("sibling");
-        fs::create_dir(&sibling).unwrap();
-        let bazel = ws.join("bazel");
-        fs::write(&bazel, "#!/bin/sh\n[ \"$1\" = \"$3\" ]\n").unwrap();
-        fs::set_permissions(&bazel, fs::Permissions::from_mode(0o700)).unwrap();
-        let core = Core::new();
-        hold_process(&core, &sibling, "live-run", None);
-        {
-            let mut st = core.state.lock().unwrap();
-            register_ws(&mut st, &ws);
-            st.bazel = Some(bazel);
-            st.receiver = ReceiverState::Listening {
-                endpoint: "grpc://127.0.0.1:1".into(),
-                warning: None,
-            };
-            st.invocations.get_mut("live-run").unwrap().cmd = "run".into();
-        }
-        for (output, path, flag) in [
-            (Output::TargetRead, &sibling, "--block_for_lock"),
-            (Output::TargetRead, &ws, "--noblock_for_lock"),
-            (Output::Pipes, &sibling, "--noblock_for_lock"),
-        ] {
-            let (mut child, _, id) =
-                spawn_bazel(&core, path, "query", "//...", &[flag.into()], output).unwrap();
-            assert_eq!(wait_query(&core, &id, &mut child).unwrap(), 0);
-        }
     }
 
     fn assert_three_owned_processes(st: &CoreState) {

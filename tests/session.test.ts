@@ -643,6 +643,24 @@ test("the latest Target detail starts after the last owned Build or Test release
   assert.equal(h.view.targetDetail?.target.label, "//app:second");
 });
 
+test("a lock refusal during an owned Run stays visible and does not queue retries", async () => {
+  const run = owned("long-run", WS, { cmd: "run" });
+  const h = harness(Promise.resolve(coreState({ invocations: [run] })));
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
+  await settle();
+  pendingRequest(h, "get_target_detail").reply.reject(new Error("Bazel lock held"));
+  await settle();
+  assert.match(h.view.targetDetailError ?? "", /Bazel lock held/);
+  h.emit("app-state", coreState({ revision: 2, invocations: [run] }));
+  await settle();
+  assert.equal(requestCount(h, "get_target_detail"), 1);
+  h.session.start("build", "//app:first");
+  await settle();
+  assert.ok(pendingRequest(h, "start_invocation"));
+});
+
 test("opening B succeeds while A runs; B requests name B and A stays in core", async () => {
   const running = owned("a-run", WS);
   const h = harness(

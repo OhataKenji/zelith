@@ -72,9 +72,8 @@ flowchart LR
 コアは canonical path で workspace を登録し、Zelith が起動した実行を ID で保持します。
 Bazel の起動には PATH 上の `bazelisk` を優先し、なければ `bazel` を使います。
 対応の目安は Bazel 8.7 以上です。
-Bazel は原則として `--noblock_for_lock` で同じ output base の競合を拒否します。
-Target 探索だけは [実行状態に応じて待機します](target-loading.md)。
-Zelith は workspace の切り替えでプロセスを変更せず、ロック競合の自動再実行を持ちません。
+Bazel が `--noblock_for_lock` で同じ output base の競合を拒否します。
+Zelith は workspace の切り替えでプロセスを変更せず、待ち行列や自動再実行を持ちません。
 snapshot は表示中の workspace についてメモリに持ち、対象一覧は workspace を開いたときと手動操作で取得します。
 
 Modules は画面を開いただけでは Bazel を起動しません。
