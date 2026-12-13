@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSession, emptyView } from "../src/lib/session.ts";
 import type { AppState, WorkspaceState } from "../src/lib/types.ts";
-import { createSvelteHarness } from "./svelte.ts";
+import { load, render } from "./svelte.ts";
 
 const WS: WorkspaceState = {
   workspace: "/workspace",
@@ -44,8 +44,7 @@ function renderSession() {
   );
 }
 
-test("AppView shows the palette trigger only with a workspace", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
+test("AppView shows the palette trigger only with a workspace", async () => {
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
 
@@ -65,8 +64,7 @@ test("AppView shows the palette trigger only with a workspace", async (t) => {
   assert.doesNotMatch(empty, /toolbar-search/);
 });
 
-test("CommandPalette renders an accessible combobox listbox with grouped options", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
+test("CommandPalette renders an accessible combobox listbox with grouped options", async () => {
   const { default: CommandPalette } = await load("/src/lib/CommandPalette.svelte");
 
   const invocations = [
@@ -112,8 +110,7 @@ test("CommandPalette renders an accessible combobox listbox with grouped options
   assert.match(html, /aria-selected="true"/);
 });
 
-test("a closed CommandPalette renders no options", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
+test("a closed CommandPalette renders no options", async () => {
   const { default: CommandPalette } = await load("/src/lib/CommandPalette.svelte");
   const html = render(CommandPalette, {
     props: {

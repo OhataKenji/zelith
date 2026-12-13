@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { invocationStatus } from "../src/lib/invocation.ts";
 import { createSession, emptyView } from "../src/lib/session.ts";
 import type { AppState, OwnedInvocation, TargetIndex, WorkspaceState } from "../src/lib/types.ts";
-import { createSvelteHarness } from "./svelte.ts";
+import { load, render } from "./svelte.ts";
 
 const WS: WorkspaceState = {
   workspace: "/workspace",
@@ -33,7 +33,6 @@ function renderSession() {
 }
 
 test("AppView renders workspace navigation and invocation history", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
 
@@ -150,7 +149,6 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
 });
 
 test("AppView shows snapshot errors alongside retained targets", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
 
@@ -211,7 +209,6 @@ test("AppView shows snapshot errors alongside retained targets", async (t) => {
 });
 
 test("AppView shows lookup states without invocation tabs when the record is unavailable", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
 
@@ -264,8 +261,7 @@ test("AppView shows lookup states without invocation tabs when the record is una
   });
 });
 
-test("AppView renders a diagnostic invocation's notice and process exit", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
+test("AppView renders a diagnostic invocation's notice and process exit", async () => {
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
 
@@ -311,8 +307,7 @@ test("AppView renders a diagnostic invocation's notice and process exit", async 
   assert.match(unknown, /\? outcome unknown/);
 });
 
-test("AppView links history target labels into the target explorer", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
+test("AppView links history target labels into the target explorer", async () => {
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
   const snapshot: TargetIndex = {
@@ -371,7 +366,6 @@ test("AppView links history target labels into the target explorer", async (t) =
 });
 
 test("AppView shows pending or first-read All details without section flashes", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
   const record = {

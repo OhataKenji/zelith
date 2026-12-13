@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Bep, Section } from "../src/lib/types.ts";
-import { createSvelteHarness } from "./svelte.ts";
+import { load, render } from "./svelte.ts";
 
 test("TargetsPanel distinguishes same-label results by aspect and configuration", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: TargetsPanel } = await load("/src/lib/invocation/TargetsPanel.svelte");
 
   function output(

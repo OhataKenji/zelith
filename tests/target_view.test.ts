@@ -10,7 +10,7 @@ import type {
   TargetTab,
 } from "../src/lib/types.ts";
 import { buildTree, packageContents, splitLabel } from "../src/lib/model.ts";
-import { createSvelteHarness } from "./svelte.ts";
+import { load, render } from "./svelte.ts";
 
 const PARSER: Target = {
   label: "//app/lib:parser",
@@ -66,7 +66,6 @@ function makeAction(overrides: Partial<TargetAction> = {}): TargetAction {
 }
 
 test("TargetView renders target details", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: TargetView } = await load("/src/lib/TargetView.svelte");
 
   interface ViewOptions {
@@ -415,8 +414,7 @@ test("TargetView renders target details", async (t) => {
   });
 });
 
-test("Run dialog completes targets freely and explains only direct package wildcards", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
+test("Run dialog completes targets freely and explains only direct package wildcards", async () => {
   const { default: RunDialog } = await load("/src/lib/RunDialog.svelte");
   function dialog(pattern: string, notice?: string) {
     return render(RunDialog, {
@@ -467,7 +465,6 @@ test("Run dialog completes targets freely and explains only direct package wildc
 });
 
 test("PackageView lists direct package targets and hides actions for grouping folders", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: PackageView } = await load("/src/lib/PackageView.svelte");
 
   function indexedTarget(label: string, ruleClass = "cc_library"): Target {
@@ -556,8 +553,7 @@ test("PackageView lists direct package targets and hides actions for grouping fo
   });
 });
 
-test("Tree lists collapsed directories before root targets", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
+test("Tree lists collapsed directories before root targets", async () => {
   const { default: Tree } = await load("/src/lib/Tree.svelte");
 
   const index: TargetIndex = {

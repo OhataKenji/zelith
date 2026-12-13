@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Bep } from "../src/lib/types.ts";
-import { createSvelteHarness } from "./svelte.ts";
+import { load, render } from "./svelte.ts";
 
 const EMPTY: Bep = { targets: [], tests: [], truncated: false };
 
@@ -13,7 +13,6 @@ function visibleText(html: string): string {
 }
 
 test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: BuildMetricsDetails } = await load(
     "/src/lib/invocation/BuildMetricsDetails.svelte",
   );
@@ -88,8 +87,7 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
   });
 });
 
-test("InvocationView renders one BEP notice in Details without duplicate live regions", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
+test("InvocationView renders one BEP notice in Details without duplicate live regions", async () => {
   const { default: InvocationView } = await load("/src/lib/InvocationView.svelte");
 
   function renderView(tab: "Details" | "All") {

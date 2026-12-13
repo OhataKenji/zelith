@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSvelteHarness } from "./svelte.ts";
+import { load, render } from "./svelte.ts";
 
 test("WorkspaceSwitcher renders a single trigger and split actions", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: WorkspaceSwitcher } = await load("/src/lib/WorkspaceSwitcher.svelte");
 
   function output(props: Record<string, unknown>): string {

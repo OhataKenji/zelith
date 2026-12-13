@@ -1,12 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { TargetScope } from "../src/lib/types.ts";
-import { createSvelteHarness } from "./svelte.ts";
+import { load, render } from "./svelte.ts";
 
 const SCOPE: TargetScope = { include: ["//..."] };
 
 test("WorkspacePrompt supports direct path input and folder picking", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: WorkspacePrompt } = await load("/src/lib/WorkspacePrompt.svelte");
   const { default: CopyButton } = await load("/src/lib/CopyButton.svelte");
 

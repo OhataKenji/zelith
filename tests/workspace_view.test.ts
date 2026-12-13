@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WorkspaceInfo } from "../src/lib/types.ts";
-import { createSvelteHarness } from "./svelte.ts";
+import { load, render } from "./svelte.ts";
 
 const INFO: WorkspaceInfo = {
   version: "8.0.0",
@@ -11,8 +11,7 @@ const INFO: WorkspaceInfo = {
   ],
 };
 
-test("WorkspaceView info rows offer per-value copy buttons", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
+test("WorkspaceView info rows offer per-value copy buttons", async () => {
   const { default: WorkspaceView } = await load("/src/lib/WorkspaceView.svelte");
 
   const html = render(WorkspaceView, {
@@ -35,8 +34,7 @@ test("WorkspaceView info rows offer per-value copy buttons", async (t) => {
   assert.doesNotMatch(html, /Click to copy/);
 });
 
-test("a Bazel info retry does not lock the scope editor", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
+test("a Bazel info retry does not lock the scope editor", async () => {
   const { default: WorkspaceView } = await load("/src/lib/WorkspaceView.svelte");
   const html = render(WorkspaceView, {
     props: {

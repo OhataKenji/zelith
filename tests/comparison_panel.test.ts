@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Bep, InvocationDetail, InvocationRecord, Section } from "../src/lib/types.ts";
-import { createSvelteHarness } from "./svelte.ts";
+import { load, render } from "./svelte.ts";
 
 function detail(
   record: Partial<InvocationRecord> = {},
@@ -15,7 +15,6 @@ function detail(
 }
 
 test("ComparisonPanel renders the comparison form for the selected invocation", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: ComparisonPanel } = await load("/src/lib/invocation/ComparisonPanel.svelte");
 
   function output(overrides: Record<string, unknown> = {}): string {

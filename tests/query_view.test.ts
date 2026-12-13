@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSvelteHarness } from "./svelte.ts";
+import { load, render } from "./svelte.ts";
 import { makeCall, target, validate } from "../src/lib/query.ts";
 
 test("QueryView blocks Execute only on Bazel availability", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
   const { default: QueryView } = await load("/src/lib/QueryView.svelte");
 
   function output(bazelAvailable: boolean): string {
@@ -34,8 +33,7 @@ test("QueryView blocks Execute only on Bazel availability", async (t) => {
   });
 });
 
-test("a graph change keeps a disabled option and validation error on a nested unsupported card", async (t) => {
-  const { load, render } = await createSvelteHarness(t);
+test("a graph change keeps a disabled option and validation error on a nested unsupported card", async () => {
   const { default: QueryExpr } = await load("/src/lib/QueryExpr.svelte");
   const node = makeCall("deps", makeCall("buildfiles", target("//pkg:t")));
   const html = render(QueryExpr, {
