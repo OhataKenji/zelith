@@ -11,6 +11,11 @@
     {
       "matchUpdateTypes": ["replacement", "pin", "rollback", "bump", "lockFileMaintenance"],
       "minimumReleaseAge": null
+    },
+    {
+      "matchManagers": ["cargo", "npm"],
+      "matchPackageNames": ["tauri", "tauri-*", "@tauri-apps/**"],
+      "groupName": "Tauri"
     }
   ]
 }
