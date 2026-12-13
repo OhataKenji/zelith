@@ -389,8 +389,8 @@ export function createSession(
     slot: Reader<T>,
     operation: () => Promise<T>,
     current: () => boolean,
-  ): Promise<boolean> {
-    if (disposed || slot.state.phase === "loading" || !current()) return false;
+  ): Promise<void> {
+    if (disposed || slot.state.phase === "loading" || !current()) return;
     const cached = slot.state.value;
     slot.state = { phase: "loading", value: cached };
     publish();
@@ -402,11 +402,10 @@ export function createSession(
     }
     if (!current()) {
       slot.state = cachedState(cached);
-      return false;
+      return;
     }
     slot.state = next;
     publish();
-    return current() && next.phase === "ready";
   }
 
   /** The active non-Definition phase read; a no-op on Definition or away.
@@ -483,32 +482,24 @@ export function createSession(
       target.phase.state.phase === "empty";
     if (detail !== "empty" && !needsPhase) return;
     const args = { workspace: ws.path, label: selection.label };
-    const current = () =>
-      !disposed && state.workspace === ws && ws.target === target && ws.refresh === null;
-    runTargetRead(ws.path, () => readSelection(ws, target, args, current));
-  }
-
-  async function readSelection(
-    ws: Workspace,
-    target: TargetSelection,
-    args: { workspace: string; label: string },
-    current: () => boolean,
-  ) {
-    if (target.detail.state.value === null) {
-      const loaded = await read(
-        target.detail,
-        async () => {
-          const value = await transport.invoke<TargetDetail>(COMMANDS.getTargetDetail, args);
-          if (value.target.label !== args.label) {
-            throw new Error("Target detail does not match the selected label");
-          }
-          return value;
-        },
-        current,
+    const current = () => !disposed && state.workspace === ws && ws.target === target;
+    if (detail === "empty") {
+      runTargetRead(ws.path, () =>
+        read(
+          target.detail,
+          async () => {
+            const value = await transport.invoke<TargetDetail>(COMMANDS.getTargetDetail, args);
+            if (value.target.label !== args.label) {
+              throw new Error("Target detail does not match the selected label");
+            }
+            return value;
+          },
+          current,
+        ),
       );
-      if (!loaded) return;
+    } else {
+      runTargetRead(ws.path, () => readPhase(ws, target, args, current));
     }
-    await readPhase(ws, target, args, current);
   }
 
   function acceptSnapshot(ws: Workspace, snapshot: TargetIndex | null) {

@@ -1609,8 +1609,10 @@ test("an accepted refresh re-reads the selected target even when fetchedAt is un
   h.session.refresh();
   await settle();
   assert.equal(requestCount(h, "refresh"), 1);
-  staleDetail.reply.resolve(targetDetail("//app:first"));
+  const oldDetail = targetDetail("//app:first");
+  staleDetail.reply.resolve(oldDetail);
   await settle();
+  assert.equal(h.view.targetDetail, oldDetail);
   assert.equal(requestCount(h, "refresh"), 2);
   lastPendingRequest(h, "refresh").reply.resolve({
     snapshot: { ...SNAPSHOT, meta: { fetchedAt: 1, status: "ok" } },
@@ -1626,7 +1628,7 @@ test("an accepted refresh re-reads the selected target even when fetchedAt is un
   assert.equal(h.view.targetDetail?.target.label, "//app:first");
 });
 
-test("a refresh waits for the current configured step and skips the remaining old steps", async () => {
+test("a refresh waits for the configured read and preserves its result on failure", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -1636,19 +1638,21 @@ test("a refresh waits for the current configured step and skips the remaining ol
   await settle();
   h.session.setTargetTab("configured");
   await settle();
-  const configuration = pendingRead(h, "configuration");
   h.session.refresh();
   await settle();
   assert.equal(requestCount(h, "refresh"), 1);
-  configuration.reply.resolve(CONFIGURED.configuration);
-  await settle();
-  assert.equal(phaseRequests(h, "configured").length, 1);
-  assert.equal(requestCount(h, "refresh"), 2);
-  await loadSnapshot(h);
-  lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
-  await settle();
   await resolveConfigured(h);
-  assert.equal(phaseRequests(h, "configured").length, 4);
+  assert.equal(phaseRequests(h, "configured").length, 3);
+  assert.equal(requestCount(h, "refresh"), 2);
+  const configured = h.view.targetPhase;
+  assert.deepEqual(configured, CONFIGURED_DATA);
+  lastPendingRequest(h, "refresh").reply.resolve({
+    snapshot: null,
+    error: { exitCode: 9, summary: "external lock" },
+  });
+  await settle();
+  assert.equal(h.view.targetPhase, configured);
+  assert.equal(phaseRequests(h, "configured").length, 3);
 });
 
 test("a failed foreground start shows the error and restores send readiness", async () => {
@@ -2307,11 +2311,14 @@ test("a failed refresh retains the snapshot and completed detail and exposes the
   await loadSnapshot(h);
   h.session.select({ kind: "target", label: "//app:first" });
   await settle();
+  h.session.refresh();
+  await settle();
+  assert.equal(requestCount(h, "refresh"), 1);
   const detail = targetDetail("//app:first");
   pendingRequest(h, "get_target_detail").reply.resolve(detail);
   await settle();
-  h.session.refresh();
-  await settle();
+  assert.equal(requestCount(h, "refresh"), 2);
+  assert.equal(h.view.targetDetail, detail);
   lastPendingRequest(h, "refresh").reply.reject(new Error("query exploded"));
   await settle();
   assert.equal(h.view.snapshot?.meta.fetchedAt, 1);

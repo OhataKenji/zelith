@@ -3,7 +3,7 @@
 \* selected label present in its index; package/no selection is FALSE.
 \* A tab or flag change retains static detail and retires the phase wrapper.
 \* A target change replaces both. There may be one retired in-flight read,
-\* which must drain before the replacement can start (ws.targetBusy).
+\* which must drain before the replacement can take the path's read slot.
 VARIABLES target, page, tab, detail, phase, job, current
 vars == <<target,page,tab,detail,phase,job,current>>
 Tabs == {"definition","actions","configured"}
