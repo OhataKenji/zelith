@@ -1,7 +1,7 @@
 //! The target index and the relationships fetched for one selected target.
 //!
 //! The index has labels and rule classes. A detail query groups the selected
-//! rule's inputs by attribute and lists its outputs.
+//! rule's inputs and documentation by attribute and lists its outputs.
 
 use crate::label;
 use crate::label::LabelParts;
@@ -33,6 +33,7 @@ pub struct Target {
 pub struct Attribute {
     pub labels: BTreeSet<String>,
     pub files: BTreeSet<String>,
+    pub doc: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -116,7 +117,7 @@ pub fn build_index(mut targets: Vec<Target>, status: Status) -> TargetIndex {
 #[tracing::instrument(target = "zelith::operations", name = "snapshot.build", skip_all)]
 #[must_use]
 pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<TargetDetail> {
-    let rule = query
+    let mut rule = query
         .rules
         .into_iter()
         .find(|rule| label::normalize(&rule.label) == label)?;
@@ -137,6 +138,12 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
         } else {
             row.files.insert(label::label_to_path(&to));
         }
+    }
+    for name in ["srcs", "data", "deps"] {
+        attributes.entry(name.into()).or_default();
+    }
+    for (name, row) in &mut attributes {
+        row.doc = rule.attribute_docs.remove(name);
     }
     Some(TargetDetail {
         target: Target {
