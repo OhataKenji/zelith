@@ -30,7 +30,12 @@ const INDEX: TargetIndex = {
   meta: { fetchedAt: 1, status: "ok" },
   targets: [PARSER, HELPER],
 };
-const DETAIL: TargetDetail = { target: PARSER, edges: [], files: [], status: "ok" };
+const DETAIL: TargetDetail = {
+  target: PARSER,
+  attributes: {},
+  outputs: [],
+  status: "ok",
+};
 const CONFIGURED: ConfiguredTarget = {
   configuration: { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef0123" },
   outputs: {
@@ -151,7 +156,7 @@ test("TargetView renders target details", async (t) => {
     const withOuts = view({
       detail: {
         ...DETAIL,
-        files: [{ path: "app/lib/libparser.jar", owner: PARSER.label, role: "out" }],
+        outputs: ["app/lib/libparser.jar"],
       },
     });
     assert.ok(withOuts.includes("libparser.jar"));
@@ -364,18 +369,17 @@ test("TargetView renders target details", async (t) => {
       location: null,
     }));
     const MANY: TargetDetail = {
-      target: PARSER,
-      edges: Array.from({ length: 14 }, (_, i) => ({
-        from: PARSER.label,
-        to: `//dep:lib${String(i).padStart(2, "0")}`,
-        attr: "attrdeps",
-      })),
-      files: Array.from({ length: 18 }, (_, i) => ({
-        path: `app/lib/file${String(i).padStart(2, "0")}.ts`,
-        owner: PARSER.label,
-        role: "srcs",
-      })),
-      status: "ok",
+      ...DETAIL,
+      attributes: {
+        attrdeps: { labels: deps.map((dep) => dep.label), files: [] },
+        srcs: {
+          labels: [],
+          files: Array.from(
+            { length: 18 },
+            (_, i) => `app/lib/file${String(i).padStart(2, "0")}.ts`,
+          ),
+        },
+      },
     };
     const manyHtml = render(TargetView, {
       props: {
