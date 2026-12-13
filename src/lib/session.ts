@@ -2,6 +2,7 @@ import { COMMANDS } from "./commands.ts";
 import {
   DEFAULT_HISTORY_FILTER,
   filterInvocations,
+  isCoreCommand,
   nextHistorySelection,
   matchesHistoryFilter,
   type HistoryFilter,
@@ -162,6 +163,10 @@ function wsEntry(core: AppState | null, path: string | null): WorkspaceState | n
   return core.workspaces.find((entry) => entry.workspace === path) ?? null;
 }
 
+function hasOwnedLaunch(core: AppState | null, path: string) {
+  return core?.invocations.some((run) => run.workspace === path && isCoreCommand(run.cmd)) ?? false;
+}
+
 function matchesOwner(record: InvocationRecord, execution: OwnedInvocation): boolean {
   return record.id === execution.id && record.workspace === execution.workspace;
 }
@@ -306,6 +311,7 @@ function sessionView(state: SessionState) {
     selection: target?.selection ?? null,
     targetDetail: target?.detail.state.value ?? null,
     targetDetailError: readError(target?.detail.state),
+    targetReadsDeferred: ws !== null && hasOwnedLaunch(core, ws.path),
     targetTab: ws?.targetTab ?? "definition",
     targetFlags: ws?.targetFlags ?? "",
     targetPhase: target?.phase.state.value ?? null,
@@ -435,7 +441,7 @@ export function createSession(
 
   function loadTarget() {
     const ws = state.workspace;
-    if (disposed || !ws || bazelWork.has(ws.path)) return;
+    if (disposed || !ws || bazelWork.has(ws.path) || hasOwnedLaunch(state.core, ws.path)) return;
     const refresh = ws.refresh;
     if (refresh) {
       void enqueueBazel(ws.path, () => fetchSnapshot(ws, refresh));
@@ -952,6 +958,7 @@ export function createSession(
         !discoveryReady(before) && discoveryReady(snapshot),
       );
     }
+    loadTarget();
     reconcileHistorySelection();
     reconcileSaved(wasEligible);
     publish();

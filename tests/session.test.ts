@@ -582,7 +582,6 @@ test("starts wait for workspace info but not an existing user build in that work
   const running = owned("a-run", WS);
   const h = harness(Promise.resolve(coreState({ invocations: [running] })), "workspace");
   await initReady(h);
-  await loadSnapshot(h);
   h.session.start("build", "//app:second");
   assert.equal(requestCount(h, "start_invocation"), 0);
   pendingRequest(h, "get_workspace_info").reply.reject(new Error("info failed"));
@@ -611,21 +610,38 @@ test("a queued Build runs before a later reload and releases it on rejection", a
   assert.match(h.view.error ?? "", /spawn failed/);
 });
 
-test("the list's follow-up detail cannot overtake a queued Test", async () => {
+test("Target details resume for the latest selection after the last same-workspace launch", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
-  h.session.select({ kind: "target", label: "//app:first" });
-  await settle();
-  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
-  await settle();
   h.session.refresh();
-  h.session.start("test", "//app:first");
+  h.session.start("build", "//app:first");
+  h.session.select({ kind: "target", label: "//app:first" });
   await loadSnapshot(h);
-  assert.equal(requestCount(h, "get_target_detail"), 1);
-  pendingRequest(h, "start_invocation").reply.resolve({ id: "a-inv", state: READY });
+  assert.equal(requestCount(h, "get_target_detail"), 0);
+  const build = owned("build", WS);
+  const testRun = owned("test", WS, { cmd: "test" });
+  const unrelated = owned("other", OTHER);
+  const query = owned("query", WS, { cmd: "query", console: false });
+  const running = coreState({ revision: 2, invocations: [build, testRun, unrelated, query] });
+  pendingRequest(h, "start_invocation").reply.resolve({ id: build.id, state: running });
   await settle();
-  assert.equal(requestCount(h, "get_target_detail"), 2);
+  h.session.select({ kind: "target", label: "//app:second" });
+  h.emit("app-state", coreState({ revision: 3, invocations: [testRun, unrelated, query] }));
+  await settle();
+  assert.equal(requestCount(h, "get_target_detail"), 0);
+  assert.equal(h.view.targetReadsDeferred, true);
+  assert.equal(h.view.targetDetailError, null);
+  h.emit("app-state", coreState({ revision: 4, invocations: [unrelated, query] }));
+  h.emit("app-state", running);
+  await settle();
+  const detail = pendingRequest(h, "get_target_detail");
+  assert.equal(detail.args?.label, "//app:second");
+  detail.reply.resolve(targetDetail("//app:second"));
+  await settle();
+  assert.equal(requestCount(h, "get_target_detail"), 1);
+  assert.equal(h.view.targetDetail?.target.label, "//app:second");
+  assert.equal(h.view.targetDetailError, null);
 });
 
 test("opening B succeeds while A runs; B requests name B and A stays in core", async () => {
