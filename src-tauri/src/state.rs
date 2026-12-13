@@ -118,6 +118,7 @@ pub enum ProcessGroup {
         pgid: i32,
         // Capture failure alone does not impose a stop deadline.
         confirm_by: Option<Instant>,
+        retry_on_exit: bool,
     },
     Revoked {
         stopping: bool,

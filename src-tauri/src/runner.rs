@@ -340,17 +340,17 @@ enum StopRequest {
     },
     Kill {
         confirm_by: Option<Instant>,
-        scope: SignalScope,
+        cause: KillCause,
     },
 }
 
-enum SignalScope {
-    GroupOnly,
-    GroupAndForeground,
+enum KillCause {
+    Capture,
+    StopGrace,
+    ExitGrace,
 }
 
-/// Under the state lock, commit the signal attempt before making it. Neither
-/// a competing stop request nor a failed syscall restarts the transition.
+/// Resolve signal ownership and record the attempt under the state lock.
 fn apply_stop(process: &mut ActiveInvocation, request: StopRequest) -> bool {
     if let StopRequest::Interrupt { since } = request
         && let ProcessGroup::KillRequested {
@@ -361,29 +361,48 @@ fn apply_stop(process: &mut ActiveInvocation, request: StopRequest) -> bool {
         *confirm_by = Some(since + STOP_CONFIRM);
         return true;
     }
-    let (pgid, group, signal, scope) = match (&process.group, request) {
-        (&ProcessGroup::Running(pgid), StopRequest::Interrupt { since }) => (
-            pgid,
-            ProcessGroup::Interrupting { pgid, since },
-            Signal::INT,
-            SignalScope::GroupAndForeground,
-        ),
+    match (&process.group, request) {
+        (&ProcessGroup::Running(pgid), StopRequest::Interrupt { since }) => {
+            send_stop_signal(process, pgid, Signal::INT, true);
+            process.group = ProcessGroup::Interrupting { pgid, since };
+        }
         (
             &ProcessGroup::Running(pgid) | &ProcessGroup::Interrupting { pgid, .. },
-            StopRequest::Kill { confirm_by, scope },
-        ) => (
-            pgid,
-            ProcessGroup::KillRequested { pgid, confirm_by },
-            Signal::KILL,
-            scope,
-        ),
+            StopRequest::Kill { confirm_by, cause },
+        ) => request_kill(process, pgid, confirm_by, cause),
+        (
+            &ProcessGroup::KillRequested {
+                pgid,
+                retry_on_exit: true,
+                ..
+            },
+            StopRequest::Kill {
+                confirm_by,
+                cause: KillCause::ExitGrace,
+            },
+        ) => request_kill(process, pgid, confirm_by, KillCause::ExitGrace),
         _ => return false,
-    };
-    process.group = group;
-    if let Err(error) = signal_process(process, pgid, signal, scope) {
-        log::warn!("{signal:?} to invocation group failed: {error}");
     }
     true
+}
+
+fn request_kill(
+    process: &mut ActiveInvocation,
+    pgid: i32,
+    confirm_by: Option<Instant>,
+    cause: KillCause,
+) {
+    let accepted = send_stop_signal(
+        process,
+        pgid,
+        Signal::KILL,
+        !matches!(cause, KillCause::Capture),
+    );
+    process.group = ProcessGroup::KillRequested {
+        pgid,
+        confirm_by,
+        retry_on_exit: !accepted && !matches!(cause, KillCause::ExitGrace),
+    };
 }
 
 fn wait(core: &Core, id: &str, poll: impl FnMut() -> io::Result<Observation>) -> io::Result<i32> {
@@ -442,16 +461,16 @@ fn observe_process(
         let now = Instant::now();
         let kill = match process.group {
             ProcessGroup::Interrupting { since, .. } if now >= since + grace => {
-                Some((Some(now + confirm), SignalScope::GroupAndForeground))
+                Some((Some(now + confirm), KillCause::StopGrace))
             }
             ProcessGroup::Interrupting { .. } if capture_failed => {
-                Some((Some(now + confirm), SignalScope::GroupOnly))
+                Some((Some(now + confirm), KillCause::Capture))
             }
-            _ if capture_failed => Some((None, SignalScope::GroupOnly)),
+            _ if capture_failed => Some((None, KillCause::Capture)),
             _ => None,
         };
-        if let Some((confirm_by, scope)) = kill {
-            apply_stop(process, StopRequest::Kill { confirm_by, scope });
+        if let Some((confirm_by, cause)) = kill {
+            apply_stop(process, StopRequest::Kill { confirm_by, cause });
         }
         let timed_out = match process.group {
             ProcessGroup::KillRequested { confirm_by, .. } => {
@@ -524,7 +543,7 @@ pub fn exit_stop(core: &Core) {
             &mut invocation.process,
             StopRequest::Kill {
                 confirm_by: Some(finish_at),
-                scope: SignalScope::GroupAndForeground,
+                cause: KillCause::ExitGrace,
             },
         );
     }
@@ -567,13 +586,13 @@ pub(crate) fn signal_group(pgid: i32, signal: Signal) -> io::Result<()> {
 
 /// An explicit stop also signals the terminal job; capture failure only
 /// signals the owned group.
-fn signal_process(
+fn send_stop_signal(
     process: &ActiveInvocation,
     pgid: i32,
     signal: Signal,
-    scope: SignalScope,
-) -> io::Result<()> {
-    if matches!(scope, SignalScope::GroupAndForeground)
+    include_foreground: bool,
+) -> bool {
+    if include_foreground
         && let Some(foreground) = process
             .terminal
             .as_ref()
@@ -583,6 +602,8 @@ fn signal_process(
         let _ = signal_group(foreground, signal);
     }
     signal_group(pgid, signal)
+        .inspect_err(|error| log::warn!("{signal:?} to invocation group failed: {error}"))
+        .is_ok()
 }
 
 #[cfg(test)]
@@ -870,7 +891,7 @@ mod tests {
     }
 
     #[test]
-    fn a_kill_attempt_cannot_be_restarted_even_when_signalling_fails() {
+    fn another_worker_signal_cannot_restart_a_failed_kill() {
         let core = Core::new();
         let ws = Path::new(WS);
         hold_process(&core, ws, "invocation", Some(1)); // Invalid group: signalling fails.
@@ -881,14 +902,14 @@ mod tests {
             process,
             StopRequest::Kill {
                 confirm_by: Some(first),
-                scope: SignalScope::GroupAndForeground,
+                cause: KillCause::StopGrace,
             },
         ));
         assert!(!apply_stop(
             process,
             StopRequest::Kill {
                 confirm_by: Some(first + STOP_CONFIRM),
-                scope: SignalScope::GroupAndForeground,
+                cause: KillCause::StopGrace,
             },
         ));
         drop(st);
@@ -1937,6 +1958,19 @@ mod tests {
         }
         let guards: Vec<_> = children.iter().map(|(_, pgid)| GroupGuard(*pgid)).collect();
 
+        // Model a failed worker KILL while retaining a real child for the exit retry.
+        core.state
+            .lock()
+            .unwrap()
+            .invocations
+            .get_mut("a")
+            .unwrap()
+            .process
+            .group = ProcessGroup::KillRequested {
+            pgid: children[0].1,
+            confirm_by: None,
+            retry_on_exit: true,
+        };
         let started = Instant::now();
         exit_stop(&core);
         // The SIGINTs did not end them, so the SIGKILLs came after the grace:
@@ -1950,7 +1984,10 @@ mod tests {
                 .load(Ordering::Relaxed)
         );
         for (child, pgid) in &mut children {
-            let status = child.wait().unwrap();
+            let status = child
+                .try_wait()
+                .unwrap()
+                .expect("exit did not kill the child");
             assert!(!status.success(), "unexpected status: {status}");
             assert_group_dead(*pgid);
         }

@@ -1,7 +1,8 @@
 ---------------------------- MODULE Invocation ----------------------------
 \* One receiver and one reusable invocation slot with a functioning worker.
 \* A worker can still own output after signal ownership is revoked.
-\* Workspace authorization and actual signal delivery are outside this model.
+\* Assumes accepted syscalls; exit's failed-syscall retry and per-slot
+\* authorization are covered separately by ShutdownJoin.
 VARIABLES receiver, shutdown, process, signalled, killAttempts
 vars == <<receiver, shutdown, process, signalled, killAttempts>>
 Killable == {"running", "interrupt"}
