@@ -146,7 +146,7 @@ function offWindowRecord(id = OFF_WINDOW_ID): InvocationRecord {
 function targetDetail(label: string): TargetDetail {
   const target = SNAPSHOT.targets.find((item) => item.label === label);
   assert.ok(target);
-  return { target, edges: [], files: [], status: "ok" };
+  return { target, edges: [], files: [], attributeDocs: {}, status: "ok" };
 }
 
 const CONFIGURED: ConfiguredTarget = {
@@ -1335,6 +1335,7 @@ test("scope change invalidates stale target results and readers name the workspa
     target: SNAPSHOT.targets[0],
     edges: [],
     files: [],
+    attributeDocs: {},
     status: "ok",
   } satisfies TargetDetail);
   await settle();

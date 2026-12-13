@@ -76,6 +76,7 @@ test("isTestRule covers test rules and test suites only", () => {
 
 test("forward attributes retain target and file inputs under their original names", () => {
   const detail: TargetDetail = {
+    attributeDocs: {},
     target: {
       label: "//app:generated",
       pkg: "app",

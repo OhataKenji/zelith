@@ -498,6 +498,15 @@ export function installPreview() {
         target: selected,
         edges: capture.edges.filter((edge) => edge.from === label || edge.to === label),
         files: capture.files.filter((file) => file.owner === label),
+        // Sample docs for the preview's Python libraries.
+        attributeDocs:
+          selected.ruleClass === "py_library"
+            ? {
+                srcs: "Python source files that make up this library.",
+                data: "Files available to the library at runtime.",
+                deps: "Libraries imported by these Python sources.",
+              }
+            : {},
         status: "ok",
       });
     },

@@ -30,7 +30,13 @@ const INDEX: TargetIndex = {
   meta: { fetchedAt: 1, status: "ok" },
   targets: [PARSER, HELPER],
 };
-const DETAIL: TargetDetail = { target: PARSER, edges: [], files: [], status: "ok" };
+const DETAIL: TargetDetail = {
+  target: PARSER,
+  edges: [],
+  files: [],
+  attributeDocs: {},
+  status: "ok",
+};
 const CONFIGURED: ConfiguredTarget = {
   configuration: { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef0123" },
   outputs: {
@@ -155,6 +161,27 @@ test("TargetView renders target details", async (t) => {
       },
     });
     assert.ok(withOuts.includes("libparser.jar"));
+  });
+
+  await t.test("Definition places Bazel's plain text under the matching attribute", () => {
+    const html = view({
+      detail: {
+        ...DETAIL,
+        files: [{ owner: PARSER.label, path: "app/lib/Parser.java", role: "srcs" }],
+        attributeDocs: {
+          srcs: "Use <filename>.\n  Keep indentation.",
+          data: "Runtime files.",
+          outs: "Not a declared attribute.",
+        },
+      },
+    });
+    assert.match(
+      html,
+      /<dt>srcs<\/dt>\s*<dd>.*?Parser\.java.*?<details class="attribute-doc dim">\s*<summary>Use &lt;filename>\.<\/summary>\n  Keep indentation\.<\/details>/s,
+    );
+    assert.match(html, /<div class="attribute-doc dim">Runtime files\.<\/div>/);
+    assert.doesNotMatch(html, /Not a declared attribute/);
+    assert.doesNotMatch(view(), /attribute-doc/);
   });
 
   await t.test("the shared flags bar shows Default or the applied flags", () => {
@@ -364,7 +391,7 @@ test("TargetView renders target details", async (t) => {
       location: null,
     }));
     const MANY: TargetDetail = {
-      target: PARSER,
+      ...DETAIL,
       edges: Array.from({ length: 14 }, (_, i) => ({
         from: PARSER.label,
         to: `//dep:lib${String(i).padStart(2, "0")}`,
@@ -375,7 +402,6 @@ test("TargetView renders target details", async (t) => {
         owner: PARSER.label,
         role: "srcs",
       })),
-      status: "ok",
     };
     const manyHtml = render(TargetView, {
       props: {

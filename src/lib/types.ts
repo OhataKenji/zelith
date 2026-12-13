@@ -66,11 +66,12 @@ export interface TargetIndex {
   targets: Target[];
 }
 
-/** Relationships loaded only after a target is selected. */
+/** Relationships and rule attribute docs loaded only after selecting a target. */
 export interface TargetDetail {
   target: Target;
   edges: Edge[];
   files: FileEntry[];
+  attributeDocs: Partial<Record<string, string>>;
   status: "ok" | "partial";
 }
 

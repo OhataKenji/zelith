@@ -11,6 +11,7 @@ use crate::protocol::query as proto;
 use crate::protocol::query::attribute::Discriminator as AttributeType;
 use crate::protocol::query::target::Discriminator as TargetType;
 use prost::Message;
+use std::collections::BTreeMap;
 use std::io::Read;
 
 /// One `Rule` message as decoded from the query stream.
@@ -27,6 +28,7 @@ pub struct RawRule {
     pub label_attrs: Vec<(String, String)>,
     /// `rule_output` values: declared outputs of the rule.
     pub outputs: Vec<String>,
+    pub attribute_docs: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Default)]
@@ -101,6 +103,13 @@ fn parse_rule(rule: proto::Rule) -> Result<RawRule, String> {
         location: rule.location.as_deref().and_then(parse_location),
         label_attrs,
         outputs: rule.rule_output,
+        attribute_docs: rule
+            .rule_class_info
+            .into_iter()
+            .flat_map(|info| info.attribute)
+            .filter(|attr| !attr.doc_string.trim().is_empty())
+            .map(|attr| (attr.name, attr.doc_string))
+            .collect(),
     })
 }
 
@@ -180,6 +189,33 @@ mod tests {
             r#type: kind as i32,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn keeps_nonblank_attribute_docs_verbatim_on_the_selected_rule() {
+        use crate::protocol::generated::stardoc_output::{AttributeInfo, RuleInfo};
+
+        let mut selected = rule("//app:chosen");
+        let text = "Use <filename>.\n  Keep this line.";
+        selected.rule_class_info = Some(RuleInfo {
+            attribute: [("srcs", text), ("deps", "  ")]
+                .into_iter()
+                .map(|(name, doc)| AttributeInfo {
+                    name: name.into(),
+                    doc_string: doc.into(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+        let query = parse_query(&wrap_rule(selected)[..]).unwrap();
+        let detail =
+            crate::snapshot::select_detail(query, crate::snapshot::Status::Ok, "//app:chosen")
+                .unwrap();
+        assert_eq!(
+            detail.attribute_docs,
+            BTreeMap::from([("srcs".into(), text.into())])
+        );
     }
 
     #[test]

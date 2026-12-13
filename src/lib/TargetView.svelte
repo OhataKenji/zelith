@@ -250,6 +250,7 @@
       <h2 class="attributes-head">Attributes</h2>
       <dl class="relations">
         {#each rel.attributes as attribute (attribute.name)}
+          {@const doc = detail.attributeDocs[attribute.name]}
           <dt>{attribute.name}</dt>
           <dd>
             {#if attribute.labels.length}
@@ -260,6 +261,16 @@
             {/if}
             {#if !attribute.labels.length && !attribute.files.length}
               <span class="dim">None</span>
+            {/if}
+            {#if typeof doc === "string"}
+              {@const first = doc.match(/^.*?(?:[.!?](?=\s+\S)|[。！？](?=\s*\S))/s)?.[0]}
+              {#if first}
+                <details class="attribute-doc dim">
+                  <summary>{first}</summary>{doc.slice(first.length)}
+                </details>
+              {:else}
+                <div class="attribute-doc dim">{doc}</div>
+              {/if}
             {/if}
           </dd>
         {/each}
