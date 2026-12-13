@@ -356,28 +356,18 @@ export function createSession(
     promise: Promise.resolve(),
     unlistens: [],
   };
-  // A superseded reader can still hold Bazel's lock, even after A → B → A.
-  // Track process lifetimes by canonical path, separately from UI ownership.
-  const targetReads = new Map<string, Promise<void>>();
-  const infoReads = new Map<string, Promise<void>>();
+  const bazelWork = new Map<string, Promise<unknown>>();
 
-  async function dispatchStart(
-    workspace: string,
-    cmd: BazelCommand,
-    pattern: string,
-    args: string,
-  ) {
-    // Recheck after each wait: a reload may have started in the meantime.
-    while (targetReads.has(workspace) || infoReads.has(workspace)) {
-      await Promise.allSettled([targetReads.get(workspace), infoReads.get(workspace)]);
-    }
-    if (disposed) return;
-    return transport.invoke<{ id: string; state: AppState }>(COMMANDS.startInvocation, {
-      workspace,
-      cmd,
-      pattern,
-      arguments: args,
-    });
+  function enqueueBazel<T>(path: string, operation: () => Promise<T>): Promise<T> {
+    const work = (bazelWork.get(path) ?? Promise.resolve())
+      .then(operation, operation)
+      .finally(() => {
+        if (bazelWork.get(path) !== work) return;
+        bazelWork.delete(path);
+        if (state.workspace?.path === path) loadTarget();
+      });
+    bazelWork.set(path, work);
+    return work;
   }
 
   function publish() {
@@ -443,26 +433,12 @@ export function createSession(
     );
   }
 
-  /** A path has one target read at a time, even if its view is replaced. */
-  function runTargetRead(path: string, operation: () => Promise<void>) {
-    // Reserve the path before a reader publishes or invokes Bazel.
-    targetReads.set(
-      path,
-      Promise.resolve()
-        .then(operation)
-        .finally(() => {
-          targetReads.delete(path);
-          if (state.workspace?.path === path) loadTarget();
-        }),
-    );
-  }
-
   function loadTarget() {
     const ws = state.workspace;
-    if (disposed || !ws || targetReads.has(ws.path)) return;
+    if (disposed || !ws || bazelWork.has(ws.path)) return;
     const refresh = ws.refresh;
     if (refresh) {
-      runTargetRead(ws.path, () => fetchSnapshot(ws, refresh));
+      void enqueueBazel(ws.path, () => fetchSnapshot(ws, refresh));
       return;
     }
     const target = ws.target;
@@ -484,7 +460,7 @@ export function createSession(
     const args = { workspace: ws.path, label: selection.label };
     const current = () => !disposed && state.workspace === ws && ws.target === target;
     if (detail === "empty") {
-      runTargetRead(ws.path, () =>
+      void enqueueBazel(ws.path, () =>
         read(
           target.detail,
           async () => {
@@ -498,7 +474,7 @@ export function createSession(
         ),
       );
     } else {
-      runTargetRead(ws.path, () => readPhase(ws, target, args, current));
+      void enqueueBazel(ws.path, () => readPhase(ws, target, args, current));
     }
   }
 
@@ -754,15 +730,16 @@ export function createSession(
     const ws = state.workspace;
     if (disposed || !ws || !state.core?.bazel || !wsEntry(state.core, ws.path)) return;
     const current = () => !disposed && state.workspace === ws;
-    const work = read(
+    void read(
       ws.info,
-      () => transport.invoke<WorkspaceInfo>(COMMANDS.getWorkspaceInfo, { workspace: ws.path }),
+      () =>
+        enqueueBazel(ws.path, () =>
+          current()
+            ? transport.invoke<WorkspaceInfo>(COMMANDS.getWorkspaceInfo, { workspace: ws.path })
+            : Promise.reject(new Error("Workspace changed")),
+        ),
       current,
     );
-    const idle = Promise.allSettled([infoReads.get(ws.path), work]).then(() => {
-      if (infoReads.get(ws.path) === idle) infoReads.delete(ws.path);
-    });
-    infoReads.set(ws.path, idle);
   }
 
   function selectWorkspace(path: string) {
@@ -980,24 +957,29 @@ export function createSession(
     publish();
   }
 
-  async function start(cmd: BazelCommand, pattern: string, argumentsText: string) {
+  function start(cmd: BazelCommand, pattern: string, argumentsText: string) {
     const ws = state.workspace;
     if (disposed || !ws || !canSend(sessionView(state), pattern)) return;
     const token = {};
     state.startFeedback = token;
     state.error = null;
-    publish();
-    try {
-      const result = await dispatchStart(ws.path, cmd, pattern, argumentsText);
-      if (!result) return;
-      applyState(result.state);
-      if (state.startFeedback === token) openInvocation(result.id, cmd);
-    } catch (error) {
+    void enqueueBazel(ws.path, async () => {
       if (disposed) return;
-      if (state.startFeedback === token) state.startFeedback = null;
-      state.error = `Could not start bazel ${cmd} ${pattern} in ${ws.path}: ${String(error)}`;
-      publish();
-    }
+      try {
+        const result = await transport.invoke<{ id: string; state: AppState }>(
+          COMMANDS.startInvocation,
+          { workspace: ws.path, cmd, pattern, arguments: argumentsText },
+        );
+        applyState(result.state);
+        if (state.startFeedback === token) openInvocation(result.id, cmd);
+      } catch (error) {
+        if (disposed) return;
+        if (state.startFeedback === token) state.startFeedback = null;
+        state.error = `Could not start bazel ${cmd} ${pattern} in ${ws.path}: ${String(error)}`;
+        publish();
+      }
+    });
+    publish();
   }
 
   async function stop(id: string) {
@@ -1132,7 +1114,7 @@ export function createSession(
     init,
     dispose,
     start: (cmd: BazelCommand, pattern: string, argumentsText = "") =>
-      void start(cmd, pattern, argumentsText),
+      start(cmd, pattern, argumentsText),
     stop: (id: string) => void stop(id),
     openWorkspace,
     loadWorkspaceInfo,

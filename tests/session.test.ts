@@ -510,12 +510,13 @@ test("returning to A waits for its abandoned discovery but not B's", async () =>
   assert.equal(requestCount(h, "start_invocation"), 0);
   original.reply.resolve({ snapshot: null, error: null });
   await settle();
+  assert.equal(requestCount(h, "refresh"), 2);
+  const start = pendingRequest(h, "start_invocation");
+  assert.equal(start.args?.workspace, WS);
+  start.reply.resolve({ id: "a-inv", state: READY });
+  await settle();
   assert.equal(requestCount(h, "refresh"), 3);
   assert.equal(lastPendingRequest(h, "refresh").args?.workspace, WS);
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  await loadSnapshot(h);
-  assert.equal(requestCount(h, "start_invocation"), 1);
-  assert.equal(pendingRequest(h, "start_invocation").args?.workspace, WS);
 });
 
 test("navigation keeps an accepted start but drops its reply's routing", async () => {
@@ -590,7 +591,27 @@ test("starts wait for workspace info but not an existing user build in that work
   assert.deepEqual(h.view.core?.invocations, [running]);
 });
 
-test("a reload's follow-up target read finishes before the queued start", async () => {
+test("a queued Build runs before a later reload and releases it on rejection", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
+  await settle();
+  h.session.start("build", "//app:first");
+  h.session.refresh();
+  await settle();
+  assert.equal(requestCount(h, "refresh"), 1);
+  assert.equal(requestCount(h, "start_invocation"), 0);
+  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+  assert.equal(requestCount(h, "refresh"), 1);
+  pendingRequest(h, "start_invocation").reply.reject(new Error("spawn failed"));
+  await settle();
+  assert.equal(requestCount(h, "refresh"), 2);
+  assert.match(h.view.error ?? "", /spawn failed/);
+});
+
+test("the list's follow-up detail cannot overtake a queued Test", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -599,13 +620,12 @@ test("a reload's follow-up target read finishes before the queued start", async 
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
   h.session.refresh();
-  h.session.start("build", "//app:first");
+  h.session.start("test", "//app:first");
   await loadSnapshot(h);
-  assert.equal(requestCount(h, "get_target_detail"), 2);
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  assert.equal(requestCount(h, "get_target_detail"), 1);
+  pendingRequest(h, "start_invocation").reply.resolve({ id: "a-inv", state: READY });
   await settle();
-  assert.equal(requestCount(h, "start_invocation"), 1);
+  assert.equal(requestCount(h, "get_target_detail"), 2);
 });
 
 test("opening B succeeds while A runs; B requests name B and A stays in core", async () => {
@@ -833,11 +853,10 @@ test("the start reply navigates; the app-state event supplies the owned entry", 
     "//:app",
     `--config=dev --define='message=hello world' -- "two words" '$HOME; echo'`,
   );
-  // With discovery drained, dispatch precedes any later refresh synchronously.
-  const start = pendingRequest(h, "start_invocation");
   h.session.refresh();
   await settle();
-  assert.ok(h.pending.indexOf(start) < h.pending.indexOf(lastPendingRequest(h, "refresh")));
+  assert.equal(requestCount(h, "refresh"), 1);
+  const start = pendingRequest(h, "start_invocation");
   assert.deepEqual(start.args, {
     workspace: WS,
     cmd: "run",
@@ -847,6 +866,7 @@ test("the start reply navigates; the app-state event supplies the owned entry", 
   const launched = owned("a-inv", WS, { cmd: "run" });
   start.reply.resolve({ id: "a-inv", state: READY });
   await settle();
+  assert.equal(requestCount(h, "refresh"), 2);
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, "a-inv");
   // The reply alone carries no core entry.
