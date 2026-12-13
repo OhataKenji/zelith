@@ -493,7 +493,7 @@ export function installPreview() {
       const selected = capture.targets.find((item) => item.label === label);
       if (!selected) throw new Error("Target not found");
       const attributes: TargetDetail["attributes"] = Object.create(null);
-      const row = (name: string) => (attributes[name] ??= { labels: [], files: [] });
+      const row = (name: string) => (attributes[name] ??= { labels: [], files: [], doc: null });
       for (const { attr, to } of capture.edges.filter((edge) => edge.from === label)) {
         row(attr).labels.push(to);
       }
@@ -501,6 +501,11 @@ export function installPreview() {
       for (const { role, path } of capture.files.filter((file) => file.owner === label)) {
         if (role === "out") outputs.push(path);
         else row(role).files.push(path);
+      }
+      if (selected.ruleClass === "py_library") {
+        row("srcs").doc = "Python source files that make up this library.";
+        row("data").doc = "Files available to the library at runtime.";
+        row("deps").doc = "Libraries imported by these Python sources.";
       }
       return { target: structuredClone(selected), attributes, outputs, status: "ok" };
     },
