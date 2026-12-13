@@ -1829,8 +1829,11 @@ test("rapid target selection queues the newest target without concurrent detail 
   await settle();
   // The newest selection waits; no second detail call runs concurrently.
   assert.equal(requestCount(h, "get_target_detail"), 1);
-  first.reply.resolve(targetDetail("//app:first"));
+  const stale = targetDetail("//app:first");
+  stale.attributes.srcs = { files: [], labels: [], doc: "Stale docs" };
+  first.reply.resolve(stale);
   await settle();
+  assert.equal(h.view.targetDetail, null);
   // The stale detail never launches phase reads for the old context.
   assert.equal(phaseRequests(h, "configured").length, 0);
   assert.equal(phaseRequests(h, "actions").length, 0);
@@ -1842,7 +1845,8 @@ test("rapid target selection queues the newest target without concurrent detail 
   // configured/actions read runs until its tab activates.
   assert.equal(phaseRequests(h, "configured").length, 0);
   assert.equal(phaseRequests(h, "actions").length, 0);
-  assert.equal(h.view.targetDetail?.target.label, "//app:first");
+  assert.deepEqual(h.view.targetDetail, targetDetail("//app:first"));
+  assert.equal(requestCount(h, "get_target_detail"), 2);
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
 });
 

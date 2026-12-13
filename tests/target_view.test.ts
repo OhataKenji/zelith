@@ -162,6 +162,28 @@ test("TargetView renders target details", async (t) => {
     assert.ok(withOuts.includes("libparser.jar"));
   });
 
+  await t.test("Definition places Bazel's plain text under the matching attribute", () => {
+    const html = view({
+      detail: {
+        ...DETAIL,
+        attributes: {
+          srcs: {
+            labels: [],
+            files: ["app/lib/Parser.java"],
+            doc: "Use <filename>.\n  Keep indentation.",
+          },
+          data: { labels: [], files: [], doc: "Runtime files." },
+        },
+      },
+    });
+    assert.match(
+      html,
+      /<dt>srcs<\/dt>\s*<dd>.*?Parser\.java.*?<details class="attribute-doc dim">\s*<summary>Use &lt;filename>\.<\/summary>\n  Keep indentation\.<\/details>/s,
+    );
+    assert.match(html, /<div class="attribute-doc dim">Runtime files\.<\/div>/);
+    assert.doesNotMatch(view(), /attribute-doc/);
+  });
+
   await t.test("the shared flags bar shows Default or the applied flags", () => {
     const plain = view({ tab: "actions" });
     assert.match(plain, /Config:/);
@@ -371,9 +393,10 @@ test("TargetView renders target details", async (t) => {
     const MANY: TargetDetail = {
       ...DETAIL,
       attributes: {
-        attrdeps: { labels: deps.map((dep) => dep.label), files: [] },
+        attrdeps: { labels: deps.map((dep) => dep.label), files: [], doc: null },
         srcs: {
           labels: [],
+          doc: null,
           files: Array.from(
             { length: 18 },
             (_, i) => `app/lib/file${String(i).padStart(2, "0")}.ts`,

@@ -49,6 +49,7 @@ jobs:
               - '**'
               - '!docs/**'
               - '!src/**'
+              - '!tests/**'
               - '!public/**'
               - '!index.html'
               - '!package.json'

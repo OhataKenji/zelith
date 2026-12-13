@@ -412,6 +412,17 @@ details[open] > .action-summary .action-mnemonic::before {
   color: var(--primary);
 }
 
+.attribute-doc {
+  margin-top: 4px;
+  font: 12px/1.5 var(--font-sans);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.attribute-doc summary {
+  cursor: pointer;
+}
+
 .attributes-head {
   padding: 20px 0 12px;
   margin: 0;

@@ -48,7 +48,7 @@
     ontab: (tab: TargetTab) => void;
     onapply: (flags: string) => void;
   } = $props();
-  const empty = { labels: [], files: [] };
+  const empty = { labels: [], files: [], doc: null };
   const attributes: TargetDetail["attributes"] = $derived({
     srcs: empty,
     data: empty,
@@ -255,6 +255,7 @@
       <h2 class="attributes-head">Attributes</h2>
       <dl class="relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
+          {@const doc = attr.doc}
           <dt>{name}</dt>
           <dd>
             {#if attr.labels.length}
@@ -264,6 +265,16 @@
               {@render files(attr.files, `${name}-files`, target.pkg)}
             {:else if !attr.labels.length}
               <span class="dim">None</span>
+            {/if}
+            {#if doc}
+              {@const first = doc.match(/^.*?(?:[.!?](?=\s+\S)|[。！？](?=\s*\S))/s)?.[0]}
+              {#if first}
+                <details class="attribute-doc dim">
+                  <summary>{first}</summary>{doc.slice(first.length)}
+                </details>
+              {:else}
+                <div class="attribute-doc dim">{doc}</div>
+              {/if}
             {/if}
           </dd>
         {/each}
