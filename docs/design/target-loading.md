@@ -16,6 +16,8 @@ UI へ渡すのは選択 target の詳細だけであり、query 結果全体は
 一覧の先頭 target を自動選択しないため、クリック前に詳細 query は走らない。
 
 両 query は build、test、run、Query Editor と同じ Bazel の排他枠を使う。
+同じ workspace で Zelith が起動した Build/Test/Run があり、Bazel がロック競合で読み取りを拒否したときだけ、短く待って最新の要求を再開する。
+Run が起動先プログラムへ移った後は、そのプログラムの終了を待たずに取得できる。
 詳細取得中に別の target を選んだ場合、UI は最後の選択だけを待機させる。
 workspace、Scope、一覧の世代、選択 target が変わった後に届いた詳細は表示しない。
 

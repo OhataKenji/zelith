@@ -26,26 +26,21 @@ Dispatch(j) == /\ live /\ launch[j] = "waiting" /\ ~Busy(target[j])
                /\ ~Sending(target[j])
                /\ launch' = [launch EXCEPT ![j] = "sent"]
                /\ UNCHANGED <<reads, workspace, live, target, feedback, detached, focus>>
-Reply(j,ok,owned) ==
-    /\ launch[j] = "sent" /\ (owned => ok)
-    /\ launch' = [launch EXCEPT ![j] = IF owned THEN "owned" ELSE "idle"]
-    /\ feedback' = IF feedback = j THEN "none" ELSE feedback
-    /\ focus' = IF live /\ ok /\ feedback = j THEN j ELSE focus
-    /\ UNCHANGED <<reads, workspace, live, target, detached>>
-ReleaseLaunch(j) == /\ launch[j] = "owned" /\ launch' = [launch EXCEPT ![j] = "idle"]
-                    /\ UNCHANGED <<reads, workspace, live, target, feedback, detached, focus>>
+Reply(j,ok) == /\ launch[j] = "sent" /\ launch' = [launch EXCEPT ![j] = "idle"]
+               /\ feedback' = IF feedback = j THEN "none" ELSE feedback
+               /\ focus' = IF live /\ ok /\ feedback = j THEN j ELSE focus
+               /\ UNCHANGED <<reads, workspace, live, target, detached>>
 Dispose == /\ live /\ live' = FALSE /\ feedback' = "none" /\ detached' = Outstanding
            /\ launch' = [j \in Jobs |-> IF launch[j] = "waiting" THEN "idle" ELSE launch[j]]
            /\ UNCHANGED <<reads, workspace, target, focus>>
 Quiet == /\ ~live /\ Outstanding = {} /\ ~(\E p \in Paths : Busy(p)) /\ UNCHANGED vars
-ReadAny == \E s \in Slots : Read(s)
-FinishStart(j) == \E ok, owned \in BOOLEAN : Reply(j,ok,owned)
-Next == ReadAny \/ (\E s \in Slots : FinishRead(s))
-        \/ (\E j \in Jobs : Submit(j) \/ Dispatch(j) \/ FinishStart(j) \/ ReleaseLaunch(j))
+Next == (\E s \in Slots : Read(s) \/ FinishRead(s))
+        \/ (\E j \in Jobs : Submit(j) \/ Dispatch(j) \/ Reply(j,TRUE) \/ Reply(j,FALSE))
         \/ Navigate \/ Dispose \/ Quiet
-Spec == Init /\ [][Next]_vars /\ WF_vars(ReadAny)
+FinishLaunch(j) == Reply(j,TRUE) \/ Reply(j,FALSE)
+Spec == Init /\ [][Next]_vars
         /\ \A s \in Slots : WF_vars(FinishRead(s))
-        /\ \A j \in Jobs : SF_vars(Dispatch(j)) /\ WF_vars(FinishStart(j))
+        /\ \A j \in Jobs : SF_vars(Dispatch(j)) /\ WF_vars(FinishLaunch(j))
 SafeDispatch == [][\A j \in Jobs : (launch[j] = "waiting" /\ launch'[j] = "sent")
                     => live /\ ~Busy(target[j]) /\ ~Sending(target[j])]_vars
 NoOvertake == [][\A s \in Slots : (reads[s] = "free" /\ reads'[s] # "free")
@@ -54,7 +49,4 @@ SafeFocus == [][focus' # focus /\ focus' \in Jobs
                 => live /\ focus' \notin detached /\ target[focus'] = workspace]_vars
 \* Strong fairness abstracts FIFO among submitted starts on the same path.
 Unblocked == \A j \in Jobs : (launch[j] = "waiting") ~> (launch[j] # "waiting")
-\* ReadAny represents a persistent demand. An owned launch need not finish,
-\* but once the current path stays unreserved it cannot stay unread.
-ReadsResume == \A p \in Paths : ~<>[](live /\ workspace = p /\ ~Reserved(p) /\ ~Busy(p))
 =============================================================================

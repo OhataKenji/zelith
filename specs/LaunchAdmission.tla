@@ -28,16 +28,11 @@ Decide(j) == /\ launch[j] = "sent" /\ decision = "none"
              /\ ((Core!Start /\ decision' = "accept") \/
                  (UNCHANGED coreVars /\ decision' = "reject"))
              /\ UNCHANGED <<uiVars, observedReady>>
-Deliver(j) == /\ decision # "none"
-              /\ UI!Reply(j, decision = "accept", process # "absent")
+Deliver(j) == /\ decision # "none" /\ UI!Reply(j, decision = "accept")
               /\ decision' = "none" /\ UNCHANGED <<coreVars, observedReady>>
-ObserveRelease(j) == /\ process = "absent" /\ UI!ReleaseLaunch(j)
-                     /\ UNCHANGED <<coreVars, decision, observedReady>>
-Next == Client \/ Server \/ Observe \/ (\E j \in Jobs : Decide(j) \/ Deliver(j) \/ ObserveRelease(j))
+Next == Client \/ Server \/ Observe \/ (\E j \in Jobs : Decide(j) \/ Deliver(j))
 Spec == Init /\ [][Next]_vars
 AcceptedByLiveReceiver == [][decision # "accept" /\ decision' = "accept" =>
                              receiver \in Core!Listening /\ ~shutdown /\ process' = "running"]_vars
 RejectedCannotFocus == [][decision = "reject" /\ decision' = "none" => focus' = focus]_vars
-ReadOutsideNativeLaunch == [][\A s \in Slots, j \in Jobs :
-    (reads[s] = "free" /\ reads'[s] = target[j]) => process = "absent"]_vars
 =============================================================================

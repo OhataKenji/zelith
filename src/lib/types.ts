@@ -137,6 +137,7 @@ export type TargetReadStep = "configuration" | "transitions" | "outputs" | "acti
 export interface IngestError {
   exitCode: number | null;
   summary: string;
+  lockBusy: boolean;
 }
 
 /** Target patterns included in discovery. */

@@ -119,7 +119,7 @@ async fn get_target_detail(
     core: State<'_, Arc<Core>>,
     workspace: String,
     label: String,
-) -> Result<snapshot::TargetDetail, String> {
+) -> Result<snapshot::TargetDetail, ingest::IngestError> {
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
@@ -131,7 +131,7 @@ async fn get_target_detail(
         Ok(result) => result,
         Err(_) => {
             emit_core.emit(&emit_app);
-            Err("target detail worker failed".to_string())
+            Err("target detail worker failed".to_string().into())
         }
     }
 }
@@ -148,7 +148,7 @@ async fn read_target(
     label: String,
     flags: String,
     step: ingest::TargetRead,
-) -> Result<ingest::TargetReadData, String> {
+) -> Result<ingest::TargetReadData, ingest::IngestError> {
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
@@ -160,7 +160,7 @@ async fn read_target(
         Ok(result) => result,
         Err(_) => {
             emit_core.emit(&emit_app);
-            Err("target read worker failed".to_string())
+            Err("target read worker failed".to_string().into())
         }
     }
 }

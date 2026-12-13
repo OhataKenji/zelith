@@ -517,8 +517,6 @@
                   >
                     Could not load target details: {view.targetDetailError}
                   </Notice>
-                {:else if view.targetReadsDeferred}
-                  <p class="dim">Target details will load after the workspace command finishes.</p>
                 {:else}
                   <p class="dim">Loading target details…</p>
                 {/if}
