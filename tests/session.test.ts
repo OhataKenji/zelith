@@ -2502,16 +2502,18 @@ test("a stop failure surfaces only while its invocation is displayed", async () 
   assert.match(h.view.error ?? "", /stop failed/);
 });
 
-test("returning to History drains an off-page saved publication without an off-page read", async () => {
+test("returning to History refreshes cached detail invalidated while off-page", async () => {
   const h = harness();
   await initReady(h);
   pendingRequest(h, "list_invocations").reply.resolve(history([RECORD]));
   await settle();
   h.session.selectInvocation(RECORD.id);
+  pendingRequest(h, "get_invocation").reply.resolve(PENDING_DETAIL);
   await settle();
+  assert.equal(h.view.detail?.log.status, "pending");
+
   h.session.showPage("targets");
   h.emit("invocations-changed", { id: RECORD.id });
-  pendingRequest(h, "get_invocation").reply.resolve(PENDING_DETAIL);
   await settle();
   lastPendingRequest(h, "list_invocations").reply.resolve(history([COMPLETED_RECORD]));
   await settle();
@@ -2520,7 +2522,8 @@ test("returning to History drains an off-page saved publication without an off-p
   h.session.showPage("history");
   await settle();
   assert.equal(requestCount(h, "get_invocation"), 2);
-  assert.equal(h.view.detail?.record.id, undefined);
+  assert.equal(h.view.detail?.log.status, "pending");
+  assert.equal(h.view.detailLoading, true);
   lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
   await settle();
   assert.equal(h.view.detail?.record.exitCode, 0);
