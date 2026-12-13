@@ -120,14 +120,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # https://v2.tauri.app/start/prerequisites/#linux
-      - name: Set up Rust and Tauri system dependencies
+      - name: Start installing Tauri dependencies and set up Rust
         run: |
-          # rustup installs the pinned toolchain independently of apt.
-          rustc --version &
-          rust_pid=$!
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
-          wait "$rust_pid"
+          # Overlap apt with rustup and cache restoration. Later steps run in a new shell.
+          (
+            trap 'echo "$?" > "$RUNNER_TEMP/tauri-apt.status"' EXIT
+            sudo apt-get update
+            sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+          ) </dev/null > "$RUNNER_TEMP/tauri-apt.log" 2>&1 &
+          rustc --version
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -136,6 +137,16 @@ jobs:
       - name: cargo fmt
         run: cargo fmt --all -- --check
         working-directory: src-tauri
+
+      - name: Wait for Tauri dependencies
+        timeout-minutes: 5
+        run: |
+          until [[ -s "$RUNNER_TEMP/tauri-apt.status" ]]; do sleep 1; done
+          status=$(< "$RUNNER_TEMP/tauri-apt.status")
+          if [[ "$status" != 0 ]]; then
+            cat "$RUNNER_TEMP/tauri-apt.log"
+            exit "$status"
+          fi
 
       - name: cargo clippy
         run: cargo clippy --locked --all-targets -- -D warnings
