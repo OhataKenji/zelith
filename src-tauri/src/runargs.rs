@@ -18,16 +18,27 @@ pub fn parse_arguments(input: &str) -> Result<Vec<String>, String> {
 }
 
 /// Builds the Bazel command line for one invocation (`build`/`test`/`run` or
-/// internal `query`). Only `--noblock_for_lock` (startup lock guard) and
+/// internal `query`). Only the startup lock policy and
 /// `--invocation_id={id}` (live-console/BES correlation) are always placed
 /// before any `--` separator; pass `endpoint = Some(...)` only for internal
 /// queries that must attach Zelith's BES observation flags.
-pub fn argv(cmd: &str, arguments: &[String], endpoint: Option<&str>, id: &str) -> Vec<String> {
+pub fn argv(
+    cmd: &str,
+    arguments: &[String],
+    endpoint: Option<&str>,
+    id: &str,
+    wait_for_lock: bool,
+) -> Vec<String> {
     let split = arguments
         .iter()
         .position(|a| a == "--")
         .unwrap_or(arguments.len());
-    let mut args = vec!["--noblock_for_lock".into(), cmd.into()];
+    let lock = if wait_for_lock {
+        "--block_for_lock"
+    } else {
+        "--noblock_for_lock"
+    };
+    let mut args = vec![lock.into(), cmd.into()];
     args.extend_from_slice(&arguments[..split]);
     if let Some(endpoint) = endpoint {
         args.extend([
@@ -140,7 +151,7 @@ mod tests {
     fn user_argv_adds_only_lock_and_invocation_id_before_separator() {
         let arguments =
             parse_arguments("--invocation_id=app //:app --config dev -- 'two words'").unwrap();
-        let args = argv("run", &arguments, None, "id");
+        let args = argv("run", &arguments, None, "id", false);
         assert_eq!(
             args,
             [
@@ -160,7 +171,13 @@ mod tests {
     #[test]
     fn query_argv_attaches_bes_flags_before_separator() {
         let arguments = parse_arguments("//:app -- 'two words'").unwrap();
-        let args = argv("query", &arguments, Some("grpc://127.0.0.1:12345"), "id");
+        let args = argv(
+            "query",
+            &arguments,
+            Some("grpc://127.0.0.1:12345"),
+            "id",
+            false,
+        );
         assert_eq!(
             args,
             [
@@ -180,7 +197,7 @@ mod tests {
 
     #[test]
     fn profiling_follows_bazel_configuration() {
-        let args = argv("build", &[], None, "id");
+        let args = argv("build", &[], None, "id", false);
         assert!(!args.iter().any(|arg| arg.contains("profile")));
     }
 }

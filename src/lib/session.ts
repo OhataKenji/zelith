@@ -2,7 +2,6 @@ import { COMMANDS } from "./commands.ts";
 import {
   DEFAULT_HISTORY_FILTER,
   filterInvocations,
-  isCoreCommand,
   nextHistorySelection,
   matchesHistoryFilter,
   type HistoryFilter,
@@ -161,21 +160,6 @@ function initialState(page: Page): SessionState {
 function wsEntry(core: AppState | null, path: string | null): WorkspaceState | null {
   if (!core || path === null) return null;
   return core.workspaces.find((entry) => entry.workspace === path) ?? null;
-}
-
-function hasOwnedLaunch(core: AppState | null, path: string) {
-  return core?.invocations.some((run) => run.workspace === path && isCoreCommand(run.cmd)) ?? false;
-}
-
-function isIngestError(error: unknown): error is { summary: string; lockBusy: boolean } {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "summary" in error &&
-    typeof error.summary === "string" &&
-    "lockBusy" in error &&
-    typeof error.lockBusy === "boolean"
-  );
 }
 
 function matchesOwner(record: InvocationRecord, execution: OwnedInvocation): boolean {
@@ -395,26 +379,16 @@ export function createSession(
     slot: Reader<T>,
     operation: () => Promise<T>,
     current: () => boolean,
-    targetPath?: string,
   ): Promise<void> {
     if (disposed || slot.state.phase === "loading" || !current()) return;
     const cached = slot.state.value;
     slot.state = { phase: "loading", value: cached };
     publish();
-    const owned = targetPath !== undefined && hasOwnedLaunch(state.core, targetPath);
     let next: ReadState<T>;
     try {
       next = { phase: "ready", value: await operation() };
     } catch (error) {
-      if (targetPath !== undefined && current() && (await deferTarget(targetPath, error, owned))) {
-        slot.state = cachedState(cached);
-        return;
-      }
-      next = {
-        phase: "failed",
-        value: cached,
-        error: isIngestError(error) ? error.summary : String(error),
-      };
+      next = { phase: "failed", value: cached, error: String(error) };
     }
     if (!current()) {
       slot.state = cachedState(cached);
@@ -422,15 +396,6 @@ export function createSession(
     }
     slot.state = next;
     publish();
-  }
-
-  async function deferTarget(path: string, error: unknown, wasOwned: boolean) {
-    if (!isIngestError(error) || !error.lockBusy) return false;
-    // Run can hand off to a program without leaving the owned invocation list.
-    // Yield the admission slot between attempts; the latest demand goes next.
-    if (!hasOwnedLaunch(state.core, path)) return wasOwned;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    return true;
   }
 
   /** The active non-Definition phase read; a no-op on Definition or away.
@@ -465,13 +430,20 @@ export function createSession(
         return { configured: { configuration, outputs, ...edges } };
       },
       active,
-      ws.path,
     );
   }
 
   function loadTarget() {
     const ws = state.workspace;
-    if (disposed || !ws || bazelWork.has(ws.path)) return;
+    if (
+      disposed ||
+      !ws ||
+      bazelWork.has(ws.path) ||
+      state.core?.invocations.some(
+        ({ workspace, cmd }) => workspace === ws.path && (cmd === "build" || cmd === "test"),
+      )
+    )
+      return;
     const refresh = ws.refresh;
     if (refresh) {
       void enqueueBazel(ws.path, () => fetchSnapshot(ws, refresh));
@@ -507,7 +479,6 @@ export function createSession(
             return value;
           },
           current,
-          ws.path,
         ),
       );
     } else {
@@ -551,14 +522,11 @@ export function createSession(
   async function fetchSnapshot(ws: Workspace, refresh: NonNullable<Workspace["refresh"]>) {
     const current = () => !disposed && state.workspace === ws && ws.refresh === refresh;
     if (!current()) return;
-    const owned = hasOwnedLaunch(state.core, ws.path);
     try {
       const load = await transport.invoke<TargetLoad>(COMMANDS.refresh, {
         workspace: ws.path,
         scope: refresh.scope,
       });
-      if (!current()) return;
-      if (load.snapshot === null && (await deferTarget(ws.path, load.error, owned))) return;
       if (!current()) return;
       ws.refresh = null;
       if (load.snapshot !== null) acceptSnapshot(ws, load.snapshot);
@@ -992,6 +960,7 @@ export function createSession(
         !discoveryReady(before) && discoveryReady(snapshot),
       );
     }
+    loadTarget();
     reconcileHistorySelection();
     reconcileSaved(wasEligible);
     publish();

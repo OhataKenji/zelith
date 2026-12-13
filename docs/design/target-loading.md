@@ -16,13 +16,15 @@ UI へ渡すのは選択 target の詳細だけであり、query 結果全体は
 一覧の先頭 target を自動選択しないため、クリック前に詳細 query は走らない。
 
 両 query は build、test、run、Query Editor と同じ Bazel の排他枠を使う。
-同じ workspace で Zelith が起動した Build/Test/Run があり、Bazel がロック競合で読み取りを拒否したときだけ、短く待って最新の要求を再開する。
-Run が起動先プログラムへ移った後は、そのプログラムの終了を待たずに取得できる。
+同じ workspace で Zelith が起動した Build/Test の間は探索を起動せず、実行状態の通知で最新の探索を再開する。
+同じ workspace に Zelith が起動した Run がある間だけ、探索は Bazel 自身にロックを待たせる。
+Run が起動先プログラムへ移ったら、そのプログラムの終了を待たずに取得できる。
+このとき外部コマンドがロックを取っても再試行はせず、同じ探索がロックを待つ。
 詳細取得中に別の target を選んだ場合、UI は最後の選択だけを待機させる。
 workspace、Scope、一覧の世代、選択 target が変わった後に届いた詳細は表示しない。
 
 target 詳細の Configured / Actions タブは、選択 target に対して `read_target` コマンドを段階的に呼ぶ。
-各呼び出しは 1 つの Bazel プロセスであり、`--noblock_for_lock` はプロセスごとに適用され、サブコマンド間でロックを保持しない。
+各呼び出しは 1 つの Bazel プロセスであり、サブコマンド間でロックを保持しない。
 Configured は configuration → transitions → outputs の 3 段階で、各 cquery は選択 target 自身の `config()` だけを問い合わせる。タブ・フラグ・選択の変更は段階の合間で読み取りを止められる。
 適用済みフラグはそのまま保持される。`read_target` は malformed または予約済みのフラグを Bazel プロセスの起動前に拒否し、その診断はフェーズのエラーとして表示される。
 

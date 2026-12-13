@@ -161,7 +161,7 @@ const ACTIONS_DATA: TargetPhaseData = { actions: ACTIONS };
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
+  let reject!: (error: Error) => void;
   const promise = new Promise<T>((yes, no) => {
     resolve = yes;
     reject = no;
@@ -582,7 +582,6 @@ test("starts wait for workspace info but not an existing user build in that work
   const running = owned("a-run", WS);
   const h = harness(Promise.resolve(coreState({ invocations: [running] })), "workspace");
   await initReady(h);
-  await loadSnapshot(h);
   h.session.start("build", "//app:second");
   assert.equal(requestCount(h, "start_invocation"), 0);
   pendingRequest(h, "get_workspace_info").reply.reject(new Error("info failed"));
@@ -611,78 +610,7 @@ test("a queued Build runs before a later reload and releases it on rejection", a
   assert.match(h.view.error ?? "", /spawn failed/);
 });
 
-const LOCK_BUSY = { exitCode: 9, lockBusy: true, summary: "Bazel lock contention" };
-
-test("Build precedes detail and lock contention does not leave the latest selection failed", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const h = harness();
-  await initReady(h);
-  await loadSnapshot(h);
-  h.session.refresh();
-  h.session.start("build", "//app:first");
-  h.session.select({ kind: "target", label: "//app:first" });
-  await loadSnapshot(h);
-  assert.equal(requestCount(h, "get_target_detail"), 0);
-  const build = owned("build", WS);
-  const unrelated = owned("other", OTHER);
-  const running = coreState({ revision: 2, invocations: [build, unrelated] });
-  pendingRequest(h, "start_invocation").reply.resolve({ id: build.id, state: running });
-  await settle();
-  pendingRequest(h, "get_target_detail").reply.reject(LOCK_BUSY);
-  await settle();
-  assert.equal(requestCount(h, "get_target_detail"), 1);
-  assert.equal(h.view.targetDetailError, null);
-  h.session.select({ kind: "target", label: "//app:second" });
-  h.emit("app-state", coreState({ revision: 3, invocations: [unrelated] }));
-  h.emit("app-state", running);
-  t.mock.timers.tick(500);
-  await settle();
-  const detail = lastPendingRequest(h, "get_target_detail");
-  assert.equal(detail.args?.label, "//app:second");
-  detail.reply.resolve(targetDetail("//app:second"));
-  await settle();
-  assert.equal(requestCount(h, "get_target_detail"), 2);
-  assert.equal(h.view.targetDetail?.target.label, "//app:second");
-  assert.equal(h.view.targetDetailError, null);
-});
-
-test("Run can keep the program alive while a deferred Target refresh succeeds", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const h = harness();
-  await initReady(h);
-  await loadSnapshot(h);
-  const run = owned("run", WS, { cmd: "run" });
-  h.session.start("run", "//app:first");
-  h.session.refresh();
-  await settle();
-  const running = coreState({ revision: 2, invocations: [run] });
-  pendingRequest(h, "start_invocation").reply.resolve({ id: run.id, state: running });
-  await settle();
-  lastPendingRequest(h, "refresh").reply.resolve({ snapshot: null, error: LOCK_BUSY });
-  await settle();
-  assert.equal(h.view.snapshotLoading, true);
-  assert.equal(h.view.snapshotError, null);
-  assert.deepEqual(h.view.snapshot, SNAPSHOT);
-  t.mock.timers.tick(500);
-  await loadSnapshot(h);
-  assert.equal(h.view.snapshotLoading, false);
-  assert.deepEqual(h.view.core?.invocations, [run]);
-  assert.equal(requestCount(h, "refresh"), 3);
-});
-
-test("detail reports lock contention from outside the workspace's owned launches", async () => {
-  const h = harness(Promise.resolve(coreState({ invocations: [owned("other", OTHER)] })));
-  await initReady(h);
-  await loadSnapshot(h);
-  h.session.select({ kind: "target", label: "//app:first" });
-  await settle();
-  pendingRequest(h, "get_target_detail").reply.reject(LOCK_BUSY);
-  await settle();
-  assert.equal(h.view.targetDetailError, LOCK_BUSY.summary);
-  assert.equal(requestCount(h, "get_target_detail"), 1);
-});
-
-test("a late phase lock refusal after release gets one more attempt", async () => {
+test("the latest Target detail starts after the last owned Build or Test releases", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -690,21 +618,29 @@ test("a late phase lock refusal after release gets one more attempt", async () =
   await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  h.emit(
-    "app-state",
-    coreState({ revision: 2, invocations: [owned("test", WS, { cmd: "test" })] }),
-  );
-  h.session.setTargetTab("actions");
+  h.session.refresh();
+  h.session.start("test", "//app:first");
+  await loadSnapshot(h);
+  assert.equal(requestCount(h, "get_target_detail"), 1);
+  const testRun = owned("a-inv", WS, { cmd: "test" });
+  const build = owned("build", WS);
+  const run = owned("long-run", WS, { cmd: "run" });
+  const running = coreState({ revision: 2, invocations: [testRun, build, run] });
+  pendingRequest(h, "start_invocation").reply.resolve({ id: testRun.id, state: running });
   await settle();
-  h.emit("app-state", coreState({ revision: 3 }));
-  pendingRead(h, "actions").reply.reject(LOCK_BUSY);
+  h.session.select({ kind: "target", label: "//app:second" });
+  h.emit("app-state", coreState({ revision: 3, invocations: [build, run] }));
   await settle();
-  assert.equal(h.view.targetPhaseError, null);
-  assert.equal(phaseRequests(h, "actions").length, 2);
-  lastRead(h, "actions").reply.reject(LOCK_BUSY);
+  assert.equal(requestCount(h, "get_target_detail"), 1);
+  h.emit("app-state", coreState({ revision: 4, invocations: [run] }));
+  h.emit("app-state", running);
   await settle();
-  assert.equal(h.view.targetPhaseError, LOCK_BUSY.summary);
-  assert.equal(phaseRequests(h, "actions").length, 2);
+  const detail = lastPendingRequest(h, "get_target_detail");
+  assert.equal(detail.args?.label, "//app:second");
+  detail.reply.resolve(targetDetail("//app:second"));
+  await settle();
+  assert.equal(requestCount(h, "get_target_detail"), 2);
+  assert.equal(h.view.targetDetail?.target.label, "//app:second");
 });
 
 test("opening B succeeds while A runs; B requests name B and A stays in core", async () => {
@@ -1747,7 +1683,7 @@ test("a refresh waits for the configured read and preserves its result on failur
   assert.deepEqual(configured, CONFIGURED_DATA);
   lastPendingRequest(h, "refresh").reply.resolve({
     snapshot: null,
-    error: { ...LOCK_BUSY, summary: "external lock" },
+    error: { exitCode: 9, summary: "external lock" },
   });
   await settle();
   assert.equal(h.view.targetPhase, configured);

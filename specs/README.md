@@ -3,14 +3,14 @@
 Target reads, workspace info, and user launch requests share one admission order
 per canonical workspace **path**. A submitted launch waits for admitted work,
 then holds its place until the start reply; later Target work cannot pass it.
-After the start reply, a Target read asks Bazel directly. Only a lock refusal
-with a same-path owned launch keeps the read pending and re-enters admission.
-An owned Run can release the lock without exiting; explicit Query does not retry.
+An owned Build/Test leaves Target demand pending until the latest core state
+shows completion. With an owned Run, one Target process waits on Bazel's lock
+instead of waiting for the launched program to exit. Explicit Query stays nonblocking.
 The current workspace **object**, not its path, owns UI publication.
 
-[TargetLockRecovery](TargetLockRecovery.tla) checks demand retention, external
-lock errors and progress after lock release, including Run handoff and independent
-paths. It abstracts the retry delay and assumes transport settlement, not release.
+[TargetLockRecovery](TargetLockRecovery.tla) checks no reads during a tracked
+Build/Test, no retry, and progress once the lock is free, including Run handoff,
+external contention and independent paths. It assumes settlement, not release.
 
 ## Run the models
 

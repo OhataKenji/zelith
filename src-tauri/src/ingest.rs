@@ -36,26 +36,6 @@ pub struct IngestError {
     pub exit_code: Option<i32>,
     /// Short human-readable summary (tail of stderr, timeout, spawn error).
     pub summary: String,
-    pub lock_busy: bool,
-}
-
-impl From<String> for IngestError {
-    fn from(summary: String) -> Self {
-        Self {
-            exit_code: None,
-            summary,
-            lock_busy: false,
-        }
-    }
-}
-
-fn lock_busy(code: Option<i32>, stderr: &str) -> bool {
-    code == Some(9)
-        && stderr.lines().any(|line| {
-            line.strip_prefix("Another command (pid=")
-                .and_then(|rest| rest.strip_suffix(") is running. Exiting immediately."))
-                .is_some_and(|pid| !pid.is_empty() && pid.bytes().all(|byte| byte.is_ascii_digit()))
-        })
 }
 
 /// The result of one target-list refresh: the parsed index, or the error
@@ -78,7 +58,7 @@ pub fn request(
     let query = scope.validated()?.rules_query();
     let outcome = fetch(
         &core,
-        runner::spawn_query(
+        runner::spawn_target_read(
             &core,
             ws,
             "query",
@@ -112,21 +92,21 @@ pub fn target_detail(
     core: Arc<Core>,
     ws: &str,
     label: &str,
-) -> Result<snapshot::TargetDetail, IngestError> {
+) -> Result<snapshot::TargetDetail, String> {
     let query = crate::scope::target_query(label)?;
     let (query, status) = match fetch(
         &core,
-        runner::spawn_query(&core, ws, "query", &query, &query_args(&query, "proto")),
+        runner::spawn_target_read(&core, ws, "query", &query, &query_args(&query, "proto")),
         || core.emit(&app),
         query_proto::parse_query,
         |query: &ParsedQuery| !query.rules.is_empty(),
     ) {
         Outcome::Ok(query) => (query, Status::Ok),
         Outcome::Partial(query, _) => (query, Status::Partial),
-        Outcome::Failed(error) => return Err(error),
+        Outcome::Failed(error) => return Err(error.summary),
     };
     snapshot::select_detail(query, status, label)
-        .ok_or_else(|| "target not found in the current Scope".to_string().into())
+        .ok_or_else(|| "target not found in the current Scope".to_string())
 }
 
 /// Which single inspector read a `read_target` call performs. Each variant
@@ -222,17 +202,17 @@ pub fn read_target(
     label: &str,
     flags: &str,
     step: TargetRead,
-) -> Result<TargetReadData, IngestError> {
+) -> Result<TargetReadData, String> {
     let (args, cmd, expr) = step.command(label, flags)?;
     match fetch(
         &core,
-        runner::spawn_query(&core, ws, cmd, &expr, &args),
+        runner::spawn_target_read(&core, ws, cmd, &expr, &args),
         || core.emit(&app),
         move |input| step.parse(input),
         |_| false,
     ) {
         Outcome::Ok(data) | Outcome::Partial(data, _) => Ok(data),
-        Outcome::Failed(error) => Err(error),
+        Outcome::Failed(error) => Err(error.summary),
     }
 }
 
@@ -261,7 +241,10 @@ fn fetch<T: Send + 'static>(
     let (mut child, id) = match spawned {
         Ok(spawned) => spawned,
         Err(summary) => {
-            return Outcome::Failed(summary.into());
+            return Outcome::Failed(IngestError {
+                exit_code: None,
+                summary,
+            });
         }
     };
     let _slot = runner::InvocationGuard {
@@ -278,7 +261,10 @@ fn fetch<T: Send + 'static>(
     let exit = match runner::wait_query(core, &id, &mut child) {
         Ok(exit) => exit,
         Err(summary) => {
-            return Outcome::Failed(summary.into());
+            return Outcome::Failed(IngestError {
+                exit_code: None,
+                summary,
+            });
         }
     };
     let parsed = parse_handle
@@ -287,7 +273,6 @@ fn fetch<T: Send + 'static>(
     let stderr_bytes = stderr_handle.join().unwrap_or_default();
     let stderr_tail = String::from_utf8_lossy(&stderr_bytes);
     let code = (exit >= 0).then_some(exit);
-    let lock_busy = lock_busy(code, &stderr_tail);
     let data = match parsed {
         Ok(data) => data,
         Err(parse_error) => {
@@ -301,7 +286,6 @@ fn fetch<T: Send + 'static>(
             return Outcome::Failed(IngestError {
                 exit_code: code,
                 summary,
-                lock_busy,
             });
         }
     };
@@ -312,13 +296,11 @@ fn fetch<T: Send + 'static>(
             IngestError {
                 exit_code: code,
                 summary: summarize(&stderr_tail),
-                lock_busy,
             },
         ),
         _ => Outcome::Failed(IngestError {
             exit_code: code,
             summary: summarize(&stderr_tail),
-            lock_busy,
         }),
     }
 }
@@ -489,7 +471,7 @@ exit "$code"
     fn fetch_list(fixture: &QueryFixture, scenario: &str) -> Outcome<Vec<Target>> {
         fetch(
             &fixture.core,
-            runner::spawn_query(
+            runner::spawn_target_read(
                 &fixture.core,
                 fixture.workspace.to_str().unwrap(),
                 "query",
@@ -505,7 +487,7 @@ exit "$code"
     fn fetch_detail(fixture: &QueryFixture, scenario: &str) -> Outcome<ParsedQuery> {
         fetch(
             &fixture.core,
-            runner::spawn_query(
+            runner::spawn_target_read(
                 &fixture.core,
                 fixture.workspace.to_str().unwrap(),
                 "query",
@@ -516,14 +498,6 @@ exit "$code"
             query_proto::parse_query,
             |query: &ParsedQuery| !query.rules.is_empty(),
         )
-    }
-
-    #[test]
-    fn identifies_bazel_lock_refusal_not_other_interrupts() {
-        let stderr = "Another command (pid=42132) is running. Exiting immediately.\n";
-        assert!(lock_busy(Some(9), stderr));
-        assert!(!lock_busy(Some(1), stderr));
-        assert!(!lock_busy(Some(9), "ERROR: Interrupted"));
     }
 
     #[test]
@@ -603,7 +577,7 @@ exit "$code"
     #[test]
     fn spawn_query_rejects_an_unregistered_workspace_without_a_child() {
         let fixture = QueryFixture::new();
-        let spawned = runner::spawn_query(
+        let spawned = runner::spawn_target_read(
             &fixture.core,
             "/missing",
             "query",

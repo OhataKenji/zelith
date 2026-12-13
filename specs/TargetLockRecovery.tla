@@ -3,47 +3,46 @@
 \* current view. Here each path has a persistent Target demand after that
 \* reply. A live Run can drop the lock without leaving the ownership list.
 CONSTANT Paths
-VARIABLES launch, demand, reply
-vars == <<launch, demand, reply>>
-Init == /\ launch \in [Paths -> {"holding", "external", "finished"}]
+VARIABLES launch, external, demand
+vars == <<launch, external, demand>>
+Init == /\ launch \in [Paths -> {"build", "run", "finished"}]
+        /\ external \in [Paths -> BOOLEAN]
         /\ demand = [p \in Paths |-> "pending"]
-        /\ reply = [p \in Paths |-> "none"]
 
 Release(p) ==
-    /\ launch[p] \in {"holding", "external"}
-    /\ \E after \in {"finished", "handedOff"} :
-           /\ (after = "handedOff" => launch[p] = "holding")
+    /\ launch[p] # "finished"
+    /\ \E after \in IF launch[p] = "run" THEN {"finished", "handedOff"} ELSE {"finished"} :
            /\ launch' = [launch EXCEPT ![p] = after]
-    /\ UNCHANGED <<demand, reply>>
+    /\ UNCHANGED <<demand, external>>
+
+ReleaseExternal(p) ==
+    /\ external[p]
+    /\ external' = [external EXCEPT ![p] = FALSE]
+    /\ UNCHANGED <<demand, launch>>
 
 Admit(p) ==
     /\ demand[p] = "pending"
-    /\ demand' = [demand EXCEPT ![p] = "reading"]
-    /\ reply' = [reply EXCEPT ![p] = CASE launch[p] = "holding" -> "ownedLock"
-                                     [] launch[p] = "external" -> "externalLock"
-                                     [] OTHER -> "ready"]
-    /\ UNCHANGED launch
+    /\ launch[p] # "build"
+    /\ demand' = [demand EXCEPT ![p] = IF launch[p] \in {"run", "handedOff"}
+                                        THEN "blocking" ELSE "nonblocking"]
+    /\ UNCHANGED <<launch, external>>
 
 Settle(p) ==
-    /\ demand[p] = "reading"
-    /\ demand' = [demand EXCEPT ![p] = CASE reply[p] = "ownedLock" -> "pending"
-                                        [] reply[p] = "externalLock" -> "failed"
-                                        [] OTHER -> "shown"]
-    /\ reply' = [reply EXCEPT ![p] = "none"]
-    /\ UNCHANGED launch
+    /\ demand[p] = "nonblocking" \/
+         (demand[p] = "blocking" /\ launch[p] # "run" /\ ~external[p])
+    /\ demand' = [demand EXCEPT ![p] = IF external[p] THEN "failed" ELSE "shown"]
+    /\ UNCHANGED <<launch, external>>
 
 Quiet == /\ \A p \in Paths : demand[p] \in {"shown", "failed"}
          /\ UNCHANGED vars
-Next == Quiet \/ (\E p \in Paths : Release(p) \/ Admit(p) \/ Settle(p))
+Next == Quiet \/ (\E p \in Paths : Release(p) \/ ReleaseExternal(p) \/ Admit(p) \/ Settle(p))
 Spec == Init /\ [][Next]_vars
         /\ \A p \in Paths : WF_vars(Admit(p)) /\ WF_vars(Settle(p))
 
-KeepDemand == [][\A p \in Paths :
-    reply[p] = "ownedLock" /\ reply'[p] = "none" => demand'[p] = "pending"]_vars
-ExternalFailureVisible == [][\A p \in Paths :
-    reply[p] = "externalLock" /\ reply'[p] = "none" => demand'[p] = "failed"]_vars
-\* Require delivery, not native completion; a handed-off Run is still owned.
+NoReadDuringBuild == \A p \in Paths : launch[p] = "build" => demand[p] = "pending"
+NoRetry == [][\A p \in Paths : demand[p] # "pending" => demand'[p] # "pending"]_vars
+\* Require settlement once free, not that Bazel releases a lock.
 Recovers == \A p \in Paths :
     (launch[p] \in {"finished", "handedOff"} /\ demand[p] # "failed"
-     /\ reply[p] # "externalLock") ~> (demand[p] = "shown")
+     /\ ~external[p]) ~> (demand[p] = "shown")
 =============================================================================
