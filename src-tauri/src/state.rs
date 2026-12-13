@@ -109,37 +109,41 @@ pub struct StartInvocationResult {
 /// Signal ownership for an invocation. Revocation drops the group id so a
 /// racing stop cannot signal a recycled group, but retains whether stop was requested.
 pub enum ProcessGroup {
-    Running(i32),
-    Interrupting {
+    Owned {
         pgid: i32,
-        since: Instant,
-    },
-    KillRequested {
-        pgid: i32,
-        // Capture failure alone does not impose a stop deadline.
-        confirm_by: Option<Instant>,
-        retry_on_exit: bool,
+        stop: StopPhase,
+        kill_accepted: bool,
     },
     Revoked {
         stopping: bool,
     },
 }
 
+pub enum StopPhase {
+    Idle,
+    Grace(Instant),
+    Confirm(Instant),
+}
+
 impl ProcessGroup {
+    pub fn new(pgid: i32) -> Self {
+        Self::Owned {
+            pgid,
+            stop: StopPhase::Idle,
+            kill_accepted: false,
+        }
+    }
+
     pub fn pgid(&self) -> Option<i32> {
         match *self {
-            Self::Running(pgid)
-            | Self::Interrupting { pgid, .. }
-            | Self::KillRequested { pgid, .. } => Some(pgid),
+            Self::Owned { pgid, .. } => Some(pgid),
             Self::Revoked { .. } => None,
         }
     }
 
     pub fn stopping(&self) -> bool {
         match *self {
-            Self::Running(_) => false,
-            Self::Interrupting { .. } => true,
-            Self::KillRequested { confirm_by, .. } => confirm_by.is_some(),
+            Self::Owned { ref stop, .. } => !matches!(stop, StopPhase::Idle),
             Self::Revoked { stopping } => stopping,
         }
     }
@@ -164,7 +168,7 @@ impl ActiveInvocation {
     pub fn stub(pgid: i32) -> Self {
         Self {
             terminal: Some(crate::terminal::Control::stub()),
-            group: ProcessGroup::Running(pgid),
+            group: ProcessGroup::new(pgid),
         }
     }
 }

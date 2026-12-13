@@ -9,7 +9,8 @@
 
 use crate::runargs::{argv, parse_arguments, validate_cmd, validate_pattern};
 use crate::state::{
-    ActiveInvocation, Core, CoreState, OwnedInvocation, ProcessDiagnostic, ProcessGroup, now_millis,
+    ActiveInvocation, Core, CoreState, OwnedInvocation, ProcessDiagnostic, ProcessGroup, StopPhase,
+    now_millis,
 };
 use rustix::process::{self, Pid, Signal};
 #[cfg(test)]
@@ -156,7 +157,7 @@ fn spawn(
             started_at: now_millis(),
             process: ActiveInvocation {
                 terminal,
-                group: ProcessGroup::Running(child.id() as i32),
+                group: ProcessGroup::new(child.id() as i32),
             },
             console,
         },
@@ -288,11 +289,13 @@ fn poll_child(
     if let Some(status) = child.try_wait()? {
         return Ok(Observation::Exited(status.code().unwrap_or(-1)));
     }
-    Ok(if capture.is_some_and(crate::terminal::Capture::failed) {
-        Observation::CaptureFailed
-    } else {
-        Observation::Running
-    })
+    Ok(
+        if capture.is_some_and(crate::terminal::Capture::take_failure) {
+            Observation::CaptureFailed
+        } else {
+            Observation::Running
+        },
+    )
 }
 
 fn receiver_endpoint(st: &CoreState) -> Result<&str, String> {
@@ -326,83 +329,44 @@ fn begin_stop(st: &mut CoreState, ws: &Path, id: &str) -> Result<bool, String> {
     if invocation.workspace != ws {
         return Err("invocation belongs to another workspace".to_string());
     }
-    Ok(apply_stop(
-        &mut invocation.process,
-        StopRequest::Interrupt {
-            since: Instant::now(),
-        },
-    ))
+    Ok(interrupt(&mut invocation.process, Instant::now()))
 }
 
-enum StopRequest {
-    Interrupt {
-        since: Instant,
-    },
-    Kill {
-        confirm_by: Option<Instant>,
-        cause: KillCause,
-    },
-}
-
-enum KillCause {
-    Capture,
-    StopGrace,
-    ExitGrace,
-}
-
-/// Resolve signal ownership and record the attempt under the state lock.
-fn apply_stop(process: &mut ActiveInvocation, request: StopRequest) -> bool {
-    if let StopRequest::Interrupt { since } = request
-        && let ProcessGroup::KillRequested {
-            confirm_by: confirm_by @ None,
-            ..
-        } = &mut process.group
-    {
-        *confirm_by = Some(since + STOP_CONFIRM);
-        return true;
-    }
-    match (&process.group, request) {
-        (&ProcessGroup::Running(pgid), StopRequest::Interrupt { since }) => {
-            send_stop_signal(process, pgid, Signal::INT, true);
-            process.group = ProcessGroup::Interrupting { pgid, since };
-        }
-        (
-            &ProcessGroup::Running(pgid) | &ProcessGroup::Interrupting { pgid, .. },
-            StopRequest::Kill { confirm_by, cause },
-        ) => request_kill(process, pgid, confirm_by, cause),
-        (
-            &ProcessGroup::KillRequested {
-                pgid,
-                retry_on_exit: true,
-                ..
-            },
-            StopRequest::Kill {
-                confirm_by,
-                cause: KillCause::ExitGrace,
-            },
-        ) => request_kill(process, pgid, confirm_by, KillCause::ExitGrace),
-        _ => return false,
-    }
+fn interrupt(process: &mut ActiveInvocation, since: Instant) -> bool {
+    let ProcessGroup::Owned {
+        pgid,
+        stop: stop @ StopPhase::Idle,
+        ..
+    } = &mut process.group
+    else {
+        return false;
+    };
+    *stop = StopPhase::Grace(since);
+    signal_foreground(process.terminal.as_ref(), *pgid, Signal::INT);
+    signal_owned(*pgid, Signal::INT);
     true
 }
 
-fn request_kill(
-    process: &mut ActiveInvocation,
-    pgid: i32,
-    confirm_by: Option<Instant>,
-    cause: KillCause,
-) {
-    let accepted = send_stop_signal(
-        process,
+/// Foreground escalation belongs to explicit stop, independent of whether
+/// the owned group already accepted a KILL from capture failure.
+fn request_kill(process: &mut ActiveInvocation, confirm_by: Option<Instant>) {
+    let ProcessGroup::Owned {
         pgid,
-        Signal::KILL,
-        !matches!(cause, KillCause::Capture),
-    );
-    process.group = ProcessGroup::KillRequested {
-        pgid,
-        confirm_by,
-        retry_on_exit: !accepted && !matches!(cause, KillCause::ExitGrace),
+        stop,
+        kill_accepted,
+    } = &mut process.group
+    else {
+        return;
     };
+    if let Some(deadline) = confirm_by
+        && matches!(stop, StopPhase::Grace(_))
+    {
+        *stop = StopPhase::Confirm(deadline);
+        signal_foreground(process.terminal.as_ref(), *pgid, Signal::KILL);
+    }
+    if !*kill_accepted {
+        *kill_accepted = signal_owned(*pgid, Signal::KILL);
+    }
 }
 
 fn wait(core: &Core, id: &str, poll: impl FnMut() -> io::Result<Observation>) -> io::Result<i32> {
@@ -437,6 +401,7 @@ fn observe_process(
 ) -> io::Result<i32> {
     loop {
         let mut st = core.state.lock().expect("application state lock poisoned");
+        let shutting_down = st.shutting_down.load(Ordering::Relaxed);
         let Some(process) = st
             .invocations
             .get_mut(id)
@@ -459,29 +424,26 @@ fn observe_process(
             }
         };
         let now = Instant::now();
-        let kill = match process.group {
-            ProcessGroup::Interrupting { since, .. } if now >= since + grace => {
-                Some((Some(now + confirm), KillCause::StopGrace))
-            }
-            ProcessGroup::Interrupting { .. } if capture_failed => {
-                Some((Some(now + confirm), KillCause::Capture))
-            }
-            _ if capture_failed => Some((None, KillCause::Capture)),
-            _ => None,
-        };
-        if let Some((confirm_by, cause)) = kill {
-            apply_stop(process, StopRequest::Kill { confirm_by, cause });
-        }
-        let timed_out = match process.group {
-            ProcessGroup::KillRequested { confirm_by, .. } => {
-                confirm_by.is_some_and(|deadline| now >= deadline)
-            }
-            ProcessGroup::Revoked { stopping } => stopping,
-            _ => false,
-        };
-        if timed_out {
+        if matches!(process.group, ProcessGroup::Revoked { stopping: true })
+            || (!shutting_down
+                && matches!(process.group,
+                ProcessGroup::Owned { stop: StopPhase::Confirm(deadline), .. } if now >= deadline))
+        {
             process.group.revoke();
             return Err(io::Error::new(io::ErrorKind::TimedOut, STOP_UNCONFIRMED));
+        }
+        match process.group {
+            ProcessGroup::Owned {
+                stop: StopPhase::Grace(since),
+                ..
+            } if !shutting_down && now >= since + grace => {
+                request_kill(process, Some(now + confirm));
+            }
+            ProcessGroup::Owned {
+                stop: StopPhase::Idle | StopPhase::Grace(_),
+                ..
+            } if capture_failed => request_kill(process, None),
+            _ => {}
         }
         drop(st);
         thread::sleep(WAIT_POLL);
@@ -530,22 +492,18 @@ fn revoke_unconfirmed_groups(st: &mut CoreState) {
 /// starts are rejected by `shutting_down`.
 pub fn exit_stop(core: &Core) {
     let mut st = core.state.lock().expect("application state lock poisoned");
-    st.shutting_down.store(true, Ordering::Relaxed);
+    if st.shutting_down.swap(true, Ordering::Relaxed) {
+        return;
+    }
     let since = Instant::now();
     for invocation in st.invocations.values_mut() {
-        apply_stop(&mut invocation.process, StopRequest::Interrupt { since });
+        interrupt(&mut invocation.process, since);
     }
     let kill_at = since + EXIT_GRACE;
     let finish_at = kill_at + STOP_CONFIRM;
     let mut st = wait_for_owners(core, st, kill_at);
     for invocation in st.invocations.values_mut() {
-        apply_stop(
-            &mut invocation.process,
-            StopRequest::Kill {
-                confirm_by: Some(finish_at),
-                cause: KillCause::ExitGrace,
-            },
-        );
+        request_kill(&mut invocation.process, Some(finish_at));
     }
     let mut st = wait_for_owners(core, st, finish_at);
     revoke_unconfirmed_groups(&mut st);
@@ -584,23 +542,15 @@ pub(crate) fn signal_group(pgid: i32, signal: Signal) -> io::Result<()> {
     Ok(process::kill_process_group(process_group(pgid)?, signal)?)
 }
 
-/// An explicit stop also signals the terminal job; capture failure only
-/// signals the owned group.
-fn send_stop_signal(
-    process: &ActiveInvocation,
-    pgid: i32,
-    signal: Signal,
-    include_foreground: bool,
-) -> bool {
-    if include_foreground
-        && let Some(foreground) = process
-            .terminal
-            .as_ref()
-            .and_then(crate::terminal::Control::foreground_group)
+fn signal_foreground(terminal: Option<&crate::terminal::Control>, pgid: i32, signal: Signal) {
+    if let Some(foreground) = terminal.and_then(crate::terminal::Control::foreground_group)
         && foreground != pgid
     {
         let _ = signal_group(foreground, signal);
     }
+}
+
+fn signal_owned(pgid: i32, signal: Signal) -> bool {
     signal_group(pgid, signal)
         .inspect_err(|error| log::warn!("{signal:?} to invocation group failed: {error}"))
         .is_ok()
@@ -642,7 +592,7 @@ mod tests {
                 started_at: 1,
                 process: ActiveInvocation {
                     terminal: Some(terminal),
-                    group: ProcessGroup::Running(pgid),
+                    group: ProcessGroup::new(pgid),
                 },
                 console: Some(log),
             },
@@ -755,10 +705,8 @@ mod tests {
                 started_at: 1,
                 process: ActiveInvocation {
                     terminal: None,
-                    group: pgid.map_or(
-                        ProcessGroup::Revoked { stopping: false },
-                        ProcessGroup::Running,
-                    ),
+                    group: pgid
+                        .map_or(ProcessGroup::Revoked { stopping: false }, ProcessGroup::new),
                 },
                 console: None,
             },
@@ -874,7 +822,7 @@ mod tests {
         hold_process(&core, Path::new(WS), "invocation", Some(1));
         let mut observations = [
             Observation::CaptureFailed,
-            Observation::CaptureFailed,
+            Observation::Running,
             Observation::Exited(7),
         ]
         .into_iter();
@@ -897,58 +845,88 @@ mod tests {
         hold_process(&core, ws, "invocation", Some(1));
         let mut st = core.state.lock().unwrap();
         let process = &mut st.invocations.get_mut("invocation").unwrap().process;
-        assert!(apply_stop(
-            process,
-            StopRequest::Kill {
-                confirm_by: None,
-                cause: KillCause::Capture,
-            },
-        ));
+        request_kill(process, None);
         assert!(!is_stopping(&st, "invocation"));
         assert!(begin_stop(&mut st, ws, "invocation").unwrap());
         assert!(is_stopping(&st, "invocation"));
         assert!(!begin_stop(&mut st, ws, "invocation").unwrap());
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
-    fn another_worker_signal_cannot_restart_a_failed_kill() {
+    fn accepted_capture_kill_does_not_skip_foreground_escalation() {
+        let dir = LogDir::new();
+        let log = crate::terminal::session_log().unwrap();
+        let (mut child, terminal, _capture) = crate::terminal::spawn(
+            Command::new("bash").current_dir(&dir.0).args([
+                "-c",
+                "set -m; trap '' INT; (trap '' INT; touch ready; exec sleep 30) & \
+                 fg %1; echo $? > status; read -r line",
+            ]),
+            &log,
+        )
+        .unwrap();
+        let pgid = child.id() as i32;
+        let _leader = GroupGuard(pgid);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut foreground = None;
+        while foreground.is_none() {
+            assert!(Instant::now() < deadline, "no separate foreground job");
+            thread::sleep(WAIT_POLL);
+            foreground = terminal
+                .foreground_group()
+                .filter(|&id| id != pgid && dir.0.join("ready").exists());
+        }
+        let _job = GroupGuard(foreground.unwrap());
+        let mut process = ActiveInvocation {
+            terminal: Some(terminal),
+            group: ProcessGroup::Owned {
+                pgid,
+                stop: StopPhase::Idle,
+                kill_accepted: true, // Model an accepted KILL with a leader not yet reapable.
+            },
+        };
+        assert!(interrupt(&mut process, Instant::now()));
+        request_kill(&mut process, Some(deadline));
+        let status = dir.0.join("status");
+        let mut observed = String::new();
+        while observed.is_empty() {
+            assert!(
+                Instant::now() < deadline,
+                "foreground escalation was skipped"
+            );
+            thread::sleep(WAIT_POLL);
+            observed = fs::read_to_string(&status).unwrap_or_default();
+        }
+        assert_eq!(observed.trim(), "137");
+        assert!(child.try_wait().unwrap().is_none(), "repeated owned KILL");
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
+
+    #[test]
+    fn an_old_worker_deadline_does_not_revoke_during_shutdown() {
         let core = Core::new();
         let ws = Path::new(WS);
         hold_process(&core, ws, "invocation", Some(1)); // Invalid group: signalling fails.
         let mut st = core.state.lock().unwrap();
-        let process = &mut st.invocations.get_mut("invocation").unwrap().process;
-        let first = Instant::now();
-        assert!(apply_stop(
-            process,
-            StopRequest::Kill {
-                confirm_by: Some(first),
-                cause: KillCause::StopGrace,
-            },
-        ));
-        assert!(!apply_stop(
-            process,
-            StopRequest::Kill {
-                confirm_by: Some(first + STOP_CONFIRM),
-                cause: KillCause::StopGrace,
-            },
-        ));
+        st.invocations.get_mut("invocation").unwrap().process.group = ProcessGroup::Owned {
+            pgid: 1,
+            stop: StopPhase::Confirm(Instant::now()),
+            kill_accepted: false,
+        };
+        st.shutting_down.store(true, Ordering::Relaxed);
         drop(st);
-        let mut polled = false;
-        let error = observe_process(
+        let mut observations = [Observation::Running, Observation::Exited(7)].into_iter();
+        let exit = observe_process(
             &core,
             "invocation",
-            || {
-                assert!(
-                    !std::mem::replace(&mut polled, true),
-                    "KILL deadline was extended"
-                );
-                Ok(Observation::CaptureFailed)
-            },
+            || Ok(observations.next().expect("extra poll")),
             STOP_GRACE,
             STOP_CONFIRM,
         )
-        .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        .unwrap();
+        assert_eq!(exit, 7);
     }
 
     #[test]
@@ -1986,10 +1964,10 @@ mod tests {
             .get_mut("a")
             .unwrap()
             .process
-            .group = ProcessGroup::KillRequested {
+            .group = ProcessGroup::Owned {
             pgid: children[0].1,
-            confirm_by: None,
-            retry_on_exit: true,
+            stop: StopPhase::Confirm(Instant::now()),
+            kill_accepted: false,
         };
         let started = Instant::now();
         exit_stop(&core);
@@ -2291,14 +2269,16 @@ mod tests {
         hold_process(&core, ws, "other", Some(i32::MAX));
         let mut st = core.state.lock().unwrap();
         begin_stop(&mut st, ws, "invocation").unwrap();
-        let ProcessGroup::Interrupting { since: first, .. } =
-            st.invocations["invocation"].process.group
+        let ProcessGroup::Owned {
+            stop: StopPhase::Grace(first),
+            ..
+        } = st.invocations["invocation"].process.group
         else {
             panic!("first stop did not interrupt");
         };
         assert!(!begin_stop(&mut st, ws, "invocation").unwrap());
         assert!(matches!(st.invocations["invocation"].process.group,
-            ProcessGroup::Interrupting { since, .. } if since == first));
+            ProcessGroup::Owned { stop: StopPhase::Grace(since), .. } if since == first));
         assert!(!is_stopping(&st, "other"));
     }
 

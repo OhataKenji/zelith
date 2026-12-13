@@ -49,10 +49,11 @@ PublishReturn == /\ result # "reading" /\ ~exited /\ exited' = TRUE
                  /\ failed' = (result = "ioError")
                  /\ UNCHANGED <<draining, result, logBit, capture, child>>
 
-\* runner.rs: poll_child can acquire the failure flag while try_wait still
+\* runner.rs: poll_child can take the failure flag while try_wait still
 \* reports a live child. Observing it does not imply successful termination.
-PollFailure == /\ owner = "open" /\ childLive /\ failed /\ ~observed /\ observed' = TRUE
-               /\ UNCHANGED <<childLive, capture, worker>>
+PollFailure == /\ owner = "open" /\ childLive /\ failed
+               /\ observed' = TRUE /\ failed' = FALSE
+               /\ UNCHANGED <<childLive, capture, draining, result, exited, logBit>>
 ChildExit == /\ childLive /\ childLive' = FALSE /\ UNCHANGED <<observed, capture, worker>>
 
 Next == Begin("finish") \/ Begin("drop") \/ Take \/ Join \/ Empty
@@ -65,9 +66,9 @@ SingleJoin == /\ joins \in 0..1 /\ (joins = 1 => exited)
               /\ (owner \in {"returned", "dropped"} => joins = 1)
 DrainRequiresRequest == /\ (draining => done)
                         /\ (result \in {"wouldBlock", "deadline"} => draining)
-FailureVisible == /\ (failed = (exited /\ result = "ioError"))
+FailureVisible == /\ (failed = (exited /\ result = "ioError" /\ ~observed))
                   /\ ((owner = "open" /\ childLive /\ exited /\ result = "ioError" /\ ~observed)
                       => ENABLED PollFailure)
-LogSealed == [][(joins = 1 \/ failed) => UNCHANGED logBit]_vars
+LogSealed == [][(joins = 1 \/ (exited /\ result = "ioError")) => UNCHANGED logBit]_vars
 RequestOnly == [][~done /\ done' => UNCHANGED worker]_vars
 =============================================================================

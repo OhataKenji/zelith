@@ -1,5 +1,7 @@
 //! Unix PTY ownership and captured output. A Console view never owns the child.
-use crate::state::{Core, ProcessGroup};
+use crate::state::Core;
+#[cfg(test)]
+use crate::state::ProcessGroup;
 use rustix::event::{self, PollFd, PollFlags, Timespec};
 use rustix::fs::{self, OFlags};
 use rustix::termios::{self, Winsize};
@@ -71,6 +73,9 @@ impl Capture {
     #[must_use]
     pub fn failed(&self) -> bool {
         self.failed.load(Ordering::Acquire)
+    }
+    pub fn take_failure(&self) -> bool {
+        self.failed() && self.failed.swap(false, Ordering::AcqRel)
     }
     pub fn finish(&mut self) -> io::Result<()> {
         self.done.store(true, Ordering::Release);
@@ -217,7 +222,7 @@ pub fn write(core: &Core, ws: &str, id: &str, bytes: &[u8]) -> Result<usize, Str
         return Err("terminal is no longer running".into());
     }
     let process = &mut invocation.process;
-    if !matches!(process.group, ProcessGroup::Running(_)) {
+    if process.group.pgid().is_none() || process.group.stopping() {
         return Err("terminal is no longer running".into());
     }
     process
@@ -282,7 +287,7 @@ mod tests {
                     started_at: 1,
                     process: ActiveInvocation {
                         terminal: Some(control),
-                        group: ProcessGroup::Running(child.id() as i32),
+                        group: ProcessGroup::new(child.id() as i32),
                     },
                     console: None,
                 },

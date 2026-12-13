@@ -5,58 +5,51 @@
 \* authorization are covered separately by ShutdownJoin.
 VARIABLES receiver, shutdown, process, signalled, killAttempts
 vars == <<receiver, shutdown, process, signalled, killAttempts>>
-Killable == {"running", "interrupt"}
-Killed == {"kill", "killBounded"}
-Live == Killable \cup Killed
+Live == {"running", "interrupt", "confirm"}
 Listening == {"preferred", "fallback"}
-Init == /\ receiver = "starting" /\ shutdown = FALSE /\ process = "absent" /\ signalled = "none"
+Init == /\ receiver = "starting" /\ shutdown = FALSE /\ process = "absent" /\ signalled = {}
         /\ killAttempts = "zero"
 Bind == /\ receiver = "starting" /\ receiver' \in Listening
-        /\ UNCHANGED <<process, shutdown>> /\ signalled' = "none"
+        /\ UNCHANGED <<process, shutdown>> /\ signalled' = {}
 Fail == /\ receiver # "unavailable" /\ receiver' = "unavailable"
-        /\ UNCHANGED <<process, shutdown>> /\ signalled' = "none"
+        /\ UNCHANGED <<process, shutdown>> /\ signalled' = {}
 Start == /\ receiver \in Listening /\ ~shutdown /\ process = "absent"
-         /\ process' = "running" /\ UNCHANGED <<receiver, shutdown>> /\ signalled' = "none"
+         /\ process' = "running" /\ UNCHANGED <<receiver, shutdown>> /\ signalled' = {}
          /\ killAttempts' = "zero"
-InterruptPhase ==
-    CASE process = "running" -> "interrupt"
-      [] process = "kill" -> "killBounded"
-      [] OTHER -> process
-Stop == /\ process \in {"running", "kill"} /\ process' = InterruptPhase
-        /\ signalled' = (IF process = "running" THEN "int" ELSE "none")
+Stop == /\ process = "running" /\ process' = "interrupt"
+        /\ signalled' = {"int"}
         /\ UNCHANGED <<receiver, shutdown>>
 Exit == /\ ~shutdown /\ shutdown' = TRUE
-        /\ process' = InterruptPhase
-        /\ signalled' = (IF process = "running" THEN "int" ELSE "none")
+        /\ process' = IF process = "running" THEN "interrupt" ELSE process
+        /\ signalled' = (IF process = "running" THEN {"int"} ELSE {})
         /\ UNCHANGED receiver
-\* Model the grace deadlines and capture failure as selectable events.
-RequestKill(reason) ==
-    /\ CASE reason = "stopGrace" -> process = "interrupt"
-         [] reason = "exitGrace" -> shutdown
-         [] reason = "captureFailure" -> TRUE
-    /\ process \in Killable
-    /\ process' = IF process = "running" /\ reason = "captureFailure"
-                   THEN "kill" ELSE "killBounded"
-    /\ signalled' = "kill" /\ UNCHANGED <<receiver, shutdown>>
-Kill == \E reason \in {"stopGrace", "exitGrace", "captureFailure"} : RequestKill(reason)
+\* A distinct foreground job is independent of the owned-group KILL.
+CaptureFailed == /\ process \in {"running", "interrupt"} /\ killAttempts = "zero"
+                 /\ signalled' = {"ownedKill"} /\ UNCHANGED <<receiver, shutdown, process>>
+Escalate == /\ process = "interrupt" /\ process' = "confirm"
+            /\ signalled' = {"foregroundKill"} \cup
+                (IF killAttempts = "zero" THEN {"ownedKill"} ELSE {})
+            /\ UNCHANGED <<receiver, shutdown>>
 Revoke == /\ process \in Live /\ process' = "draining"
-          /\ signalled' = "none" /\ UNCHANGED <<receiver, shutdown>>
+          /\ signalled' = {} /\ UNCHANGED <<receiver, shutdown>>
 Release == /\ process = "draining" /\ process' = "absent"
-           /\ signalled' = "none" /\ UNCHANGED <<receiver, shutdown>>
+           /\ signalled' = {} /\ UNCHANGED <<receiver, shutdown>>
 \* Missing, repeated or foreign stop: no signal.
-Ignore == /\ signalled' = "none" /\ UNCHANGED <<receiver, shutdown, process>>
+Ignore == /\ signalled' = {} /\ UNCHANGED <<receiver, shutdown, process>>
 CountKill == killAttempts' =
-    IF signalled' = "kill"
+    IF "ownedKill" \in signalled'
     THEN IF killAttempts = "zero" THEN "one" ELSE "repeated"
     ELSE killAttempts
-Observe == /\ (Bind \/ Fail \/ Stop \/ Exit \/ Kill \/ Revoke \/ Release \/ Ignore)
+Observe == /\ (Bind \/ Fail \/ Stop \/ Exit \/ CaptureFailed \/ Escalate \/ Revoke \/ Release \/ Ignore)
            /\ CountKill
 Next == Start \/ Observe
 Spec == Init /\ [][Next]_vars
 StartGate == [][(process = "absent" /\ process' = "running")
                 => receiver \in Listening /\ ~shutdown]_vars
-NoRevokedSignal == [][process \notin Live => signalled' = "none"]_vars
+NoRevokedSignal == [][process \notin Live => signalled' = {}]_vars
 ReleaseAfterRevoke == [][(process \in Live => ~(process' = "absent"))]_vars
+ForegroundOnEscalation ==
+    [][("foregroundKill" \in signalled') <=> (process = "interrupt" /\ process' = "confirm")]_vars
 KillOnce == killAttempts # "repeated"
 ShutdownGate == shutdown => process # "running"
 =============================================================================
