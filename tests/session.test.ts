@@ -321,6 +321,7 @@ async function initReady(h: ReturnType<typeof harness>) {
 }
 
 async function loadSnapshot(h: ReturnType<typeof harness>) {
+  await settle();
   lastPendingRequest(h, "refresh").reply.resolve({ snapshot: SNAPSHOT, error: null });
   await settle();
 }
@@ -420,7 +421,7 @@ test("late app-state with an older revision is ignored", async () => {
   assert.equal(h.view.core?.besError, null);
 });
 
-test("an immediate build waits for every same-workspace discovery, including a later reload", async () => {
+test("repeated refreshes share the pending list read and a build waits for it", async () => {
   const h = harness();
   await initReady(h);
   const first = pendingRequest(h, "refresh");
@@ -429,18 +430,15 @@ test("an immediate build waits for every same-workspace discovery, including a l
   assert.equal(requestCount(h, "start_invocation"), 0);
 
   h.session.refresh();
-  const second = lastPendingRequest(h, "refresh");
   h.session.refresh();
-  const third = lastPendingRequest(h, "refresh");
-  third.reply.resolve({ snapshot: SNAPSHOT, error: null });
   await settle();
-  assert.equal(h.view.snapshotLoading, false);
+  assert.equal(requestCount(h, "refresh"), 1);
+  assert.equal(h.view.snapshotLoading, true);
   assert.equal(requestCount(h, "start_invocation"), 0);
   first.reply.resolve({ snapshot: SNAPSHOT, error: null });
   await settle();
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  second.reply.reject(new Error("query failed"));
-  await settle();
+  assert.equal(h.view.snapshot, SNAPSHOT);
+  assert.equal(h.view.snapshotLoading, false);
   assert.equal(requestCount(h, "start_invocation"), 1);
   assert.deepEqual(pendingRequest(h, "start_invocation").args, {
     workspace: WS,
@@ -504,12 +502,18 @@ test("returning to A waits for its abandoned discovery but not B's", async () =>
     });
     await opened;
   }
-  await loadSnapshot(h);
+  await settle();
+  assert.equal(requestCount(h, "refresh"), 2);
+  assert.equal(lastPendingRequest(h, "refresh").args?.workspace, OTHER);
   h.session.start("build", "//app:first");
   await settle();
   assert.equal(requestCount(h, "start_invocation"), 0);
   original.reply.resolve({ snapshot: null, error: null });
   await settle();
+  assert.equal(requestCount(h, "refresh"), 3);
+  assert.equal(lastPendingRequest(h, "refresh").args?.workspace, WS);
+  assert.equal(requestCount(h, "start_invocation"), 0);
+  await loadSnapshot(h);
   assert.equal(requestCount(h, "start_invocation"), 1);
   assert.equal(pendingRequest(h, "start_invocation").args?.workspace, WS);
 });
@@ -591,6 +595,7 @@ test("a reload's follow-up target read finishes before the queued start", async 
   await initReady(h);
   await loadSnapshot(h);
   h.session.select({ kind: "target", label: "//app:first" });
+  await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
   h.session.refresh();
@@ -802,6 +807,7 @@ test("a start reply after reselecting targets does not navigate", async () => {
   await initReady(h);
   await loadSnapshot(h);
   h.session.select({ kind: "target", label: "//app:first" });
+  await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
   h.session.start("build", "//app:first");
@@ -830,8 +836,8 @@ test("the start reply navigates; the app-state event supplies the owned entry", 
   // With discovery drained, dispatch precedes any later refresh synchronously.
   const start = pendingRequest(h, "start_invocation");
   h.session.refresh();
-  assert.ok(h.pending.indexOf(start) < h.pending.indexOf(lastPendingRequest(h, "refresh")));
   await settle();
+  assert.ok(h.pending.indexOf(start) < h.pending.indexOf(lastPendingRequest(h, "refresh")));
   assert.deepEqual(start.args, {
     workspace: WS,
     cmd: "run",
@@ -1304,39 +1310,34 @@ test("scope change invalidates stale target results and readers name the workspa
   await settle();
   const detail = pendingRequest(h, "get_target_detail");
   assert.equal(detail.args?.workspace, WS);
-  // A manual refresh under the old scope is still in flight at the change.
   h.session.refresh();
   await settle();
-  const oldScopeRefresh = lastPendingRequest(h, "refresh");
-  assert.deepEqual(oldScopeRefresh.args?.scope, { include: ["//app/..."] });
-  // Rescoped state arrives: selection, snapshot, and in-flight detail drop.
-  h.emit(
-    "app-state",
-    coreState({
-      revision: 2,
-      workspaces: [wsEntry(WS, { scope: { include: ["//other/..."] } })],
-    }),
-  );
+  assert.equal(requestCount(h, "refresh"), 1);
+  // Scope changes replace the queued refresh while the old detail drains.
+  for (const [index, scope] of ["//intermediate/...", "//other/..."].entries()) {
+    h.emit(
+      "app-state",
+      coreState({
+        revision: index + 2,
+        workspaces: [wsEntry(WS, { scope: { include: [scope] } })],
+      }),
+    );
+  }
   await settle();
-  const newScopeRefresh = lastPendingRequest(h, "refresh");
-  assert.deepEqual(newScopeRefresh.args?.scope, { include: ["//other/..."] });
+  assert.equal(requestCount(h, "refresh"), 1);
   assert.equal(h.view.selection, null);
   const clearedSnapshot = h.view.snapshot;
   assert.equal(clearedSnapshot, null);
+  detail.reply.resolve(targetDetail("//app:first"));
+  await settle();
+  assert.equal(requestCount(h, "refresh"), 2);
+  assert.equal(h.view.targetDetail, null);
+  const newScopeRefresh = lastPendingRequest(h, "refresh");
+  assert.deepEqual(newScopeRefresh.args?.scope, { include: ["//other/..."] });
   newScopeRefresh.reply.resolve({
     snapshot: { ...SNAPSHOT, meta: { fetchedAt: 2, status: "ok" }, targets: [] },
     error: null,
   });
-  await settle();
-  // Late replies cannot publish: neither the old-scope refresh nor the old
-  // detail may replace the new snapshot or restart the old target chain.
-  oldScopeRefresh.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  detail.reply.resolve({
-    target: SNAPSHOT.targets[0],
-    edges: [],
-    files: [],
-    status: "ok",
-  } satisfies TargetDetail);
   await settle();
   assert.equal(h.view.snapshot?.meta.fetchedAt, 2);
   assert.equal(h.view.snapshot?.targets.length, 0);
@@ -1501,8 +1502,6 @@ test("outstanding refresh replies cannot overwrite the latest workspace's snapsh
   );
   await initReady(h);
   await loadSnapshot(h);
-  h.session.select({ kind: "target", label: "//app:first" });
-  await settle();
   // A manual refresh stays in flight across both workspace switches.
   h.session.refresh();
   await settle();
@@ -1528,13 +1527,14 @@ test("outstanding refresh replies cannot overwrite the latest workspace's snapsh
     }),
   });
   await settle();
-  const currentA = lastPendingRequest(h, "refresh");
-  assert.equal(currentA.args?.workspace, WS);
-  assert.deepEqual(currentA.args?.scope, { include: ["//app/..."] });
-  // Older replies and errors are dropped; only the newest A reply lands.
+  assert.equal(requestCount(h, "refresh"), 3);
+  assert.equal(lastPendingRequest(h, "refresh"), staleB);
   staleB.reply.resolve({ snapshot: null, error: { exitCode: 1, summary: "stale B" } });
   abandonedA.reply.reject(new Error("old A failed"));
   await settle();
+  const currentA = lastPendingRequest(h, "refresh");
+  assert.equal(currentA.args?.workspace, WS);
+  assert.deepEqual(currentA.args?.scope, { include: ["//app/..."] });
   const droppedSnapshot = h.view.snapshot;
   assert.equal(droppedSnapshot, null);
   assert.equal(h.view.snapshotError, null);
@@ -1563,6 +1563,7 @@ test("reload keeps an existing package selected, including a grouping directory"
   async function replaceTargets(pkg: string) {
     h.session.refresh();
     assert.deepEqual(h.view.selection, selection);
+    await settle();
     const target = { ...SNAPSHOT.targets[0], pkg, label: `//${pkg}:first` };
     lastPendingRequest(h, "refresh").reply.resolve({
       snapshot: { ...SNAPSHOT, targets: [target] },
@@ -1582,6 +1583,7 @@ test("a workspace switch drops the package even if the new workspace contains it
   await loadSnapshot(h);
   h.session.select({ kind: "package", path: "app" });
   h.session.refresh();
+  await settle();
   const abandoned = lastPendingRequest(h, "refresh");
   void h.session.openWorkspace(OTHER, { include: ["//..."] });
   pendingRequest(h, "open_workspace").reply.resolve({
@@ -1606,12 +1608,14 @@ test("an accepted refresh re-reads the selected target even when fetchedAt is un
   const staleDetail = pendingRequest(h, "get_target_detail");
   h.session.refresh();
   await settle();
+  assert.equal(requestCount(h, "refresh"), 1);
+  staleDetail.reply.resolve(targetDetail("//app:first"));
+  await settle();
+  assert.equal(requestCount(h, "refresh"), 2);
   lastPendingRequest(h, "refresh").reply.resolve({
     snapshot: { ...SNAPSHOT, meta: { fetchedAt: 1, status: "ok" } },
     error: null,
   });
-  await settle();
-  staleDetail.reply.resolve(targetDetail("//app:first"));
   await settle();
   const droppedDetail = h.view.targetDetail;
   assert.equal(droppedDetail, null);
@@ -1620,6 +1624,31 @@ test("an accepted refresh re-reads the selected target even when fetchedAt is un
   freshDetail.reply.resolve(targetDetail("//app:first"));
   await settle();
   assert.equal(h.view.targetDetail?.target.label, "//app:first");
+});
+
+test("a refresh waits for the current configured step and skips the remaining old steps", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
+  await settle();
+  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+  h.session.setTargetTab("configured");
+  await settle();
+  const configuration = pendingRead(h, "configuration");
+  h.session.refresh();
+  await settle();
+  assert.equal(requestCount(h, "refresh"), 1);
+  configuration.reply.resolve(CONFIGURED.configuration);
+  await settle();
+  assert.equal(phaseRequests(h, "configured").length, 1);
+  assert.equal(requestCount(h, "refresh"), 2);
+  await loadSnapshot(h);
+  lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+  await resolveConfigured(h);
+  assert.equal(phaseRequests(h, "configured").length, 4);
 });
 
 test("a failed foreground start shows the error and restores send readiness", async () => {
@@ -2272,15 +2301,15 @@ test("a history note orphans an in-flight detail read for a recorded result", as
   assert.equal(h.view.detail?.log.status, "incomplete");
 });
 
-test("a failed refresh retains the snapshot and selection and exposes the error", async () => {
+test("a failed refresh retains the snapshot and completed detail and exposes the error", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
   h.session.select({ kind: "target", label: "//app:first" });
   await settle();
-  // The first detail stays in flight through the failed refresh.
-  const firstDetail = pendingRequest(h, "get_target_detail");
-  assert.equal(firstDetail.args?.label, "//app:first");
+  const detail = targetDetail("//app:first");
+  pendingRequest(h, "get_target_detail").reply.resolve(detail);
+  await settle();
   h.session.refresh();
   await settle();
   lastPendingRequest(h, "refresh").reply.reject(new Error("query exploded"));
@@ -2288,17 +2317,8 @@ test("a failed refresh retains the snapshot and selection and exposes the error"
   assert.equal(h.view.snapshot?.meta.fetchedAt, 1);
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
   assert.match(h.view.snapshotError ?? "", /query exploded/);
-  // Refresh reset the target readers up front; nothing refetches while the
-  // orphaned chain still holds the busy slot.
-  assert.equal(h.view.targetDetail, null);
-  // The stale detail's completion frees the chain, which then reads the
-  // current selection exactly once.
-  firstDetail.reply.resolve(targetDetail("//app:first"));
-  await settle();
-  assert.equal(requestCount(h, "get_target_detail"), 2);
-  assert.equal(h.view.targetDetail, null);
-  lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
-  await settle();
+  assert.equal(h.view.targetDetail, detail);
+  assert.equal(requestCount(h, "get_target_detail"), 1);
   // A partial load still installs its snapshot and surfaces the summary; the
   // pending refresh clears the previous error up front.
   h.session.refresh();

@@ -66,9 +66,8 @@ interface Workspace {
   info: Reader<WorkspaceInfo>;
   snapshot: TargetIndex | null;
   snapshotError: string | null;
-  refresh: object | null;
+  refresh: { scope: TargetScope } | null;
   target: TargetSelection;
-  targetBusy: boolean;
   /** Inspector tab for the selected target; workspace-scoped so it survives
    * refresh and reselection but resets on an actual workspace switch. */
   targetTab: TargetTab;
@@ -359,14 +358,8 @@ export function createSession(
   };
   // A superseded reader can still hold Bazel's lock, even after A → B → A.
   // Track process lifetimes by canonical path, separately from UI ownership.
-  const discovery = new Map<string, Promise<void>>();
-
-  function trackDiscovery(path: string, operation: Promise<unknown>) {
-    const idle: Promise<void> = Promise.allSettled([discovery.get(path), operation]).then(() => {
-      if (discovery.get(path) === idle) discovery.delete(path);
-    });
-    discovery.set(path, idle);
-  }
+  const targetReads = new Map<string, Promise<void>>();
+  const infoReads = new Map<string, Promise<void>>();
 
   async function dispatchStart(
     workspace: string,
@@ -375,7 +368,9 @@ export function createSession(
     args: string,
   ) {
     // Recheck after each wait: a reload may have started in the meantime.
-    while (discovery.has(workspace)) await discovery.get(workspace);
+    while (targetReads.has(workspace) || infoReads.has(workspace)) {
+      await Promise.allSettled([targetReads.get(workspace), infoReads.get(workspace)]);
+    }
     if (disposed) return;
     return transport.invoke<{ id: string; state: AppState }>(COMMANDS.startInvocation, {
       workspace,
@@ -449,32 +444,48 @@ export function createSession(
     );
   }
 
-  /**
-   * The selected target's reads: static detail once per selection, then only
-   * the active non-Definition phase while the targets page is showing. Tab
-   * and flag changes replace `ws.target`, so every awaited step re-checks
-   * that its reader is still current before scheduling another read.
-   */
+  /** A path has one target read at a time, even if its view is replaced. */
+  function runTargetRead(path: string, operation: () => Promise<void>) {
+    // Reserve the path before a reader publishes or invokes Bazel.
+    targetReads.set(
+      path,
+      Promise.resolve()
+        .then(operation)
+        .finally(() => {
+          targetReads.delete(path);
+          if (state.workspace?.path === path) loadTarget();
+        }),
+    );
+  }
+
   function loadTarget() {
     const ws = state.workspace;
-    const target = ws?.target;
-    const selection = target?.selection;
+    if (disposed || !ws || targetReads.has(ws.path)) return;
+    const refresh = ws.refresh;
+    if (refresh) {
+      runTargetRead(ws.path, () => fetchSnapshot(ws, refresh));
+      return;
+    }
+    const target = ws.target;
+    const selection = target.selection;
     if (
-      !ws ||
-      !target ||
-      ws.targetBusy ||
-      ws.refresh !== null ||
       !state.core?.bazel ||
       selection?.kind !== "target" ||
       !wsEntry(state.core, ws.path) ||
       !ws.snapshot?.targets.some((item) => item.label === selection.label)
     )
       return;
+    const detail = target.detail.state.phase;
+    const needsPhase =
+      detail === "ready" &&
+      state.page === "targets" &&
+      ws.targetTab !== "definition" &&
+      target.phase.state.phase === "empty";
+    if (detail !== "empty" && !needsPhase) return;
     const args = { workspace: ws.path, label: selection.label };
     const current = () =>
       !disposed && state.workspace === ws && ws.target === target && ws.refresh === null;
-    ws.targetBusy = true;
-    trackDiscovery(ws.path, readSelection(ws, target, args, current));
+    runTargetRead(ws.path, () => readSelection(ws, target, args, current));
   }
 
   async function readSelection(
@@ -483,26 +494,21 @@ export function createSession(
     args: { workspace: string; label: string },
     current: () => boolean,
   ) {
-    try {
-      if (target.detail.state.value === null) {
-        const loaded = await read(
-          target.detail,
-          async () => {
-            const value = await transport.invoke<TargetDetail>(COMMANDS.getTargetDetail, args);
-            if (value.target.label !== args.label) {
-              throw new Error("Target detail does not match the selected label");
-            }
-            return value;
-          },
-          current,
-        );
-        if (!loaded) return;
-      }
-      await readPhase(ws, target, args, current);
-    } finally {
-      ws.targetBusy = false;
-      if (!disposed && state.workspace === ws && ws.target !== target) loadTarget();
+    if (target.detail.state.value === null) {
+      const loaded = await read(
+        target.detail,
+        async () => {
+          const value = await transport.invoke<TargetDetail>(COMMANDS.getTargetDetail, args);
+          if (value.target.label !== args.label) {
+            throw new Error("Target detail does not match the selected label");
+          }
+          return value;
+        },
+        current,
+      );
+      if (!loaded) return;
     }
+    await readPhase(ws, target, args, current);
   }
 
   function acceptSnapshot(ws: Workspace, snapshot: TargetIndex | null) {
@@ -529,25 +535,22 @@ export function createSession(
 
   function refreshSnapshot() {
     const ws = state.workspace;
-    if (disposed || !ws) return;
+    if (disposed || !ws || ws.refresh) return;
     const entry = wsEntry(state.core, ws.path);
     if (!entry || !discoveryReady(state.core)) return;
-    trackDiscovery(ws.path, fetchSnapshot(ws, entry.scope));
+    ws.refresh = { scope: entry.scope };
+    ws.snapshotError = null;
+    loadTarget();
+    publish();
   }
 
-  async function fetchSnapshot(ws: Workspace, scope: TargetScope) {
-    const token = {};
-    ws.refresh = token;
-    ws.snapshotError = null;
-    // The old target context is dropped up front; the snapshot decides what
-    // selection survives once it lands.
-    ws.target = targetSelection(ws.target.selection);
-    publish();
-    const current = () => !disposed && state.workspace === ws && ws.refresh === token;
+  async function fetchSnapshot(ws: Workspace, refresh: NonNullable<Workspace["refresh"]>) {
+    const current = () => !disposed && state.workspace === ws && ws.refresh === refresh;
+    if (!current()) return;
     try {
       const load = await transport.invoke<TargetLoad>(COMMANDS.refresh, {
         workspace: ws.path,
-        scope,
+        scope: refresh.scope,
       });
       if (!current()) return;
       ws.refresh = null;
@@ -559,7 +562,6 @@ export function createSession(
       ws.snapshotError = `Could not load the workspace snapshot: ${String(error)}`;
     }
     publish();
-    loadTarget();
   }
 
   function updateTargetsForWorkspace(
@@ -761,14 +763,15 @@ export function createSession(
     const ws = state.workspace;
     if (disposed || !ws || !state.core?.bazel || !wsEntry(state.core, ws.path)) return;
     const current = () => !disposed && state.workspace === ws;
-    trackDiscovery(
-      ws.path,
-      read(
-        ws.info,
-        () => transport.invoke<WorkspaceInfo>(COMMANDS.getWorkspaceInfo, { workspace: ws.path }),
-        current,
-      ),
+    const work = read(
+      ws.info,
+      () => transport.invoke<WorkspaceInfo>(COMMANDS.getWorkspaceInfo, { workspace: ws.path }),
+      current,
     );
+    const idle = Promise.allSettled([infoReads.get(ws.path), work]).then(() => {
+      if (infoReads.get(ws.path) === idle) infoReads.delete(ws.path);
+    });
+    infoReads.set(ws.path, idle);
   }
 
   function selectWorkspace(path: string) {
@@ -781,7 +784,6 @@ export function createSession(
       snapshotError: null,
       refresh: null,
       target: targetSelection(),
-      targetBusy: false,
       targetTab: "definition",
       targetFlags: "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
@@ -899,8 +901,8 @@ export function createSession(
   /** Replaces the phase reader; loadTarget reloads only the active one. */
   function reloadTargetPhase(ws: Workspace) {
     ws.target = { ...ws.target, phase: reader() };
-    publish();
     loadTarget();
+    publish();
   }
 
   /** Switches the inspector tab; phase readers restart, detail is kept. */
@@ -947,8 +949,8 @@ export function createSession(
       // effects observe the re-pick while the readers stay cached.
       target.selection = selection;
     }
-    publish();
     loadTarget();
+    publish();
   }
 
   function restorableWorkspace(snapshot: AppState): string | null {
