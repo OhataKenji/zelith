@@ -91,4 +91,10 @@ ScopedCurrentPublication == [][\A s \in Streams :
     stream'[s].published # stream[s].published =>
        s = current /\ ~complete /\ hasOwner' /\ ~stream[s].replay]_vars
 ReplaySilent == \A s \in Streams : stream[s].replay => stream[s].published = 0
+ClosingSavePublishes == [][\A s \in Streams :
+    LET before == stream[s]
+        after == stream'[s]
+        finalized == before.phase = "save" /\ after.phase = "ack" /\ ~before.replay
+        partial == before.phase = "receive" /\ after.phase = "closed" /\ after.flushed
+    IN (finalized \/ partial) /\ hasOwner => after.published = before.published + 1]_vars
 =============================================================================

@@ -11,7 +11,6 @@ use bep::build_event_id::Id;
 use prost::Message;
 use rusqlite::params;
 use rustix::fs::{Mode, OFlags};
-use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -108,7 +107,6 @@ pub struct AckRange {
 /// A committed BES publication in the workspace that owns the saved row.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct Publication {
-    pub workspace: String,
     pub id: String,
 }
 
@@ -415,17 +413,14 @@ impl Receipt {
         {
             return Err(fail(ErrorKind::Conflict));
         }
-        let owner = if let ReceiptSink::Recording { attempt, .. } = self.sink {
+        let visible = if let ReceiptSink::Recording { attempt, .. } = self.sink {
             self.save_attempt(&tx, &invocation_id, attempt, path.as_deref(), complete)?;
-            existing.workspace.or(path)
+            existing.workspace.is_some() || path.is_some()
         } else {
-            None
+            false
         };
         tx.commit()?;
-        Ok(owner.map(|path| Publication {
-            workspace: OsStr::from_bytes(&path).to_string_lossy().into_owned(),
-            id: invocation_id,
-        }))
+        Ok(visible.then_some(Publication { id: invocation_id }))
     }
 
     fn save_attempt(
@@ -1375,10 +1370,6 @@ mod tests {
         retry.append(&f.ordered(1, f.finished())).unwrap();
         let (_, publication) = retry.finish().unwrap();
         let publication = publication.unwrap();
-        assert_eq!(
-            publication.workspace,
-            f.ws.canonicalize().unwrap().to_string_lossy()
-        );
         assert_eq!(publication.id, f.stream.invocation_id);
     }
 

@@ -396,7 +396,6 @@ mod tests {
         let workspace = fixture.ws.canonicalize().unwrap();
         let id = fixture.stream.invocation_id.clone();
         let notify = Arc::new(move |publication: Publication| {
-            assert_eq!(publication.workspace, workspace.to_string_lossy());
             assert_eq!(publication.id, id);
             let invocations = store::list(&data, &workspace, &[]).unwrap();
             let row = invocations.iter().find(|row| row.id == id).unwrap();

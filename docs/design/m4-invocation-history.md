@@ -99,7 +99,7 @@ BuildFinishedがなければビルド結果は不明である。
 ### 保存通知
 
 Started または query の workspace 判明時に受信中の行を保存し、受信を閉じるときはイベントファイルを flush して確定または部分保存する。
-BES は workspace に属する保存をコミットした後だけ、所有 workspace と invocation ID を持つ `invocations-changed` を送る。行の概要が同じでも、部分保存や確定で成果物が変わるため通知する。
+BES は workspace に属する保存をコミットした後だけ、一意な invocation ID を持つ `invocations-changed` を送る。行の概要が同じでも、部分保存や確定で成果物が変わるため通知する。
 完了済みの再送は保存通知を出さず ACK できる。プロセス診断による同名の通知には payload がない。
 
 ### 失敗と再送
