@@ -2419,6 +2419,22 @@ test("a Scope save reply updates the original workspace without taking over a sw
   assert.deepEqual(h.view.core, updated);
 });
 
+test("saving Scope for the active workspace discovers targets using the returned scope", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+
+  const scope = { include: ["//new/..."] };
+  const saving = h.session.setWorkspaceScope(WS, { include: [" //new/... "] });
+  pendingRequest(h, "set_workspace_scope").reply.resolve(
+    coreState({ revision: 2, workspaces: [wsEntry(WS, { scope })] }),
+  );
+  await saving;
+  await settle();
+  assert.equal(h.view.snapshot, null);
+  assert.deepEqual(lastPendingRequest(h, "refresh").args, { workspace: WS, scope });
+});
+
 test("explicit open intent blocks saved-workspace restore, even after failure", async () => {
   const h = harness(
     Promise.resolve(coreState({ revision: 1, workspaces: [], lastWorkspace: null })),
