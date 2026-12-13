@@ -8,9 +8,9 @@ import type {
   TargetIndex,
   TargetPhaseData,
   TargetTab,
-} from "../src/lib/types.ts";
-import { buildTree, packageContents, splitLabel } from "../src/lib/model.ts";
-import { load, render } from "./svelte.ts";
+} from "../../src/lib/types.ts";
+import { buildTree, packageContents, splitLabel } from "../../src/lib/model.ts";
+import { load, render } from "../svelte.ts";
 
 const PARSER: Target = {
   label: "//app/lib:parser",

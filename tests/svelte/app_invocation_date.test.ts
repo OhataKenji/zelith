@@ -1,9 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { invocationStatus } from "../src/lib/invocation.ts";
-import { createSession, emptyView } from "../src/lib/session.ts";
-import type { AppState, OwnedInvocation, TargetIndex, WorkspaceState } from "../src/lib/types.ts";
-import { load, render } from "./svelte.ts";
+import { invocationStatus } from "../../src/lib/invocation.ts";
+import { createSession, emptyView } from "../../src/lib/session.ts";
+import type {
+  AppState,
+  OwnedInvocation,
+  TargetIndex,
+  WorkspaceState,
+} from "../../src/lib/types.ts";
+import { load, render } from "../svelte.ts";
 
 const WS: WorkspaceState = {
   workspace: "/workspace",

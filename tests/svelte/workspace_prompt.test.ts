@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { TargetScope } from "../src/lib/types.ts";
-import { load, render } from "./svelte.ts";
+import type { TargetScope } from "../../src/lib/types.ts";
+import { load, render } from "../svelte.ts";
 
 const SCOPE: TargetScope = { include: ["//..."] };
 

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Section } from "../src/lib/types.ts";
-import { LOG_LINE_HEIGHT } from "../src/lib/terminal_style.ts";
-import { load, render } from "./svelte.ts";
+import type { Section } from "../../src/lib/types.ts";
+import { LOG_LINE_HEIGHT } from "../../src/lib/terminal_style.ts";
+import { load, render } from "../svelte.ts";
 
 test("LogPanel displays the available log and its section status", async (t) => {
   const { default: LogPanel } = await load("/src/lib/invocation/LogPanel.svelte");

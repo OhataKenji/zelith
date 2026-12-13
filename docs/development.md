@@ -34,6 +34,11 @@ mise run fmt             # auto-format (oxfmt + cargo fmt)
 
 All of the above run in CI (`.github/workflows/`).
 
+Run `pnpm test` for both frontend test groups. Put ordinary tests in
+`tests/*.test.ts` so Node isolates each file. Put tests that use the shared
+Vite server in `tests/svelte/*.test.ts`. Those files run in one process,
+so restore any global state you change.
+
 To check the finite-state models with TLC, follow [Run the models](../specs/README.md#run-the-models).
 
 The modules graph parser is tested against a fixture captured from a real

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { load, render } from "./svelte.ts";
+import { load, render } from "../svelte.ts";
 
 test("WorkspaceSwitcher renders a single trigger and split actions", async (t) => {
   const { default: WorkspaceSwitcher } = await load("/src/lib/WorkspaceSwitcher.svelte");

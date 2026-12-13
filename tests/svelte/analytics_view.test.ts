@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { load, render } from "./svelte.ts";
+import { load, render } from "../svelte.ts";
 
 test("AnalyticsView offers a workspace selector defaulting to all workspaces", async (t) => {
   const { default: AnalyticsView } = await load("/src/lib/AnalyticsView.svelte");

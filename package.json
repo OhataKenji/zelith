@@ -9,7 +9,7 @@
     "build": "node scripts/fetch-perfetto.mjs && vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsgo --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p tsconfig.tests.json",
-    "test": "node --test --test-isolation=none tests/*.test.ts",
+    "test": "node --test tests/*.test.ts && node --test --test-isolation=none tests/svelte/*.test.ts",
     "format": "oxfmt",
     "lint": "oxlint",
     "tauri": "tauri"

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Bep, InvocationDetail, InvocationRecord, Section } from "../src/lib/types.ts";
-import { load, render } from "./svelte.ts";
+import type { Bep, InvocationDetail, InvocationRecord, Section } from "../../src/lib/types.ts";
+import { load, render } from "../svelte.ts";
 
 function detail(
   record: Partial<InvocationRecord> = {},

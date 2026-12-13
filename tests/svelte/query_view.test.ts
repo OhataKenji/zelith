@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { load, render } from "./svelte.ts";
-import { makeCall, target, validate } from "../src/lib/query.ts";
+import { load, render } from "../svelte.ts";
+import { makeCall, target, validate } from "../../src/lib/query.ts";
 
 test("QueryView blocks Execute only on Bazel availability", async (t) => {
   const { default: QueryView } = await load("/src/lib/QueryView.svelte");

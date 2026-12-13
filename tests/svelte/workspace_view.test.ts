@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { WorkspaceInfo } from "../src/lib/types.ts";
-import { load, render } from "./svelte.ts";
+import type { WorkspaceInfo } from "../../src/lib/types.ts";
+import { load, render } from "../svelte.ts";
 
 const INFO: WorkspaceInfo = {
   version: "8.0.0",

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSession, emptyView } from "../src/lib/session.ts";
-import type { AppState, WorkspaceState } from "../src/lib/types.ts";
-import { load, render } from "./svelte.ts";
+import { createSession, emptyView } from "../../src/lib/session.ts";
+import type { AppState, WorkspaceState } from "../../src/lib/types.ts";
+import { load, render } from "../svelte.ts";
 
 const WS: WorkspaceState = {
   workspace: "/workspace",

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { invoke } from "@tauri-apps/api/core";
-import { emptyModulesState, type ModulesState } from "../src/lib/modules.ts";
-import type { AppState, ModuleExplanation, ModulesSnapshot } from "../src/lib/types.ts";
-import { load, render } from "./svelte.ts";
+import { emptyModulesState, type ModulesState } from "../../src/lib/modules.ts";
+import type { AppState, ModuleExplanation, ModulesSnapshot } from "../../src/lib/types.ts";
+import { load, render } from "../svelte.ts";
 
 test("module page and browser preview", async (t) => {
   const { default: ModulesView } = await load("/src/lib/ModulesView.svelte");

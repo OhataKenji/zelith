@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Bep, Section } from "../src/lib/types.ts";
-import { load, render } from "./svelte.ts";
+import type { Bep, Section } from "../../src/lib/types.ts";
+import { load, render } from "../svelte.ts";
 
 test("TargetsPanel distinguishes same-label results by aspect and configuration", async (t) => {
   const { default: TargetsPanel } = await load("/src/lib/invocation/TargetsPanel.svelte");
