@@ -21,8 +21,7 @@ Client == /\ ((\E s \in Slots : UI!Read(s) \/ UI!FinishRead(s))
               \/ (\E j \in Jobs : UI!Dispatch(j) \/
                     (observedReady /\ UI!Submit(j))))
           /\ UNCHANGED <<coreVars, decision, observedReady>>
-Server == /\ (Core!Bind \/ Core!Fail \/ Core!Stop \/ Core!Exit \/ Core!Kill \/
-              Core!Revoke \/ Core!Release)
+Server == /\ Core!Observe
           /\ UNCHANGED <<uiVars, decision, observedReady>>
 Decide(j) == /\ launch[j] = "sent" /\ decision = "none"
              /\ ((Core!Start /\ decision' = "accept") \/

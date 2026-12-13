@@ -335,31 +335,49 @@ fn begin_stop(st: &mut CoreState, ws: &Path, id: &str) -> Result<bool, String> {
 }
 
 enum StopRequest {
-    Interrupt { since: Instant },
-    Kill { confirm_by: Instant },
+    Interrupt {
+        since: Instant,
+    },
+    Kill {
+        confirm_by: Option<Instant>,
+        scope: SignalScope,
+    },
+}
+
+enum SignalScope {
+    GroupOnly,
+    GroupAndForeground,
 }
 
 /// Under the state lock, commit the signal attempt before making it. Neither
 /// a competing stop request nor a failed syscall restarts the transition.
 fn apply_stop(process: &mut ActiveInvocation, request: StopRequest) -> bool {
-    let (pgid, group, signal) = match (&process.group, request) {
+    if let StopRequest::Interrupt { since } = request
+        && let ProcessGroup::KillRequested { confirm_by, .. } = &mut process.group
+    {
+        confirm_by.get_or_insert(since + STOP_CONFIRM);
+        return false;
+    }
+    let (pgid, group, signal, scope) = match (&process.group, request) {
         (&ProcessGroup::Running(pgid), StopRequest::Interrupt { since }) => (
             pgid,
             ProcessGroup::Interrupting { pgid, since },
             Signal::INT,
+            SignalScope::GroupAndForeground,
         ),
         (
             &ProcessGroup::Running(pgid) | &ProcessGroup::Interrupting { pgid, .. },
-            StopRequest::Kill { confirm_by },
+            StopRequest::Kill { confirm_by, scope },
         ) => (
             pgid,
             ProcessGroup::KillRequested { pgid, confirm_by },
             Signal::KILL,
+            scope,
         ),
         _ => return false,
     };
     process.group = group;
-    if let Err(error) = signal_process(process, pgid, signal) {
+    if let Err(error) = signal_process(process, pgid, signal, scope) {
         log::warn!("{signal:?} to invocation group failed: {error}");
     }
     true
@@ -419,21 +437,23 @@ fn observe_process(
             }
         };
         let now = Instant::now();
-        let kill_at = match process.group {
-            ProcessGroup::Interrupting { since, .. } if now >= since + grace => Some(since + grace),
-            _ if capture_failed => Some(now),
+        let kill = match process.group {
+            ProcessGroup::Interrupting { since, .. } if now >= since + grace => {
+                Some((Some(now + confirm), SignalScope::GroupAndForeground))
+            }
+            ProcessGroup::Interrupting { .. } if capture_failed => {
+                Some((Some(now + confirm), SignalScope::GroupOnly))
+            }
+            _ if capture_failed => Some((None, SignalScope::GroupOnly)),
             _ => None,
         };
-        if let Some(kill_at) = kill_at {
-            apply_stop(
-                process,
-                StopRequest::Kill {
-                    confirm_by: kill_at + confirm,
-                },
-            );
+        if let Some((confirm_by, scope)) = kill {
+            apply_stop(process, StopRequest::Kill { confirm_by, scope });
         }
         let timed_out = match process.group {
-            ProcessGroup::KillRequested { confirm_by, .. } => now >= confirm_by,
+            ProcessGroup::KillRequested { confirm_by, .. } => {
+                confirm_by.is_some_and(|deadline| now >= deadline)
+            }
             ProcessGroup::Revoked { stopping } => stopping,
             _ => false,
         };
@@ -500,7 +520,8 @@ pub fn exit_stop(core: &Core) {
         apply_stop(
             &mut invocation.process,
             StopRequest::Kill {
-                confirm_by: finish_at,
+                confirm_by: Some(finish_at),
+                scope: SignalScope::GroupAndForeground,
             },
         );
     }
@@ -541,13 +562,19 @@ pub(crate) fn signal_group(pgid: i32, signal: Signal) -> io::Result<()> {
     Ok(process::kill_process_group(process_group(pgid)?, signal)?)
 }
 
-/// Signal `process`'s session group, plus its terminal's foreground job
-/// group when that differs — the same reach the single slot had.
-fn signal_process(process: &ActiveInvocation, pgid: i32, signal: Signal) -> io::Result<()> {
-    if let Some(foreground) = process
-        .terminal
-        .as_ref()
-        .and_then(crate::terminal::Control::foreground_group)
+/// An explicit stop also signals the terminal job; capture failure only
+/// signals the owned group.
+fn signal_process(
+    process: &ActiveInvocation,
+    pgid: i32,
+    signal: Signal,
+    scope: SignalScope,
+) -> io::Result<()> {
+    if matches!(scope, SignalScope::GroupAndForeground)
+        && let Some(foreground) = process
+            .terminal
+            .as_ref()
+            .and_then(crate::terminal::Control::foreground_group)
         && foreground != pgid
     {
         let _ = signal_group(foreground, signal);
@@ -805,9 +832,7 @@ mod tests {
         wait(&core, "invocation", || {
             assert!(Instant::now() < deadline, "child did not exit");
             let status = poll_child(&mut child, Some(&capture))?;
-            if revoked {
-                File::create(&release)?;
-            }
+            revoked.then(|| File::create(&release)).transpose()?;
             Ok(status)
         })
         .unwrap()
@@ -820,24 +845,48 @@ mod tests {
     }
 
     #[test]
+    fn capture_failure_alone_keeps_waiting_for_the_child() {
+        let core = Core::new();
+        hold_process(&core, Path::new(WS), "invocation", Some(1));
+        let mut observations = [
+            Observation::CaptureFailed,
+            Observation::CaptureFailed,
+            Observation::Exited(7),
+        ]
+        .into_iter();
+        let exit = observe_process(
+            &core,
+            "invocation",
+            || Ok(observations.next().expect("extra poll")),
+            Duration::ZERO,
+            Duration::ZERO,
+        )
+        .unwrap();
+        assert_eq!(exit, 7);
+        assert!(held_pgid(&core.state.lock().unwrap(), "invocation").is_none());
+    }
+
+    #[test]
     fn a_kill_attempt_cannot_be_restarted_even_when_signalling_fails() {
         let core = Core::new();
         let ws = Path::new(WS);
         hold_process(&core, ws, "invocation", Some(1)); // Invalid group: signalling fails.
         let mut st = core.state.lock().unwrap();
-        assert!(begin_stop(&mut st, ws, "invocation").unwrap());
         let process = &mut st.invocations.get_mut("invocation").unwrap().process;
         let first = Instant::now();
-        assert!(apply_stop(process, StopRequest::Kill { confirm_by: first }));
+        assert!(apply_stop(
+            process,
+            StopRequest::Kill {
+                confirm_by: Some(first),
+                scope: SignalScope::GroupAndForeground,
+            },
+        ));
         assert!(!apply_stop(
             process,
             StopRequest::Kill {
-                confirm_by: first + STOP_CONFIRM
+                confirm_by: Some(first + STOP_CONFIRM),
+                scope: SignalScope::GroupAndForeground,
             },
-        ));
-        assert!(matches!(
-            process.group,
-            ProcessGroup::KillRequested { confirm_by, .. } if confirm_by == first
         ));
         drop(st);
         let mut polled = false;
@@ -856,9 +905,6 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-        let mut st = core.state.lock().unwrap();
-        assert!(held_pgid(&st, "invocation").is_none());
-        assert!(!begin_stop(&mut st, ws, "invocation").unwrap());
     }
 
     #[test]

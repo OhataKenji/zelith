@@ -15,7 +15,7 @@ Running == {s \in Slots : slot[s] = "running"}
 Killable == {s \in Slots : slot[s] \in {"running", "interrupt"}}
 Signalable == Killable \cup {s \in Slots : slot[s] = "kill"}
 Joined == Held = {} /\ ~moduleBusy
-NoSignal == [int |-> {}, kill |-> {}]
+NoSignal == [int |-> {}, kill |-> {}, requested |-> {}]
 Init == /\ exit = "open" /\ moduleBusy = FALSE /\ signals = NoSignal
         /\ slot = [s \in Slots |-> "empty"]
 
@@ -30,11 +30,11 @@ Stop(s) == /\ s \in Running
            /\ slot' = [slot EXCEPT ![s] = "interrupt"]
            /\ signals' = [NoSignal EXCEPT !.int = {s}]
            /\ UNCHANGED <<exit, moduleBusy>>
-RequestKill(targets) ==
+RequestKill(requested, targets) ==
     /\ targets \subseteq Killable
     /\ slot' = [s \in Slots |-> IF s \in targets THEN "kill" ELSE slot[s]]
-    /\ signals' = [NoSignal EXCEPT !.kill = targets]
-WorkerKill(s) == /\ RequestKill({s}) /\ UNCHANGED <<exit, moduleBusy>>
+    /\ signals' = [NoSignal EXCEPT !.kill = targets, !.requested = requested]
+WorkerKill(s) == /\ RequestKill({s}, {s}) /\ UNCHANGED <<exit, moduleBusy>>
 Observe(s) == /\ \/ /\ s \in Signalable \/ slot[s] = "unconfirmed"
                     /\ slot' = [slot EXCEPT ![s] = "reaped"]
                  \/ /\ s \in Signalable
@@ -50,7 +50,7 @@ BeginExit == /\ exit = "open" /\ exit' = "grace"
              /\ slot' = [s \in Slots |-> IF s \in Running THEN "interrupt" ELSE slot[s]]
              /\ UNCHANGED moduleBusy
 KillAt == /\ exit = "grace" /\ ~Joined /\ exit' = "confirm"
-          /\ RequestKill(Killable) /\ UNCHANGED moduleBusy
+          /\ RequestKill(Signalable, Killable) /\ UNCHANGED moduleBusy
 FinishAt == /\ exit = "confirm" /\ ~Joined /\ exit' = "timedOut"
             /\ slot' = [s \in Slots |-> IF s \in Signalable THEN "unconfirmed" ELSE slot[s]]
             /\ signals' = NoSignal /\ UNCHANGED moduleBusy
@@ -62,6 +62,8 @@ Next == Acquire \/ DropModule \/ BeginExit \/ KillAt \/ FinishAt \/ ReturnJoined
 Spec == Init /\ [][Next]_vars
 
 SignalOnlyOwned == [][signals'.int \cup signals'.kill \subseteq Signalable]_vars
+KillWithinRequest == [][signals'.kill \subseteq signals'.requested]_vars
+ReleaseAfterRevoke == [][Signalable \subseteq Held']_vars
 AdmissionClosed == [][exit # "open" => Held' \subseteq Held /\ (moduleBusy' => moduleBusy)]_vars
 KillOnce == [][/\ signals'.kill = {s \in Killable : slot'[s] = "kill"}
               /\ (Signalable \ Killable) \cap Killable' = {}]_vars

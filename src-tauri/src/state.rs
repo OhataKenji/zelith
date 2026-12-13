@@ -110,9 +110,18 @@ pub struct StartInvocationResult {
 /// racing stop cannot signal a recycled group, but retains whether stop was requested.
 pub enum ProcessGroup {
     Running(i32),
-    Interrupting { pgid: i32, since: Instant },
-    KillRequested { pgid: i32, confirm_by: Instant },
-    Revoked { stopping: bool },
+    Interrupting {
+        pgid: i32,
+        since: Instant,
+    },
+    KillRequested {
+        pgid: i32,
+        // Capture failure alone does not impose a stop deadline.
+        confirm_by: Option<Instant>,
+    },
+    Revoked {
+        stopping: bool,
+    },
 }
 
 impl ProcessGroup {
