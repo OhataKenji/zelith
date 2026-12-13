@@ -53,6 +53,13 @@ interface Reader<T> {
   state: ReadState<T>;
 }
 
+type InvocationOwner = Pick<InvocationRecord, "workspace" | "id">;
+
+interface SavedReader extends Reader<InvocationDetail> {
+  owner: InvocationOwner;
+  dirty: boolean;
+}
+
 interface TargetSelection {
   selection: ExplorerSelection;
   /** Static detail: fetched once per selection, independent of tab/flags. */
@@ -115,7 +122,7 @@ interface SessionState {
   error: string | null;
   /** Saved detail for the selected history invocation; its identity is the
    * race token that orphans in-flight reads on scope changes. */
-  saved: Reader<InvocationDetail>;
+  saved: SavedReader | null;
   /** Session-scoped LRU cache of manually chosen Compare baselines keyed by
    * `(workspace, invocationId)` so tab/page/invocation/workspace round trips
    * preserve the active comparison. */
@@ -124,6 +131,14 @@ interface SessionState {
 
 function cachedState<T>(value: T | null): ReadState<T> {
   return value === null ? { phase: "empty", value: null } : { phase: "ready", value };
+}
+
+async function readResult<T>(operation: () => Promise<T>, cached: T | null): Promise<ReadState<T>> {
+  try {
+    return { phase: "ready", value: await operation() };
+  } catch (error) {
+    return { phase: "failed", value: cached, error: String(error) };
+  }
 }
 
 function reader<T>(value: T | null = null): Reader<T> {
@@ -142,10 +157,6 @@ function targetSelection(selection: ExplorerSelection = null): TargetSelection {
   };
 }
 
-function savedReader(): Reader<InvocationDetail> {
-  return reader<InvocationDetail>();
-}
-
 function initialState(page: Page = "workspace"): SessionState {
   return {
     core: null,
@@ -154,7 +165,7 @@ function initialState(page: Page = "workspace"): SessionState {
     selectedInvocationId: null,
     startFeedback: null,
     error: null,
-    saved: savedReader(),
+    saved: null,
     compareTargets: new Map(),
   };
 }
@@ -164,8 +175,8 @@ function wsEntry(core: AppState | null, path: string | null): WorkspaceState | n
   return core.workspaces.find((entry) => entry.workspace === path) ?? null;
 }
 
-function matchesOwner(record: InvocationRecord, execution: OwnedInvocation): boolean {
-  return record.id === execution.id && record.workspace === execution.workspace;
+function matchesOwner(left: InvocationOwner, right: InvocationOwner): boolean {
+  return left.id === right.id && left.workspace === right.workspace;
 }
 
 function visibleExecution(state: SessionState, id: string): OwnedInvocation | undefined {
@@ -176,16 +187,18 @@ function selectedInvocationId(state: SessionState): string | null {
   return state.page === "history" ? state.selectedInvocationId : null;
 }
 
-function savedEligible(state: SessionState): boolean {
-  const id = selectedInvocationId(state);
-  if (id === null || state.core === null || state.workspace === null) return false;
+function savedOwner(state: SessionState): InvocationOwner | null {
+  const id = state.selectedInvocationId;
+  if (id === null || state.core === null || state.workspace === null) return null;
   const row = invocationRows(state).find((entry) => entry.record.id === id);
-  return !!(
-    row &&
-    !row.execution?.console &&
-    !row.diagnostic &&
-    state.workspace.history.includes(row.record)
-  );
+  if (
+    !row ||
+    row.execution?.console ||
+    row.diagnostic ||
+    !state.workspace.history.includes(row.record)
+  )
+    return null;
+  return { workspace: row.record.workspace, id };
 }
 
 function sameScope(left: WorkspaceState, right: WorkspaceState): boolean {
@@ -283,14 +296,13 @@ function invocationRows(state: SessionState): InvocationRow[] {
 export type SessionView = ReturnType<typeof sessionView>;
 
 function sessionView(state: SessionState) {
-  const eligible = savedEligible(state);
   const core = state.core;
   const ws = state.workspace;
   const history = ws?.history ?? [];
   const rows = invocationRows(state);
   const selected = rows.find((row) => row.record.id === state.selectedInvocationId);
   const target = ws?.target ?? null;
-  const saved = state.saved;
+  const saved = state.saved?.state;
   return {
     page: state.page,
     selectedInvocationId: state.selectedInvocationId,
@@ -323,9 +335,9 @@ function sessionView(state: SessionState) {
     invocations: history,
     invocationsError: ws?.historyError ?? null,
     historyLoading: ws !== null && ws.historyRead !== "idle",
-    detail: saved.state.value,
-    detailError: readError(saved.state),
-    detailLoading: eligible && saved.state.phase === "loading",
+    detail: saved?.value ?? null,
+    detailError: readError(saved),
+    detailLoading: state.page === "history" && saved?.phase === "loading",
   };
 }
 
@@ -424,12 +436,7 @@ export function createSession(
     const cached = slot.state.value;
     slot.state = { phase: "loading", value: cached };
     publish();
-    let next: ReadState<T>;
-    try {
-      next = { phase: "ready", value: await operation() };
-    } catch (error) {
-      next = { phase: "failed", value: cached, error: String(error) };
-    }
+    const next = await readResult(operation, cached);
     if (!current()) {
       slot.state = cachedState(cached);
       return false;
@@ -605,19 +612,18 @@ export function createSession(
     if (after !== null) refreshSnapshot();
   }
 
-  function setHistorySelection(ws: Workspace, id: string | null): boolean {
-    if (id === state.selectedInvocationId) return false;
+  function setHistorySelection(ws: Workspace, id: string | null) {
+    if (id === state.selectedInvocationId) return;
     state.selectedInvocationId = id;
     ws.invocationTab = "All";
-    state.saved = savedReader();
-    return true;
+    state.saved = null;
   }
 
-  function reconcileHistorySelection(keepLookup = true): boolean {
+  function reconcileHistorySelection(keepLookup = true) {
     const ws = state.workspace;
-    if (!ws || state.page !== "history") return false;
+    if (!ws || state.page !== "history") return;
     const rows = invocationRows(state);
-    return setHistorySelection(
+    setHistorySelection(
       ws,
       nextHistorySelection(rows, ws.invocationFilter, state.selectedInvocationId, keepLookup),
     );
@@ -650,48 +656,24 @@ export function createSession(
   }
 
   function acceptHistory(ws: Workspace, result: InvocationHistory, selectedId: string | null) {
-    const wasEligible = savedEligible(state);
     if ("Err" in result.saved) {
       // A store failure keeps the last good saved history; this workspace's
-      // diagnostics still refresh and saved readers reconcile once.
-      ws.diagnostics = result.diagnostics;
+      // diagnostics still refresh.
       ws.historyError = result.saved.Err;
-      reconcileHistorySelection();
-      reconcileSaved(wasEligible);
-      return;
+    } else {
+      const records = result.saved.Ok;
+      const id = state.selectedInvocationId;
+      // Retry with the new selection pinned before replacing its history row.
+      if (id !== null && id !== selectedId && !records.some((record) => record.id === id)) {
+        ws.historyRead = "queued";
+        return;
+      }
+      ws.history = records;
+      ws.historyError = null;
     }
-    const records = result.saved.Ok;
-    const id = state.selectedInvocationId;
-    const next = records.find((record) => record.id === id);
-    // Retry with the new selection pinned before replacing its history row.
-    if (id !== null && id !== selectedId && next === undefined) {
-      ws.historyRead = "queued";
-      return;
-    }
-    const previous = ws.history.find((record) => record.id === id);
-    const changed = JSON.stringify(previous ?? null) !== JSON.stringify(next ?? null);
-    const detail = state.saved.state;
-    const detailMismatch =
-      next !== undefined &&
-      detail.phase === "ready" &&
-      JSON.stringify(next) !== JSON.stringify(detail.value.record);
-    // Log and BEP share one receipt; unlike BEP, the log's incomplete status
-    // is not raised by the display-size cap, so pending or incomplete logs
-    // — and an in-flight first read — can still gain events.
-    const awaitingEvents =
-      detail.value?.log.status === "pending" ||
-      detail.value?.log.status === "incomplete" ||
-      (detail.phase === "loading" && detail.value === null);
     ws.diagnostics = result.diagnostics;
-    ws.history = records;
-    ws.historyError = null;
-    const selectionChanged = reconcileHistorySelection();
-    if (
-      !selectionChanged &&
-      (changed || detailMismatch || (next && detail.phase !== "failed" && awaitingEvents))
-    )
-      refreshSavedFromHistory();
-    reconcileSaved(wasEligible);
+    reconcileHistorySelection();
+    ensureSaved();
   }
 
   function requestHistory() {
@@ -728,64 +710,51 @@ export function createSession(
     }
   }
 
-  function savedContext() {
+  function readSavedDetail() {
     const ws = state.workspace;
     const saved = state.saved;
-    const id = selectedInvocationId(state);
-    if (disposed || !ws || !id || !savedEligible(state)) return null;
-    const current = () =>
-      !disposed &&
-      state.workspace === ws &&
-      state.saved === saved &&
-      selectedInvocationId(state) === id &&
-      savedEligible(state);
-    return { ws, saved, id, current };
+    if (disposed || !ws || !saved || state.page !== "history" || saved.state.phase === "loading")
+      return;
+    void drainSavedDetail(ws.path, saved);
   }
 
-  function readSavedDetail() {
-    const ctx = savedContext();
-    if (!ctx) return;
-    void read(
-      ctx.saved,
-      () =>
-        transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
-          workspace: ctx.ws.path,
-          id: ctx.id,
-        }),
-      ctx.current,
-    );
+  async function drainSavedDetail(workspace: string, saved: SavedReader) {
+    const current = () => !disposed && state.saved === saved;
+    const cached = saved.state.value;
+    saved.state = { phase: "loading", value: cached };
+    publish();
+    let next: ReadState<InvocationDetail>;
+    do {
+      if (!current()) return;
+      saved.dirty = false;
+      next = await readResult(
+        () =>
+          transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
+            workspace,
+            id: saved.owner.id,
+          }),
+        cached,
+      );
+      if (!current()) return;
+    } while (saved.dirty && state.page === "history");
+    saved.state = saved.dirty ? cachedState(cached) : next;
+    if (state.page === "history") publish();
   }
 
   /** Explicitly opening a detail may retry a failed read. */
   function ensureSaved(retryFailed = false) {
-    const ctx = savedContext();
-    if (!ctx) return;
-    if (ctx.saved.state.phase === "empty" || (retryFailed && ctx.saved.state.phase === "failed"))
-      readSavedDetail();
-  }
-
-  /** A history update re-reads the saved detail even when its value is cached. */
-  function refreshSavedFromHistory() {
-    if (state.selectedInvocationId === null) return;
-    if (state.page !== "history") {
-      state.saved = savedReader();
+    const owner = savedOwner(state);
+    if (owner === null) {
+      state.saved = null;
       return;
     }
-    const saved = state.saved;
-    // Replacing the reader orphans any in-flight read; the retained value
-    // stay visible until the fresh read lands or fails.
-    state.saved = reader(saved.state.value);
-    readSavedDetail();
-  }
-
-  /** Eligibility flips replace the reader; a gain starts a fresh read. */
-  function reconcileSaved(wasEligible: boolean) {
-    const isEligible = savedEligible(state);
-    if (isEligible) {
-      ensureSaved();
-      return;
-    }
-    if (wasEligible) state.saved = savedReader();
+    if (!state.saved || !matchesOwner(state.saved.owner, owner))
+      state.saved = { ...reader<InvocationDetail>(), owner, dirty: false };
+    const {
+      dirty,
+      state: { phase },
+    } = state.saved;
+    if (dirty || phase === "empty" || (retryFailed && phase === "failed")) readSavedDetail();
   }
 
   function loadWorkspaceInfo() {
@@ -825,7 +794,7 @@ export function createSession(
     };
     state.selectedInvocationId = null;
     state.startFeedback = null;
-    state.saved = savedReader();
+    state.saved = null;
     publish();
     requestHistory();
     refreshSnapshot();
@@ -865,14 +834,13 @@ export function createSession(
     const rows = invocationRows(state);
     const row = rows.find((entry) => entry.record.id === id);
     revealInvocation(ws, row, launchedCommand);
-    const previousId = selectedInvocationId(state);
     state.page = "history";
     state.startFeedback = null;
     const selected =
       launchedCommand && ws.invocationFilter.status === "running"
         ? nextHistorySelection(rows, ws.invocationFilter, id, false)
         : id;
-    if (!setHistorySelection(ws, selected) && previousId !== selected) state.saved = savedReader();
+    setHistorySelection(ws, selected);
     publish();
     ensureSaved(true);
     // Explicit lookup may pin a saved record beyond the current window.
@@ -1003,7 +971,6 @@ export function createSession(
     if (disposed) return;
     const before = state.core;
     if (before !== null && snapshot.revision <= before.revision) return;
-    const wasEligible = savedEligible(state);
     const wsBefore = state.workspace;
     state.core = snapshot;
     if (before === null) state.error = null;
@@ -1020,7 +987,7 @@ export function createSession(
       );
     }
     reconcileHistorySelection();
-    reconcileSaved(wasEligible);
+    ensureSaved();
     publish();
   }
 
@@ -1105,9 +1072,18 @@ export function createSession(
   async function subscribe(): Promise<boolean> {
     try {
       initialization.phase = "registeringHistory";
-      const removeHistory = await transport.listen<void>("invocations-changed", () => {
-        if (!disposed) requestHistory();
-      });
+      const removeHistory = await transport.listen<InvocationOwner | null>(
+        "invocations-changed",
+        (owner) => {
+          if (disposed) return;
+          const saved = state.saved;
+          if (owner && saved && matchesOwner(owner, saved.owner)) {
+            saved.dirty = true;
+            readSavedDetail();
+          }
+          requestHistory();
+        },
+      );
       if (disposed) {
         removeHistory();
         return false;

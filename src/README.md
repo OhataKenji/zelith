@@ -47,6 +47,10 @@ keep their state in their views.
   error. Tab and flag changes replace the phase reader, so
   stale replies cannot land. Other workspaces do not wait. History notifications
   coalesce into one follow-up.
+- Saved detail follows the selected row's workspace and invocation ID, not the
+  history list or log status. A publication for that owner invalidates the
+  detail; notices during a read coalesce into one follow-up. Off-page updates
+  are read when History reopens.
 - The Timing tab loads the profile on demand; the session does not cache it.
 - Comparison's transient fetch/input state stays in `ComparisonPanel`; manually
   chosen baseline IDs are kept in `session.ts` in a bounded LRU cache keyed by

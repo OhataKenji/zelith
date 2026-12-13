@@ -1,118 +1,104 @@
 --------------------------- MODULE SavedSelection ---------------------------
-\* session.ts, downstream of invocationRows (owner collisions and ordering
-\* belong to HistoryRow). Two selected IDs in one workspace with core loaded;
-\* a selection starts at the already projected row, including first-row claim.
-\* Only the selected row is stored. "savedConsole" is in history but its
-\* console wins; "live" is not the actual history record, even if non-console.
-\* "saved" includes records with an attached non-console execution.
-Kinds == {"detail"}
-Rows == {"missing", "live", "diagnostic", "savedConsole", "saved"}
-LogValues == {"pending", "incomplete", "settled"}
-Empty == [k \in Kinds |-> "none"]
-Phases(p) == [k \in Kinds |-> p]
-VARIABLES id, row, onPage, phase, cache, retired, historyTick, wrapper
-vars == <<id, row, onPage, phase, cache, retired, historyTick, wrapper>>
-Eligible == onPage /\ row = "saved"
-Loading == {k \in Kinds : phase[k] = "loading"}
-Init == /\ id = "A" /\ row = "missing" /\ onPage = TRUE
-        /\ phase = Phases("empty") /\ cache = Empty /\ retired = {}
-        /\ historyTick = FALSE /\ wrapper = FALSE
+\* One saved-detail slot downstream of HistoryRow. Keys include the owner
+\* workspace: A and B reuse the same invocation ID, C differs by ID.
+\* A console, diagnostic or missing row projects to NoOwner.
+Keys == {"A", "B", "C"}
+NoOwner == "none"
+Values == {"old", "new"}
+Empty == "empty"
+\* started toggles on each IPC dispatch so properties can observe it even
+\* when a reply and its follow-up leave the slot in the loading phase.
+VARIABLES owner, visible, phase, value, dirty, retired, started
+vars == <<owner, visible, phase, value, dirty, retired, started>>
 
-\* retired coalesces all orphaned requests of each kind. One arbitrary
-\* late success/rejection is representative: neither can publish through
-\* the new wrapper. The toggle observes replacement, NOT identity equality
-\* across time (A -> B -> A never revives a retired job).
-Replace(values, start) ==
-    /\ wrapper' = ~wrapper /\ retired' = retired \cup Loading
-    /\ cache' = values
-    /\ phase' = [k \in Kinds |-> IF start THEN "loading"
-                                 ELSE IF values[k] = "none" THEN "empty" ELSE "ready"]
-Ensure ==
-    /\ phase' = [k \in Kinds |-> IF phase[k] = "empty" THEN "loading" ELSE phase[k]]
-    /\ UNCHANGED <<cache, retired, wrapper>>
-Select(r) ==
-    /\ id' = IF id = "A" THEN "B" ELSE "A"
-    /\ onPage' = TRUE /\ row' = r /\ Replace(Empty, r = "saved")
-    /\ UNCHANGED historyTick
+Init ==
+    /\ owner = NoOwner /\ visible = TRUE
+    /\ phase = "idle" /\ value = Empty /\ dirty = FALSE /\ retired = FALSE
+    /\ started = FALSE
+
+\* Replacing the slot abandons its read, including on A -> B -> A.
+\* One arbitrary retired reply stands for all outstanding retired replies.
+Project(key) ==
+    /\ key # owner
+    /\ owner' = key /\ UNCHANGED visible
+    /\ value' = Empty /\ dirty' = FALSE
+    /\ phase' = IF visible /\ key # NoOwner THEN "loading" ELSE "idle"
+    /\ started' = IF phase' = "loading" THEN ~started ELSE started
+    /\ retired' = (retired \/ phase = "loading")
+
 Navigate ==
-    /\ onPage' = ~onPage /\ UNCHANGED <<id, row, historyTick>>
-    /\ IF onPage' /\ row = "saved" THEN Ensure
-       ELSE UNCHANGED <<cache, phase, retired, wrapper>>
+    /\ visible' = ~visible
+    /\ IF visible' /\ owner # NoOwner /\ phase # "loading" /\ (dirty \/ phase = "idle")
+          THEN /\ phase' = "loading" /\ dirty' = FALSE
+               /\ started' = ~started
+          ELSE UNCHANGED <<phase, dirty, started>>
+    /\ UNCHANGED <<owner, value, retired>>
 
-\* Push models an eligibility change without a changed selected history
-\* record (e.g. a console attaches or a diagnostic wins). A successful list
-\* reply additionally observes JSON record change or a ready detail/record
-\* mismatch. Those comparisons are abstract input predicates, not clocks.
-\* A store error that only updates diagnostics takes the Push path. List
-\* queuing, pin retries and workspace disposal are outside this instance.
-AwaitingEvents == cache["detail"] \in {"pending", "incomplete"} \/
-                  (phase["detail"] = "loading" /\ cache["detail"] = "none")
-Update(r, reason) ==
-    /\ row' = r /\ UNCHANGED <<id, onPage>>
-    /\ historyTick' = IF reason # "push" THEN ~historyTick ELSE historyTick
-    /\ (reason = "absent" => r \notin {"saved", "savedConsole"})
-    /\ (reason = "mismatch" => phase["detail"] = "ready")
-    /\ LET eligible == onPage /\ r = "saved"
-           refresh == reason \in {"changed", "mismatch"} \/
-                      (reason = "unchangedPresent" /\ phase["detail"] # "failed" /\ AwaitingEvents)
-       IN IF Eligible /\ ~eligible THEN Replace(Empty, FALSE)
-          ELSE IF refresh THEN Replace(IF onPage THEN cache ELSE Empty, eligible)
-          ELSE IF ~Eligible /\ eligible THEN Ensure
-          ELSE UNCHANGED <<cache, phase, retired, wrapper>>
+Read ==
+    /\ visible /\ owner # NoOwner /\ phase # "loading"
+    /\ phase' = "loading" /\ dirty' = FALSE /\ started' = ~started
+    /\ UNCHANGED <<owner, visible, value, retired>>
 
-\* Manual per-tab retry/reload. Re-selecting the same ID retries only the
-\* failed slots; it does not replace the wrapper. Returning to History
-\* starts empty slots, not failed ones.
-Read(k) ==
-    /\ Eligible /\ k \notin Loading
-    /\ phase' = [phase EXCEPT ![k] = "loading"]
-    /\ UNCHANGED <<cache, retired, id, row, onPage, wrapper, historyTick>>
-\* A chart click can re-open the same saved detail from outside History.
-Reselect ==
-    /\ row = "saved" /\ onPage' = TRUE
-    /\ phase' = [k \in Kinds |-> IF phase[k] \in {"failed", "empty"}
-                                 THEN "loading" ELSE phase[k]]
-    /\ UNCHANGED <<cache, retired, id, row, wrapper, historyTick>>
+Notify(key) ==
+    IF key = NoOwner \/ key # owner THEN UNCHANGED vars
+    ELSE IF visible /\ phase # "loading" THEN Read
+    ELSE /\ dirty' = TRUE /\ UNCHANGED <<owner, visible, phase, value, retired, started>>
 
-Reply(k,v) ==
-    /\ k \in Loading
-    /\ phase' = [phase EXCEPT ![k] =
-         IF ~Eligible THEN (IF cache[k] = "none" THEN "empty" ELSE "ready")
-         ELSE IF v = "error" THEN "failed" ELSE "ready"]
-    /\ cache' = IF Eligible /\ v # "error" THEN [cache EXCEPT ![k] = v] ELSE cache
-    /\ UNCHANGED <<id, row, onPage, retired, wrapper, historyTick>>
-Late(k) ==
-    /\ k \in retired /\ retired' = retired \ {k}
-    /\ UNCHANGED <<id, row, onPage, cache, phase, wrapper, historyTick>>
-Next == Navigate \/ Reselect \/ (\E r \in Rows : Select(r)) \/
-        (\E r \in Rows, why \in {"push","changed","mismatch","unchangedPresent","absent"} :
-            Update(r,why)) \/
-        (\E k \in Kinds : Read(k) \/ Late(k) \/
-          (\E v \in (IF k = "detail" THEN LogValues ELSE {"profile"}) \cup {"error"} :
-            Reply(k,v)))
-Spec == Init /\ [][Next]_vars
+Reply(result) ==
+    /\ phase = "loading"
+    /\ IF dirty THEN
+          /\ UNCHANGED value
+          /\ IF visible
+                THEN /\ phase' = "loading" /\ dirty' = FALSE /\ started' = ~started
+                ELSE /\ phase' = IF value = Empty THEN "idle" ELSE "ready"
+                     /\ dirty' = TRUE
+                     /\ UNCHANGED started
+       ELSE
+          /\ dirty' = FALSE
+          /\ IF result = "error" THEN /\ phase' = "failed" /\ UNCHANGED value
+                ELSE /\ phase' = "ready" /\ value' = result
+          /\ UNCHANGED started
+    /\ UNCHANGED <<owner, visible, retired>>
 
-ReopenRetries == [][Reselect /\ ~onPage /\ phase["detail"] = "failed" =>
-                    phase'["detail"] = "loading"]_vars
-CacheShape == \A k \in Kinds : (phase[k] = "ready" => cache[k] # "none") /\
-                               (phase[k] = "empty" => cache[k] = "none")
-LateSilent == [][retired \ retired' # {} => UNCHANGED <<cache, phase>>]_vars
-FreshSelection == [][id # id' => cache' = Empty /\
-                     phase' = Phases(IF row' = "saved" THEN "loading" ELSE "empty")]_vars
-LoseEligibility == [][Eligible /\ onPage' /\ row' # "saved" =>
-                      cache' = Empty /\ phase' = Phases("empty") /\ wrapper' # wrapper]_vars
-RetainedRefresh == [][id' = id /\ Eligible /\ row' = "saved" /\ wrapper' # wrapper =>
-                      cache' = cache /\ phase' = Phases("loading")]_vars
-RetireBoth == [][wrapper' # wrapper => Loading \subseteq retired']_vars
-StartOnlyEligible == [][\A k \in Kinds : phase[k] # "loading" /\ phase'[k] = "loading" =>
-                        onPage' /\ row' = "saved"]_vars
-FailureKeepsValue == [][\A k \in Loading : phase'[k] = "failed" =>
-                        cache'[k] = cache[k]]_vars
-HistoryDuringReceipt ==
-    [][historyTick' # historyTick /\ Eligible /\ row' = "saved" /\
-       phase["detail"] # "failed" /\ AwaitingEvents => wrapper' # wrapper]_vars
-NewValueRequiresRead ==
-    [][\A k \in Kinds : cache'[k] # "none" /\ cache'[k] # cache[k] =>
-       Eligible /\ k \in Loading /\ phase'[k] = "ready" /\
-       \A other \in Kinds \ {k} : cache'[other] = cache[other] /\ phase'[other] = phase[other]]_vars
+Late ==
+    /\ retired /\ retired' = FALSE
+    /\ UNCHANGED <<owner, visible, phase, value, dirty, started>>
+
+Receive == \E result \in Values \cup {"error"} : Reply(result)
+Next == Navigate \/ Read \/ Late \/ Receive \/
+        (\E key \in Keys \cup {NoOwner} : Project(key) \/ Notify(key))
+Spec == Init /\ [][Next]_vars /\ WF_vars(Receive)
+
+CacheShape ==
+    /\ owner \in Keys \cup {NoOwner}
+    /\ phase \in {"idle", "loading", "ready", "failed"}
+    /\ value \in Values \cup {Empty}
+    /\ (phase = "ready" => value # Empty)
+    /\ (phase = "idle" => value = Empty)
+    /\ (owner = NoOwner => phase = "idle" /\ ~dirty)
+    /\ (visible /\ dirty => phase = "loading")
+
+\* A notification during a read only sets its debt; it cannot initiate a
+\* second request. Completion discards the old outcome and serves that debt.
+SingleFlight == [][started' # started /\ phase = "loading" /\ owner' = owner =>
+    Receive]_vars
+MatchingNoticeQueues == [][\A key \in Keys :
+    Notify(key) /\ key = owner /\ phase = "loading" =>
+        phase' = "loading" /\ dirty' /\ UNCHANGED <<value, retired, started>>]_vars
+DirtyReply == [][Receive /\ dirty =>
+    UNCHANGED value /\
+    IF visible
+       THEN phase' = "loading" /\ ~dirty' /\ started' # started
+       ELSE phase' # "loading" /\ dirty' /\ UNCHANGED started]_vars
+Drain == (visible /\ dirty) ~> (~visible \/ ~dirty)
+ReopenDrains == [][Navigate /\ visible' /\ dirty /\ phase # "loading" =>
+    phase' = "loading" /\ ~dirty']_vars
+
+FreshOwner == [][owner # owner' =>
+    value' = Empty /\ ~dirty' /\ (phase = "loading" => retired')]_vars
+LateSilent == [][retired /\ ~retired' => UNCHANGED <<phase, value, dirty>>]_vars
+ReadOnlyWhenVisible == [][started' # started =>
+    visible' /\ owner' # NoOwner]_vars
+NewValueRequiresReply == [][value' # Empty /\ value' # value =>
+    Receive /\ ~dirty /\ owner' = owner]_vars
 =============================================================================
