@@ -24,7 +24,7 @@ Exit == /\ ~shutdown /\ shutdown' = TRUE
         /\ signalled' = (IF process = "running" THEN {"int"} ELSE {})
         /\ UNCHANGED receiver
 \* A distinct foreground job is independent of the owned-group KILL.
-CaptureFailed == /\ process \in {"running", "interrupt"} /\ killAttempts = "zero"
+ReadFailed == /\ process \in {"running", "interrupt"} /\ killAttempts = "zero"
                  /\ signalled' = {"ownedKill"} /\ UNCHANGED <<receiver, shutdown, process>>
 Escalate == /\ process = "interrupt" /\ process' = "confirm"
             /\ signalled' = {"foregroundKill"} \cup
@@ -40,7 +40,7 @@ CountKill == killAttempts' =
     IF "ownedKill" \in signalled'
     THEN IF killAttempts = "zero" THEN "one" ELSE "repeated"
     ELSE killAttempts
-Observe == /\ (Bind \/ Fail \/ Stop \/ Exit \/ CaptureFailed \/ Escalate \/ Revoke \/ Release \/ Ignore)
+Observe == /\ (Bind \/ Fail \/ Stop \/ Exit \/ ReadFailed \/ Escalate \/ Revoke \/ Release \/ Ignore)
            /\ CountKill
 Next == Start \/ Observe
 Spec == Init /\ [][Next]_vars
@@ -50,7 +50,7 @@ NoRevokedSignal == [][process \notin Live => signalled' = {}]_vars
 ReleaseAfterRevoke == [][(process \in Live => ~(process' = "absent"))]_vars
 ForegroundOnEscalation ==
     [][("foregroundKill" \in signalled') <=> (process = "interrupt" /\ process' = "confirm")]_vars
-CapturePreservesStopPhase == [][CaptureFailed => UNCHANGED process /\ signalled' = {"ownedKill"}]_vars
+ReadFailurePreservesStopPhase == [][ReadFailed => UNCHANGED process /\ signalled' = {"ownedKill"}]_vars
 KillOnce == killAttempts # "repeated"
 ShutdownGate == shutdown => process # "running"
 =============================================================================

@@ -1,7 +1,7 @@
 ---------------------------- MODULE ShutdownJoin ----------------------------
 \* Two reusable invocation slots, a modules guard, and one shutdown clock.
 \* "Joined" refers to releasing the entries, not an OS join or signal delivery.
-\* A successful owned-group KILL is never repeated. A capture failure is
+\* A successful owned-group KILL is never repeated. A PTY read failure is
 \* observed once and does not advance the explicit stop phase.
 CONSTANT Slots
 VARIABLES exit, slot, moduleBusy, accepted, captured, signals
@@ -32,7 +32,7 @@ RequestKill(requested, targets, explicit) ==
     /\ \E delivered \in SUBSET targets : accepted' = accepted \cup delivered
     /\ slot' = [s \in Slots |-> IF s \in explicit THEN "confirm" ELSE slot[s]]
     /\ signals' = [NoSignal EXCEPT !.kill = targets, !.foreground = explicit, !.requested = requested]
-Capture(s) == /\ s \in (Running \cup Grace) \ captured
+ReadFailure(s) == /\ s \in (Running \cup Grace) \ captured
               /\ RequestKill({s}, {s} \ accepted, {})
               /\ captured' = captured \cup {s}
               /\ UNCHANGED <<exit, moduleBusy>>
@@ -67,7 +67,7 @@ FinishAt == /\ exit = "confirm" /\ ~Joined /\ exit' = "timedOut"
 ReturnJoined == /\ exit \in {"grace", "confirm"} /\ Joined /\ exit' = "drained"
                 /\ signals' = NoSignal /\ UNCHANGED <<slot, moduleBusy, accepted, captured>>
 Next == Acquire \/ DropModule \/ BeginExit \/ KillAt \/ FinishAt \/ ReturnJoined
-        \/ (\E s \in Slots : Spawn(s) \/ Capture(s) \/ WorkerKill(s) \/ Observe(s) \/ Release(s)
+        \/ (\E s \in Slots : Spawn(s) \/ ReadFailure(s) \/ WorkerKill(s) \/ Observe(s) \/ Release(s)
                              \/ WorkerTimeout(s))
         \/ (\E requester, s \in Slots : Stop(requester, s))
         \/ (exit \in {"drained", "timedOut"} /\ Joined /\ UNCHANGED vars)
@@ -83,7 +83,7 @@ KillOnce ==
        /\ signals'.kill \subseteq ((captured' \ captured) \cup signals'.foreground \cup
             (IF exit = "grace" /\ exit' = "confirm" THEN Signalable ELSE {}))]_vars
 ForegroundOnEscalation == [][signals'.foreground = Grace \cap Confirming']_vars
-CapturePreservesStopPhase ==
+ReadFailurePreservesStopPhase ==
     [][~(captured' \subseteq captured) => UNCHANGED slot /\ signals'.foreground = {}]_vars
 ShutdownCompletesRequests ==
     [][exit = "grace" /\ exit' = "confirm" => signals'.kill = (Signalable \ accepted)

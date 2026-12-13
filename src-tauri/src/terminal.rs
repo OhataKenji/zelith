@@ -65,17 +65,13 @@ impl Control {
 
 pub struct Capture {
     done: Arc<AtomicBool>,
-    failed: Arc<AtomicBool>,
+    read_failed: Arc<AtomicBool>,
     worker: Option<JoinHandle<io::Result<()>>>,
 }
 
 impl Capture {
-    #[must_use]
-    pub fn failed(&self) -> bool {
-        self.failed.load(Ordering::Acquire)
-    }
-    pub fn take_failure(&self) -> bool {
-        self.failed() && self.failed.swap(false, Ordering::AcqRel)
+    pub fn take_read_failure(&self) -> bool {
+        self.read_failed.load(Ordering::Acquire) && self.read_failed.swap(false, Ordering::AcqRel)
     }
     pub fn finish(&mut self) -> io::Result<()> {
         self.done.store(true, Ordering::Release);
@@ -150,46 +146,48 @@ pub fn spawn(command: &mut Command, log: &File) -> io::Result<(Child, Control, C
     let mut child = command.spawn()?;
     let done = Arc::new(AtomicBool::new(false));
     let finished = done.clone();
-    let failed = Arc::new(AtomicBool::new(false));
-    let failed_worker = failed.clone();
+    let read_failed = Arc::new(AtomicBool::new(false));
+    let reader_failure = read_failed.clone();
     let worker = thread::Builder::new()
         .name("pty-output".into())
         .spawn(move || {
-            let result = (|| {
-                let mut buffer = [0; 64 * 1024];
-                let mut draining = None;
-                loop {
-                    if finished.load(Ordering::Acquire) {
-                        let since = draining.get_or_insert_with(Instant::now);
-                        // Descendants retaining the slave must not keep an ended invocation alive.
-                        if since.elapsed() >= Duration::from_millis(100) {
-                            break;
-                        }
-                    }
-                    match reader.read(&mut buffer) {
-                        Ok(0) => break,
-                        Ok(count) => log.write_all(&buffer[..count])?,
-                        Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                            if draining.is_some() {
-                                break;
-                            }
-                            let mut fds = [PollFd::new(&reader, PollFlags::IN)];
-                            let timeout = Timespec {
-                                tv_sec: 0,
-                                tv_nsec: 20_000_000,
-                            };
-                            let _ = event::poll(&mut fds, Some(&timeout));
-                        }
-                        // Linux reports EIO when the slave closes; macOS returns EOF.
-                        Err(e) if e.raw_os_error() == Some(libc::EIO) => break,
-                        Err(e) => return Err(e),
+            let mut buffer = [0; 64 * 1024];
+            let mut draining = None;
+            let mut saved = Ok(());
+            loop {
+                if finished.load(Ordering::Acquire) {
+                    let since = draining.get_or_insert_with(Instant::now);
+                    // Descendants retaining the slave must not keep an ended invocation alive.
+                    if since.elapsed() >= Duration::from_millis(100) {
+                        break;
                     }
                 }
-                Ok(())
-            })();
-            failed_worker.store(result.is_err(), Ordering::Release);
-            result
+                match reader.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(count) if saved.is_ok() => saved = log.write_all(&buffer[..count]),
+                    // Keep the PTY flowing after the log becomes unwritable.
+                    Ok(_) => (),
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                        if draining.is_some() {
+                            break;
+                        }
+                        let mut fds = [PollFd::new(&reader, PollFlags::IN)];
+                        let timeout = Timespec {
+                            tv_sec: 0,
+                            tv_nsec: 20_000_000,
+                        };
+                        let _ = event::poll(&mut fds, Some(&timeout));
+                    }
+                    // Linux reports EIO when the slave closes; macOS returns EOF.
+                    Err(e) if e.raw_os_error() == Some(libc::EIO) => break,
+                    Err(e) => {
+                        reader_failure.store(true, Ordering::Release);
+                        return Err(e);
+                    }
+                }
+            }
+            saved
         });
     match worker {
         Ok(worker) => Ok((
@@ -197,7 +195,7 @@ pub fn spawn(command: &mut Command, log: &File) -> io::Result<(Child, Control, C
             Control(master),
             Capture {
                 done,
-                failed,
+                read_failed,
                 worker: Some(worker),
             },
         )),

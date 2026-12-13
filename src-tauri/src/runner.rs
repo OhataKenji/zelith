@@ -278,7 +278,7 @@ fn remember_diagnostic(
 
 enum Observation {
     Running,
-    CaptureFailed,
+    ReadFailed,
     Exited(i32),
 }
 
@@ -290,8 +290,8 @@ fn poll_child(
         return Ok(Observation::Exited(status.code().unwrap_or(-1)));
     }
     Ok(
-        if capture.is_some_and(crate::terminal::Capture::take_failure) {
-            Observation::CaptureFailed
+        if capture.is_some_and(crate::terminal::Capture::take_read_failure) {
+            Observation::ReadFailed
         } else {
             Observation::Running
         },
@@ -348,7 +348,7 @@ fn interrupt(process: &mut ActiveInvocation, since: Instant) -> bool {
 }
 
 /// Foreground escalation belongs to explicit stop, independent of whether
-/// the owned group already accepted a KILL from capture failure.
+/// the owned group already accepted a KILL after a PTY read failure.
 fn request_kill(process: &mut ActiveInvocation, confirm_by: Option<Instant>) {
     let ProcessGroup::Owned {
         pgid,
@@ -409,12 +409,12 @@ fn observe_process(
         else {
             return Err(io::Error::other("invocation no longer owned"));
         };
-        let capture_failed = match poll() {
+        let read_failed = match poll() {
             Ok(Observation::Exited(code)) => {
                 process.group.revoke();
                 return Ok(code);
             }
-            Ok(Observation::CaptureFailed) => true,
+            Ok(Observation::ReadFailed) => true,
             Ok(Observation::Running) => false,
             Err(error) => {
                 // A failed wait can mean another reaper already consumed the
@@ -442,7 +442,7 @@ fn observe_process(
             ProcessGroup::Owned {
                 stop: StopPhase::Idle | StopPhase::Grace(_),
                 ..
-            } if capture_failed => request_kill(process, None),
+            } if read_failed => request_kill(process, None),
             _ => {}
         }
         drop(st);
@@ -778,50 +778,39 @@ mod tests {
         );
     }
 
-    fn capture_failure_exit(revoked: bool) -> i32 {
+    #[test]
+    fn unwritable_log_does_not_block_or_stop_the_child() {
         let core = Core::new();
-        let dir = LogDir::new();
-        let release = dir.0.join("release");
-        let (mut child, _terminal, capture) = crate::terminal::spawn(
-            Command::new("sh").current_dir(&dir.0).args([
+        let (mut child, _terminal, mut capture) = crate::terminal::spawn(
+            Command::new("sh").args([
                 "-c",
-                "echo ready; while [ ! -f release ]; do sleep 0.05; done; exit 7",
+                "dd if=/dev/zero bs=65536 count=16 2>/dev/null && exit 7",
             ]),
-            &File::open("/dev/null").unwrap(), // Read-only: capture cannot write the output.
+            &File::open("/dev/null").unwrap(),
         )
         .unwrap();
         let pgid = child.id() as i32;
         let _guard = GroupGuard(pgid);
         hold_process(&core, Path::new(WS), "invocation", Some(pgid));
-        if revoked {
-            revoke_unconfirmed_groups(&mut core.state.lock().unwrap());
-        }
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !capture.failed() {
-            assert!(Instant::now() < deadline, "capture did not fail");
-            thread::sleep(Duration::from_millis(10));
-        }
-        wait(&core, "invocation", || {
+        let exit = wait(&core, "invocation", || {
             assert!(Instant::now() < deadline, "child did not exit");
-            let status = poll_child(&mut child, Some(&capture))?;
-            revoked.then(|| File::create(&release)).transpose()?;
-            Ok(status)
+            poll_child(&mut child, Some(&capture))
         })
-        .unwrap()
+        .unwrap();
+        assert_eq!(exit, 7);
+        assert_eq!(
+            capture.finish().unwrap_err().raw_os_error(),
+            Some(libc::EBADF)
+        );
     }
 
     #[test]
-    fn capture_failure_kills_only_a_still_owned_group() {
-        assert_eq!(capture_failure_exit(false), -1);
-        assert_eq!(capture_failure_exit(true), 7);
-    }
-
-    #[test]
-    fn capture_failure_alone_keeps_waiting_for_the_child() {
+    fn pty_read_failure_alone_keeps_waiting_for_the_child() {
         let core = Core::new();
         hold_process(&core, Path::new(WS), "invocation", Some(1));
         let mut observations = [
-            Observation::CaptureFailed,
+            Observation::ReadFailed,
             Observation::Running,
             Observation::Exited(7),
         ]
@@ -839,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn capture_failure_does_not_disable_the_stop_button() {
+    fn pty_read_failure_does_not_disable_the_stop_button() {
         let core = Core::new();
         let ws = Path::new(WS);
         hold_process(&core, ws, "invocation", Some(1));
