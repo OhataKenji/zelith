@@ -212,6 +212,7 @@ fn select_workspace(
     core: State<Arc<Core>>,
     workspace: String,
 ) -> Result<(), String> {
+    check_registered_root(&workspace)?;
     let preference = core
         .state
         .lock()
@@ -231,6 +232,7 @@ fn set_workspace_scope(
     workspace: String,
     scope: scope::Scope,
 ) -> Result<AppStateDto, String> {
+    check_registered_root(&workspace)?;
     let preference = core
         .state
         .lock()
@@ -607,6 +609,17 @@ fn canonical_workspace_path(path: &Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+fn check_registered_root(workspace: &str) -> Result<(), String> {
+    let path = Path::new(workspace);
+    if !workspace::is_workspace(path) {
+        return Err("no MODULE.bazel / WORKSPACE at this path".to_string());
+    }
+    if canonical_workspace_path(path)? != path {
+        return Err("workspace path has changed; open the directory again".to_string());
+    }
+    Ok(())
+}
+
 fn registered_workspace(core: &Core, workspace: &str) -> Result<PathBuf, String> {
     core.state
         .lock()
@@ -730,7 +743,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::canonical_workspace_path;
+    use super::{canonical_workspace_path, check_registered_root};
 
     #[cfg(unix)]
     #[test]
@@ -746,6 +759,44 @@ mod tests {
         let resolved = canonical_workspace_path(&alias).unwrap();
         assert_eq!(resolved, child.canonicalize().unwrap());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn registered_root_rejects_a_redirected_checkout() {
+        use std::os::unix::fs::symlink;
+
+        let dir = std::env::temp_dir().join(format!("zelith-ws-path-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let dir = dir.canonicalize().unwrap();
+        std::fs::write(dir.join("MODULE.bazel"), "").unwrap();
+        let former_root = dir.join("former");
+        symlink(&dir, &former_root).unwrap();
+        let result = check_registered_root(former_root.to_str().unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            result.unwrap_err(),
+            "workspace path has changed; open the directory again"
+        );
+    }
+
+    #[test]
+    fn registered_root_requires_its_own_marker() {
+        let dir = std::env::temp_dir().join(format!("zelith-ws-path-{}", uuid::Uuid::new_v4()));
+        let nested = dir.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        let nested = nested.canonicalize().unwrap();
+        std::fs::write(dir.join("MODULE.bazel"), "").unwrap();
+        let marker = nested.join("MODULE.bazel");
+        std::fs::write(&marker, "").unwrap();
+        check_registered_root(nested.to_str().unwrap()).unwrap();
+        std::fs::remove_file(marker).unwrap();
+        let result = check_registered_root(nested.to_str().unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            result.unwrap_err(),
+            "no MODULE.bazel / WORKSPACE at this path"
+        );
     }
 
     #[cfg(target_os = "linux")]

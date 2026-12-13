@@ -254,9 +254,6 @@ impl CoreState {
 
     pub fn select_workspace(&mut self, ws: &str) -> Result<workspace::SavedWorkspace, String> {
         let path = self.workspace_path(ws)?;
-        if !workspace::is_workspace(&path) {
-            return Err("no MODULE.bazel / WORKSPACE at this path".to_string());
-        }
         let scope = self.workspaces[&path].scope.clone();
         self.last_workspace = Some(path.clone());
         Ok(workspace::SavedWorkspace { path, scope })
@@ -532,15 +529,10 @@ mod tests {
     }
 
     #[test]
-    fn selecting_checks_the_root_marker_without_reregistering() {
+    fn selecting_changes_the_preference_without_reregistering() {
         let core = Core::new();
         let mut st = core.state.lock().unwrap();
-        let parent = std::env::temp_dir().join(format!("zelith-state-{}", uuid::Uuid::new_v4()));
-        let root = parent.join("nested");
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(parent.join("MODULE.bazel"), "").unwrap();
-        let marker = root.join("MODULE.bazel");
-        std::fs::write(&marker, "").unwrap();
+        let root = PathBuf::from("/a");
         let scope = Scope {
             include: vec!["//app/...".into()],
         };
@@ -551,18 +543,13 @@ mod tests {
                 repo_url: Some("origin".into()),
             },
         );
-        let ws = root.to_str().unwrap();
-        let preference = st.select_workspace(ws).unwrap();
+        let preference = st.select_workspace("/a").unwrap();
         assert_eq!(preference.path, root);
         assert_eq!(preference.scope, scope);
         assert_eq!(st.last_workspace.as_ref(), Some(&root));
         assert_eq!(st.workspaces[&root].repo_url.as_deref(), Some("origin"));
-        std::fs::remove_file(marker).unwrap();
-        st.last_workspace = Some(parent.clone());
-        let result = st.select_workspace(ws);
-        std::fs::remove_dir_all(&parent).unwrap();
-        assert!(result.is_err());
-        assert_eq!(st.last_workspace, Some(parent));
+        assert!(st.select_workspace("/unregistered").is_err());
+        assert_eq!(st.last_workspace, Some(root));
     }
 
     #[test]

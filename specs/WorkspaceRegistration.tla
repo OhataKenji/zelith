@@ -15,9 +15,10 @@ Origins == {"none","origin1","origin2"}
 Inputs == [path : Paths, scope : Scopes]
 Unavailable(reason) == [path |-> reason, scope |-> "none"]
 Unused == Unavailable("missing")
-Request(kind,req,rootPresent) ==
-    [kind |-> kind, path |-> req.path, scope |-> req.scope, rootPresent |-> rootPresent]
-Idle == Request("none",Unused,FALSE)
+RootStatus == {"same","missingMarker","redirected"}
+Request(kind,req,root) ==
+    [kind |-> kind, path |-> req.path, scope |-> req.scope, root |-> root]
+Idle == Request("none",Unused,"same")
 Empty == [p \in Roots |-> [scope |-> "none", origin |-> "none"]]
 Keys == {p \in Roots : registry[p].scope # "none"}
 Startup == {"restoreOK","restoreBlocked"}
@@ -38,14 +39,13 @@ Restore ==
     /\ UNCHANGED <<input,saved,revision,dto>>
 
 InvalidOpen == {Unavailable(r) : r \in {"scope","notDir","noMarker","unresolvable","nonUTF8"}}
-Begin(kind,req,rootPresent) ==
+Begin(kind,req,root) ==
     /\ stage = "ready" /\ (kind = "select" \/ revision < MaxRevision)
-    /\ input' = Request(kind,req,rootPresent) /\ stage' = "validate"
+    /\ input' = Request(kind,req,root) /\ stage' = "validate"
     /\ UNCHANGED <<saved,registry,last,revision,dto>>
 Invalid ==
     \/ (input.kind = "open" /\ input.scope = "none")
-    \/ (input.kind # "open" /\ input.path \notin Keys)
-    \/ (input.kind = "select" /\ ~input.rootPresent)
+    \/ (input.kind # "open" /\ (input.path \notin Keys \/ input.root # "same"))
     \/ (input.kind = "scope" /\ input.scope \notin Scopes)
 Apply ==
     /\ stage = "validate" /\ ~Invalid /\ UNCHANGED input
@@ -80,14 +80,18 @@ Snapshot == /\ stage \in {"reply","ready"} /\ revision < MaxRevision
                        rows |-> [p \in Keys |-> [scope |-> registry[p].scope, group |-> Group(p)]]]
             /\ stage' = "ready" /\ input' = Idle
             /\ UNCHANGED <<registry,last,saved>>
-Next == Restore \/ (\E req \in Inputs \cup InvalidOpen : Begin("open",req,FALSE))
-        \/ (\E p \in Paths, present \in BOOLEAN : Begin("select",[path |-> p, scope |-> "none"],present))
-        \/ (\E req \in Inputs \cup {[path |-> p, scope |-> "none"] : p \in Paths} : Begin("scope",req,FALSE))
+Next == Restore \/ (\E req \in Inputs \cup InvalidOpen : Begin("open",req,"same"))
+        \/ (\E p \in Paths, root \in RootStatus : Begin("select",[path |-> p, scope |-> "none"],root))
+        \/ (\E req \in Inputs \cup {[path |-> p, scope |-> "none"] : p \in Paths}, root \in RootStatus :
+               Begin("scope",req,root))
         \/ Apply \/ Reject \/ Save \/ Snapshot \/ (stage = "ready" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars
 
 PreferredRegistered == last = "none" \/ last \in Keys
 InvalidCannotPublish == [][stage = "validate" /\ Invalid =>
+    UNCHANGED <<registry,last,saved,revision,dto>>]_vars
+ChangedRootCannotPublish == [][stage = "validate" /\ input.kind \in {"select","scope"}
+    /\ input.root \in {"missingMarker","redirected"} =>
     UNCHANGED <<registry,last,saved,revision,dto>>]_vars
 CanonicalUpsert == [][Apply /\ input.kind = "open" =>
     /\ last' = Canon(input.path) /\ registry'[last'].scope = input.scope
