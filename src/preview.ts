@@ -270,7 +270,7 @@ function startInvocation(workspace: string, cmd: string, pattern: string) {
     setTimeout(() => finishOwned(id), 800);
   }
   emitState();
-  void emit("invocations-changed", { workspace, id });
+  void emit("invocations-changed", { id });
   return { id, state: structuredClone(state) };
 }
 

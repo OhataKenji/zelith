@@ -53,10 +53,7 @@ interface Reader<T> {
   state: ReadState<T>;
 }
 
-type InvocationOwner = Pick<InvocationRecord, "workspace" | "id">;
-
 interface SavedReader extends Reader<InvocationDetail> {
-  owner: InvocationOwner;
   dirty: boolean;
 }
 
@@ -175,8 +172,8 @@ function wsEntry(core: AppState | null, path: string | null): WorkspaceState | n
   return core.workspaces.find((entry) => entry.workspace === path) ?? null;
 }
 
-function matchesOwner(left: InvocationOwner, right: InvocationOwner): boolean {
-  return left.id === right.id && left.workspace === right.workspace;
+function matchesOwner(record: InvocationRecord, execution: OwnedInvocation): boolean {
+  return record.id === execution.id && record.workspace === execution.workspace;
 }
 
 function visibleExecution(state: SessionState, id: string): OwnedInvocation | undefined {
@@ -187,18 +184,16 @@ function selectedInvocationId(state: SessionState): string | null {
   return state.page === "history" ? state.selectedInvocationId : null;
 }
 
-function savedOwner(state: SessionState): InvocationOwner | null {
+function savedEligible(state: SessionState): boolean {
   const id = state.selectedInvocationId;
-  if (id === null || state.core === null || state.workspace === null) return null;
+  if (id === null || state.core === null || state.workspace === null) return false;
   const row = invocationRows(state).find((entry) => entry.record.id === id);
-  if (
-    !row ||
-    row.execution?.console ||
-    row.diagnostic ||
-    !state.workspace.history.includes(row.record)
-  )
-    return null;
-  return { workspace: row.record.workspace, id };
+  return !!(
+    row &&
+    !row.execution?.console &&
+    !row.diagnostic &&
+    state.workspace.history.includes(row.record)
+  );
 }
 
 function sameScope(left: WorkspaceState, right: WorkspaceState): boolean {
@@ -713,12 +708,12 @@ export function createSession(
   function readSavedDetail() {
     const ws = state.workspace;
     const saved = state.saved;
-    if (disposed || !ws || !saved || state.page !== "history" || saved.state.phase === "loading")
-      return;
-    void drainSavedDetail(ws.path, saved);
+    const id = selectedInvocationId(state);
+    if (disposed || !ws || !id || !saved || saved.state.phase === "loading") return;
+    void drainSavedDetail(ws.path, id, saved);
   }
 
-  async function drainSavedDetail(workspace: string, saved: SavedReader) {
+  async function drainSavedDetail(workspace: string, id: string, saved: SavedReader) {
     const current = () => !disposed && state.saved === saved;
     const cached = saved.state.value;
     saved.state = { phase: "loading", value: cached };
@@ -731,7 +726,7 @@ export function createSession(
         () =>
           transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
             workspace,
-            id: saved.owner.id,
+            id,
           }),
         cached,
       );
@@ -743,13 +738,11 @@ export function createSession(
 
   /** Explicitly opening a detail may retry a failed read. */
   function ensureSaved(retryFailed = false) {
-    const owner = savedOwner(state);
-    if (owner === null) {
+    if (!savedEligible(state)) {
       state.saved = null;
       return;
     }
-    if (!state.saved || !matchesOwner(state.saved.owner, owner))
-      state.saved = { ...reader<InvocationDetail>(), owner, dirty: false };
+    state.saved ??= { ...reader<InvocationDetail>(), dirty: false };
     const {
       dirty,
       state: { phase },
@@ -1072,12 +1065,12 @@ export function createSession(
   async function subscribe(): Promise<boolean> {
     try {
       initialization.phase = "registeringHistory";
-      const removeHistory = await transport.listen<InvocationOwner | null>(
+      const removeHistory = await transport.listen<{ id: string } | null>(
         "invocations-changed",
-        (owner) => {
+        (publication) => {
           if (disposed) return;
           const saved = state.saved;
-          if (owner && saved && matchesOwner(owner, saved.owner)) {
+          if (saved && publication?.id === state.selectedInvocationId) {
             saved.dirty = true;
             readSavedDetail();
           }

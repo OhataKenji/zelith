@@ -2195,7 +2195,7 @@ test("a matching saved publication refreshes detail independently of history; re
   pendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
   await settle();
   assert.equal(h.view.detail?.record.exitCode, 0);
-  h.emit("invocations-changed", { workspace: WS, id: RECORD.id });
+  h.emit("invocations-changed", { id: RECORD.id });
   await settle();
   const detailRefresh = lastPendingRequest(h, "get_invocation");
   detailRefresh.reply.reject(new Error("detail refresh failed"));
@@ -2216,7 +2216,7 @@ test("a matching saved publication refreshes detail independently of history; re
   await settle();
 });
 
-test("saved publications refresh only their selected owner, even when history and log disagree", async () => {
+test("saved publications match only the selected saved ID, even when history and log disagree", async () => {
   const h = harness();
   await initReady(h);
   const siblingRow = { ...COMPLETED_RECORD, workspace: OTHER };
@@ -2227,14 +2227,14 @@ test("saved publications refresh only their selected owner, even when history an
   await settle();
   assert.equal(h.view.detail?.log.status, "incomplete");
 
-  for (const owner of [null, { workspace: WS, id: RECORD.id }, { workspace: OTHER, id: "other" }]) {
-    h.emit("invocations-changed", owner);
+  for (const publication of [null, { id: "other" }]) {
+    h.emit("invocations-changed", publication);
     await loadHistory(h, [{ ...siblingRow, exitCode: 1 }]);
     assert.equal(requestCount(h, "get_invocation"), 1);
   }
 
   // Final publication changes the artifact, not History's record.
-  h.emit("invocations-changed", { workspace: OTHER, id: RECORD.id });
+  h.emit("invocations-changed", { id: RECORD.id });
   assert.equal(requestCount(h, "get_invocation"), 2);
   assert.equal(h.view.detail?.log.status, "incomplete");
   lastPendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: siblingRow });
@@ -2248,10 +2248,10 @@ test("saved publications during a read queue one follow-up without showing the s
   await loadHistory(h, [COMPLETED_RECORD]);
   h.session.selectInvocation(COMPLETED_RECORD.id);
   await settle();
-  const owner = { workspace: WS, id: RECORD.id };
-  h.emit("invocations-changed", owner);
-  h.emit("invocations-changed", owner);
-  h.emit("invocations-changed", owner);
+  const publication = { id: RECORD.id };
+  h.emit("invocations-changed", publication);
+  h.emit("invocations-changed", publication);
+  h.emit("invocations-changed", publication);
   h.session.loadDetail();
   await settle();
   assert.equal(requestCount(h, "get_invocation"), 1);
@@ -2271,24 +2271,27 @@ test("saved publications during a read queue one follow-up without showing the s
   assert.equal(requestCount(h, "get_invocation"), 2);
 });
 
-test("a selected saved row changing owner retires its detail even when the ID is unchanged", async () => {
+test("reselecting the first saved row does not revive its retired read or queued refresh", async () => {
   const h = harness();
   await initReady(h);
-  await loadHistory(h, [COMPLETED_RECORD]);
+  await loadHistory(h, [COMPLETED_RECORD, OTHER_RECORD]);
   h.session.selectInvocation(RECORD.id);
   const first = pendingRequest(h, "get_invocation");
-  h.emit("invocations-changed", { workspace: WS, id: RECORD.id });
-  const siblingRow = { ...COMPLETED_RECORD, workspace: OTHER };
-  await loadHistory(h, [siblingRow]);
-  assert.equal(requestCount(h, "get_invocation"), 2);
+  h.emit("invocations-changed", { id: RECORD.id });
+  h.session.selectInvocation(OTHER_RECORD.id);
+  const other = lastPendingRequest(h, "get_invocation");
+  h.session.selectInvocation(RECORD.id);
+  assert.equal(requestCount(h, "get_invocation"), 3);
 
-  first.reply.resolve(COMPLETED);
+  first.reply.resolve(PENDING_DETAIL);
+  other.reply.reject(new Error("retired read"));
   await settle();
   assert.equal(h.view.detail?.record.id, undefined);
-  assert.equal(requestCount(h, "get_invocation"), 2);
-  lastPendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: siblingRow });
+  assert.equal(h.view.detailError, null);
+  assert.equal(requestCount(h, "get_invocation"), 3);
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
   await settle();
-  assert.equal(h.view.detail?.record.workspace, OTHER);
+  assert.equal(h.view.detail?.log.status, "ok");
 });
 
 test("a failed refresh retains the snapshot and selection and exposes the error", async () => {
@@ -2507,7 +2510,7 @@ test("returning to History drains an off-page saved publication without an off-p
   h.session.selectInvocation(RECORD.id);
   await settle();
   h.session.showPage("targets");
-  h.emit("invocations-changed", { workspace: WS, id: RECORD.id });
+  h.emit("invocations-changed", { id: RECORD.id });
   pendingRequest(h, "get_invocation").reply.resolve(PENDING_DETAIL);
   await settle();
   lastPendingRequest(h, "list_invocations").reply.resolve(history([COMPLETED_RECORD]));
