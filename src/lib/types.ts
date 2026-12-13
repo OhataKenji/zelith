@@ -40,20 +40,6 @@ export interface Target {
   location: TargetLocation | null;
 }
 
-/** A dependency or data relationship between two target labels. */
-export interface Edge {
-  from: string;
-  to: string;
-  attr: string;
-}
-
-/** A workspace file and the target attribute that owns it. */
-export interface FileEntry {
-  path: string;
-  owner: string;
-  role: string;
-}
-
 /** Fetch status and timestamp for one workspace target index. */
 export interface TargetIndexMeta {
   fetchedAt: number;
@@ -66,11 +52,11 @@ export interface TargetIndex {
   targets: Target[];
 }
 
-/** Relationships loaded only after a target is selected. */
+/** Attributes and outputs loaded only after selecting a target. */
 export interface TargetDetail {
   target: Target;
-  edges: Edge[];
-  files: FileEntry[];
+  attributes: Record<string, { labels: string[]; files: string[] }>;
+  outputs: string[];
   status: "ok" | "partial";
 }
 

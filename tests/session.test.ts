@@ -146,7 +146,7 @@ function offWindowRecord(id = OFF_WINDOW_ID): InvocationRecord {
 function targetDetail(label: string): TargetDetail {
   const target = SNAPSHOT.targets.find((item) => item.label === label);
   assert.ok(target);
-  return { target, edges: [], files: [], status: "ok" };
+  return { target, attributes: {}, outputs: [], status: "ok" };
 }
 
 const CONFIGURED: ConfiguredTarget = {
@@ -1331,12 +1331,7 @@ test("scope change invalidates stale target results and readers name the workspa
   // Late replies cannot publish: neither the old-scope refresh nor the old
   // detail may replace the new snapshot or restart the old target chain.
   oldScopeRefresh.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  detail.reply.resolve({
-    target: SNAPSHOT.targets[0],
-    edges: [],
-    files: [],
-    status: "ok",
-  } satisfies TargetDetail);
+  detail.reply.resolve(targetDetail(SNAPSHOT.targets[0].label));
   await settle();
   assert.equal(h.view.snapshot?.meta.fetchedAt, 2);
   assert.equal(h.view.snapshot?.targets.length, 0);
