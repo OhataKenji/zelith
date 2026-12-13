@@ -44,16 +44,12 @@ jobs:
               - '!LICENSE'
               - '!renovate.json'
 
-  tauri-test:
-    name: tauri test (${{ matrix.os }})
+  tauri-test-ubuntu:
+    name: tauri test (ubuntu-latest)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.build == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
+    if: &run-tauri github.event_name != 'pull_request' || needs.changes.outputs.build != 'false'
+    runs-on: ubuntu-latest
+    steps: &test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-tauri
 
@@ -61,16 +57,19 @@ jobs:
         run: cargo test --locked
         working-directory: src-tauri
 
-  tauri-build:
-    name: tauri build (${{ matrix.os }})
+  tauri-test-macos:
+    name: tauri test (macos-latest)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.build == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
+    if: *run-tauri
+    runs-on: macos-latest
+    steps: *test-steps
+
+  tauri-build-ubuntu:
+    name: tauri build (ubuntu-latest)
+    needs: changes
+    if: *run-tauri
+    runs-on: ubuntu-latest
+    steps: &build-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-tauri
 
@@ -83,15 +82,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # Branch protection requires a stable check name. Docs-only changes skip
-  # the matrices entirely, which is valid, so this always-run gate fails only
-  # on failure or cancellation and aggregates under a fixed name.
-  build-result:
-    name: tauri build
-    needs: [changes, tauri-test, tauri-build]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Reject failed or cancelled checks
-        if: needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1
+  tauri-build-macos:
+    name: tauri build (macos-latest)
+    needs: changes
+    if: *run-tauri
+    runs-on: macos-latest
+    steps: *build-steps
