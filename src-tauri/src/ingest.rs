@@ -105,7 +105,7 @@ pub fn target_detail(
         Outcome::Partial(query, _) => (query, Status::Partial),
         Outcome::Failed(error) => return Err(error.summary),
     };
-    snapshot::select_detail(snapshot::build(&query, status), label)
+    snapshot::select_detail(query, status, label)
         .ok_or_else(|| "target not found in the current Scope".to_string())
 }
 
@@ -217,12 +217,16 @@ pub fn read_target(
 }
 
 fn query_args(query: &str, output: &str) -> Vec<String> {
-    vec![
+    let mut args = vec![
         query.into(),
         format!("--output={output}"),
         "--noimplicit_deps".into(),
         "--keep_going".into(),
-    ]
+    ];
+    if output == "proto" {
+        args.push("--proto:rule_classes=true".into());
+    }
+    args
 }
 
 /// Run one scoped query and parse stdout.
@@ -606,6 +610,11 @@ exit "$code"
 
     #[test]
     fn query_args_request_partial_output_without_implicit_deps() {
+        assert!(
+            query_args("//app:chosen", "proto")
+                .iter()
+                .any(|arg| arg == "--proto:rule_classes=true")
+        );
         assert_eq!(
             query_args("//...", "label_kind"),
             [

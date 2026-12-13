@@ -12,7 +12,6 @@
     displayLabel,
     displayPath,
     isTestRule,
-    relations,
     shortOutputPath,
   } from "./model";
   import { tabKeydown } from "./tabs";
@@ -49,7 +48,13 @@
     ontab: (tab: TargetTab) => void;
     onapply: (flags: string) => void;
   } = $props();
-  const rel = $derived(relations(detail));
+  const empty = { labels: [], files: [], doc: null };
+  const attributes: TargetDetail["attributes"] = $derived({
+    srcs: empty,
+    data: empty,
+    deps: empty,
+    ...detail.attributes,
+  });
   const configured = $derived(
     phaseData && "configured" in phaseData ? phaseData.configured : null,
   );
@@ -62,7 +67,7 @@
     { id: "configured" as const, label: "Configured" },
     { id: "actions" as const, label: "Actions" },
   ];
-  const target = $derived(rel.target);
+  const target = $derived(detail.target);
   const primary = $derived.by((): { cmd: BazelCommand; label: string } => {
     if (isTestRule(target.ruleClass)) return { cmd: "test", label: "Test" };
     if (target.ruleClass.endsWith("_binary")) return { cmd: "run", label: "Run" };
@@ -249,27 +254,33 @@
     {#if tab === "definition"}
       <h2 class="attributes-head">Attributes</h2>
       <dl class="relations">
-        {#each rel.attributes as attribute (attribute.name)}
-          <dt>{attribute.name}</dt>
+        {#each Object.entries(attributes) as [name, attr] (name)}
+          {@const doc = attr.doc}
+          <dt>{name}</dt>
           <dd>
-            {#if attribute.labels.length}
-              {@render labels(attribute.labels, `${attribute.name}-labels`, target.pkg)}
+            {#if attr.labels.length}
+              {@render labels(attr.labels, `${name}-labels`, target.pkg)}
             {/if}
-            {#if attribute.files.length}
-              {@render files(attribute.files, `${attribute.name}-files`, target.pkg)}
-            {/if}
-            {#if !attribute.labels.length && !attribute.files.length}
+            {#if attr.files.length}
+              {@render files(attr.files, `${name}-files`, target.pkg)}
+            {:else if !attr.labels.length}
               <span class="dim">None</span>
+            {/if}
+            {#if doc}
+              {@const first = doc.match(/^.*?(?:[.!?](?=\s+\S)|[。！？](?=\s*\S))/s)?.[0]}
+              {#if first}
+                <details class="attribute-doc dim">
+                  <summary>{first}</summary>{doc.slice(first.length)}
+                </details>
+              {:else}
+                <div class="attribute-doc dim">{doc}</div>
+              {/if}
             {/if}
           </dd>
         {/each}
         <dt>outs</dt>
         <dd>
-          {@render files(
-            [...new Set(rel.outputs.map((file) => file.path))],
-            "outs",
-            target.pkg,
-          )}
+          {@render files(detail.outputs, "outs", target.pkg)}
         </dd>
       </dl>
     {:else}

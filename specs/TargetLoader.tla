@@ -7,13 +7,13 @@
 VARIABLES target, page, tab, detail, phase, job, current
 vars == <<target,page,tab,detail,phase,job,current>>
 Tabs == {"definition","actions","configured"}
-States == {"empty","ready","failed"}
-Work == {"idle","detail","phase"}
+\* A successful detail reply carries the values and any docs together.
+Ready == {"plain","documented"}
 Init == /\ target = FALSE /\ page = TRUE /\ tab = "definition"
         /\ detail = "empty" /\ phase = "empty" /\ job = "idle" /\ current = FALSE
 Needed(t,p,b,d,f) == CASE ~t -> "idle"
                        [] d = "empty" -> "detail"
-                       [] d = "ready" /\ p /\ b # "definition" /\ f = "empty" -> "phase"
+                       [] d \in Ready /\ p /\ b # "definition" /\ f = "empty" -> "phase"
                        [] OTHER -> "idle"
 \* Scheduling and the old job's finally block are atomic at the IPC boundary.
 Schedule(t,p,b,d,f,retire) ==
@@ -33,11 +33,12 @@ Finish(v) ==
     /\ job' = Needed(target,page,tab,detail',phase') /\ current' = (job' # "idle")
     /\ UNCHANGED <<target,page,tab>>
 Next == Navigate \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
-        (\E v \in {"ready","failed"} : Finish(v))
+        (\E v \in (IF job = "detail" THEN Ready ELSE {"ready"}) \cup {"failed"} : Finish(v))
 Spec == Init /\ [][Next]_vars
 NoBusyLeak == job = "idle" => Needed(target,page,tab,detail,phase) = "idle"
-PhaseAfterDetail == current /\ job = "phase" => target /\ tab # "definition" /\ detail = "ready"
+PhaseAfterDetail == current /\ job = "phase" => target /\ tab # "definition" /\ detail \in Ready
+NoDetailReload == detail \in Ready => ~(current /\ job = "detail")
 NoRetiredPublication == [][(~current \/ job = "idle") =>
-                            (detail' = "ready" => detail = "ready") /\
+                            (detail' \in Ready => detail' = detail) /\
                             (phase' = "ready" => phase = "ready")]_vars
 =============================================================================

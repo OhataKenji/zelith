@@ -16,6 +16,10 @@ The models below follow the state owners in `src/lib/session.ts` and its views. 
 
 ## Implementation correspondence
 
+[TargetLoader](TargetLoader.tla) models a successful detail reply as `plain` or `documented`. Both carry the attribute values. Documentation travels with the same reply and has no separate request or cache. `NoDetailReload` rules out a second current detail read while either result is ready. `NoRetiredPublication` prevents a retired reply from publishing either result.
+
+The rapid selection test in `tests/session.test.ts` switches A → B → A. The first A reply includes documentation. The view stays empty until the second A reply arrives without documentation. Rust and view tests cover how each attribute is matched and rendered.
+
 `tests/history_selection.test.ts` calls the same pure `nextHistorySelection` function that the session uses. Six fixture kinds represent a missing row, successful build, failed build, query, build on another day and live execution. Independent membership tables supply expected rows. For two ordered ids the test enumerates 36 row pairs, 18 command/status/day filters, three selected ids, and both missing-id policies: 3,888 decisions. Separate invocation tests check recorded outcomes, paths, patterns, date conversion, duration sorting, diagnostics and live rows with saved records.
 
 The session test “stopping a sibling build while opening Compare keeps late saved data with its owner” exercises the public session API with controlled IPC delivery. The viewing worktree stops its sibling, releases the live row, selects Compare on a local build, then receives the sibling's saved row. Selecting the sibling on Compare retires the older detail request. Its late response and late baseline callback cannot populate the sibling's panel. The sibling's own response supplies its saved detail.
@@ -37,6 +41,7 @@ TLC 2.19 reported these violations when a single transition was changed in a tem
 | Open History with the pending input instead of the displayed chart's filter | `Analytics.DisplayedDrilldown`        |
 | Allow a retired snapshot request to publish                                 | `TargetSnapshot.RetiredCannotPublish` |
 | Allow a retired static reader to publish into the selected target           | `TargetLoader.NoRetiredPublication`   |
+| Schedule another detail read when a successful reply lacks documentation    | `TargetLoader.NoDetailReload`         |
 | Drop the newest inserted baseline on overflow                               | `DiagnosticFlow.EvictOldest`          |
 
 Removing the Running exception from the TypeScript selection rule also fails the correspondence test on a missing selected id. A clean run establishes these properties for the finite models. IPC payload parsing, SQL results, path canonicalization, browser scheduling, rendered content and actual process timing have separate tests or interactive checks.
