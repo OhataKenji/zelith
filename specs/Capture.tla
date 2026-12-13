@@ -1,13 +1,13 @@
 ------------------------------- MODULE Capture -------------------------------
 EXTENDS Naturals
-\* terminal.rs: one successful spawn, its pty-output reader and its Capture.
+\* terminal.rs and runner.rs: one capture and its invocation's completion.
 \* Start at thread creation. Flip readBit on consumption and logBit on
 \* successful storage so discards are visible. Interrupted reads and retries
 \* before the drain are stutters. No clock, syscall success or panic model.
 VARIABLES owner, handle, joins, done, draining, result, exited, failed, saveFailed,
-          readBit, logBit, childLive, observed
+          readBit, logBit, childLive, observed, completion
 vars == <<owner, handle, joins, done, draining, result, exited, failed, saveFailed,
-          readBit, logBit, childLive, observed>>
+          readBit, logBit, childLive, observed, completion>>
 worker == <<draining, result, exited, failed, saveFailed, readBit, logBit>>
 capture == <<owner, handle, joins, done>>
 child == <<childLive, observed>>
@@ -15,7 +15,7 @@ child == <<childLive, observed>>
 Init == /\ owner = "open" /\ handle = "some" /\ joins = 0 /\ done = FALSE
         /\ draining = FALSE /\ result = "reading" /\ exited = FALSE
         /\ failed = FALSE /\ saveFailed = FALSE /\ readBit = FALSE /\ logBit = FALSE
-        /\ childLive = TRUE /\ observed = FALSE
+        /\ childLive = TRUE /\ observed = FALSE /\ completion = "pending"
 
 \* Either finish or Drop::drop stores done. Neither decides the result.
 \* The Option can be taken before OR after the reader returns. "joining"
@@ -62,8 +62,19 @@ PollReadFailure == /\ owner = "open" /\ childLive /\ failed
                                  readBit, logBit>>
 ChildExit == /\ childLive /\ childLive' = FALSE /\ UNCHANGED <<observed, capture, worker>>
 
-Next == Begin("finish") \/ Begin("drop") \/ Take \/ Join \/ Empty
-        \/ ObserveDone \/ Read \/ SaveFailure \/ EndRead \/ PublishReturn \/ PollReadFailure \/ ChildExit
+\* The runner retains diagnostics and releases the slot after finish.
+\* Publication is attempted before warning I/O; the warning may never return.
+Advance(from, to) == /\ completion = from /\ completion' = to
+                     /\ UNCHANGED <<capture, worker, child>>
+Release == owner = "returned" /\ Advance("pending", "released")
+Publish == Advance("released", "published")
+Warn == (saveFailed \/ result = "readError") /\ Advance("published", "warning")
+
+Next == \/ /\ (Begin("finish") \/ Begin("drop") \/ Take \/ Join \/ Empty
+               \/ ObserveDone \/ Read \/ SaveFailure \/ EndRead \/ PublishReturn
+               \/ PollReadFailure \/ ChildExit)
+           /\ UNCHANGED completion
+        \/ Release \/ Publish \/ Warn
         \/ (owner = "dropped" /\ UNCHANGED vars)
 \* Safety only: no scheduling, elapsed-time or I/O progress assumption.
 Spec == Init /\ [][Next]_vars
@@ -82,4 +93,10 @@ ReaderEndsCapture == exited => result \in {"eof", "eio", "readError", "wouldBloc
 SaveFailureIsLocal == [][~saveFailed /\ saveFailed' => UNCHANGED <<result, exited, failed, child>>]_vars
 LogSealed == [][(joins = 1 \/ saveFailed \/ (exited /\ result = "readError")) => UNCHANGED logBit]_vars
 RequestOnly == [][~done /\ done' => UNCHANGED worker]_vars
+CompletionIndependentOfWarning ==
+    /\ (owner = "returned" /\ completion = "pending" =>
+        ENABLED (Next /\ completion' = "released"))
+    /\ (completion = "released" => ENABLED (Next /\ completion' = "published"))
+WarnAfterPublication == [][(completion # "warning" /\ completion' = "warning") =>
+                           completion = "published"]_vars
 =============================================================================
