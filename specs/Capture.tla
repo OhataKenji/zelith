@@ -97,6 +97,9 @@ CompletionIndependentOfWarning ==
     /\ (owner = "returned" /\ completion = "pending" =>
         ENABLED (Next /\ completion' = "released"))
     /\ (completion = "released" => ENABLED (Next /\ completion' = "published"))
-WarnAfterPublication == [][(completion # "warning" /\ completion' = "warning") =>
-                           completion = "published"]_vars
+CompletionOrder ==
+    [][completion' # completion =>
+       \/ (completion = "pending" /\ owner = "returned" /\ completion' = "released")
+       \/ (completion = "released" /\ completion' = "published")
+       \/ (completion = "published" /\ completion' = "warning")]_vars
 =============================================================================
