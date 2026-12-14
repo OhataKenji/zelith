@@ -85,6 +85,8 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  min-height: 0;
+  overflow-y: auto;
   gap: 4px;
   padding: 12px 6px;
   background: var(--surface-chrome);
@@ -94,6 +96,7 @@
 .rail-btn {
   width: 100%;
   min-height: 38px;
+  flex-shrink: 0;
   padding: 10px 2px;
   display: flex;
   flex-direction: column;
