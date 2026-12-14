@@ -652,7 +652,7 @@ mod tests {
         fn snapshot_runs_only_mod_graph() {
             let dir = TempDir::new();
             fs::write(dir.path().join("graph.json"), GRAPH_JSON).unwrap();
-            let op = operation(&dir, "#!/bin/sh\necho \"$3\" >> calls\ncat graph.json\n");
+            let op = operation(&dir, "#!/bin/sh\necho \"$2\" >> calls\ncat graph.json\n");
             let snapshot = op.snapshot().unwrap();
             assert_eq!(snapshot.root_key, "<root>");
             assert_eq!(snapshot.modules.len(), 4);

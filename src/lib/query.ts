@@ -397,7 +397,6 @@ export function commandLine(request: QueryInputs): string {
   if (user === null) return "";
   const argv = [
     "bazel",
-    "--noblock_for_lock",
     request.kind,
     ...user,
     `--output=${request.output}`,

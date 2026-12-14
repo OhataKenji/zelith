@@ -113,10 +113,11 @@ pub(crate) fn capture_tail(pipe: &mut impl Read, cap: usize) -> io::Result<Vec<u
     Ok(buf)
 }
 
-/// Run `bazel --noblock_for_lock <args>` in `ws` with bounded IO and one
-/// deadline covering spawn, exit and pipe drain. `cancelled` is checked
-/// before spawning and while waiting; a set flag kills the confirmed
-/// unreaped child and ends the run early.
+/// Run `bazel <args>` in `ws` with bounded IO and one deadline covering spawn,
+/// exit and pipe drain. Bazel's default `--block_for_lock` lets concurrent
+/// commands queue on the server until the lock clears or `deadline`/`cancelled`
+/// ends the wait. `cancelled` is checked before spawning and while waiting; a
+/// set flag kills the confirmed unreaped child and ends the run early.
 pub(crate) fn run_bazel_bounded(
     bazel: &Path,
     ws: &Path,
@@ -127,8 +128,7 @@ pub(crate) fn run_bazel_bounded(
 ) -> Result<BoundedOutput, String> {
     let label = command_label(args);
     let mut cmd = Command::new(bazel);
-    cmd.arg("--noblock_for_lock")
-        .args(args)
+    cmd.args(args)
         .current_dir(ws)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -272,9 +272,9 @@ mod tests {
     #[test]
     fn run_bazel_bounded_captures_stdout_and_reports_failures() {
         let dir = TempDir::new();
-        let ok = fake_bazel(dir.path(), "bazel-ok", "#!/bin/sh\nprintf 'out-data'\n");
+        let ok = fake_bazel(dir.path(), "bazel-ok", "#!/bin/sh\nprintf '%s' \"$*\"\n");
         let out = run(&ok, dir.path(), &["info"], 1024).unwrap();
-        assert_eq!(out.stdout, b"out-data");
+        assert_eq!(out.stdout, b"info");
         assert!(!out.stdout_truncated);
 
         let fail = fake_bazel(

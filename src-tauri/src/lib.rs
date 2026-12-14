@@ -67,15 +67,17 @@ async fn get_workspace_info(
     core: State<'_, Arc<Core>>,
     workspace: String,
 ) -> Result<workspace::WorkspaceInfo, String> {
-    let (bazel, ws_path) = {
+    let (bazel, ws_path, cancelled) = {
         let st = core.state.lock().expect("application state lock poisoned");
         let ws_path = st.workspace_path(&workspace)?;
         let bazel = st.bazel.clone().ok_or_else(|| "no bazel".to_string())?;
-        (bazel, ws_path)
+        (bazel, ws_path, st.shutting_down.clone())
     };
-    tauri::async_runtime::spawn_blocking(move || workspace::fetch_info(&bazel, &ws_path))
-        .await
-        .map_err(|_| "workspace info worker failed".to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        workspace::fetch_info(&bazel, &ws_path, &cancelled)
+    })
+    .await
+    .map_err(|_| "workspace info worker failed".to_string())?
 }
 
 /// `bazel mod graph` for a registered workspace, under one per-workspace

@@ -51,15 +51,20 @@ fn parse_bazel_info(stdout: &str) -> WorkspaceInfo {
     WorkspaceInfo { version, entries }
 }
 
-/// Run `bazel --noblock_for_lock info` in `ws` with bounded IO and timeout.
-pub fn fetch_info(bazel: &Path, ws: &Path) -> Result<WorkspaceInfo, String> {
-    fetch_info_with_timeout(bazel, ws, INFO_TIMEOUT)
+/// Run `bazel info` in `ws` with bounded IO, timeout, and shutdown cancellation.
+pub fn fetch_info(
+    bazel: &Path,
+    ws: &Path,
+    cancelled: &AtomicBool,
+) -> Result<WorkspaceInfo, String> {
+    fetch_info_with_timeout(bazel, ws, INFO_TIMEOUT, cancelled)
 }
 
 fn fetch_info_with_timeout(
     bazel: &Path,
     ws: &Path,
     timeout: Duration,
+    cancelled: &AtomicBool,
 ) -> Result<WorkspaceInfo, String> {
     let out = crate::bazel_output::run_bazel_bounded(
         bazel,
@@ -67,8 +72,7 @@ fn fetch_info_with_timeout(
         &["info"],
         Instant::now() + timeout,
         INFO_STDOUT_CAP,
-        // Workspace info has no lifecycle owner; it is never cancelled.
-        &AtomicBool::new(false),
+        cancelled,
     )?
     .require_success()?;
     Ok(parse_bazel_info(&String::from_utf8_lossy(&out.stdout)))
@@ -385,5 +389,14 @@ mod tests {
                 value: "development version".to_owned(),
             }]
         );
+    }
+
+    #[test]
+    fn fetch_info_stops_when_cancelled() {
+        let dir = TempDir::new();
+        let bazel = test_support::fake_bazel(dir.path(), "bazel", "#!/bin/sh\nsleep 30\n");
+        let cancelled = AtomicBool::new(true);
+        let err = fetch_info(&bazel, dir.path(), &cancelled).unwrap_err();
+        assert!(err.contains("shutting down"), "{err}");
     }
 }

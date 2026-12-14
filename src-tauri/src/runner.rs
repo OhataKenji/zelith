@@ -1612,7 +1612,7 @@ mod tests {
             "//a:\u{ad}b",
         ] {
             assert!(validate_pattern(pattern).is_ok(), "{pattern:?}");
-            assert_eq!(argv("build", &[pattern.into()], None, "abc")[2], pattern);
+            assert_eq!(argv("build", &[pattern.into()], None, "abc")[1], pattern);
         }
     }
 
