@@ -14,8 +14,6 @@
 
 .search-dropdown {
   padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
   background: var(--background);
   box-shadow: 0 8px 24px #0004;
   font-family: var(--mono);

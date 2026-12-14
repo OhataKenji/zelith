@@ -65,8 +65,10 @@
   padding: 0;
 }
 
+.control,
 .input,
-.select {
+.select,
+.editor-input {
   border: 1px solid var(--input);
   border-radius: var(--radius-md);
   background: var(--surface-code);
@@ -88,6 +90,23 @@
   padding: 0 8px;
   color: var(--foreground);
   font: 500 12px var(--mono);
+}
+
+.editor-input {
+  background: var(--background);
+  padding: 5px 8px;
+  color: var(--foreground);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+input.editor-input,
+select.editor-input {
+  min-height: 32px;
+}
+
+.editor-input[aria-invalid="true"] {
+  border-color: var(--destructive);
 }
 
 .badge {
@@ -174,6 +193,35 @@
   word-break: break-all;
 }
 
+.code-box--copyable {
+  padding: 10px 44px 10px 14px;
+  font-size: 12px;
+  word-break: normal;
+}
+
+.code-box--command {
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.copy-block {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.copy-block--command {
+  margin-top: 6px;
+}
+
+/* Copy buttons overlay the command and output blocks. */
+.copy-block > .icon-button {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
+
 .notice {
   display: flex;
   align-items: flex-start;
@@ -252,15 +300,18 @@ details.dd > summary::-webkit-details-marker {
   display: none;
 }
 
+.popup {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--sidebar);
+}
+
 .dd-menu {
   position: absolute;
   top: calc(100% + 5px);
   left: 0;
   min-width: 220px;
   padding: 6px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--sidebar);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   z-index: 60;
   display: flex;

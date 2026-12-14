@@ -43,7 +43,7 @@
   </button>
   <details class="dd" bind:this={menu}>
     <summary class="button button-ghost" aria-label="More actions">⋯</summary>
-    <div class="dd-menu dd-menu-right dd-menu-compact">
+    <div class="popup dd-menu dd-menu-right dd-menu-compact">
       {#if primaryCmd !== "build"}
         <button
           type="button"

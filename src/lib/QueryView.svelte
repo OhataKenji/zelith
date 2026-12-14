@@ -7,6 +7,7 @@
   import { onDestroy, untrack } from "svelte";
   import { createIndex, type SearchIndex } from "./search";
   import { isMacPlatform, isPrimaryModifier } from "./shortcuts";
+  import CommandBlock from "./CommandBlock.svelte";
   import CopyButton from "./CopyButton.svelte";
   import QueryExpr from "./QueryExpr.svelte";
   import TargetActions from "./TargetActions.svelte";
@@ -352,7 +353,7 @@
                 if (detailsEl) detailsEl.open = false;
               }}
             ></button>
-            <div class="query-examples-dropdown" role="menu" aria-label="Query examples">
+            <div class="popup query-examples-dropdown" role="menu" aria-label="Query examples">
               {#each Object.entries(EXAMPLES[kind]) as [title, examples]}
                 <div class="query-examples-group">
                   <div class="query-examples-group-title">{title}</div>
@@ -403,6 +404,7 @@
           <div class="query-code-body">
             <textarea
               id="query-code-input"
+              class="editor-input"
               aria-label="Bazel query expression"
               aria-invalid={!!code.error}
               aria-describedby={codeWarning ? "query-code-message" : undefined}
@@ -420,14 +422,12 @@
           </div>
         {/if}
         <div class="query-shared">
-          <div class="query-command">
-            <pre class="query-command-pre"><code>{command || "Invalid flags: check quoting and escapes."}</code></pre>
-            <CopyButton
-              text={command}
-              label="Copy command line"
-              disabled={!valid || command === ""}
-            />
-          </div>
+          <CommandBlock
+            text={command}
+            label="Copy command line"
+            disabled={!valid || command === ""}
+            emptyText="Invalid flags: check quoting and escapes."
+          />
           <div class="query-flags">
             {#if kind === "query"}
             <label class="query-check">
@@ -439,7 +439,7 @@
               <code>--notool_deps</code>
             </label>
             {:else}
-              <label>Build flags <input type="text" maxlength={16 * 1024} placeholder="--config=opt (use --flag=value)" bind:value={buildFlags} /></label>
+              <label>Build flags <input class="editor-input" type="text" maxlength={16 * 1024} placeholder="--config=opt (use --flag=value)" bind:value={buildFlags} /></label>
               {#if kind === "cquery"}
                 <label class="query-check"><input type="checkbox" bind:checked={transitions} /> Transitions</label>
               {/if}
@@ -509,15 +509,15 @@
               {#if rawLines.length === 0}
                 <p class="query-empty">{kind === "aquery" ? "No actions matched." : "No targets matched."}</p>
               {:else}
-                <div class="query-raw-wrap">
+                <div class="copy-block">
                   <CopyButton
                     text={stored.stdout}
                     label="Copy output"
                   />
                   {#if kind === "query" && onselecttarget}
-                    <pre class="query-raw">{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{@const key = resolveTargetLink(line)}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
+                    <pre class="code-box code-box--copyable query-raw">{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{@const key = resolveTargetLink(line)}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
                   {:else}
-                    <pre class="query-raw">{rawShown.join("\n")}</pre>
+                    <pre class="code-box code-box--copyable query-raw">{rawShown.join("\n")}</pre>
                   {/if}
                 </div>
                 {#if rawMore > 0}
@@ -534,7 +534,7 @@
               {#if !rows.length}
                 <p class="query-empty">No configured targets matched.</p>
               {:else}
-                <table class="lens-table">
+                <table class="data-table">
                   <thead><tr><th scope="col">Label</th><th scope="col">Configuration</th>{#if transitions}<th scope="col">Transitions</th>{/if}</tr></thead>
                   <tbody>
                     {#each rows.slice(0, RAW_LINE_CAP) as row}
@@ -558,7 +558,7 @@
             {:else if stored.truncated}
               <p class="query-empty">No graph to render.</p>
             {:else if graph && "error" in graph}
-              <pre class="query-raw">{stored.stdout}</pre>
+              <pre class="code-box code-box--copyable query-raw">{stored.stdout}</pre>
             {:else if graph && "url" in graph}
               <div class="query-graph-actions">
                 <button

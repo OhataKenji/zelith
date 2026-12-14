@@ -129,7 +129,7 @@
 
 {#snippet kindSelect()}
   <select
-    class="query-kind-select"
+    class="editor-input query-kind-select"
     data-kind-for={node.id}
     aria-label="Expression kind for {context}"
     title={sigTitle()}
@@ -155,6 +155,7 @@
     <div class="query-arg">
       <label class="sr-only" for={fieldId("text")}>Target pattern</label>
       <SearchInput
+        class="editor-input"
         id={fieldId("text")}
         aria-label="{context} target pattern"
         placeholder="Fuzzy :all / //pkg:target"
@@ -219,6 +220,7 @@
               >
               {#if idx}
                 <SearchInput
+                  class="editor-input"
                   id={fieldId(i)}
                   aria-label="{node.fn} {arg.name}"
                   placeholder={placeholder(arg)}
@@ -231,6 +233,7 @@
                 />
               {:else}
                 <input
+                  class="editor-input"
                   id={fieldId(i)}
                   type="text"
                   autocomplete="off"

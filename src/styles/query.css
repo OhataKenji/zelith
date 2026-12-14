@@ -77,9 +77,6 @@
   max-height: 440px;
   overflow-y: auto;
   padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--sidebar);
   box-shadow: 0 8px 24px #0004;
 }
 
@@ -174,27 +171,8 @@
 }
 
 .query-view code,
-.query-view pre,
-.query-view input,
-.query-view textarea,
-.query-view select {
+.query-view pre {
   font-family: var(--mono);
-}
-
-.query-view input[type="text"],
-.query-view textarea,
-.query-view select {
-  font-size: 12.5px;
-  color: var(--foreground);
-  background: var(--background);
-  border: 1px solid var(--input);
-  border-radius: var(--radius-md);
-  padding: 5px 8px;
-}
-
-.query-view input[type="text"],
-.query-view select {
-  min-height: 32px;
 }
 
 .query-view input[type="text"] {
@@ -204,10 +182,6 @@
 
 .query-view input[type="checkbox"] {
   accent-color: var(--primary);
-}
-
-.query-view :is(input, select, textarea)[aria-invalid="true"] {
-  border-color: var(--destructive);
 }
 
 .query-expr-card {
@@ -381,34 +355,6 @@
   margin-top: 4px;
 }
 
-.query-command,
-.query-raw-wrap {
-  position: relative;
-  width: fit-content;
-  max-width: 100%;
-}
-
-.query-command {
-  margin-top: 6px;
-}
-
-.query-command-pre,
-.query-raw {
-  margin: 0;
-  border: 1px solid var(--hairline);
-  background: var(--surface-code);
-  border-radius: var(--radius-md);
-  padding: 10px 44px 10px 14px;
-  font: 12px/1.6 var(--mono);
-  overflow-x: auto;
-}
-
-.query-command-pre {
-  color: var(--foreground);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .query-raw {
   white-space: pre;
 }
@@ -458,7 +404,6 @@
   width: 100%;
   min-height: 84px;
   resize: vertical;
-  font-size: 12.5px;
 }
 
 .query-code-body > .notice {
@@ -484,14 +429,6 @@
   cursor: pointer;
   padding: 0;
   user-select: text;
-}
-
-/* Copy buttons overlay the command and output blocks. */
-.query-command > .icon-button,
-.query-raw-wrap > .icon-button {
-  position: absolute;
-  top: 5px;
-  right: 5px;
 }
 
 .query-graph-actions {

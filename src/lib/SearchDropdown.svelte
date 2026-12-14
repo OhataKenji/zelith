@@ -22,7 +22,7 @@
   });
 </script>
 
-<div class="search-dropdown" id={listId} role="listbox">
+<div class="popup search-dropdown" id={listId} role="listbox">
   {#if matches.length === 0}
     <div class="match dim">No matches</div>
   {:else}

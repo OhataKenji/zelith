@@ -89,7 +89,7 @@
       {@render identity()}
       <CaretUpDown size={12} class="ws-caret" aria-hidden="true" />
     </summary>
-    <div class="dd-menu ws-menu">
+    <div class="popup dd-menu ws-menu">
       {#if entries}
         {#await entries}
           <p class="dim ws-note">Loading workspaces…</p>
