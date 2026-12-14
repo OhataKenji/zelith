@@ -754,9 +754,9 @@ dialog.palette-modal {
     overflow: visible;
   }
 
-  /* History keeps its internal scroll model inside the reading flow. */
+  /* A full reading pane keeps History's internal panels usable below the list. */
   .content.invocation-content {
-    flex: 1 1 0;
+    flex: 1 0 100%;
     min-height: 0;
     overflow: hidden;
   }
