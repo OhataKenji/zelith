@@ -67,8 +67,8 @@ async fn get_workspace_info(
     core: State<'_, Arc<Core>>,
     workspace: String,
 ) -> Result<workspace::WorkspaceInfo, String> {
-    let op = workspace::InfoOperation::acquire(core.inner(), &workspace)?;
-    tauri::async_runtime::spawn_blocking(move || op.fetch())
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || workspace::fetch_info(&core, &workspace))
         .await
         .map_err(|_| "workspace info worker failed".to_string())?
 }

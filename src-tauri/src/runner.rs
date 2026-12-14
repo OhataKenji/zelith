@@ -466,7 +466,7 @@ fn revoke_unconfirmed_groups(st: &mut CoreState) {
 }
 
 fn all_stopped(st: &CoreState) -> bool {
-    st.invocations.is_empty() && st.modules_running.is_empty() && st.info_running == 0
+    st.invocations.is_empty() && st.bounded_running == 0
 }
 
 /// Bound process stopping to the short exit grace, shared across every owned
