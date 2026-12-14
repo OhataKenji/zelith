@@ -65,6 +65,32 @@ test("AppView shows the palette trigger only with a workspace", async (t) => {
   assert.doesNotMatch(empty, /aria-label="Search targets, invocations, commands"/);
 });
 
+test("AppView keeps a named focusable main landmark while loading a selected target", async (t) => {
+  const { load, render } = await createSvelteHarness(t);
+  const { default: AppView } = await load("/src/AppView.svelte");
+  const session = renderSession();
+
+  const loadingView = Object.assign(emptyView("targets"), {
+    core: CORE,
+    state: WS,
+    snapshot: SNAPSHOT,
+    selection: { kind: "target" as const, label: "//app:server" },
+    targetDetail: null,
+  });
+  const loadingHtml = render(AppView, { props: { view: loadingView, session } }).body;
+  const loadingMain = loadingHtml.match(/<main\b[^>]*>/)?.[0] ?? "";
+  assert.match(loadingMain, /\btabindex="-1"/);
+  assert.match(loadingMain, /\baria-label="\/\/app:server"/);
+  assert.match(loadingHtml, /Loading target details…/);
+
+  const workspaceView = { ...loadingView, page: "workspace" as const };
+  const workspaceMain =
+    render(AppView, { props: { view: workspaceView, session } }).body.match(/<main\b[^>]*>/)?.[0] ??
+    "";
+  assert.match(workspaceMain, /\btabindex="-1"/);
+  assert.doesNotMatch(workspaceMain, /\baria-label=/);
+});
+
 test("CommandPalette renders an accessible combobox listbox with grouped options", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: CommandPalette } = await load("/src/lib/CommandPalette.svelte");
