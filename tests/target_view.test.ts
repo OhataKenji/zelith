@@ -105,10 +105,12 @@ test("TargetView renders target details", async (t) => {
 
   function actionSummaries(html: string): string[][] {
     return Array.from(
-      html.matchAll(/<summary class="action-summary">([\s\S]*?)<\/summary>/g),
+      html.matchAll(/<summary class="[^"]*\baction-summary\b[^"]*">([\s\S]*?)<\/summary>/g),
       ([, summary]) =>
         Array.from(
-          summary.matchAll(/<span class="action-(?:mnemonic|output)"[^>]*>([\s\S]*?)<\/span>/g),
+          summary.matchAll(
+            /<span class="[^"]*\baction-(?:mnemonic|output)\b[^"]*"[^>]*>([\s\S]*?)<\/span>/g,
+          ),
           ([, text]) => text.replace(/<[^>]*>/g, "").trim(),
         ),
     );
@@ -123,7 +125,7 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /id="target-tab-configured"[^>]*aria-selected="false"/);
     assert.match(html, /id="target-tab-actions"[^>]*aria-selected="false"/);
     assert.match(html, />Attributes</);
-    assert.doesNotMatch(html, /class="action-summary"/);
+    assert.doesNotMatch(html, /class="[^"]*\baction-summary\b[^"]*"/);
     assert.doesNotMatch(html, /configured-section/);
 
     const configured = view({ tab: "configured" });
@@ -226,13 +228,13 @@ test("TargetView renders target details", async (t) => {
     // Indexed deps navigate; external deps stay readable text.
     assert.match(
       html,
-      /<button[^>]*class="link configured-dep mono"[^>]*>\/\/app\/lib:helper<\/button>/,
+      /<button[^>]*title="\/\/app\/lib:helper"[^>]*>\/\/app\/lib:helper<\/button>/,
     );
     assert.match(
       html,
-      /class="configured-dep configured-dep-static mono"[^>]*>@bazel_tools\/\/tools\/cpp:toolchain<\/span>/,
+      /<span[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"[^>]*>@bazel_tools\/\/tools\/cpp:toolchain<\/span>/,
     );
-    assert.match(html, /<span class="badge dep-transition" title="exec">exec<\/span>/);
+    assert.match(html, /<span[^>]* title="exec">exec<\/span>/);
   });
 
   await t.test("configured loading, error, and empty states", () => {
@@ -285,7 +287,7 @@ test("TargetView renders target details", async (t) => {
     assert.ok(html.includes('title="bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"'));
     // Closed rows do not materialize command details or input paths.
     assert.equal((html.match(/<details class="action-item"/g) ?? []).length, 2);
-    assert.doesNotMatch(html, /class="action-details"/);
+    assert.doesNotMatch(html, /class="[^"]*\baction-details\b[^"]*"/);
     assert.doesNotMatch(html, /<details[^>]*\bopen\b/);
   });
 
@@ -433,7 +435,7 @@ test("TargetView renders target details", async (t) => {
     assert.match(depsDd, /aria-expanded="false"/);
 
     const srcsDd = ddFor("srcs");
-    assert.equal((srcsDd.match(/class="chip file"/g) ?? []).length, 16);
+    assert.equal((srcsDd.match(/<span class="chip"/g) ?? []).length, 16);
     assert.match(srcsDd, /\+2 more/);
     assert.match(srcsDd, /aria-expanded="false"/);
 
@@ -559,7 +561,7 @@ test("PackageView lists direct package targets and hides actions for grouping fo
     assert.match(html, /<h1[^>]*>\/\/app:all<\/h1>/);
     assert.match(html, />\s*0 discovered targets\s*</);
     assert.match(html, /No targets discovered directly at this path\./);
-    assert.doesNotMatch(html, /class="clickable"/);
+    assert.doesNotMatch(html, /<tr class="selectable"/);
     assert.doesNotMatch(html, /action-pair/);
     assert.doesNotMatch(html, />Build<\/button>|>Test<\/button>/);
     assert.doesNotMatch(html, />:deep</);
@@ -571,14 +573,14 @@ test("PackageView lists direct package targets and hides actions for grouping fo
       indexedTarget(`//app:t${String(i).padStart(4, "0")}`),
     );
     const html = output(targets, "app");
-    assert.equal((html.match(/class="clickable"/g) ?? []).length, 500);
+    assert.equal((html.match(/<tr class="selectable"/g) ?? []).length, 500);
     assert.match(
       html,
       /Showing first 500 of 501 targets — press (?:Ctrl\+K|⌘K) to find a target\./,
     );
 
     const exactHtml = output(targets.slice(0, 500), "app");
-    assert.equal((exactHtml.match(/class="clickable"/g) ?? []).length, 500);
+    assert.equal((exactHtml.match(/<tr class="selectable"/g) ?? []).length, 500);
     assert.doesNotMatch(exactHtml, /Showing first 500/);
   });
 });

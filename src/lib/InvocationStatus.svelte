@@ -76,7 +76,7 @@
   }
 
   .running {
-    color: var(--ring);
+    color: var(--primary);
   }
 
   .compact {

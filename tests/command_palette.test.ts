@@ -57,12 +57,12 @@ test("AppView shows the palette trigger only with a workspace", async (t) => {
     invocationRows: [],
   });
   const html = render(AppView, { props: { view, session } }).body;
-  assert.match(html, /class="toolbar-search"/);
+  assert.match(html, /<button[^>]*aria-label="Search targets, invocations, commands"/);
   assert.match(html, /Search targets, invocations, commands…/);
   assert.match(html, /Ctrl\+K|⌘K/);
 
   const empty = render(AppView, { props: { view: emptyView("targets"), session } }).body;
-  assert.doesNotMatch(empty, /toolbar-search/);
+  assert.doesNotMatch(empty, /aria-label="Search targets, invocations, commands"/);
 });
 
 test("CommandPalette renders an accessible combobox listbox with grouped options", async (t) => {

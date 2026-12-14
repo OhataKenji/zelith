@@ -78,16 +78,15 @@
   });
 </script>
 
-<section class="invocation-page console-page">
+<section class="pane invocation-page console-page">
   <InvocationHeader {record} {status} {execution} {onstop} />
   {#if error}<Notice tone="error">{error}</Notice>{/if}
-  <div class="invocation-panel">
+  <div class="pane scroll invocation-panel">
     <div class="console-terminal" bind:this={host}></div>
   </div>
 </section>
 
 <style>
-
   .console-page {
     height: 100%;
   }

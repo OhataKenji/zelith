@@ -67,7 +67,7 @@
 </script>
 
 {#if diagnostic && shown}
-  <div class="invocation-page">
+  <div class="pane invocation-page">
     <InvocationHeader
       record={shown}
       {status}
@@ -82,7 +82,7 @@
     <LogPanel section={{ status: "ok", data: diagnostic.output }} loading={false} />
   </div>
 {:else if shown}
-  <div class="invocation-page">
+  <div class="pane invocation-page">
     <InvocationHeader
       record={shown}
       {status}
@@ -104,7 +104,7 @@
             onkeydown={tabKeydown}
           >{tab}</button>
         {/each}
-        {#if view.detailLoading}<span class="panel-loading" role="status"
+        {#if view.detailLoading}<span class="push label" role="status"
             >Loading invocation…</span
           >{/if}
       </div>
@@ -115,7 +115,7 @@
     {/if}
 
     <div
-      class="invocation-panel"
+      class="pane scroll invocation-panel"
       bind:this={panel}
       class:invocation-all={active === "All"}
       class:invocation-timing={active === "Timing"}
@@ -141,7 +141,7 @@
       {:else if active !== "All" || view.detail || !view.detailLoading}
         {#each sections as section}
           {#if active === "All" || active === section}
-            <section class="invocation-section" aria-labelledby={active === "All" ? `invocation-heading-${section}` : `invocation-tab-${section}`}>
+            <section class="invocation-section" class:pane={active !== "All"} aria-labelledby={active === "All" ? `invocation-heading-${section}` : `invocation-tab-${section}`}>
               {#if active === "All"}<h2 class="panel-heading" id="invocation-heading-{section}">{section}</h2>{/if}
               {#if section === "Targets"}
                 {#key `${view.state?.workspace ?? ""}:${shown.id}`}
@@ -160,7 +160,7 @@
               {:else if section === "Logs"}
                 <LogPanel section={view.detail?.log} loading={view.detailLoading} />
               {:else if section === "Details"}
-                <dl class="invocation-details">
+                <dl class="properties invocation-details">
                   <dt>Command</dt>
                   <dd>{#if shown.cmd}<code>{shown.cmd}</code>{:else}Not recorded{/if}</dd>
                   <dt>Pattern</dt>
@@ -194,11 +194,11 @@
                 {#if bep?.options}
                   <section class="invocation-command-block">
                     <h4>Explicit command options</h4>
-                    <code class="invocation-command-code">{formatOptions(bep.options.explicitCmdLine) || "No command options."}</code>
+                    <code class="code-block invocation-command-code">{formatOptions(bep.options.explicitCmdLine) || "No command options."}</code>
                   </section>
                   <section class="invocation-command-block">
                     <h4>Effective command options</h4>
-                    <code class="invocation-command-code">{formatOptions(bep.options.cmdLine) || "No command options."}</code>
+                    <code class="code-block invocation-command-code">{formatOptions(bep.options.cmdLine) || "No command options."}</code>
                   </section>
                 {:else if view.detailLoading}
                   <p class="panel-empty">Loading options…</p>
@@ -209,7 +209,7 @@
                 <details class="invocation-collapsible">
                   <summary>Canonical command line</summary>
                   {#if bep?.canonicalCommandLine !== undefined}
-                    <code class="invocation-command-code">{bep.canonicalCommandLine || "No command-line arguments."}</code>
+                    <code class="code-block invocation-command-code">{bep.canonicalCommandLine || "No command-line arguments."}</code>
                   {:else}
                     <p class="panel-empty">Canonical command line was not recorded in the build events.</p>
                   {/if}
@@ -217,7 +217,7 @@
                 <details class="invocation-collapsible">
                   <summary>Original command line</summary>
                   {#if bep?.originalCommandLine !== undefined}
-                    <code class="invocation-command-code">{bep.originalCommandLine || "No command-line arguments."}</code>
+                    <code class="code-block invocation-command-code">{bep.originalCommandLine || "No command-line arguments."}</code>
                   {:else}
                     <p class="panel-empty">Original command line was not recorded in the build events.</p>
                   {/if}
@@ -228,13 +228,13 @@
                     {#if bep.options.explicitStartupOptions.length}
                       <section class="invocation-command-block">
                         <h4>Explicit startup options</h4>
-                        <code class="invocation-command-code">{formatOptions(bep.options.explicitStartupOptions)}</code>
+                        <code class="code-block invocation-command-code">{formatOptions(bep.options.explicitStartupOptions)}</code>
                       </section>
                     {/if}
                     {#if bep.options.startupOptions.length}
                       <section class="invocation-command-block">
                         <h4>Effective startup options</h4>
-                        <code class="invocation-command-code">{formatOptions(bep.options.startupOptions)}</code>
+                        <code class="code-block invocation-command-code">{formatOptions(bep.options.startupOptions)}</code>
                       </section>
                     {/if}
                   </details>
@@ -252,7 +252,6 @@
                     Timing opens in its own tab.
                     <button
                       type="button"
-                      class="timing-open"
                       onclick={() => ontab?.("Timing")}>Open Timing</button
                     >
                   </p>

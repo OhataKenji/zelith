@@ -131,7 +131,7 @@
   }}
 >
   <input
-    class="palette-input"
+    class="full palette-input"
     bind:this={input}
     type="text"
     aria-label="Search targets, invocations, commands"
@@ -151,13 +151,13 @@
   <div class="palette-results" id={listId} role="listbox" aria-label="Palette results">
     {#each groups as group (group.group)}
       <div class="palette-group" role="group" aria-labelledby="{listId}-label-{group.group}">
-        <div class="palette-group-label" id="{listId}-label-{group.group}">
+        <div class="eyebrow palette-group-label" id="{listId}-label-{group.group}">
           {GROUP_LABELS[group.group]}
         </div>
         {#each group.items as entry (entry.item.id)}
           <button
             type="button"
-            class="palette-item"
+            class="row menu-item palette-item"
             id={optionId(listId, entry.index)}
             role="option"
             aria-selected={entry.index === activeIdx}
@@ -166,18 +166,18 @@
             onmousedown={(event) => event.preventDefault()}
             onclick={() => choose(entry.item)}
           >
-            <span class="palette-item-label">{entry.item.label}</span>
+            <span class="truncate mono">{entry.item.label}</span>
             {#if entry.item.detail !== undefined}
-              <span class="palette-item-detail">{entry.item.detail}</span>
+              <span class="menu-meta">{entry.item.detail}</span>
             {/if}
             {#if entry.item.shortcut !== undefined}
-              <kbd class="palette-item-shortcut">{entry.item.shortcut}</kbd>
+              <kbd class="menu-meta">{entry.item.shortcut}</kbd>
             {/if}
           </button>
         {/each}
       </div>
     {:else}
-      <div class="palette-empty dim">No matches</div>
+      <div class="caption palette-empty">No matches</div>
     {/each}
   </div>
 </dialog>

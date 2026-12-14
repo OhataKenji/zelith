@@ -56,13 +56,13 @@
     {@const open = expanded.has(dir.path)}
     {@const isPkg = selection?.kind === "package" && selection.path === dir.path}
     <div
-      class="tree-row dir"
+      class="selectable row tree-row dir"
       class:selected={isPkg}
       style:padding-left="{8 + depth * 12}px"
     >
       <button
         type="button"
-        class="tree-caret"
+        class="plain row tree-caret"
         aria-label={open ? `Collapse //${dir.path}` : `Expand //${dir.path}`}
         aria-expanded={open}
         onclick={() => toggle(dir.path)}
@@ -71,12 +71,12 @@
       </button>
       <button
         type="button"
-        class="tree-body"
+        class="grow plain row tree-body"
         aria-current={isPkg ? "true" : undefined}
         title={`//${dir.path}`}
         onclick={() => selectDir(dir)}
       >
-        <span class="tree-name">{dir.name}/</span>
+        <span class="truncate grow">{dir.name}/</span>
         <small>{dir.count}</small>
       </button>
     </div>
@@ -86,14 +86,14 @@
     {@const isTarget = selection?.kind === "target" && selection.label === target.label}
     <button
       type="button"
-      class="tree-row target"
+      class="selectable row tree-row target"
       class:selected={isTarget}
       aria-current={isTarget ? "true" : undefined}
       title={`${target.label} (${target.ruleClass})`}
       style:padding-left="{8 + depth * 12}px"
       onclick={() => onselect({ kind: "target", label: target.label })}
     >
-      <span class="tree-name"><span class="dim">:</span>{target.name}</span>
+      <span class="truncate grow"><span class="dim">:</span>{target.name}</span>
     </button>
   {/each}
 {/snippet}

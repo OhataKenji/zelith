@@ -242,14 +242,14 @@
   {@const workspace = owner ?? record.workspace}
   <li>
     <button
-      class="invocation-row"
+      class="selectable invocation-row"
       title={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id} — ${status.label}${workspace ? ` — ${workspace}` : ""}`}
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
       aria-current={active ? "true" : undefined}
       onclick={() => session.selectInvocation(record.id)}
     >
-      <span class="invocation-label">
+      <span class="row invocation-label">
         <InvocationStatus {...status} compact />
         <span class="invocation-command">{record.cmd ?? "?"}</span>
         {#if Number.isFinite(startedAt.getTime())}
@@ -273,26 +273,31 @@
   </li>
 {/snippet}
 
-<div class="win">
+<div class="stack win">
   <header class="toolbar">
-    <WorkspaceSwitcher
-      workspace={st?.workspace ?? null}
-      {opening}
-      onswitch={switchWorkspace}
-      onopennew={() => openWorkspacePrompt()}
-      onreturn={st && surface?.kind === "workspace" ? closeWorkspacePrompt : undefined}
-    />
+    <div class="toolbar-context">
+      <div class="app-brand">
+        <img src="{import.meta.env.BASE_URL}favicon.svg" width="22" height="22" alt="Zelith" />
+      </div>
+      <WorkspaceSwitcher
+        workspace={st?.workspace ?? null}
+        {opening}
+        onswitch={switchWorkspace}
+        onopennew={() => openWorkspacePrompt()}
+        onreturn={st && surface?.kind === "workspace" ? closeWorkspacePrompt : undefined}
+      />
+    </div>
     {#if st !== null}
       <button
         type="button"
-        class="toolbar-search"
+        class="row caption toolbar-search"
         aria-label="Search targets, invocations, commands"
         disabled={!canOpenPalette}
         onclick={() => (surface = { kind: "palette" })}
       >
-        <MagnifyingGlass size={13} />
-        <span class="toolbar-search-label">Search targets, invocations, commands…</span>
-        <span class="toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</span>
+        <MagnifyingGlass size={15} />
+        <span class="truncate grow">Search targets, invocations, commands…</span>
+        <kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
       </button>
     {/if}
   </header>
@@ -321,28 +326,28 @@
     </div>
   {:else}
     <div class="lens-workspace">
-      <nav class="rail" aria-label="Workspace domains">
+      <nav class="stack rail" aria-label="Workspace domains">
         {#each pages as { id, label } (id)}
           {@const Icon = pageIcons[id]}
           <button
             type="button"
-            class="rail-btn"
+            class="stack plain rail-btn"
             class:active={view.page === id}
             aria-current={view.page === id ? "page" : undefined}
             onclick={() => selectPage(id)}
           >
-            <Icon size={16} />
+            <Icon size={18} />
             <span class="rail-lbl">{label}</span>
           </button>
         {/each}
       </nav>
 
       {#if view.page === "targets"}
-        <aside class="sidebar">
-          <div class="sidebar-head">
+        <aside class="stack sidebar">
+          <div class="split sidebar-head">
             <button
               type="button"
-              class="sidebar-root"
+              class="plain"
               title="Show root package"
               onclick={() => session.select(null)}>Targets</button
             >
@@ -373,8 +378,8 @@
           </div>
         </aside>
       {:else if view.page === "history"}
-        <aside class="sidebar">
-          <div class="sidebar-head">
+        <aside class="stack sidebar">
+          <div class="split sidebar-head">
             <span>Invocations</span>
             {#if historyFilter.day}
               <button
@@ -387,53 +392,53 @@
               >
             {/if}
           </div>
-          <div class="sidebar-filters">
+          <div class="stack-spaced sidebar-filters">
             {#if historyFilter.day?.workspace}
-              <div class="sidebar-filter chart-filter"><span class="dim">Workspace</span> {historyFilter.day.workspace}</div>
+              <div class="row tight breakable"><span class="dim">Workspace</span> {historyFilter.day.workspace}</div>
             {/if}
             {#if historyFilter.day?.outcome}
-              <div class="sidebar-filter chart-filter"><span class="dim">Result</span> {historyFilter.day.outcome}</div>
+              <div class="row tight breakable"><span class="dim">Result</span> {historyFilter.day.outcome}</div>
             {/if}
             {#if historyFilter.day?.pattern}
-              <div class="sidebar-filter chart-filter"><span class="dim">Target</span> {historyFilter.day.pattern}</div>
+              <div class="row tight breakable"><span class="dim">Target</span> {historyFilter.day.pattern}</div>
             {/if}
             {#if typeof historyFilter.commands === "object"}
-              <div class="sidebar-filter chart-filter"><span class="dim">Command</span> {historyFilter.commands.exact}</div>
+              <div class="row tight breakable"><span class="dim">Command</span> {historyFilter.commands.exact}</div>
             {/if}
-            <div class="sidebar-filter">
+            <div class="row tight">
               <span class="dim">Cmd</span>
-              <div class="sub-switch">
+              <div class="sub-switch" role="group" aria-label="Command filter">
                 <button
                   type="button"
-                  class:active={historyFilter.commands === "core"}
+                  aria-pressed={historyFilter.commands === "core"}
                   onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "core" })}
                   >build/test/run</button
                 >
                 <button
                   type="button"
-                  class:active={historyFilter.commands === "all"}
+                  aria-pressed={historyFilter.commands === "all"}
                   onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "all" })}
                   >All</button
                 >
               </div>
             </div>
-            <div class="sidebar-filter">
+            <div class="row tight">
               <span class="dim">Filter</span>
-              <div class="sub-switch">
+              <div class="sub-switch" role="group" aria-label="Status filter">
                 <button
                   type="button"
-                  class:active={historyFilter.status === "all"}
+                  aria-pressed={historyFilter.status === "all"}
                   onclick={() => session.setHistoryFilter({ ...historyFilter, status: "all" })}>All</button
                 >
                 <button
                   type="button"
-                  class:active={historyFilter.status === "failed"}
+                  aria-pressed={historyFilter.status === "failed"}
                   onclick={() => session.setHistoryFilter({ ...historyFilter, status: "failed" })}
                   >Failed</button
                 >
                 <button
                   type="button"
-                  class:active={historyFilter.status === "running"}
+                  aria-pressed={historyFilter.status === "running"}
                   onclick={() => session.setHistoryFilter({ ...historyFilter, status: "running" })}
                   >Running</button
                 >
@@ -445,7 +450,7 @@
               {#each filteredInvocations as row (row.record.id)}
                 {@render invocationRow(row)}
               {:else}
-                <li class="dim empty-row">{historyEmpty}</li>
+                <li class="caption empty-row">{historyEmpty}</li>
               {/each}
             </ul>
             {#if view.invocationsError}

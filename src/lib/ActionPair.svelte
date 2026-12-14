@@ -42,12 +42,12 @@
     {primaryLabel}
   </button>
   <details class="dd" bind:this={menu}>
-    <summary class="button button-ghost" aria-label="More actions">⋯</summary>
-    <div class="dd-menu dd-menu-right dd-menu-compact">
+    <summary class="custom-summary button button-ghost" aria-label="More actions">⋯</summary>
+    <div class="stack dd-menu">
       {#if primaryCmd !== "build"}
         <button
           type="button"
-          class="menu-item"
+          class="row menu-item"
           {disabled}
           onclick={() => {
             close();
@@ -59,7 +59,7 @@
       {/if}
       <button
         type="button"
-        class="menu-item"
+        class="row menu-item"
         {disabled}
         onclick={() => {
           close();

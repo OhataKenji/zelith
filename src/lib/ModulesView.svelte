@@ -29,14 +29,14 @@
     Bazel returned a partial {subject}. Some module extensions failed.
     <details>
       <summary>Show Bazel output</summary>
-      <pre class="code-box">{output}</pre>
+      <pre class="code-block code-box">{output}</pre>
     </details>
   </Notice>
 {/snippet}
 
 {#snippet relations(title: string, keys: string[])}
   <section class="section">
-    <h3 class="section-title">{title}</h3>
+    <h3>{title}</h3>
     <ul class="list mono">
       {#each keys as key (key)}
         <li>
@@ -55,7 +55,7 @@
 
 <main class="content">
   <div class="page-center">
-    <header class="view-head">
+    <header class="split view-head">
       <div>
         <h1 class="view-title">Modules</h1>
         <div class="view-meta">Explore resolved Bzlmod dependencies and their selected versions.</div>
@@ -96,7 +96,7 @@
         </button>
       {/if}
     {:else}
-      <div class="module-filters">
+      <div class="row wrap module-filters">
         <input
           class="input"
           type="search"
@@ -115,7 +115,7 @@
         <tbody>
           {#each filterModules(snapshot.modules, query, depth) as node (node.key)}
             <tr
-              class="clickable"
+              class="selectable"
               class:selected={node.key === view.selectedKey}
               onclick={(e) => {
                 if (!(e.target as HTMLElement).closest("button")) onselect(node.key);
@@ -142,8 +142,8 @@
 </main>
 
 {#if selected}
-  <aside class="inspector" aria-label="Module details">
-    <header class="view-head">
+  <aside class="stack inspector" aria-label="Module details">
+    <header class="split view-head">
       <div>
         <h2 class="view-title mono">{selected.key}</h2>
         <span class="badge">{selected.direct ? "direct" : "transitive"}</span>
@@ -158,8 +158,8 @@
     {@render relations("Required by", selected.requiredBy)}
     {@render relations("Dependencies", selected.dependencies)}
     <section class="section">
-      <div class="section-head">
-        <h3 class="section-title">Explain (MVS)</h3>
+      <div class="split section-head">
+        <h3>Explain (MVS)</h3>
         <button type="button" class="button" {disabled} onclick={onexplain}>
           {view.busy === "explain" ? "Explanation in progress…" : "Explain"}
         </button>
@@ -172,7 +172,7 @@
         {#if view.explanation.warning}
           {@render bazelWarning("explanation", view.explanation.warning)}
         {/if}
-        <pre class="code-box">{view.explanation.text}</pre>
+        <pre class="code-block code-box">{view.explanation.text}</pre>
       {/if}
     </section>
   </aside>
@@ -180,10 +180,6 @@
 
 <style>
   .module-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
     margin-bottom: 12px;
   }
   select.input {
