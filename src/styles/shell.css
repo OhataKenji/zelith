@@ -129,7 +129,7 @@
 
 .sidebar {
   grid-column: 2;
-  width: 224px;
+  width: calc(288px - var(--nav-width));
   border-right: 1px solid var(--hairline);
   background: var(--surface-panel);
   display: flex;
