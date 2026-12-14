@@ -24,13 +24,13 @@
 
 <div class="search-dropdown" id={listId} role="listbox">
   {#if matches.length === 0}
-    <div class="plain match dim">No matches</div>
+    <div class="plain split wrap match dim">No matches</div>
   {:else}
     {#each matches as match, i (match.target.label)}
       <button
         bind:this={rows[i]}
         type="button"
-        class="plain match"
+        class="plain split wrap match"
         class:selected={i === index}
         id={optionId(listId, i)}
         role="option"

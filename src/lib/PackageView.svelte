@@ -74,7 +74,7 @@
   </tbody>
 </table>
 {#if targets.length > ROW_CAP}
-  <p class="dim package-cap-note">
+  <p class="caption package-cap-note">
     Showing first {ROW_CAP} of {targets.length} targets — press {isMac ? "⌘K" : "Ctrl+K"} to find a target.
   </p>
 {/if}

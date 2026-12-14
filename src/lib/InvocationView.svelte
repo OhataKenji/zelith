@@ -104,7 +104,7 @@
             onkeydown={tabKeydown}
           >{tab}</button>
         {/each}
-        {#if view.detailLoading}<span class="panel-loading" role="status"
+        {#if view.detailLoading}<span class="push label" role="status"
             >Loading invocation…</span
           >{/if}
       </div>
@@ -115,7 +115,7 @@
     {/if}
 
     <div
-      class="pane invocation-panel"
+      class="pane scroll invocation-panel"
       bind:this={panel}
       class:invocation-all={active === "All"}
       class:invocation-timing={active === "Timing"}

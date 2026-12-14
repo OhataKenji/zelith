@@ -62,12 +62,12 @@
       {#each bep.targets as target}
         <li>
           <span class:success={target.ok} class:failed={!target.ok}>{target.ok ? "✓" : "✗"}</span>
-          <div class="result-identity">
+          <div class="grow wrap result-identity">
             {@render targetLabel(target.label)}
-            {#if target.aspect}<div class="result-context">Aspect: <code>{target.aspect}</code></div>{/if}
-            {#if target.configuration}<div class="result-context">Configuration: <code>{target.configuration}</code></div>{/if}
+            {#if target.aspect}<div class="label result-context">Aspect: <code>{target.aspect}</code></div>{/if}
+            {#if target.configuration}<div class="label result-context">Configuration: <code>{target.configuration}</code></div>{/if}
           </div>
-          <span>{target.ok ? "Completed" : "Failed"}</span>
+          <span class="no-shrink label">{target.ok ? "Completed" : "Failed"}</span>
         </li>
       {/each}
     </ul>
@@ -92,7 +92,7 @@
             <span class:success={test.status === "PASSED"} class:failed={test.status !== "PASSED"}
               >{test.status === "PASSED" ? "✓" : "✗"}</span
             >
-            <div class="result-identity">{@render targetLabel(test.label)}</div>
+            <div class="grow wrap result-identity">{@render targetLabel(test.label)}</div>
             {#if test.status !== "PASSED" && canReadLog}
               <button
                 type="button"
@@ -102,13 +102,13 @@
               >{isOpen ? "Hide log" : "View log"}</button>
             {/if}
             {#if test.totalNumCached}
-              <span class="result-cache-badge"
+              <span class="no-shrink label result-cache-badge"
                 >{test.totalNumCached === 1 ? "cached" : `${test.totalNumCached} cached`}</span
               >
             {/if}
-            <span class="result-status">{test.status}</span>
+            <span class="no-shrink label">{test.status}</span>
             {#if hasFailedRerun}
-              <span class="result-action-slot">
+              <span class="end-row no-shrink result-action-slot">
                 {#if onreruntest && test.status !== "PASSED"}
                   <button
                     type="button"
@@ -124,7 +124,7 @@
             {/if}
           </div>
           {#if isOpen && logPromise}
-            <div class="stack test-log-drawer" role="region" aria-label="Test log for {test.label}">
+            <div class="stack-spaced test-log-drawer" role="region" aria-label="Test log for {test.label}">
               {#await logPromise}
                 <LogPanel section={undefined} loading={true} />
               {:then result}

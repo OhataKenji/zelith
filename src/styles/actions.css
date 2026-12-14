@@ -4,14 +4,11 @@
 
 .target-actions h2 {
   margin: 0 0 10px;
-  font-size: 13px;
-  display: flex;
   align-items: baseline;
-  gap: 8px;
 }
 
 .action-item:not(:last-child) {
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: var(--divider);
 }
 
 .target-actions .highlighted {
@@ -24,7 +21,6 @@
 }
 
 .action-mnemonic {
-  flex: 0 1 auto;
   max-width: 12rem;
   font-weight: 500;
 }
@@ -49,7 +45,6 @@ details[open] > .action-summary .action-mnemonic::before {
 }
 
 .action-extra {
-  flex-shrink: 0;
   font-size: 10.5px;
 }
 
@@ -65,7 +60,7 @@ details[open] > .action-summary .action-mnemonic::before {
   border-left: 2px solid var(--hairline);
 }
 
-.action-section p {
+.action-section :is(p, pre) {
   margin: 0;
 }
 
@@ -73,22 +68,21 @@ details[open] > .action-summary .action-mnemonic::before {
   font-size: 10px;
 }
 
-.action-section-head {
-  margin-bottom: 6px;
-}
-
 .action-section-head h3 {
   margin: 0;
 }
 
+.action-section-head {
+  margin-bottom: 6px;
+}
+
 .action-command {
-  margin: 0;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .action-command,
 .action-paths {
+  overflow-wrap: anywhere;
   max-height: 9rem;
   overflow-y: auto;
 }
@@ -97,17 +91,8 @@ details[open] > .action-summary .action-mnemonic::before {
   padding: 1px 0;
 }
 
-.action-paths code {
-  overflow-wrap: anywhere;
-}
-
 .action-input {
   height: auto;
   padding: 0;
   font-size: inherit;
-}
-
-.action-meta {
-  margin: 0;
-  font-size: 11px;
 }

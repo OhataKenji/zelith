@@ -161,7 +161,7 @@
           <span class="dim">Default</span>
         {/if}
       </span>
-      <span class="row flag-bar-actions">
+      <span class="row dense no-shrink">
         <button
           type="button"
           class="button button-ghost flag-button"
@@ -207,11 +207,11 @@
   {/if}
 {/snippet}
 
-  <header class="row target-head">
+  <header class="row wrap target-head">
     <div class="grow">
       <h1>{target.label}</h1>
-      <div class="row target-head-meta">
-        <span class="badge">{target.ruleClass}</span>
+      <div class="row wrap target-head-meta">
+        <span class="rule-class">{target.ruleClass}</span>
         {#if target.location}
           <span class="source-location" title={target.location.file}>
             {location(target.location.file, target.location.line)}
@@ -220,7 +220,7 @@
       </div>
     </div>
     {#if onrun && onopenflags}
-      <div class="target-head-actions">
+      <div class="push">
         <ActionPair
           primaryCmd={primary.cmd}
           primaryLabel={primary.label}
@@ -254,8 +254,8 @@
   </div>
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
     {#if tab === "definition"}
-      <h2 class="attributes-head">Attributes</h2>
-      <dl class="properties mono relations">
+      <h2 class="caption attributes-head">Attributes</h2>
+      <dl class="properties mono card relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
           {@const doc = attr.doc}
           <dt>{name}</dt>
@@ -296,7 +296,7 @@
           <section class="configured-section">
             <h2 class="eyebrow">Config</h2>
             {#if configured.configuration}
-              <div class="row configured-config mono">
+              <div class="row wrap mono configured-config">
                 <span>{configured.configuration.mnemonic}</span>
                 <span class="dim">·</span>
                 <span title={configured.configuration.checksum}
@@ -320,9 +320,9 @@
             {#if configured.outputs.paths.length === 0}
               <p class="dim">None</p>
             {:else}
-              <div class="stack configured-rows">
+              <div class="stack dense">
                 {#each configured.outputs.paths as path}
-                  <div class="row configured-row">
+                  <div class="row text-xs">
                     <span class="truncate dim mono" title={path}
                       >{shortOutputPath(path)}</span
                     >
@@ -341,9 +341,9 @@
             {#if configured.deps.length === 0}
               <p class="dim">None</p>
             {:else}
-              <div class="stack configured-rows">
+              <div class="stack dense">
                 {#each configured.deps as dep}
-                  <div class="row configured-row">
+                  <div class="row text-xs">
                     {#if targets.has(dep.label)}
                       <button
                         type="button"

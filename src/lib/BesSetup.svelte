@@ -16,10 +16,10 @@ build --experimental_collect_system_network_usage`;
     <CopyButton {text} {label} />
   </div>
 {/snippet}
-<p class="scope-help">Add to your workspace's <code>.bazelrc</code> to record CLI invocations:</p>
+<p class="caption flush scope-help">Add to your workspace's <code>.bazelrc</code> to record CLI invocations:</p>
 {@render copyBlock(BAZELRC, "Copy .bazelrc settings")}
 {#if endpoint && endpoint !== DEFAULT_ENDPOINT}
-  <p class="scope-help">
+  <p class="caption flush scope-help">
     Temporary port: pass this flag on each Bazel command this session, not in <code>.bazelrc</code>.
   </p>
   {@render copyBlock(`--bes_backend=${endpoint}`, "Copy session option")}

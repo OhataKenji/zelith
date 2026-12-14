@@ -6,6 +6,7 @@
 }
 
 :where(.tabs, .sub-switch) button {
+  color: var(--muted-foreground);
   border: 0;
   background: none;
 }
@@ -18,7 +19,7 @@
   gap: 7px;
   height: 34px;
   padding: 0 12px;
-  border: 1px solid var(--border);
+  border: var(--control-border);
   border-radius: var(--radius-md);
   background: var(--sidebar);
   font-size: 12px;
@@ -26,7 +27,7 @@
   white-space: nowrap;
 }
 
-.button:hover:not(:disabled) {
+.button:not(:disabled):hover {
   background: var(--muted);
 }
 
@@ -37,7 +38,7 @@
   font-weight: 600;
 }
 
-.button-primary:hover:not(:disabled) {
+.button-primary:not(:disabled):hover {
   background: var(--primary-hover);
   border-color: var(--primary-hover);
 }
@@ -52,11 +53,11 @@
 }
 
 .button-danger {
-  border-color: var(--destructive);
   color: var(--destructive);
+  border-color: currentColor;
 }
 
-.button-danger:hover:not(:disabled) {
+.button-danger:not(:disabled):hover {
   background: var(--destructive-muted);
 }
 
@@ -66,7 +67,7 @@
 }
 
 .input,
-.select {
+.field {
   border: 1px solid var(--input);
   border-radius: var(--radius-md);
   background: var(--surface-code);
@@ -83,9 +84,14 @@
   color: var(--muted-foreground);
 }
 
+.field {
+  height: 30px;
+  padding: 0 8px;
+  color: var(--foreground);
+}
+
 .select {
   height: 32px;
-  padding: 0 8px;
   font: 500 12px var(--mono);
 }
 
@@ -104,7 +110,7 @@
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: var(--divider);
 }
 
 .tabs > button {
@@ -112,17 +118,15 @@
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
   padding: 10px 2px 9px;
-  color: var(--muted-foreground);
   font-size: 12px;
   white-space: nowrap;
 }
 
-.tabs > button:hover:not(:disabled) {
+:is(.tabs, .sub-switch) button:is(:enabled:hover, [aria-selected="true"], [aria-pressed="true"]) {
   color: var(--foreground);
 }
 
 .tabs > button[aria-selected="true"] {
-  color: var(--foreground);
   border-bottom-color: var(--primary);
   font-weight: 600;
 }
@@ -134,7 +138,7 @@
   padding: 2px;
   border-radius: var(--radius-md);
   background: var(--surface-code);
-  border: 1px solid var(--hairline);
+  border: var(--divider);
 }
 
 .sub-switch button {
@@ -142,42 +146,33 @@
   padding: 4px 6px;
   border-radius: 3px;
   font-size: 11px;
-  color: var(--muted-foreground);
 }
 
-.sub-switch button:hover {
-  color: var(--foreground);
-}
-
-.sub-switch button[aria-pressed="true"],
-.sub-switch button[aria-selected="true"] {
+.sub-switch button:is([aria-pressed="true"], [aria-selected="true"]) {
   background: var(--muted);
-  color: var(--foreground);
   font-weight: 500;
 }
 
 .notice {
+  font-size: 12px;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: flex-start;
   gap: 12px;
   min-width: 0;
   padding: 8px 12px;
-  font-size: 12px;
   background: var(--background);
   border-left: 3px solid;
   border-radius: var(--radius-md);
-  overflow-wrap: anywhere;
 }
 
-.notice-body p {
+.notice-body :is(p, pre) {
   margin: 0;
 }
 
 .notice-body pre {
-  margin: 0;
   font: 11.5px/1.5 var(--mono);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .notice-body pre:not(:first-child) {
@@ -188,9 +183,15 @@
   border-color: var(--hairline);
 }
 
+.negative,
 .notice--error {
   color: var(--destructive);
   background: var(--destructive-muted);
+}
+
+.positive {
+  color: var(--success);
+  background: var(--success-muted);
 }
 
 .notice--warning {
@@ -210,6 +211,7 @@
 }
 
 /* Native <details> Dropdowns & ActionPair */
+
 .action-pair {
   display: inline-flex;
   align-items: center;
@@ -228,11 +230,15 @@
   min-width: 220px;
   padding: 6px;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
+  border: var(--control-border);
   background: var(--sidebar);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   z-index: 60;
   gap: 1px;
+}
+
+.action-pair .menu-item {
+  white-space: nowrap;
 }
 
 .action-pair .dd-menu {
@@ -243,35 +249,34 @@
 
 .menu-item {
   width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 8px 10px;
   border-radius: 4px;
   font-size: 12px;
   color: var(--foreground);
-  white-space: nowrap;
 }
 
-.dd-menu .menu-item:hover:not(:disabled) {
+.dd-menu .menu-item:enabled:hover {
   background: var(--hover);
 }
 
 .menu-meta {
   flex-shrink: 0;
   margin-left: auto;
-  font: 11px var(--mono);
   color: var(--muted-foreground);
+  font: 11px var(--mono);
 }
 
 /* Native <dialog> Modal */
+dialog {
+  padding: 0;
+  color: var(--foreground);
+  border: var(--control-border);
+}
+
 .modal {
   width: min(520px, 92vw);
-  padding: 0;
-  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--sidebar);
-  color: var(--foreground);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
 }
 
@@ -281,7 +286,7 @@
 
 .modal-head {
   padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-border);
   font-weight: 600;
   font-size: 13px;
 }
@@ -291,10 +296,9 @@
   gap: 16px;
 }
 
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+.selectable:not(tr) {
+  width: 100%;
+  border-radius: var(--radius-md);
 }
 
 .selectable {

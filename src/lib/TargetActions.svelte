@@ -79,7 +79,7 @@
 
 <section class="target-actions">
   {#if showHeading}
-    <h2>
+    <h2 class="row">
       Actions{#if actions}
         <span class="dim"
           >{actions.actions.length}{actions.truncated ? "+" : ""}</span
@@ -115,7 +115,7 @@
               >
               {#if extraOutputs > 0}
                 <span
-                  class="action-extra dim"
+                  class="no-shrink action-extra dim"
                   title="{extraOutputs} additional output{extraOutputs === 1
                     ? ''
                     : 's'}">+{extraOutputs}</span
@@ -193,7 +193,7 @@
                   </section>
                 {/if}
                 {#if meta}
-                  <p class="truncate action-meta mono dim" title={meta.title}>{meta.text}</p>
+                  <p class="truncate flush label mono" title={meta.title}>{meta.text}</p>
                 {/if}
               </div>
             {/if}

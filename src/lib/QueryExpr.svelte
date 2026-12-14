@@ -146,7 +146,7 @@
 {#if node.kind === "target"}
   {@const target = node as Extract<Expr, { kind: "target" }>}
   <div
-    class="query-atom-row"
+    class="row wrap tight query-atom-row"
     data-node-id={node.id}
     data-kind="target"
     bind:this={wrap}
@@ -171,13 +171,13 @@
   {@const schema = FUNCTIONS[node.fn]}
   {@const call = node as Extract<Expr, { kind: "call" }>}
   <div
-    class="query-expr-card"
+    class="card query-expr-card"
     data-node-id={node.id}
     data-kind="call"
     bind:this={wrap}
   >
-    <div class="row query-comp-head">{@render kindSelect()}</div>
-    <div class="query-call-args">
+    <div class="row wrap tight query-comp-head">{@render kindSelect()}</div>
+    <div class="wrap query-comp-body query-call-args">
       {#each schema.args as arg, i (i)}
         <div
           class="stack query-call-arg"
@@ -190,7 +190,7 @@
         >
           {#if arg.type === "expr"}
             <div class="row">
-              <span class="query-field-label">{arg.name}</span>
+              <span class="label query-field-label">{arg.name}</span>
               {#if node.fn === "rdeps" && arg.name === "universe"}
                 <details class="query-hint-details">
                   <summary class="custom-summary" aria-label="About {arg.name}">?</summary>
@@ -259,38 +259,36 @@
 {:else}
   {@const binary = node}
   <div
-    class="query-expr-card"
+    class="card query-expr-card"
     data-node-id={node.id}
     data-kind="binary"
     bind:this={wrap}
   >
-    <div class="row query-comp-head">{@render kindSelect()}</div>
-    <div class="query-comp-body">
-      <div class="stack">
-        <div class="query-expr-field">
-          <span class="query-field-label">left</span>
-          <QueryExpr
-            bind:node={binary.left}
-            {queryKind}
-            {errors}
-            {searchIndex}
-            {attrIndex}
-            {kindIndex}
-            context="left"
-          />
-        </div>
-        <div class="query-expr-field">
-          <span class="query-field-label">right</span>
-          <QueryExpr
-            bind:node={binary.right}
-            {queryKind}
-            {errors}
-            {searchIndex}
-            {attrIndex}
-            {kindIndex}
-            context="right"
-          />
-        </div>
+    <div class="row wrap tight query-comp-head">{@render kindSelect()}</div>
+    <div class="stack query-comp-body">
+      <div class="query-expr-field">
+        <span class="label query-field-label">left</span>
+        <QueryExpr
+          bind:node={binary.left}
+          {queryKind}
+          {errors}
+          {searchIndex}
+          {attrIndex}
+          {kindIndex}
+          context="left"
+        />
+      </div>
+      <div class="query-expr-field">
+        <span class="label query-field-label">right</span>
+        <QueryExpr
+          bind:node={binary.right}
+          {queryKind}
+          {errors}
+          {searchIndex}
+          {attrIndex}
+          {kindIndex}
+          context="right"
+        />
       </div>
     </div>
   </div>

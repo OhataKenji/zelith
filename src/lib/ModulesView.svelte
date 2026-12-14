@@ -96,7 +96,7 @@
         </button>
       {/if}
     {:else}
-      <div class="row module-filters">
+      <div class="row wrap module-filters">
         <input
           class="input"
           type="search"
@@ -180,7 +180,6 @@
 
 <style>
   .module-filters {
-    flex-wrap: wrap;
     margin-bottom: 12px;
   }
   select.input {

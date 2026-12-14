@@ -4,14 +4,12 @@
 
 .search-dropdown {
   position: absolute;
-  top: calc(100% + 10px);
-  left: 0;
-  right: 0;
+  inset: calc(100% + 10px) 0 auto;
   z-index: 20;
   max-height: 320px;
   overflow: auto;
   padding: 4px;
-  border: 1px solid var(--border);
+  border: var(--control-border);
   border-radius: var(--radius-lg);
   background: var(--background);
   box-shadow: 0 8px 24px #0004;
@@ -19,10 +17,7 @@
   font-weight: 400;
 }
 
-.search-dropdown .match {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+.match {
   align-items: baseline;
   gap: 2px 8px;
   width: 100%;
@@ -33,17 +28,17 @@
   overflow-wrap: anywhere;
 }
 
-.search-dropdown .match > .label {
+.match > .label {
   flex-shrink: 0;
   white-space: nowrap;
 }
 
-.search-dropdown .match.selected,
-.search-dropdown .match:not(.dim):hover {
+.match.selected,
+button.match:hover {
   background: var(--accent);
 }
 
-.search-dropdown .match .hit {
+.match .hit {
   color: var(--foreground);
 }
 
@@ -53,11 +48,10 @@
 }
 
 .palette-input {
-  width: 100%;
   height: 56px;
   padding: 0 20px;
   border: none;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-border);
   background: transparent;
   color: var(--foreground);
   font-size: 13.5px;
@@ -70,7 +64,7 @@
   padding: 8px;
 }
 
-.palette-group + .palette-group {
+.palette-group:not(:first-child) {
   margin-top: 4px;
 }
 
@@ -82,7 +76,6 @@
 
 .palette-item {
   padding: 10px;
-  white-space: normal;
 }
 
 .palette-item[aria-selected="true"] {
@@ -91,5 +84,4 @@
 
 .palette-empty {
   padding: 12px;
-  font-size: 12px;
 }

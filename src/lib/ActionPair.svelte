@@ -47,7 +47,7 @@
       {#if primaryCmd !== "build"}
         <button
           type="button"
-          class="menu-item"
+          class="row menu-item"
           {disabled}
           onclick={() => {
             close();
@@ -59,7 +59,7 @@
       {/if}
       <button
         type="button"
-        class="menu-item"
+        class="row menu-item"
         {disabled}
         onclick={() => {
           close();

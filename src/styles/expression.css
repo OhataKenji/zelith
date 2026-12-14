@@ -7,17 +7,15 @@
   min-width: 100%;
 }
 
-.query-expr-card {
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg);
-  background: var(--surface-panel);
-  padding: 12px 14px;
+.query-expr-card,
+.query-call-arg,
+.query-arg,
+.query-expr-field {
   min-width: 0;
 }
 
-.query-comp-head {
-  flex-wrap: wrap;
-  gap: 6px;
+.query-expr-card {
+  padding: 12px 14px;
 }
 
 .query-comp-head > select {
@@ -27,26 +25,22 @@
   min-height: 28px;
 }
 
-.query-comp-head > select:hover,
-.query-comp-head > select:focus-visible {
+.query-comp-head > select:is(:hover, :focus-visible) {
   background: var(--muted);
   border-color: var(--input);
 }
 
-.query-comp-body,
-.query-call-args {
+.query-expr-field {
+  margin-top: 10px;
+}
+
+.query-comp-body {
   padding: 6px 0 2px;
-  min-width: 0;
 }
 
 .query-call-args {
   display: flex;
-  flex-wrap: wrap;
   gap: 10px;
-}
-
-.query-call-arg {
-  min-width: 0;
 }
 
 .query-call-arg.is-expr-simple {
@@ -63,7 +57,6 @@
 
 .query-call-arg.is-wide {
   flex-basis: 100%;
-  width: 100%;
 }
 
 .query-call-arg .query-arg input[type="text"] {
@@ -76,13 +69,8 @@
 }
 
 .query-atom-row {
-  display: flex;
   align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-  position: relative;
-  border: 1px solid var(--hairline);
+  border: var(--divider);
   border-radius: var(--radius-md);
   background: var(--background);
   padding: 8px 10px;
@@ -102,30 +90,18 @@
 
 .query-arg {
   gap: 3px;
-  min-width: 0;
 }
 
 .query-arg label {
-  font-size: 11.5px;
   color: var(--muted-foreground);
+  font-size: 11.5px;
   font-weight: 500;
-}
-
-.query-expr-field {
-  margin: 10px 0 0;
-  min-width: 0;
 }
 
 .query-field-label {
   display: block;
-  font-size: 11px;
   font-weight: 500;
-  color: var(--muted-foreground);
   margin-bottom: 4px;
-}
-
-.query-hint-details {
-  display: inline;
 }
 
 .query-hint-details summary {
@@ -135,7 +111,7 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 1px solid var(--border);
+  border: var(--control-border);
   color: var(--muted-foreground);
   font-size: 10px;
   vertical-align: middle;
@@ -149,8 +125,7 @@
 }
 
 @media (max-width: 600px) {
-  .query-comp-body,
-  .query-call-args {
+  .query-comp-body {
     padding: 8px 6px;
   }
 

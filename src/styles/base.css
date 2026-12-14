@@ -29,9 +29,12 @@
   --destructive-muted: #f59b9b14;
   --warning: #e3b765;
   --warning-muted: rgba(227, 183, 101, 0.12);
+  --chart-executed: #636e79;
   --info: #83bfd1;
   --info-muted: rgba(131, 191, 209, 0.12);
 
+  --divider: 1px solid var(--hairline);
+  --control-border: 1px solid var(--border);
   --radius-md: 6px;
   --radius-lg: 8px;
 
@@ -51,17 +54,9 @@ body {
   background: var(--background);
 }
 
-button,
-input,
-select,
-textarea {
+:is(button, input, select, textarea) {
   font: inherit;
   color: inherit;
-}
-
-button,
-input,
-select {
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -84,15 +79,7 @@ button:disabled {
   color: var(--foreground);
 }
 
-:where(
-  button,
-  input,
-  select,
-  textarea,
-  canvas,
-  summary,
-  [tabindex="0"][role="region"]
-):focus-visible {
+:where(button, input, select, textarea, canvas, summary, [role="region"]):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
@@ -101,13 +88,27 @@ button:disabled {
   font-family: var(--mono);
 }
 
-.dim {
+.dim,
+.caption,
+.label {
   color: var(--muted-foreground);
 }
 
 .label {
   font-size: 11px;
-  color: var(--muted-foreground);
+}
+
+.caption,
+.text-sm {
+  font-size: 12px;
+}
+
+.text-xs {
+  font-size: 11.5px;
+}
+
+.breakable {
+  overflow-wrap: anywhere;
 }
 
 /* Visually hidden but still announced by screen readers. */

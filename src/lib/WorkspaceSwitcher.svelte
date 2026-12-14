@@ -69,7 +69,7 @@
 {#if onreturn}
   <button
     type="button"
-    class="ws-switch ws-trigger"
+    class="ws-switch row ws-trigger"
     aria-label="Return to workspace"
     title="Return to workspace"
     disabled={opening}
@@ -82,7 +82,7 @@
   <details bind:this={details} class="dd ws-switch" ontoggle={onToggle}>
     <summary
       bind:this={summary}
-      class="custom-summary ws-trigger"
+      class="custom-summary row full ws-trigger"
       aria-label="Switch workspace"
       title={workspace ?? "Switch workspace"}
     >
@@ -92,23 +92,23 @@
     <div class="stack dd-menu ws-menu">
       {#if entries}
         {#await entries}
-          <p class="dim ws-note">Loading workspaces…</p>
+          <p class="caption flush ws-note">Loading workspaces…</p>
         {:then paths}
           {#each paths as path (path)}
             <button
               type="button"
-              class="menu-item ws-entry"
+              class="row menu-item ws-entry"
               disabled={opening || path === workspace}
               aria-current={path === workspace ? "true" : undefined}
               title={path}
               onclick={() => navigate(() => onswitch(path))}
             >
-              <span class="grow ws-entry-path">{path}</span>
+              <span class="grow breakable ws-entry-path">{path}</span>
               {#if path === workspace}<Check size={12} />{/if}
             </button>
           {/each}
           {#if paths.length === 0}
-            <p class="dim ws-note">No recent workspaces.</p>
+            <p class="caption flush ws-note">No recent workspaces.</p>
           {/if}
         {:catch error}
           <Notice tone="error" onaction={load}>{String(error)}</Notice>
@@ -117,7 +117,7 @@
       <div class="ws-footer">
         <button
           type="button"
-          class="button button-ghost ws-open"
+          class="button button-ghost full ws-open"
           onclick={() => navigate(onopennew)}
           disabled={opening}
         >
@@ -136,13 +136,10 @@
   }
 
   .ws-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
     min-width: 0;
     height: 30px;
     padding: 0 10px;
-    border: 1px solid var(--hairline);
+    border: var(--divider);
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--foreground);
@@ -156,12 +153,7 @@
     border-color: var(--border);
   }
 
-  summary.ws-trigger {
-    width: 100%;
-  }
-
-  .ws-trigger :global(.ws-folder),
-  .ws-trigger :global(.ws-caret) {
+  .ws-trigger :global(svg) {
     flex-shrink: 0;
     color: var(--muted-foreground);
   }
@@ -174,15 +166,10 @@
 
   .ws-menu .ws-entry {
     font: 12px var(--mono);
-    white-space: normal;
   }
 
   .ws-entry[aria-current="true"] {
     opacity: 1;
-  }
-
-  .ws-entry-path {
-    overflow-wrap: anywhere;
   }
 
   .ws-entry[aria-current="true"] .ws-entry-path {
@@ -191,18 +178,12 @@
 
   .ws-footer {
     margin-top: 4px;
-    border-top: 1px solid var(--hairline);
+    border-top: var(--divider);
     padding-top: 6px;
   }
 
-  .ws-open {
-    width: 100%;
-  }
-
   .ws-note {
-    margin: 0;
     padding: 4px 8px;
-    font-size: 12px;
   }
 
   @media (max-width: 760px) {

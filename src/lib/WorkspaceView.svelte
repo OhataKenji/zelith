@@ -107,7 +107,7 @@
           <tr>
             <td class="mono">{row.key}</td>
             <td class="mono path-cell">
-              <div class="row workspace-info-value">
+              <div class="row tight">
                 <span>{row.value}</span>
                 <CopyButton text={row.value} label={`Copy ${row.key} value`} />
               </div>
@@ -133,9 +133,9 @@
   <div class="split section-head">
     <h2>Target Discovery Scope</h2>
   </div>
-  <form class="stack scope-form" onsubmit={saveScope}>
+  <form class="stack-spaced" onsubmit={saveScope}>
     <textarea
-      class="input mono scope-input"
+      class="input mono text-sm scope-input"
       rows="3"
       aria-label="Target discovery patterns"
       spellcheck={false}

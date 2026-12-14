@@ -131,7 +131,7 @@
   }}
 >
   <input
-    class="palette-input"
+    class="full palette-input"
     bind:this={input}
     type="text"
     aria-label="Search targets, invocations, commands"
@@ -157,7 +157,7 @@
         {#each group.items as entry (entry.item.id)}
           <button
             type="button"
-            class="menu-item palette-item"
+            class="row menu-item palette-item"
             id={optionId(listId, entry.index)}
             role="option"
             aria-selected={entry.index === activeIdx}
@@ -177,7 +177,7 @@
         {/each}
       </div>
     {:else}
-      <div class="palette-empty dim">No matches</div>
+      <div class="caption palette-empty">No matches</div>
     {/each}
   </div>
 </dialog>

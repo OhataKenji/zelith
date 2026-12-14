@@ -5,8 +5,7 @@
   overflow: hidden;
 }
 
-.invocation-content > .notice,
-.invocation-content > .dim {
+.invocation-content > :is(.notice, .dim) {
   margin: 0;
   padding: 5px 20px;
   font-size: 11px;
@@ -21,7 +20,6 @@
 }
 
 .invocation-header {
-  flex-shrink: 0;
   padding: 8px var(--panel-padding) 0;
 }
 
@@ -41,19 +39,9 @@
 }
 
 .invocation-owner {
-  margin: 4px 0 0;
   color: var(--muted-foreground);
-  font: 11px/1.4 var(--mono);
   overflow-wrap: anywhere;
-}
-
-.invocation-head-row .invocation-owner {
-  flex-shrink: 0;
-  margin: 0;
-}
-
-.invocation-head-actions {
-  flex-shrink: 0;
+  font: 11px/1.4 var(--mono);
 }
 
 .success {
@@ -64,14 +52,7 @@
   color: var(--destructive);
 }
 
-.panel-loading {
-  margin-left: auto;
-  color: var(--muted-foreground);
-  font-size: 11px;
-}
-
 .invocation-panel {
-  overflow: auto;
   padding: 0 var(--panel-padding) var(--panel-padding);
 }
 
@@ -84,8 +65,8 @@
   padding-top: 28px;
 }
 
-.invocation-all > .invocation-section + .invocation-section {
-  margin-top: 24px;
+.invocation-all {
+  gap: 24px;
 }
 
 .panel-heading {
@@ -95,40 +76,38 @@
   letter-spacing: -0.025em;
 }
 
-.panel-heading + .panel-subheading,
-.panel-subheading:first-child {
-  margin-top: 0;
-}
-
 .invocation-all .log-panel {
   height: clamp(180px, 32vh, 320px);
 }
 
-.invocation-panel.invocation-timing {
+.invocation-timing {
   padding: 0;
   overflow: hidden;
 }
 
-.invocation-timing .panel-empty {
+.invocation-timing .panel-empty,
+.perfetto-notice {
   padding: 16px var(--panel-padding);
 }
 
 .panel-empty {
-  color: var(--muted-foreground);
-  font-size: 13px;
-  padding: 25px 0;
   margin: 0;
+  color: var(--muted-foreground);
+  padding: 25px 0;
 }
 
 .panel-subheading {
-  margin: 24px 0 12px;
+  margin-bottom: 12px;
   font-size: 14px;
   line-height: 20px;
   letter-spacing: -0.01em;
 }
 
-.panel-heading span,
-.panel-subheading span {
+:not(.panel-heading) + .panel-subheading {
+  margin-top: 24px;
+}
+
+:is(.panel-heading, .panel-subheading) span {
   color: var(--muted-foreground);
   font-weight: 400;
   margin-left: 7px;
@@ -139,25 +118,25 @@
   font-variant-numeric: tabular-nums;
 }
 
-.invocation-details dt {
-  padding: 9px 16px 9px 0;
+.invocation-details > * {
+  padding-block: var(--metric-padding, 9px);
 }
 
-.invocation-details dd {
-  padding: 9px 0;
+.invocation-details dt {
+  padding-right: 16px;
 }
 
 .invocation-command-block {
   margin-top: 20px;
 }
 
+.invocation-command-block h4 {
+  margin: 0 0 12px;
+}
+
 .invocation-command-block h4,
 .invocation-collapsible summary {
   font: 400 12px var(--font-sans);
-}
-
-.invocation-command-block h4 {
-  margin: 0 0 12px;
 }
 
 .invocation-command-code {
@@ -174,19 +153,16 @@
 }
 
 .build-metrics-list {
+  --metric-padding: 7px;
   grid-template-columns: minmax(170px, 210px) minmax(0, 1fr);
 }
 
-.build-metrics-list dt,
-.build-metrics-list dd {
-  padding: 7px 0;
-}
-
 .build-metrics-list dt {
+  padding-right: 0;
   overflow-wrap: break-word;
 }
 
-.build-metrics-list dt.build-metrics-subkey {
+.build-metrics-subkey {
   padding-left: 12px;
 }
 
@@ -199,9 +175,6 @@
 .invocation-log {
   flex: 1;
   min-height: 100px;
-  width: 100%;
-  padding: 0;
-  margin: 0;
   overflow: auto;
   /* Spacer resizes must not trigger scroll anchoring, which rewrites scrollTop. */
   overflow-anchor: none;
@@ -230,22 +203,11 @@
 }
 
 .result-list li {
+  overflow-wrap: anywhere;
   min-height: 40px;
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: var(--divider);
   padding: 12px 0;
   font-size: 12px;
-}
-
-.result-list code {
-  overflow-wrap: anywhere;
-}
-
-.result-list li > span:last-child,
-.result-status,
-.result-cache-badge {
-  flex-shrink: 0;
-  color: var(--muted-foreground);
-  font-size: 11px;
 }
 
 .result-cache-badge {
@@ -255,16 +217,13 @@
 }
 
 .result-action-slot {
-  display: flex;
-  justify-content: flex-end;
   min-width: 72px;
-  flex-shrink: 0;
 }
 
 .result-action {
+  font-size: 11px;
   height: 24px;
   padding: 0 8px;
-  font-size: 11px;
 }
 
 .test-result-list li {
@@ -274,16 +233,15 @@
 }
 
 .test-log-drawer {
-  gap: 8px;
   padding: 8px 10px;
-  border: 1px solid var(--border);
+  border: var(--control-border);
   border-radius: var(--radius-md);
   background: var(--surface-panel);
 }
 
 .test-log-drawer .log-panel {
   height: 280px;
-  border: 1px solid var(--border);
+  border: var(--control-border);
 }
 
 .test-log-drawer .invocation-log {
@@ -292,11 +250,8 @@
 
 .result-identity {
   display: flex;
-  flex: 1;
-  flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 16px;
-  min-width: 0;
 }
 
 .result-identity > * {
@@ -306,9 +261,6 @@
 
 .result-context {
   flex-basis: 100%;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  overflow-wrap: anywhere;
 }
 
 @media (max-width: 800px) {

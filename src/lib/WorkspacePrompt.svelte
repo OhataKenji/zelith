@@ -89,7 +89,7 @@
       Choose a Bazel repository to explore its targets and build history.
     </p>
   </header>
-  <div class="workspace-folder">
+  <div class="row wrap workspace-folder">
     <label class="workspace-selection">
       <span>Workspace</span>
       <input
@@ -119,7 +119,7 @@
       required
     ></textarea>
   </label>
-  <p class="scope-help" id="scope-help">
+  <p class="caption flush scope-help" id="scope-help">
     One Bazel target pattern per line. Default: //... (all packages in the main
     repository). The target tree and search show matching rules.
   </p>
@@ -129,7 +129,7 @@
       Consider using a narrower scope, like //app/....
     </Notice>
   {/if}
-  <div class="ws-actions">
+  <div class="row">
     <button
       class="button button-primary"
       type="submit"

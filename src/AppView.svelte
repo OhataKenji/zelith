@@ -249,7 +249,7 @@
       aria-current={active ? "true" : undefined}
       onclick={() => session.selectInvocation(record.id)}
     >
-      <span class="invocation-label">
+      <span class="row invocation-label">
         <InvocationStatus {...status} compact />
         <span class="invocation-command">{record.cmd ?? "?"}</span>
         {#if Number.isFinite(startedAt.getTime())}
@@ -290,14 +290,14 @@
     {#if st !== null}
       <button
         type="button"
-        class="row toolbar-search"
+        class="row caption toolbar-search"
         aria-label="Search targets, invocations, commands"
         disabled={!canOpenPalette}
         onclick={() => (surface = { kind: "palette" })}
       >
         <MagnifyingGlass size={15} />
         <span class="truncate grow">Search targets, invocations, commands…</span>
-        <kbd class="toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
+        <kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
       </button>
     {/if}
   </header>
@@ -392,20 +392,20 @@
               >
             {/if}
           </div>
-          <div class="stack sidebar-filters">
+          <div class="stack-spaced sidebar-filters">
             {#if historyFilter.day?.workspace}
-              <div class="row sidebar-filter chart-filter"><span class="dim">Workspace</span> {historyFilter.day.workspace}</div>
+              <div class="row tight breakable"><span class="dim">Workspace</span> {historyFilter.day.workspace}</div>
             {/if}
             {#if historyFilter.day?.outcome}
-              <div class="row sidebar-filter chart-filter"><span class="dim">Result</span> {historyFilter.day.outcome}</div>
+              <div class="row tight breakable"><span class="dim">Result</span> {historyFilter.day.outcome}</div>
             {/if}
             {#if historyFilter.day?.pattern}
-              <div class="row sidebar-filter chart-filter"><span class="dim">Target</span> {historyFilter.day.pattern}</div>
+              <div class="row tight breakable"><span class="dim">Target</span> {historyFilter.day.pattern}</div>
             {/if}
             {#if typeof historyFilter.commands === "object"}
-              <div class="row sidebar-filter chart-filter"><span class="dim">Command</span> {historyFilter.commands.exact}</div>
+              <div class="row tight breakable"><span class="dim">Command</span> {historyFilter.commands.exact}</div>
             {/if}
-            <div class="row sidebar-filter">
+            <div class="row tight">
               <span class="dim">Cmd</span>
               <div class="sub-switch" role="group" aria-label="Command filter">
                 <button
@@ -422,7 +422,7 @@
                 >
               </div>
             </div>
-            <div class="row sidebar-filter">
+            <div class="row tight">
               <span class="dim">Filter</span>
               <div class="sub-switch" role="group" aria-label="Status filter">
                 <button
@@ -450,7 +450,7 @@
               {#each filteredInvocations as row (row.record.id)}
                 {@render invocationRow(row)}
               {:else}
-                <li class="dim empty-row">{historyEmpty}</li>
+                <li class="caption empty-row">{historyEmpty}</li>
               {/each}
             </ul>
             {#if view.invocationsError}

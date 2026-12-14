@@ -4,9 +4,9 @@
   font-size: 12px;
 }
 
-.properties dt,
-.properties dd {
-  border-bottom: 1px solid var(--hairline);
+.properties > * {
+  overflow-wrap: anywhere;
+  border-bottom: var(--divider);
 }
 
 .properties dt {
@@ -19,14 +19,13 @@
   justify-content: center;
   min-width: 0;
   margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .code-block {
   display: block;
   margin: 0;
   padding: 10px 14px;
-  border: 1px solid var(--hairline);
+  border: var(--divider);
   border-radius: var(--radius-md);
   background: var(--surface-code);
   font: 12px/1.6 var(--mono);
@@ -72,7 +71,7 @@ table {
 }
 
 :where(th, td) {
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: var(--divider);
 }
 
 .lens-table th {
@@ -109,7 +108,7 @@ table {
 }
 
 .list li {
-  padding: 3px 0;
   display: flex;
   gap: 8px;
+  padding: 3px 0;
 }

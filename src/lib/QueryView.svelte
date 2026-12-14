@@ -316,7 +316,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-<section class="query-view" bind:this={viewEl}>
+<section class="scroll query-view" bind:this={viewEl}>
   <div class="split view-head">
     <h1 class="view-title" id="query-heading">Query editor</h1>
   </div>
@@ -329,12 +329,12 @@
   <section class="query-panel" aria-labelledby="query-heading">
     <div class="split query-panel-head">
       <details
-        class="query-examples-wrap"
+        class="query-examples"
         bind:this={detailsEl}
         open={typeof location !== "undefined" &&
           new URLSearchParams(location.search).has("examples")}
       >
-        <summary class="custom-summary query-examples-trigger">
+        <summary class="custom-summary button query-examples-trigger">
           <Bookmarks size={14} />
           <span>Examples</span>
           <span class="query-caret">
@@ -357,12 +357,12 @@
               {#each examples as example}
                 <button
                   type="button"
-                  class="stack plain query-example-item"
+                  class="plain stack query-example-item"
                   role="menuitem"
                   onclick={() => loadExample(example.expr)}
                 >
                   <code>{example.name}</code>
-                  <span class="label query-ex-desc">{example.desc}</span>
+                  <span class="label">{example.desc}</span>
                 </button>
               {/each}
             </div>
@@ -426,7 +426,7 @@
           disabled={!valid || command === ""}
         />
       </div>
-      <div class="row query-flags">
+      <div class="row wrap query-flags">
         {#if kind === "query"}
         <label class="query-check">
           <input type="checkbox" bind:checked={noImplicit} />
@@ -442,9 +442,9 @@
             <label class="query-check"><input type="checkbox" bind:checked={transitions} /> Transitions</label>
           {/if}
         {/if}
-        <div class="row query-actions">
+        <div class="row wrap push">
           {#if runBlockReason}
-            <span class="query-busy dim">{runBlockReason}</span>
+            <span class="text-xs dim">{runBlockReason}</span>
           {/if}
           <button
             type="button"
@@ -459,7 +459,7 @@
     </div>
   </section>
   <section class="query-panel" aria-labelledby="query-results-heading">
-    <div class="row query-results-head">
+    <div class="row query-panel-head query-results-head">
       <h2 id="query-results-heading">Results</h2>
       <div class="sub-switch" role="tablist" aria-label="Result view">
         <button
@@ -475,7 +475,7 @@
           onclick={() => (resultView = kind === "query" ? "graph" : "table")}>{kind === "query" ? "Graph" : "Table"}</button
         >
       </div>
-      <span class="query-results-count">{resultCount}</span>
+      <span class="push caption">{resultCount}</span>
     </div>
     {#if qstate.error}
       <Notice tone="error">{qstate.error}</Notice>
@@ -499,7 +499,7 @@
     {#if graph && "error" in graph}
       <Notice tone="error">{graph.error}</Notice>
     {/if}
-    <div class="query-results-body">
+    <div class="scroll-x">
       {#if qstate.running}
         <p class="query-empty" role="status">Executing…</p>
       {:else if stored && !failedOutput}
@@ -558,7 +558,7 @@
         {:else if graph && "error" in graph}
           <pre class="code-block raw-output">{stored.stdout}</pre>
         {:else if graph && "url" in graph}
-          <div class="query-graph-actions">
+          <div class="end-row">
             <button
               type="button"
               class="button"
@@ -580,7 +580,7 @@
             bind:this={graphDialog}
           >
             <div class="row query-graph-toolbar">
-              <span>Graph</span>
+              <span class="grow">Graph</span>
               <button
                 type="button"
                 class="button"
@@ -612,7 +612,7 @@
             </div>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex (The scroll container needs focus for keyboard scrolling.) -->
             <div
-              class="query-graph-canvas"
+              class="grow scroll query-graph-canvas"
               role="region"
               aria-label="Graph canvas"
               tabindex="0"
