@@ -208,6 +208,8 @@
 {/snippet}
 
   <header class="target-head">
+    <div class="target-identity">
+    <p class="eyebrow">Target</p>
     <h1>{target.label}</h1>
     <div class="target-head-meta">
       <span class="badge">{target.ruleClass}</span>
@@ -216,6 +218,7 @@
           {location(target.location.file, target.location.line)}
         </span>
       {/if}
+    </div>
     </div>
     {#if onrun && onopenflags}
       <div class="target-head-actions">

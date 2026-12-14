@@ -509,8 +509,11 @@
   }
 
   .analytics > section {
-    padding: 24px 0 0;
-    margin-top: 24px;
+    padding: 24px;
+    margin-top: 20px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg);
+    background: var(--surface-panel);
   }
 
   .analytics > section h2 {
@@ -523,10 +526,10 @@
   .filters select,
   .breakdown select {
     height: 32px;
-    background: var(--muted);
+    background: var(--surface-code);
     border: 1px solid var(--border);
     padding: 0 8px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     color: var(--foreground);
     font: inherit;
   }
@@ -542,7 +545,7 @@
 
   .filters {
     display: flex;
-    gap: 8px;
+    gap: 12px;
     flex-wrap: wrap;
     align-items: center;
   }

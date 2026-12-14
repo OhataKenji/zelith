@@ -14,27 +14,41 @@
 .toolbar {
   display: flex;
   align-items: center;
-  height: 40px;
-  padding: 0 12px 0 0;
+  flex-shrink: 0;
+  height: 54px;
+  padding: 0 20px 0 0;
   border-bottom: 1px solid var(--hairline);
   background: var(--surface-chrome);
   position: relative;
   z-index: 30;
 }
 
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 var(--nav-width);
+  height: 100%;
+  padding: 0 18px;
+  border-right: 1px solid var(--hairline);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+
 .toolbar-search {
   flex: 1 1 auto;
   min-width: 0;
-  max-width: 400px;
-  height: 26px;
-  margin: 0 auto;
+  max-width: 420px;
+  height: 32px;
+  margin: 0 0 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
+  padding: 0 10px;
+  border: 1px solid var(--hairline);
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--surface-panel);
   color: var(--muted-foreground);
   font-size: 12px;
   text-align: left;
@@ -57,12 +71,15 @@
   flex-shrink: 0;
   font: 10.5px var(--mono);
   color: var(--muted-foreground);
+  padding: 1px 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
 }
 
 .lens-workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 60px auto minmax(0, 1fr) auto;
+  grid-template-columns: var(--nav-width) auto minmax(0, 1fr) auto;
   min-height: 0;
   overflow: hidden;
 }
@@ -71,22 +88,20 @@
   grid-column: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 4px;
-  padding: 8px 4px;
+  padding: 18px 10px;
   background: var(--surface-chrome);
   border-right: 1px solid var(--hairline);
 }
 
 .rail-btn {
-  position: relative;
-  width: 52px;
-  padding: 6px 2px 5px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
+  gap: 10px;
   border: none;
   border-radius: var(--radius-md);
   background: transparent;
@@ -95,31 +110,24 @@
 
 .rail-btn:hover {
   color: var(--foreground);
-  background: rgba(255, 255, 255, 0.045);
+  background: var(--hover);
 }
 
 .rail-btn.active {
-  color: var(--foreground);
-}
-
-.rail-btn.active::before {
-  content: "";
-  position: absolute;
-  left: -4px;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  background: var(--primary);
+  color: var(--primary);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 12%, transparent);
 }
 
 .rail-lbl {
-  font-size: 9.5px;
-  line-height: 1;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .sidebar {
   grid-column: 2;
-  width: 242px;
+  width: 248px;
   border-right: 1px solid var(--hairline);
   background: var(--surface-panel);
   display: flex;
@@ -131,12 +139,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px 8px;
+  min-height: 60px;
+  padding: 14px 16px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted-foreground);
+  color: var(--foreground);
 }
 
 .day-chip {
@@ -170,8 +179,8 @@
 .sidebar-filters {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 0 12px 8px;
+  gap: 10px;
+  padding: 0 14px 16px;
   border-bottom: 1px solid var(--hairline);
 }
 
@@ -194,7 +203,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 8px 12px;
+  padding: 8px 10px 16px;
 }
 
 .empty-row {
@@ -206,7 +215,7 @@
   grid-column: 3;
   min-width: 0;
   min-height: 0;
-  padding: 20px 28px 36px;
+  padding: 32px 36px 48px;
   overflow: auto;
   background: var(--background);
 }
@@ -224,7 +233,7 @@
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 20px 32px;
+  padding: 24px 28px 36px;
   background: var(--surface-panel);
   border-left: 1px solid var(--hairline);
 }
@@ -235,29 +244,31 @@
 
 .view-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding-bottom: 12px;
+  padding-bottom: 24px;
   border-bottom: 1px solid var(--hairline);
-  margin-bottom: 18px;
+  margin-bottom: 28px;
 }
 
 .view-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 24px;
   font-weight: 600;
   line-height: 1.3;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
 }
 
 .view-meta {
-  margin-top: 3px;
-  font-size: 11.5px;
+  margin-top: 8px;
+  font-size: 12px;
   color: var(--muted-foreground);
 }
 
 .section {
-  margin-bottom: 24px;
+  margin-bottom: 32px;
 }
 
 .section-head {
@@ -270,11 +281,11 @@
 
 .section-title {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--muted-foreground);
+  color: var(--foreground);
 }
 
 .lens-table {
@@ -285,15 +296,17 @@
 
 .lens-table th {
   text-align: left;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--muted-foreground);
-  padding: 6px 8px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--hairline);
 }
 
 .lens-table td {
-  padding: 7px 8px;
+  padding: 12px;
   border-bottom: 1px solid var(--hairline);
   vertical-align: middle;
 }
@@ -303,11 +316,11 @@
 }
 
 .lens-table tbody tr.clickable:hover {
-  background: rgba(255, 255, 255, 0.045);
+  background: var(--hover);
 }
 
 .lens-table tbody tr.selected {
-  background: rgba(131, 191, 209, 0.11);
+  background: var(--accent);
 }
 
 .path-cell {
@@ -326,12 +339,13 @@
   border: 0;
   background: transparent;
   padding: 2px 0;
-  color: var(--primary);
+  color: var(--foreground);
   overflow-wrap: anywhere;
   text-align: left;
 }
 
 .table-link:hover {
+  color: var(--primary);
   text-decoration: underline;
 }
 
@@ -371,7 +385,8 @@
   gap: 2px;
   padding: 2px;
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--surface-code);
+  border: 1px solid var(--hairline);
 }
 
 .sidebar-filter .sub-switch {
@@ -382,7 +397,7 @@
   flex: 1;
   border: none;
   background: transparent;
-  padding: 2px 6px;
+  padding: 4px 6px;
   border-radius: 3px;
   font-size: 11px;
   color: var(--muted-foreground);
@@ -394,7 +409,7 @@
 
 .sub-switch button.active,
 .sub-switch button[aria-selected="true"] {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--muted);
   color: var(--foreground);
   font-weight: 500;
 }
@@ -434,10 +449,10 @@ details.dd > summary::-webkit-details-marker {
   top: calc(100% + 5px);
   left: 0;
   min-width: 220px;
-  padding: 5px;
-  border-radius: 7px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-panel);
+  padding: 6px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--sidebar);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   z-index: 60;
   display: flex;
@@ -459,7 +474,7 @@ details.dd > summary::-webkit-details-marker {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border: none;
   border-radius: 4px;
   background: transparent;
@@ -470,7 +485,7 @@ details.dd > summary::-webkit-details-marker {
 }
 
 .menu-item:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--hover);
 }
 
 .menu-meta {
@@ -485,10 +500,11 @@ details.dd > summary::-webkit-details-marker {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  margin-top: 8px;
 }
 
 .target-head-actions {
-  margin: 8px 0 0 auto;
+  margin-left: auto;
 }
 
 /* Native <dialog> Modal */
@@ -497,30 +513,30 @@ dialog.modal {
   padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--surface-panel);
+  background: var(--sidebar);
   color: var(--foreground);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
 }
 
 dialog.modal::backdrop {
-  background: rgba(6, 10, 14, 0.65);
+  background: #080a0cb3;
 }
 
 .modal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--border);
   font-weight: 600;
   font-size: 13px;
 }
 
 .modal-body {
-  padding: 12px 14px;
+  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
 }
 
 .run-row {
@@ -558,8 +574,8 @@ dialog.palette-modal {
 
 .palette-input {
   width: 100%;
-  height: 42px;
-  padding: 0 14px;
+  height: 56px;
+  padding: 0 20px;
   border: none;
   border-bottom: 1px solid var(--border);
   background: transparent;
@@ -571,7 +587,7 @@ dialog.palette-modal {
 .palette-results {
   max-height: 60vh;
   overflow-y: auto;
-  padding: 6px;
+  padding: 8px;
 }
 
 .palette-group + .palette-group {
@@ -592,7 +608,7 @@ dialog.palette-modal {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 10px;
   border: none;
   border-radius: 4px;
   background: transparent;
@@ -603,7 +619,7 @@ dialog.palette-modal {
 }
 
 .palette-item[aria-selected="true"] {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--muted);
 }
 
 .palette-item-label {
@@ -633,17 +649,67 @@ dialog.palette-modal {
   max-width: 55ch;
 }
 
+@media (max-width: 1200px) {
+  :root {
+    --nav-width: 72px;
+  }
+
+  .app-brand {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .app-brand span {
+    display: none;
+  }
+
+  .rail {
+    padding: 14px 6px;
+  }
+
+  .rail-btn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    padding: 10px 2px;
+  }
+
+  .rail-lbl {
+    font-size: 10px;
+  }
+}
+
 @media (max-width: 960px) {
   .inspector {
     width: 420px;
   }
 
   .content {
-    padding: 16px;
+    padding: 24px;
   }
 }
 
 @media (max-width: 760px) {
+  .toolbar {
+    padding-right: 10px;
+  }
+
+  .app-brand {
+    flex-basis: 44px;
+  }
+
+  .toolbar-search-kbd {
+    display: none;
+  }
+
+  .view-head {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .view-title {
+    font-size: 20px;
+  }
   .lens-workspace {
     display: flex;
     flex-direction: column;
@@ -660,6 +726,12 @@ dialog.palette-modal {
     padding: 3px 2px;
     border-right: 0;
     border-bottom: 1px solid var(--hairline);
+  }
+
+  .rail-btn {
+    width: auto;
+    flex: 1;
+    padding: 8px 2px;
   }
 
   .sidebar {

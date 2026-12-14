@@ -275,6 +275,7 @@
 
 <div class="win">
   <header class="toolbar">
+    <div class="app-brand"><img src="/favicon.svg" width="22" height="22" alt="" /><span>Zelith</span></div>
     <WorkspaceSwitcher
       workspace={st?.workspace ?? null}
       {opening}
@@ -290,9 +291,9 @@
         disabled={!canOpenPalette}
         onclick={() => (surface = { kind: "palette" })}
       >
-        <MagnifyingGlass size={13} />
+        <MagnifyingGlass size={15} />
         <span class="toolbar-search-label">Search targets, invocations, commands…</span>
-        <span class="toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</span>
+        <kbd class="toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
       </button>
     {/if}
   </header>
@@ -331,7 +332,7 @@
             aria-current={view.page === id ? "page" : undefined}
             onclick={() => selectPage(id)}
           >
-            <Icon size={16} />
+            <Icon size={18} />
             <span class="rail-lbl">{label}</span>
           </button>
         {/each}

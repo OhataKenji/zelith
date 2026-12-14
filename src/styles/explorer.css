@@ -5,7 +5,7 @@
 }
 
 .tree {
-  font: 12px/1.55 var(--mono);
+  font: 12px/1.65 var(--mono);
 }
 
 .tree-row {
@@ -13,7 +13,7 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 3px 8px;
+  padding: 5px 10px;
   border: 0;
   border-radius: var(--radius-md);
   background: none;
@@ -24,12 +24,12 @@
 }
 
 .tree-row:hover {
-  background: var(--accent);
+  background: var(--hover);
 }
 
 .tree-row.selected {
+  color: var(--primary);
   background: var(--accent);
-  box-shadow: inset 2px 0 var(--primary);
 }
 
 .tree-row.dir {
@@ -53,7 +53,7 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  padding-block: 3px;
+  padding-block: 5px;
 }
 
 .tree-caret {
@@ -84,10 +84,15 @@
 .target-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 6px 12px;
-  padding: 4px 0 14px;
+  padding: 0 0 24px;
   border-bottom: 1px solid var(--hairline);
+}
+
+.target-identity {
+  flex: 1;
+  min-width: 0;
 }
 
 .target-head .badge {
@@ -431,17 +436,19 @@ details[open] > .action-summary .action-mnemonic::before {
 }
 
 .ws-prompt {
-  padding: 48px 0;
+  padding: 24px 0;
   display: flex;
-  gap: 16px;
+  gap: 20px;
   flex-direction: column;
-  max-width: 640px;
-  margin: 0 auto;
+  max-width: 600px;
+  margin: 32px auto;
 }
 
 .ws-prompt header h1 {
   margin: 0;
-  font-size: 26px;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
 }
 
 .ws-prompt header p {
@@ -499,7 +506,8 @@ details[open] > .action-summary .action-mnemonic::before {
 }
 
 .target-head h1 {
-  font: 600 16px/1.4 var(--mono);
+  font: 600 22px/1.4 var(--mono);
+  letter-spacing: -0.035em;
   margin: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
