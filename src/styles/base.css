@@ -60,6 +60,11 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+button,
+input,
+select {
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -73,10 +78,6 @@ button {
 button:disabled {
   cursor: default;
   opacity: 0.5;
-}
-
-summary {
-  cursor: pointer;
 }
 
 [hidden] {

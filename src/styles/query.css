@@ -20,6 +20,7 @@
 }
 
 .query-examples-trigger {
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -348,6 +349,7 @@
 }
 
 .query-hint-details summary {
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;

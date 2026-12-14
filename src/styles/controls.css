@@ -4,6 +4,12 @@
   padding: 0;
 }
 
+.list li {
+  padding: 3px 0;
+  display: flex;
+  gap: 8px;
+}
+
 .button {
   display: inline-flex;
   align-items: center;
@@ -197,10 +203,6 @@
   margin-top: 0;
 }
 
-.notice > .button {
-  flex-shrink: 0;
-}
-
 .notice--error {
   color: var(--destructive);
   background: var(--destructive-muted);
@@ -239,6 +241,7 @@ details.dd {
 
 details.dd > summary {
   list-style: none;
+  cursor: pointer;
 }
 
 details.dd > summary::-webkit-details-marker {
