@@ -107,6 +107,7 @@
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--muted-foreground);
+  outline-offset: 2px;
 }
 
 .rail-btn:hover {
@@ -117,7 +118,7 @@
 .rail-btn.active {
   color: var(--primary);
   background: var(--accent);
-  box-shadow: inset 2px 0 var(--primary);
+  box-shadow: inset 0 -2px var(--primary);
 }
 
 .rail-lbl {
