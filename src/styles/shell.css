@@ -15,7 +15,7 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  height: 54px;
+  height: 48px;
   padding: 0 20px 0 0;
   border-bottom: 1px solid var(--hairline);
   background: var(--surface-chrome);
@@ -26,14 +26,10 @@
 .app-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
   flex: 0 0 var(--nav-width);
   height: 100%;
-  padding: 0 18px;
   border-right: 1px solid var(--hairline);
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: -0.04em;
 }
 
 .toolbar-search {
@@ -90,7 +86,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
-  padding: 18px 10px;
+  padding: 12px 6px;
   background: var(--surface-chrome);
   border-right: 1px solid var(--hairline);
 }
@@ -98,10 +94,12 @@
 .rail-btn {
   width: 100%;
   min-height: 38px;
-  padding: 8px 10px;
+  padding: 10px 2px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 5px;
   border: none;
   border-radius: var(--radius-md);
   background: transparent;
@@ -120,14 +118,14 @@
 }
 
 .rail-lbl {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1.4;
 }
 
 .sidebar {
   grid-column: 2;
-  width: 248px;
+  width: 224px;
   border-right: 1px solid var(--hairline);
   background: var(--surface-panel);
   display: flex;
@@ -139,8 +137,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 60px;
-  padding: 14px 16px;
+  min-height: 48px;
+  padding: 10px 14px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -215,7 +213,7 @@
   grid-column: 3;
   min-width: 0;
   min-height: 0;
-  padding: 32px 36px 48px;
+  padding: 24px 24px 32px;
   overflow: auto;
   background: var(--background);
 }
@@ -649,43 +647,9 @@ dialog.palette-modal {
   max-width: 55ch;
 }
 
-@media (max-width: 1200px) {
-  :root {
-    --nav-width: 72px;
-  }
-
-  .app-brand {
-    justify-content: center;
-    padding: 0;
-  }
-
-  .app-brand span {
-    display: none;
-  }
-
-  .rail {
-    padding: 14px 6px;
-  }
-
-  .rail-btn {
-    flex-direction: column;
-    justify-content: center;
-    gap: 5px;
-    padding: 10px 2px;
-  }
-
-  .rail-lbl {
-    font-size: 10px;
-  }
-}
-
 @media (max-width: 960px) {
   .inspector {
     width: 420px;
-  }
-
-  .content {
-    padding: 24px;
   }
 }
 

@@ -116,14 +116,14 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  padding-bottom: 20px;
+  padding-bottom: 12px;
 }
 
 .invocation-title {
   flex: 1;
   min-width: 0;
   margin: 0;
-  font: 600 22px/1.4 var(--mono);
+  font: 600 20px/1.4 var(--mono);
   letter-spacing: -0.035em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -169,7 +169,7 @@
   display: flex;
   flex-direction: column;
   overflow: auto;
-  padding: 0 32px 32px;
+  padding: 0 24px 24px;
 }
 
 .invocation-section {
@@ -424,7 +424,7 @@
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  padding: 28px 32px 0;
+  padding: 16px 24px 0;
 }
 
 .compare-table {

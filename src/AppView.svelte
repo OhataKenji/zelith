@@ -276,8 +276,7 @@
 <div class="win">
   <header class="toolbar">
     <div class="app-brand">
-      <img src="{import.meta.env.BASE_URL}favicon.svg" width="22" height="22" alt="" />
-      <span>Zelith</span>
+      <img src="{import.meta.env.BASE_URL}favicon.svg" width="22" height="22" alt="Zelith" />
     </div>
     <WorkspaceSwitcher
       workspace={st?.workspace ?? null}
