@@ -700,6 +700,7 @@ dialog.palette-modal {
     width: auto;
     flex: 1;
     padding: 8px 2px;
+    outline-offset: -2px;
   }
 
   .sidebar {
