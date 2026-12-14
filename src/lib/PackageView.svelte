@@ -26,7 +26,6 @@
 
 <div class="view-head">
   <div>
-    <p class="eyebrow">Package</p>
     <h1 class="view-title mono">{pattern}</h1>
     <div class="view-meta">
       {targets.length} discovered {targets.length === 1 ? "target" : "targets"}

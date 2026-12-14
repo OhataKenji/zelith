@@ -18,10 +18,10 @@
 .invocation-command-code {
   display: block;
   margin: 12px 0;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
+  padding: 10px 14px;
+  border: 1px solid var(--hairline);
   border-radius: var(--radius-md);
-  background: var(--muted);
+  background: var(--surface-code);
   font: 12px/1.6 var(--mono);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -69,6 +69,7 @@
 .invocation-row .invocation-time {
   margin-left: auto;
   font: 11px var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
   white-space: nowrap;
 }

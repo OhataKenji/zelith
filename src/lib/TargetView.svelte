@@ -209,7 +209,6 @@
 
   <header class="target-head">
     <div class="target-identity">
-      <p class="eyebrow">Target</p>
       <h1>{target.label}</h1>
       <div class="target-head-meta">
         <span class="badge">{target.ruleClass}</span>

@@ -275,16 +275,18 @@
 
 <div class="win">
   <header class="toolbar">
-    <div class="app-brand">
-      <img src="{import.meta.env.BASE_URL}favicon.svg" width="22" height="22" alt="Zelith" />
+    <div class="toolbar-context">
+      <div class="app-brand">
+        <img src="{import.meta.env.BASE_URL}favicon.svg" width="22" height="22" alt="Zelith" />
+      </div>
+      <WorkspaceSwitcher
+        workspace={st?.workspace ?? null}
+        {opening}
+        onswitch={switchWorkspace}
+        onopennew={() => openWorkspacePrompt()}
+        onreturn={st && surface?.kind === "workspace" ? closeWorkspacePrompt : undefined}
+      />
     </div>
-    <WorkspaceSwitcher
-      workspace={st?.workspace ?? null}
-      {opening}
-      onswitch={switchWorkspace}
-      onopennew={() => openWorkspacePrompt()}
-      onreturn={st && surface?.kind === "workspace" ? closeWorkspacePrompt : undefined}
-    />
     {#if st !== null}
       <button
         type="button"

@@ -131,17 +131,17 @@
 <style>
   .ws-switch {
     min-width: 0;
-    max-width: 260px;
-    margin: 0 16px;
+    max-width: 240px;
+    margin: 0 0 0 12px;
     flex: 0 1 auto;
   }
 
   .ws-trigger {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
-    height: 32px;
+    height: 30px;
     padding: 0 10px;
     border: 1px solid var(--hairline);
     border-radius: var(--radius-md);
@@ -153,7 +153,8 @@
   }
 
   .ws-trigger:hover:not(:disabled) {
-    background: var(--accent);
+    background: var(--hover);
+    border-color: var(--border);
   }
 
   summary.ws-trigger {
@@ -222,8 +223,8 @@
 
   @media (max-width: 760px) {
     .ws-switch {
-      margin: 0 8px;
-      max-width: 180px;
+      margin: 0;
+      max-width: 100%;
     }
   }
 </style>

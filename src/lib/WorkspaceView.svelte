@@ -73,7 +73,6 @@
 
 <div class="view-head">
   <div>
-    <p class="eyebrow">Workspace</p>
     <h1 class="view-title mono">{name}</h1>
     <div class="view-meta mono">
       {workspace}{#if info?.version}{" · "}Bazel {info.version}{/if}

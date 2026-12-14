@@ -510,8 +510,8 @@
   }
 
   .analytics > section {
-    padding: 24px;
-    margin-top: 20px;
+    padding: 16px 18px;
+    margin-top: 14px;
     border: 1px solid var(--hairline);
     border-radius: var(--radius-lg);
     background: var(--surface-panel);
@@ -519,14 +519,20 @@
 
   .analytics > section h2 {
     margin: 0;
-    font-size: 16px;
+    font-size: 13.5px;
     font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .analytics > section > p.dim {
+    margin: 3px 0 10px;
+    font-size: 12px;
   }
 
   .filters input,
   .filters select,
   .breakdown select {
-    height: 32px;
+    height: 30px;
     background: var(--surface-code);
     border: 1px solid var(--input);
     padding: 0 8px;
@@ -537,18 +543,20 @@
 
   .breakdown {
     display: flex;
-    gap: 4px;
+    gap: 6px;
     align-items: center;
-    margin-top: 10px;
+    margin-top: 8px;
     font-size: 12px;
     color: var(--muted-foreground);
   }
 
   .filters {
     display: flex;
-    gap: 12px;
+    gap: 10px 14px;
     flex-wrap: wrap;
     align-items: center;
+    font-size: 12px;
+    color: var(--muted-foreground);
   }
 
   .date-filters {
@@ -587,7 +595,7 @@
   }
 
   rect {
-    fill: var(--chart-bar, #0891b2);
+    fill: var(--chart-bar);
   }
 
   .legend {
@@ -649,15 +657,17 @@
   .patterns {
     width: 100%;
     min-width: 560px;
-    margin-top: 10px;
+    margin-top: 8px;
     border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
   }
 
   .patterns th,
   .patterns td {
-    padding: 4px 8px;
+    padding: 7px 10px;
     font-size: 12px;
     text-align: right;
+    border-bottom: 1px solid var(--hairline);
   }
 
   .patterns th:first-child,
@@ -667,8 +677,13 @@
 
   .patterns thead th {
     color: var(--muted-foreground);
+    font-size: 11px;
     font-weight: 500;
     border-bottom: 1px solid var(--border);
+  }
+
+  .patterns tbody tr:hover td {
+    background: var(--hover);
   }
 
   .patterns tr.active td {
@@ -715,7 +730,7 @@
 
   .line-execution {
     fill: none;
-    stroke: var(--chart-bar, #0891b2);
+    stroke: var(--chart-bar);
     stroke-width: 2;
   }
 
@@ -724,7 +739,7 @@
   }
 
   .dot-execution {
-    fill: var(--chart-bar, #0891b2);
+    fill: var(--chart-bar);
   }
 
   .sw-analysis {
@@ -732,7 +747,7 @@
   }
 
   .sw-execution {
-    background: var(--chart-bar, #0891b2);
+    background: var(--chart-bar);
   }
 
   .bar-cached {

@@ -12,15 +12,25 @@
 }
 
 .toolbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
+  gap: 16px;
   flex-shrink: 0;
   height: 48px;
-  padding: 0 20px 0 0;
+  padding: 0;
   border-bottom: 1px solid var(--hairline);
   background: var(--surface-chrome);
   position: relative;
   z-index: 30;
+}
+
+.toolbar-context {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
 }
 
 .app-brand {
@@ -33,16 +43,15 @@
 }
 
 .toolbar-search {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 420px;
-  height: 32px;
-  margin: 0 0 0 auto;
+  grid-column: 2;
+  width: clamp(240px, 38vw, 520px);
+  height: 30px;
+  margin: 0;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 0 10px;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-panel);
   color: var(--muted-foreground);
@@ -52,6 +61,7 @@
 
 .toolbar-search:hover:not(:disabled) {
   border-color: var(--input);
+  background: var(--muted);
   color: var(--foreground);
 }
 
@@ -116,8 +126,8 @@
 }
 
 .rail-btn.active {
-  color: var(--primary);
-  background: var(--accent);
+  color: var(--foreground);
+  background: var(--hover);
   box-shadow: inset 0 -2px var(--primary);
 }
 
@@ -141,13 +151,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 48px;
-  padding: 10px 14px;
-  font-size: 11px;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--foreground);
+  border-bottom: 1px solid var(--hairline);
 }
 
 .day-chip {
@@ -181,8 +190,8 @@
 .sidebar-filters {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 0 14px 16px;
+  gap: 8px;
+  padding: 10px 12px 12px;
   border-bottom: 1px solid var(--hairline);
 }
 
@@ -249,28 +258,28 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding-bottom: 24px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--hairline);
-  margin-bottom: 28px;
+  margin-bottom: 20px;
 }
 
 .view-title {
   margin: 0;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
 
 .view-meta {
-  margin-top: 8px;
+  margin-top: 6px;
   font-size: 12px;
   color: var(--muted-foreground);
 }
 
 .section {
-  margin-bottom: 32px;
+  margin-bottom: 24px;
 }
 
 .section-head {
@@ -283,10 +292,8 @@
 
 .section-title {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--foreground);
 }
 
@@ -294,21 +301,20 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .lens-table th {
   text-align: left;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--muted-foreground);
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--hairline);
 }
 
 .lens-table td {
-  padding: 12px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--hairline);
   vertical-align: middle;
 }
@@ -323,6 +329,7 @@
 
 .lens-table tbody tr.selected {
   background: var(--accent);
+  box-shadow: inset 2px 0 var(--primary);
 }
 
 .path-cell {
@@ -659,11 +666,16 @@ dialog.palette-modal {
 
 @media (max-width: 760px) {
   .toolbar {
-    padding-right: 10px;
+    gap: 8px;
+    padding: 0 10px;
   }
 
   .app-brand {
-    flex-basis: 44px;
+    display: none;
+  }
+
+  .toolbar-search {
+    width: clamp(160px, 44vw, 300px);
   }
 
   .toolbar-search-kbd {
