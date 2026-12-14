@@ -694,6 +694,8 @@ dialog.palette-modal {
     display: flex;
     flex-direction: column;
     overflow: auto;
+    /* Reserve clearance below the sticky rail for keyboard focus scrolling. */
+    scroll-padding-block-start: 72px;
   }
 
   .rail {
