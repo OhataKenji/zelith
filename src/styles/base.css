@@ -312,6 +312,7 @@ select {
   color: var(--muted-foreground);
   padding: 10px 16px;
   border-bottom: 1px solid var(--hairline);
+  overflow-wrap: anywhere;
 }
 
 .relations dd {
