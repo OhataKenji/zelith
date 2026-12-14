@@ -504,6 +504,7 @@
 <style>
 
   .analytics {
+    --chart-executed: #636e79;
     min-width: 0;
     overflow: auto;
   }
@@ -527,7 +528,7 @@
   .breakdown select {
     height: 32px;
     background: var(--surface-code);
-    border: 1px solid var(--border);
+    border: 1px solid var(--input);
     padding: 0 8px;
     border-radius: var(--radius-md);
     color: var(--foreground);
@@ -739,7 +740,7 @@
   }
 
   .bar-executed {
-    fill: var(--input);
+    fill: var(--chart-executed);
   }
 
   .sw-cached {
@@ -747,6 +748,6 @@
   }
 
   .sw-executed {
-    background: var(--input);
+    background: var(--chart-executed);
   }
 </style>

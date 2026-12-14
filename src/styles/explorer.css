@@ -30,6 +30,7 @@
 .tree-row.selected {
   color: var(--primary);
   background: var(--accent);
+  box-shadow: inset 2px 0 var(--primary);
 }
 
 .tree-row.dir {

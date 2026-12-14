@@ -36,7 +36,7 @@
 .invocation-row {
   width: 100%;
   text-align: left;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--radius-md);
   background: none;
   color: var(--foreground);
@@ -82,7 +82,7 @@
 
 .invocation-row.selected {
   background: var(--accent);
-  border-color: color-mix(in srgb, var(--primary) 25%, transparent);
+  box-shadow: inset 2px 0 var(--primary);
 }
 
 .content.invocation-content {
