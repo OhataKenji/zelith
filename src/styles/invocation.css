@@ -52,12 +52,13 @@
 }
 
 .invocation-pattern {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   margin: 6px 0 0 20px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 11px var(--mono);
+  overflow-wrap: anywhere;
+  font: 12px/1.4 var(--mono);
 }
 
 .invocation-row .invocation-owner {
@@ -116,7 +117,7 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  padding-bottom: 12px;
+  padding-bottom: 6px;
 }
 
 .invocation-title {
@@ -424,7 +425,11 @@
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  padding: 16px 24px 0;
+  padding: 8px 24px 0;
+}
+
+.invocation-header .tabs > button {
+  padding-block: 6px;
 }
 
 .compare-table {
@@ -511,7 +516,7 @@ tr.compare-changed > * {
 
 @media (max-width: 800px) {
   .invocation-header {
-    padding: 10px 16px 0;
+    padding: 8px 16px 0;
   }
 
   .invocation-panel {

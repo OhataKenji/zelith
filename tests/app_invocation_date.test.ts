@@ -147,6 +147,64 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     assert.match(html, />Workspace \/other\/workspace<\/p>/);
     assert.match(html, /<button[^>]*aria-label="Stop in \/other\/workspace"/);
   });
+
+  await t.test("exposes history command and status filter pressed states", () => {
+    const groupButtons = (html: string, label: string) => {
+      const group = html.match(
+        new RegExp(`<div[^>]*role="group"[^>]*aria-label="${label}"[^>]*>([\\s\\S]*?)<\\/div>`),
+      )?.[1];
+      assert.ok(group, `missing ${label} group`);
+      return [
+        ...group.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g),
+      ].map(([, pressed, text]) => [text, pressed] as const);
+    };
+
+    const cases = [
+      {
+        historyFilter: { commands: "core" as const, status: "all" as const, day: null },
+        cmd: [
+          ["build/test/run", "true"],
+          ["All", "false"],
+        ],
+        status: [
+          ["All", "true"],
+          ["Failed", "false"],
+          ["Running", "false"],
+        ],
+      },
+      {
+        historyFilter: { commands: "all" as const, status: "failed" as const, day: null },
+        cmd: [
+          ["build/test/run", "false"],
+          ["All", "true"],
+        ],
+        status: [
+          ["All", "false"],
+          ["Failed", "true"],
+          ["Running", "false"],
+        ],
+      },
+      {
+        historyFilter: { commands: { exact: "build" }, status: "running" as const, day: null },
+        cmd: [
+          ["build/test/run", "false"],
+          ["All", "false"],
+        ],
+        status: [
+          ["All", "false"],
+          ["Failed", "false"],
+          ["Running", "true"],
+        ],
+      },
+    ];
+
+    for (const { historyFilter, cmd, status } of cases) {
+      const view = { ...emptyView("history"), core: CORE, state: WS, historyFilter };
+      const html = render(AppView, { props: { view, session } }).body;
+      assert.deepEqual(groupButtons(html, "Command filter"), cmd);
+      assert.deepEqual(groupButtons(html, "Status filter"), status);
+    }
+  });
 });
 
 test("AppView shows snapshot errors alongside retained targets", async (t) => {

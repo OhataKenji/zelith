@@ -28,7 +28,6 @@
 </script>
 
 <div class="invocation-header">
-  <p class="eyebrow">Invocation</p>
   <div class="invocation-head-row">
     <InvocationStatus {...status} />
     <h1 class="invocation-title" title={titleText}>{titleText}</h1>

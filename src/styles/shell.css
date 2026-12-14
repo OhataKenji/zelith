@@ -408,7 +408,7 @@
   color: var(--foreground);
 }
 
-.sub-switch button.active,
+.sub-switch button[aria-pressed="true"],
 .sub-switch button[aria-selected="true"] {
   background: var(--muted);
   color: var(--foreground);

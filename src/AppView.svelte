@@ -405,16 +405,16 @@
             {/if}
             <div class="sidebar-filter">
               <span class="dim">Cmd</span>
-              <div class="sub-switch">
+              <div class="sub-switch" role="group" aria-label="Command filter">
                 <button
                   type="button"
-                  class:active={historyFilter.commands === "core"}
+                  aria-pressed={historyFilter.commands === "core"}
                   onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "core" })}
                   >build/test/run</button
                 >
                 <button
                   type="button"
-                  class:active={historyFilter.commands === "all"}
+                  aria-pressed={historyFilter.commands === "all"}
                   onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "all" })}
                   >All</button
                 >
@@ -422,21 +422,21 @@
             </div>
             <div class="sidebar-filter">
               <span class="dim">Filter</span>
-              <div class="sub-switch">
+              <div class="sub-switch" role="group" aria-label="Status filter">
                 <button
                   type="button"
-                  class:active={historyFilter.status === "all"}
+                  aria-pressed={historyFilter.status === "all"}
                   onclick={() => session.setHistoryFilter({ ...historyFilter, status: "all" })}>All</button
                 >
                 <button
                   type="button"
-                  class:active={historyFilter.status === "failed"}
+                  aria-pressed={historyFilter.status === "failed"}
                   onclick={() => session.setHistoryFilter({ ...historyFilter, status: "failed" })}
                   >Failed</button
                 >
                 <button
                   type="button"
-                  class:active={historyFilter.status === "running"}
+                  aria-pressed={historyFilter.status === "running"}
                   onclick={() => session.setHistoryFilter({ ...historyFilter, status: "running" })}
                   >Running</button
                 >
