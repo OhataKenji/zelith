@@ -532,6 +532,7 @@
   .filters input,
   .filters select,
   .breakdown select {
+    font: inherit;
     height: 30px;
     background: var(--surface-code);
     border: 1px solid var(--input);
@@ -716,6 +717,9 @@
   }
 
   .target-link {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
     background: none;
     border: none;
     padding: 0;

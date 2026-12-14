@@ -159,6 +159,9 @@
 }
 
 .day-chip {
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
   border: 0;
   height: 20px;
   padding: 0 6px;
@@ -173,6 +176,7 @@
 }
 
 .sidebar-root {
+  cursor: pointer;
   padding: 0;
   border: 0;
   background: none;
@@ -401,6 +405,7 @@ dialog.palette-modal {
 }
 
 .palette-item {
+  cursor: pointer;
   border: none;
   background: transparent;
   display: flex;

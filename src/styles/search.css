@@ -23,6 +23,8 @@
 }
 
 .search-dropdown .match {
+  font: inherit;
+  cursor: pointer;
   margin: 0;
   border: 0;
   background: none;

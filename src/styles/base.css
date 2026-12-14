@@ -68,6 +68,7 @@ select {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Styled controls own their resets; unstyled buttons keep native chrome. */
 button {
   cursor: pointer;
 }

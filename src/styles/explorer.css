@@ -3,6 +3,7 @@
 }
 
 .tree-row {
+  font: inherit;
   border: 0;
   background: none;
   display: flex;
@@ -37,6 +38,8 @@
 
 .tree-caret,
 .tree-body {
+  font: inherit;
+  cursor: pointer;
   padding: 0;
   border: 0;
   background: none;
@@ -55,6 +58,7 @@
 }
 
 .tree-body {
+  color: inherit;
   flex: 1;
   min-width: 0;
 }
@@ -235,6 +239,7 @@
 }
 
 button.chip {
+  cursor: pointer;
   padding: 3px 8px;
   border: 1px solid var(--hairline);
   color: var(--primary);
@@ -554,7 +559,10 @@ details[open] > .action-summary .action-mnemonic::before {
   font-size: 10px;
 }
 
+/* Local typography must win over global font helpers such as .mono. */
 .link {
+  font: inherit;
+  cursor: pointer;
   border: 0;
   background: none;
   padding: 0;

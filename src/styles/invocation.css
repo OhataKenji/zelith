@@ -1,4 +1,5 @@
 .invocation-row {
+  cursor: pointer;
   border: 0;
   background: none;
   width: 100%;
@@ -74,6 +75,7 @@
 }
 
 .invocation-page {
+  color: var(--foreground);
   flex: 1;
   min-height: 0;
   display: flex;

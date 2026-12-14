@@ -102,6 +102,7 @@
 }
 
 .query-example-item {
+  cursor: pointer;
   border: 0;
   background: transparent;
   display: flex;
@@ -479,6 +480,8 @@
 }
 
 .query-raw-link {
+  font: inherit;
+  cursor: pointer;
   padding: 0;
   user-select: text;
 }
