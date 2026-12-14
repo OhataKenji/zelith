@@ -1,7 +1,7 @@
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--table-font-size, 12.5px);
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -9,16 +9,19 @@
 .data-table td {
   padding: var(--table-cell-pad, 9px 12px);
   border-bottom: 1px solid var(--table-cell-border, var(--hairline));
-  text-align: var(--table-align, left);
-  vertical-align: var(--table-valign, middle);
+}
+
+.data-table td {
+  vertical-align: middle;
 }
 
 .data-table thead th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
   padding: var(--table-head-pad, 8px 12px);
   border-bottom: 1px solid var(--table-head-border, var(--hairline));
-  font-size: var(--table-head-size, 11px);
-  font-weight: var(--table-head-weight, 500);
-  color: var(--table-head-color, var(--muted-foreground));
 }
 
 .data-table tbody tr.clickable {
@@ -57,7 +60,7 @@
   display: grid;
   grid-template-columns: var(--prop-label-width, 128px) minmax(0, 1fr);
   margin: 0;
-  font: 12px/1.5 var(--prop-font, var(--font-sans));
+  font: 12px/1.5 var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 
@@ -78,5 +81,5 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  overflow-wrap: var(--prop-dd-wrap, anywhere);
+  overflow-wrap: anywhere;
 }

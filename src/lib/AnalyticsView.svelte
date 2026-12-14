@@ -681,13 +681,21 @@
   }
 
   .patterns {
-    --table-font-size: 12px;
     --table-head-pad: 7px 10px;
     --table-cell-pad: 7px 10px;
     --table-head-border: var(--border);
-    --table-align: right;
     min-width: 560px;
     margin-top: 8px;
+    font-size: inherit;
+  }
+
+  .patterns th,
+  .patterns td {
+    text-align: right;
+  }
+
+  .patterns td {
+    font-size: 12px;
   }
 
   .patterns th:first-child,

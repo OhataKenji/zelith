@@ -425,19 +425,27 @@
 }
 
 .compare-table {
-  --table-font-size: inherit;
-  --table-head-size: inherit;
-  --table-head-weight: 600;
-  --table-head-color: inherit;
   --table-head-pad: 8px 10px;
   --table-cell-pad: 8px 10px;
   --table-head-border: var(--border);
   --table-cell-border: var(--border);
-  --table-valign: top;
   flex: none;
   table-layout: fixed;
   overflow-wrap: anywhere;
+  font-size: inherit;
   font-variant-numeric: normal;
+}
+
+.compare-table th,
+.compare-table td {
+  vertical-align: top;
+  text-align: left;
+}
+
+.compare-table thead th {
+  font-size: inherit;
+  font-weight: 600;
+  color: inherit;
 }
 
 .compare-item-head {

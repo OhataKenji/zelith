@@ -141,19 +141,22 @@
 
 .relations {
   --prop-label-width: 148px;
-  --prop-font: var(--mono);
   --prop-dt-pad: 10px 16px;
   --prop-dd-pad: 8px 16px 8px 0;
-  --prop-dd-wrap: normal;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
   background: var(--surface-panel);
   overflow: hidden;
+  font: 12px/1.5 var(--mono);
   font-variant-numeric: normal;
 }
 
 .relations dt {
   overflow-wrap: anywhere;
+}
+
+.relations dd {
+  overflow-wrap: normal;
 }
 
 .relations dt small {
