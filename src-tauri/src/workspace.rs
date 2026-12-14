@@ -2,10 +2,12 @@
 //! last opened workspace.
 
 use crate::scope::Scope;
+use crate::state::Core;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const INFO_TIMEOUT: Duration = Duration::from_secs(30);
@@ -49,6 +51,49 @@ fn parse_bazel_info(stdout: &str) -> WorkspaceInfo {
         })
         .collect();
     WorkspaceInfo { version, entries }
+}
+
+/// Guard for one in-flight `bazel info` operation so `exit_stop` waits for
+/// its worker to cancel and reap the child process before the app exits.
+pub struct InfoOperation {
+    core: Arc<Core>,
+    bazel: PathBuf,
+    workspace: PathBuf,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl InfoOperation {
+    pub fn acquire(core: &Arc<Core>, workspace: &str) -> Result<Self, String> {
+        let mut st = core.state.lock().expect("application state lock poisoned");
+        if st.shutting_down.load(Ordering::Relaxed) {
+            return Err("application is shutting down".to_string());
+        }
+        let ws_path = st.workspace_path(workspace)?;
+        let bazel = st.bazel.clone().ok_or_else(|| "no bazel".to_string())?;
+        st.info_running += 1;
+        Ok(Self {
+            core: Arc::clone(core),
+            bazel,
+            workspace: ws_path,
+            cancelled: Arc::clone(&st.shutting_down),
+        })
+    }
+
+    pub fn fetch(&self) -> Result<WorkspaceInfo, String> {
+        fetch_info(&self.bazel, &self.workspace, &self.cancelled)
+    }
+}
+
+impl Drop for InfoOperation {
+    fn drop(&mut self) {
+        let mut st = self
+            .core
+            .state
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        st.info_running -= 1;
+        self.core.invocation_finished.notify_all();
+    }
 }
 
 /// Run `bazel info` in `ws` with bounded IO, timeout, and shutdown cancellation.
@@ -397,6 +442,45 @@ mod tests {
         let bazel = test_support::fake_bazel(dir.path(), "bazel", "#!/bin/sh\nsleep 30\n");
         let cancelled = AtomicBool::new(true);
         let err = fetch_info(&bazel, dir.path(), &cancelled).unwrap_err();
+        assert!(err.contains("shutting down"), "{err}");
+    }
+
+    #[test]
+    fn exit_stop_waits_for_and_cancels_in_flight_info() {
+        let dir = TempDir::new();
+        let ws = dir.path().join("ws");
+        std::fs::create_dir(&ws).unwrap();
+        let ws = std::fs::canonicalize(&ws).unwrap();
+        let marker = dir.path().join("started");
+        let bazel = test_support::fake_bazel(
+            dir.path(),
+            "bazel",
+            &format!("#!/bin/sh\ntouch '{}'\nsleep 30\n", marker.display()),
+        );
+        let core = Arc::new(Core::new());
+        {
+            let mut st = core.state.lock().unwrap();
+            st.bazel = Some(bazel);
+            st.workspaces.insert(
+                ws.clone(),
+                crate::state::RegisteredWorkspace {
+                    scope: Scope::default(),
+                    repo_url: None,
+                },
+            );
+        }
+        let op = InfoOperation::acquire(&core, ws.to_str().unwrap()).unwrap();
+        let worker = std::thread::spawn(move || op.fetch());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !marker.exists() {
+            assert!(Instant::now() < deadline, "fake bazel did not start");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let started = Instant::now();
+        crate::runner::exit_stop(&core);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(core.state.lock().unwrap().info_running, 0);
+        let err = worker.join().unwrap().unwrap_err();
         assert!(err.contains("shutting down"), "{err}");
     }
 }

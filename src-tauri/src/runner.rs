@@ -465,11 +465,15 @@ fn revoke_unconfirmed_groups(st: &mut CoreState) {
     }
 }
 
+fn all_stopped(st: &CoreState) -> bool {
+    st.invocations.is_empty() && st.modules_running.is_empty() && st.info_running == 0
+}
+
 /// Bound process stopping to the short exit grace, shared across every owned
-/// invocation and in-flight modules operation: one common deadline, not one
-/// per child. Children already reaped have nothing left to signal; their
-/// in-progress saves and modules guards are joined through the condvar. New
-/// starts are rejected by `shutting_down`.
+/// invocation and in-flight bounded Bazel operation (`info`, `mod`): one
+/// common deadline, not one per child. Children already reaped have nothing
+/// left to signal; their in-progress saves and operation guards are joined
+/// through the condvar. New starts are rejected by `shutting_down`.
 pub fn exit_stop(core: &Core) {
     {
         let mut st = core.state.lock().expect("application state lock poisoned");
@@ -477,7 +481,7 @@ pub fn exit_stop(core: &Core) {
         for invocation in st.invocations.values_mut() {
             interrupt(&mut invocation.process);
         }
-        if st.invocations.is_empty() && st.modules_running.is_empty() {
+        if all_stopped(&st) {
             return;
         }
     }
@@ -486,7 +490,7 @@ pub fn exit_stop(core: &Core) {
     let mut killed = false;
     loop {
         let mut st = core.state.lock().expect("application state lock poisoned");
-        if st.invocations.is_empty() && st.modules_running.is_empty() {
+        if all_stopped(&st) {
             return;
         }
         let now = Instant::now();
