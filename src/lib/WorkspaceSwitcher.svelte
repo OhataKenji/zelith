@@ -226,5 +226,14 @@
       margin: 0;
       max-width: 100%;
     }
+
+    .ws-trigger {
+      gap: 4px;
+      padding-inline: 4px;
+    }
+
+    .ws-trigger :global(.ws-folder) {
+      display: none;
+    }
   }
 </style>
