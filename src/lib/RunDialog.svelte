@@ -60,7 +60,7 @@
     if (e.target === dialog) dialog.close();
   }}
 >
-  <div class="modal-head">
+  <div class="split modal-head">
     <span>Run Bazel</span>
     <button
       type="button"
@@ -69,7 +69,7 @@
       onclick={() => dialog.close()}>✕</button
     >
   </div>
-  <form class="modal-body" onsubmit={submit}>
+  <form class="stack modal-body" onsubmit={submit}>
     <div class="run-row">
       <select class="select" aria-label="Bazel command" bind:value={cmd}>
         <option value="build">build</option>
@@ -104,7 +104,7 @@
       autocomplete="off"
       bind:value={flags}
     />
-    <pre class="code-box">{preview}</pre>
+    <pre class="code-block code-box">{preview}</pre>
     <div class="modal-actions">
       <button type="button" class="button" onclick={() => dialog.close()}>Cancel</button>
       <button type="submit" class="button button-primary" disabled={!submittable}>Execute</button>

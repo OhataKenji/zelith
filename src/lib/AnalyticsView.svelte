@@ -221,7 +221,7 @@
 {/snippet}
 
 <section class="analytics">
-  <header class="view-head">
+  <header class="split view-head">
     <h1 class="view-title">Analytics</h1>
     <button
       type="button"
@@ -234,7 +234,7 @@
       <ArrowClockwise size={14} aria-hidden="true" />
     </button>
   </header>
-  <div class="filters">
+  <div class="row filters">
     <div class="date-filters">
       <label
         >Start date <input
@@ -326,7 +326,7 @@
     <section>
       <h2>Invocations</h2>
       <p class="dim">{data.filter.start} to {data.filter.end} · Invocations without a recorded start time are excluded.</p>
-      <label class="breakdown"
+      <label class="row breakdown"
         >Breakdown <select bind:value={breakdown} aria-label="Breakdown"
           ><option value="result">Result</option><option value="workspace">Workspace</option></select
         ></label
@@ -465,7 +465,7 @@
         <h2>Target patterns</h2>
         <p class="dim">Complete pattern lists by total duration</p>
         <div class="table-scroll">
-        <table class="patterns">
+        <table class="lens-table patterns">
           <thead
             ><tr
               ><th>Target patterns</th><th>Invocations</th><th>Total</th><th>p50</th><th
@@ -479,7 +479,7 @@
                 <td
                   ><button
                     type="button"
-                    class="target-link"
+                    class="plain mono target-link"
                     onclick={() =>
                       filter({
                         pattern:
@@ -518,9 +518,7 @@
   }
 
   .analytics > section h2 {
-    margin: 0;
     font-size: 13.5px;
-    font-weight: 600;
     letter-spacing: -0.01em;
   }
 
@@ -543,8 +541,6 @@
 
   .filters,
   .breakdown {
-    display: flex;
-    align-items: center;
     font-size: 12px;
     color: var(--muted-foreground);
   }
@@ -596,7 +592,7 @@
   }
 
   rect {
-    fill: var(--chart-bar);
+    fill: var(--primary);
   }
 
   .legend {
@@ -633,7 +629,7 @@
   }
 
   .line-execution {
-    stroke: var(--chart-bar);
+    stroke: var(--primary);
   }
 
   .line-p95,
@@ -655,7 +651,7 @@
   }
 
   .dot-execution {
-    fill: var(--chart-bar);
+    fill: var(--primary);
   }
 
   .bar-executed {
@@ -673,7 +669,7 @@
   }
 
   .sw-execution {
-    background: var(--chart-bar);
+    background: var(--primary);
   }
 
   .sw-executed {
@@ -681,11 +677,8 @@
   }
 
   .patterns {
-    width: 100%;
     min-width: 560px;
     margin-top: 8px;
-    border-collapse: collapse;
-    font-variant-numeric: tabular-nums;
   }
 
   .patterns th,
@@ -693,7 +686,6 @@
     padding: 7px 10px;
     font-size: 12px;
     text-align: right;
-    border-bottom: 1px solid var(--hairline);
   }
 
   .patterns th:first-child,
@@ -702,9 +694,7 @@
   }
 
   .patterns thead th {
-    color: var(--muted-foreground);
     font-size: 11px;
-    font-weight: 500;
     border-bottom: 1px solid var(--border);
   }
 
@@ -714,17 +704,6 @@
 
   .patterns tr.active td {
     background: var(--accent);
-  }
-
-  .target-link {
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
-    background: none;
-    border: none;
-    padding: 0;
-    font-family: var(--mono);
-    text-align: left;
   }
 
   .target-link:hover {
@@ -742,7 +721,7 @@
 
   .day-hit:focus-visible {
     fill: color-mix(in srgb, var(--primary) 12%, transparent);
-    stroke: var(--ring);
+    stroke: var(--primary);
     stroke-width: 1.5;
     outline: none;
   }

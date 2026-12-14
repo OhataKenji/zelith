@@ -24,7 +24,7 @@
   const { targets, pattern, primaryCmd } = $derived(pkg);
 </script>
 
-<div class="view-head">
+<div class="split view-head">
   <div>
     <h1 class="view-title mono">{pattern}</h1>
     <div class="view-meta">
@@ -53,7 +53,7 @@
   <tbody>
     {#each targets.slice(0, ROW_CAP) as target (target.label)}
       <tr
-        class="clickable"
+        class="selectable"
         onclick={(e) => {
           if (!(e.target as HTMLElement).closest("button")) onselect(target.label);
         }}

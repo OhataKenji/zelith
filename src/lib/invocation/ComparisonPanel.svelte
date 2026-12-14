@@ -146,7 +146,7 @@
         {/if}
       </th>
       <th scope="col" class="compare-side-head">
-        <form class="compare-form" onsubmit={submit}>
+        <form class="stack compare-form" onsubmit={submit}>
           <label for="compare-invocation-id">Comparison invocation</label>
           <SearchInput
             id="compare-invocation-id"

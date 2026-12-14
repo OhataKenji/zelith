@@ -242,7 +242,7 @@
   {@const workspace = owner ?? record.workspace}
   <li>
     <button
-      class="invocation-row"
+      class="selectable invocation-row"
       title={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id} — ${status.label}${workspace ? ` — ${workspace}` : ""}`}
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
@@ -273,7 +273,7 @@
   </li>
 {/snippet}
 
-<div class="win">
+<div class="stack win">
   <header class="toolbar">
     <div class="toolbar-context">
       <div class="app-brand">
@@ -290,13 +290,13 @@
     {#if st !== null}
       <button
         type="button"
-        class="toolbar-search"
+        class="row toolbar-search"
         aria-label="Search targets, invocations, commands"
         disabled={!canOpenPalette}
         onclick={() => (surface = { kind: "palette" })}
       >
         <MagnifyingGlass size={15} />
-        <span class="toolbar-search-label">Search targets, invocations, commands…</span>
+        <span class="truncate grow">Search targets, invocations, commands…</span>
         <kbd class="toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
       </button>
     {/if}
@@ -326,12 +326,12 @@
     </div>
   {:else}
     <div class="lens-workspace">
-      <nav class="rail" aria-label="Workspace domains">
+      <nav class="stack rail" aria-label="Workspace domains">
         {#each pages as { id, label } (id)}
           {@const Icon = pageIcons[id]}
           <button
             type="button"
-            class="rail-btn"
+            class="stack plain rail-btn"
             class:active={view.page === id}
             aria-current={view.page === id ? "page" : undefined}
             onclick={() => selectPage(id)}
@@ -343,11 +343,11 @@
       </nav>
 
       {#if view.page === "targets"}
-        <aside class="sidebar">
-          <div class="sidebar-head">
+        <aside class="stack sidebar">
+          <div class="split sidebar-head">
             <button
               type="button"
-              class="sidebar-root"
+              class="plain"
               title="Show root package"
               onclick={() => session.select(null)}>Targets</button
             >
@@ -378,8 +378,8 @@
           </div>
         </aside>
       {:else if view.page === "history"}
-        <aside class="sidebar">
-          <div class="sidebar-head">
+        <aside class="stack sidebar">
+          <div class="split sidebar-head">
             <span>Invocations</span>
             {#if historyFilter.day}
               <button
@@ -392,20 +392,20 @@
               >
             {/if}
           </div>
-          <div class="sidebar-filters">
+          <div class="stack sidebar-filters">
             {#if historyFilter.day?.workspace}
-              <div class="sidebar-filter chart-filter"><span class="dim">Workspace</span> {historyFilter.day.workspace}</div>
+              <div class="row sidebar-filter chart-filter"><span class="dim">Workspace</span> {historyFilter.day.workspace}</div>
             {/if}
             {#if historyFilter.day?.outcome}
-              <div class="sidebar-filter chart-filter"><span class="dim">Result</span> {historyFilter.day.outcome}</div>
+              <div class="row sidebar-filter chart-filter"><span class="dim">Result</span> {historyFilter.day.outcome}</div>
             {/if}
             {#if historyFilter.day?.pattern}
-              <div class="sidebar-filter chart-filter"><span class="dim">Target</span> {historyFilter.day.pattern}</div>
+              <div class="row sidebar-filter chart-filter"><span class="dim">Target</span> {historyFilter.day.pattern}</div>
             {/if}
             {#if typeof historyFilter.commands === "object"}
-              <div class="sidebar-filter chart-filter"><span class="dim">Command</span> {historyFilter.commands.exact}</div>
+              <div class="row sidebar-filter chart-filter"><span class="dim">Command</span> {historyFilter.commands.exact}</div>
             {/if}
-            <div class="sidebar-filter">
+            <div class="row sidebar-filter">
               <span class="dim">Cmd</span>
               <div class="sub-switch" role="group" aria-label="Command filter">
                 <button
@@ -422,7 +422,7 @@
                 >
               </div>
             </div>
-            <div class="sidebar-filter">
+            <div class="row sidebar-filter">
               <span class="dim">Filter</span>
               <div class="sub-switch" role="group" aria-label="Status filter">
                 <button

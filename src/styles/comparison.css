@@ -1,0 +1,76 @@
+.compare-table {
+  flex: none;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+
+.compare-table th,
+.compare-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  text-align: left;
+}
+
+.compare-table thead th {
+  font-weight: 600;
+}
+
+.compare-item-head {
+  width: 20%;
+}
+
+.compare-side-head {
+  width: 40%;
+}
+
+.compare-item {
+  font-weight: 500;
+}
+
+.compare-removed,
+.compare-added {
+  text-decoration: none;
+}
+
+.compare-removed {
+  color: var(--destructive);
+  background: var(--destructive-muted);
+}
+
+.compare-added {
+  color: var(--success);
+  background: var(--success-muted);
+}
+
+.compare-value code {
+  white-space: pre-wrap;
+}
+
+tr.compare-changed > * {
+  background: var(--accent);
+}
+
+.compare-form {
+  gap: 6px;
+}
+
+.compare-form .search-dropdown {
+  left: auto;
+  width: clamp(100%, 320px, 200%);
+}
+
+.compare-id-input {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.compare-status {
+  margin: 8px 0 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.compare-side-head .notice {
+  margin-top: 8px;
+}

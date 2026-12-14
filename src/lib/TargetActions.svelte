@@ -94,7 +94,7 @@
     <p class="dim">None</p>
   {:else}
     {#key actions}
-      <div class="action-list">
+      <div class="stack">
         {#each actions.actions as action, index}
           {@const extraOutputs =
             action.outputs.length -
@@ -106,11 +106,11 @@
             class="action-item"
             class:highlighted={highlighted === index}
           >
-            <summary class="action-summary">
-              <span class="action-mnemonic" title={action.mnemonic}
+            <summary class="row custom-summary action-summary">
+              <span class="truncate action-mnemonic" title={action.mnemonic}
                 >{action.mnemonic}</span
               >
-              <span class="action-output" title={action.output}
+              <span class="truncate action-output" title={action.output}
                 >{shortOutputPath(action.output)}</span
               >
               {#if extraOutputs > 0}
@@ -127,10 +127,10 @@
             </summary>
             {#if open[index]}
               {@const command = commandLine(action)}
-              <div class="action-details">
-                <section class="action-section action-command-section">
-                  <div class="action-section-head">
-                    <h3>Command</h3>
+              <div class="stack action-details">
+                <section class="action-section">
+                  <div class="row action-section-head">
+                    <h3 class="eyebrow">Command</h3>
                     {#if action.arguments.length > 0}
                       <CopyButton
                         text={command}
@@ -145,7 +145,7 @@
                   {/if}
                 </section>
                 <section class="action-section">
-                  <h3>Outputs ({action.outputs.length})</h3>
+                  <h3 class="eyebrow">Outputs ({action.outputs.length})</h3>
                   {#if action.outputs.length > 0}
                     <ul class="action-paths">
                       {#each action.outputs as path}<li
@@ -158,8 +158,8 @@
                 </section>
                 <section class="action-section">
                   {#if action.inputs.length > 5}
-                    <details class="action-inputs">
-                      <summary class="action-inputs-summary"
+                    <details>
+                      <summary class="eyebrow"
                         >Inputs ({action.inputs.length}{action.inputsTruncated
                           ? "+"
                           : ""})</summary
@@ -167,7 +167,7 @@
                       {@render inputList(action)}
                     </details>
                   {:else}
-                    <h3>
+                    <h3 class="eyebrow">
                       Inputs ({action.inputs.length}{action.inputsTruncated ? "+" : ""})
                     </h3>
                     {#if action.inputs.length > 0}
@@ -182,7 +182,7 @@
                 </section>
                 {#if action.environmentVariables.length > 0}
                   <section class="action-section">
-                    <h3>Env ({action.environmentVariables.length})</h3>
+                    <h3 class="eyebrow">Env ({action.environmentVariables.length})</h3>
                     <ul class="action-paths">
                       {#each action.environmentVariables as pair}<li
                           ><code title="{pair.key}={pair.value}"
@@ -193,7 +193,7 @@
                   </section>
                 {/if}
                 {#if meta}
-                  <p class="action-meta mono dim" title={meta.title}>{meta.text}</p>
+                  <p class="truncate action-meta mono dim" title={meta.title}>{meta.text}</p>
                 {/if}
               </div>
             {/if}

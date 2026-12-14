@@ -16,14 +16,11 @@
   --sidebar: #1d222b;
   --input: #788390;
   --hover: #ffffff0a;
-  --nav-width: 76px;
 
   /* Cool slate-blue for selection, focus, and links; green stays semantic. */
   --primary: #91b7f6;
   --primary-foreground: #101a2a;
   --primary-hover: #a8c7f8;
-  --ring: #91b7f6;
-  --chart-bar: #91b7f6;
 
   /* Semantic Status Tokens */
   --success: #a3d69b;
@@ -68,8 +65,8 @@ select {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Styled controls own their resets; unstyled buttons keep native chrome. */
-button {
+button,
+summary {
   cursor: pointer;
 }
 
@@ -87,8 +84,16 @@ button:disabled {
   color: var(--foreground);
 }
 
-:where(button, input, select, textarea, canvas, summary):focus-visible {
-  outline: 2px solid var(--ring);
+:where(
+  button,
+  input,
+  select,
+  textarea,
+  canvas,
+  summary,
+  [tabindex="0"][role="region"]
+):focus-visible {
+  outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
 
@@ -115,5 +120,17 @@ button:disabled {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+  padding: 0;
+}
+
+:where(h1, h2, h3) {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+ul {
+  list-style: none;
+  margin: 0;
   padding: 0;
 }

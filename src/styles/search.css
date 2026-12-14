@@ -2,7 +2,7 @@
   position: relative;
 }
 
-.search-input .search-dropdown {
+.search-dropdown {
   position: absolute;
   top: calc(100% + 10px);
   left: 0;
@@ -10,9 +10,6 @@
   z-index: 20;
   max-height: 320px;
   overflow: auto;
-}
-
-.search-dropdown {
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -23,11 +20,6 @@
 }
 
 .search-dropdown .match {
-  font: inherit;
-  cursor: pointer;
-  margin: 0;
-  border: 0;
-  background: none;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -38,7 +30,6 @@
   padding: 6px 8px;
   color: var(--muted-foreground);
   font-size: 12px;
-  text-align: left;
   overflow-wrap: anywhere;
 }
 
@@ -56,6 +47,49 @@
   color: var(--foreground);
 }
 
-.search-dropdown .match.dim {
-  cursor: default;
+/* Command Palette */
+.palette-modal {
+  width: min(540px, 92vw);
+}
+
+.palette-input {
+  width: 100%;
+  height: 56px;
+  padding: 0 20px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+  font-size: 13.5px;
+  outline: none;
+}
+
+.palette-results {
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.palette-group + .palette-group {
+  margin-top: 4px;
+}
+
+.palette-group-label {
+  margin: 0;
+  padding: 6px 8px 3px;
+  letter-spacing: 0.04em;
+}
+
+.palette-item {
+  padding: 10px;
+  white-space: normal;
+}
+
+.palette-item[aria-selected="true"] {
+  background: var(--muted);
+}
+
+.palette-empty {
+  padding: 12px;
+  font-size: 12px;
 }

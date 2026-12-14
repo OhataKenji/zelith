@@ -124,7 +124,7 @@
             {/if}
           </div>
           {#if isOpen && logPromise}
-            <div class="test-log-drawer" role="region" aria-label="Test log for {test.label}">
+            <div class="stack test-log-drawer" role="region" aria-label="Test log for {test.label}">
               {#await logPromise}
                 <LogPanel section={undefined} loading={true} />
               {:then result}

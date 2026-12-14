@@ -1,7 +1,13 @@
 @import "./styles/base.css";
+@import "./styles/layout.css";
 @import "./styles/controls.css";
+@import "./styles/data.css";
 @import "./styles/search.css";
 @import "./styles/shell.css";
+@import "./styles/workspace.css";
 @import "./styles/explorer.css";
+@import "./styles/actions.css";
 @import "./styles/invocation.css";
+@import "./styles/comparison.css";
 @import "./styles/query.css";
+@import "./styles/expression.css";

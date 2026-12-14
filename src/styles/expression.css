@@ -1,0 +1,176 @@
+/* The builder's arg slots are narrow; long labels still need room, so the
+   dropdown outgrows its input like an editor completion popup. */
+
+.query-arg .search-dropdown {
+  right: auto;
+  width: min(560px, calc(100vw - 64px));
+  min-width: 100%;
+}
+
+.query-expr-card {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel);
+  padding: 12px 14px;
+  min-width: 0;
+}
+
+.query-comp-head {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.query-comp-head > select {
+  border-color: transparent;
+  background: transparent;
+  font: 500 12px var(--mono);
+  min-height: 28px;
+}
+
+.query-comp-head > select:hover,
+.query-comp-head > select:focus-visible {
+  background: var(--muted);
+  border-color: var(--input);
+}
+
+.query-comp-body,
+.query-call-args {
+  padding: 6px 0 2px;
+  min-width: 0;
+}
+
+.query-call-args {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.query-call-arg {
+  min-width: 0;
+}
+
+.query-call-arg.is-expr-simple {
+  flex: 0 1 420px;
+}
+
+.query-call-arg.is-word {
+  flex: 0 1 320px;
+}
+
+.query-call-arg.is-int {
+  flex: 0 1 140px;
+}
+
+.query-call-arg.is-wide {
+  flex-basis: 100%;
+  width: 100%;
+}
+
+.query-call-arg .query-arg input[type="text"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.query-call-arg.is-int .query-arg input[type="text"] {
+  max-width: 120px;
+}
+
+.query-atom-row {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  position: relative;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  padding: 8px 10px;
+}
+
+.query-atom-row > .query-arg {
+  flex: 1 1 200px;
+  min-width: min(200px, 100%);
+  max-width: 360px;
+}
+
+.query-kind-select {
+  width: calc(21ch + 44px);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.query-arg {
+  gap: 3px;
+  min-width: 0;
+}
+
+.query-arg label {
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.query-expr-field {
+  margin: 10px 0 0;
+  min-width: 0;
+}
+
+.query-field-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  margin-bottom: 4px;
+}
+
+.query-hint-details {
+  display: inline;
+}
+
+.query-hint-details summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 10px;
+  vertical-align: middle;
+}
+
+.query-hint-details p {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  max-width: 460px;
+}
+
+@media (max-width: 600px) {
+  .query-comp-body,
+  .query-call-args {
+    padding: 8px 6px;
+  }
+
+  .query-call-arg {
+    flex-basis: 100%;
+    width: 100%;
+  }
+
+  .query-atom-row > .query-arg {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 820px) {
+  .query-arg {
+    flex: 1 1 100%;
+  }
+
+  .query-expr-field {
+    padding-left: 6px;
+  }
+}

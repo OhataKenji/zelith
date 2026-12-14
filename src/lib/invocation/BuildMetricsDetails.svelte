@@ -116,7 +116,7 @@
     {#each groups as group}
       <section class="invocation-command-block build-metrics-group">
         <h4>{group.title}</h4>
-        <dl class="invocation-details build-metrics-list">
+        <dl class="properties invocation-details build-metrics-list">
           {#each group.rows as row}
             <dt class:build-metrics-subkey={row.indent} title={row.title}>{row.label}</dt>
             <dd>{row.value}</dd>

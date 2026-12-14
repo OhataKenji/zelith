@@ -152,7 +152,7 @@
     bind:this={wrap}
   >
     {@render kindSelect()}
-    <div class="query-arg">
+    <div class="stack query-arg">
       <label class="sr-only" for={fieldId("text")}>Target pattern</label>
       <SearchInput
         id={fieldId("text")}
@@ -176,11 +176,11 @@
     data-kind="call"
     bind:this={wrap}
   >
-    <div class="query-comp-head">{@render kindSelect()}</div>
+    <div class="row query-comp-head">{@render kindSelect()}</div>
     <div class="query-call-args">
       {#each schema.args as arg, i (i)}
         <div
-          class="query-call-arg"
+          class="stack query-call-arg"
           class:is-wide={arg.type === "expr" &&
             exprArg(call, i).kind !== "target"}
           class:is-expr-simple={arg.type === "expr" &&
@@ -189,11 +189,11 @@
           class:is-int={arg.type === "int"}
         >
           {#if arg.type === "expr"}
-            <div class="query-arg-head">
+            <div class="row">
               <span class="query-field-label">{arg.name}</span>
               {#if node.fn === "rdeps" && arg.name === "universe"}
                 <details class="query-hint-details">
-                  <summary aria-label="About {arg.name}">?</summary>
+                  <summary class="custom-summary" aria-label="About {arg.name}">?</summary>
                   <p>{UNIVERSE_HELP}</p>
                 </details>
               {/if}
@@ -213,7 +213,7 @@
           {:else}
             {@const argError = fieldError(i)}
             {@const idx = argIndex(node.fn, arg)}
-            <div class="query-arg">
+            <div class="stack query-arg">
               <label for={fieldId(i)}
                 >{arg.name}{arg.optional ? " (optional)" : ""}</label
               >
@@ -264,9 +264,9 @@
     data-kind="binary"
     bind:this={wrap}
   >
-    <div class="query-comp-head">{@render kindSelect()}</div>
+    <div class="row query-comp-head">{@render kindSelect()}</div>
     <div class="query-comp-body">
-      <div class="query-binary-fields">
+      <div class="stack">
         <div class="query-expr-field">
           <span class="query-field-label">left</span>
           <QueryExpr

@@ -77,7 +77,7 @@
   >
 {/if}
 <form
-  class="ws-prompt"
+  class="stack ws-prompt"
   onsubmit={(e) => {
     e.preventDefault();
     void submit();
@@ -93,7 +93,7 @@
     <label class="workspace-selection">
       <span>Workspace</span>
       <input
-        class="input workspace-path"
+        class="input mono workspace-path"
         type="text"
         bind:value={path}
         placeholder="/path/to/workspace"
@@ -110,7 +110,7 @@
   <label>
     Target patterns
     <textarea
-      class="input scope-patterns"
+      class="input mono scope-patterns"
       bind:value={include}
       placeholder={"//services/payments/...\n//libs/money/...\n//tools:generator"}
       rows="4"

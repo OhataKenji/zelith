@@ -63,7 +63,7 @@
 
 {#snippet identity()}
   <FolderSimple size={16} class="ws-folder" aria-hidden="true" />
-  <span class="ws-name">{displayName}</span>
+  <span class="grow truncate">{displayName}</span>
 {/snippet}
 
 {#if onreturn}
@@ -82,14 +82,14 @@
   <details bind:this={details} class="dd ws-switch" ontoggle={onToggle}>
     <summary
       bind:this={summary}
-      class="ws-trigger"
+      class="custom-summary ws-trigger"
       aria-label="Switch workspace"
       title={workspace ?? "Switch workspace"}
     >
       {@render identity()}
       <CaretUpDown size={12} class="ws-caret" aria-hidden="true" />
     </summary>
-    <div class="dd-menu ws-menu">
+    <div class="stack dd-menu ws-menu">
       {#if entries}
         {#await entries}
           <p class="dim ws-note">Loading workspaces…</p>
@@ -103,7 +103,7 @@
               title={path}
               onclick={() => navigate(() => onswitch(path))}
             >
-              <span class="ws-entry-path">{path}</span>
+              <span class="grow ws-entry-path">{path}</span>
               {#if path === workspace}<Check size={12} />{/if}
             </button>
           {/each}
@@ -133,7 +133,6 @@
     min-width: 0;
     max-width: 240px;
     margin: 0 0 0 12px;
-    flex: 0 1 auto;
   }
 
   .ws-trigger {
@@ -167,18 +166,6 @@
     color: var(--muted-foreground);
   }
 
-  .ws-name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .ws-trigger :global(.ws-caret) {
-    font-size: 10px;
-  }
-
   .ws-menu {
     width: min(420px, calc(100vw - 24px));
     max-height: min(70vh, 520px);
@@ -195,8 +182,6 @@
   }
 
   .ws-entry-path {
-    flex: 1;
-    min-width: 0;
     overflow-wrap: anywhere;
   }
 

@@ -11,8 +11,8 @@ build --experimental_collect_system_network_usage`;
 </script>
 
 {#snippet copyBlock(text: string, label: string)}
-  <div class="query-command">
-    <pre class="query-command-pre"><code>{text}</code></pre>
+  <div class="command-preview command">
+    <pre class="code-block"><code>{text}</code></pre>
     <CopyButton {text} {label} />
   </div>
 {/snippet}

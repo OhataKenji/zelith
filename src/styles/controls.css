@@ -1,13 +1,13 @@
-.list {
-  list-style: none;
-  margin: 0;
+:where(.plain, .menu-item, .table-link, button.selectable) {
+  border: 0;
+  background: none;
   padding: 0;
+  text-align: left;
 }
 
-.list li {
-  padding: 3px 0;
-  display: flex;
-  gap: 8px;
+:where(.tabs, .sub-switch) button {
+  border: 0;
+  background: none;
 }
 
 .button {
@@ -86,13 +86,11 @@
 .select {
   height: 32px;
   padding: 0 8px;
-  color: var(--foreground);
   font: 500 12px var(--mono);
 }
 
 .badge {
   display: inline-block;
-  padding: 0;
   font: 12px/1.5 var(--font-sans);
   white-space: nowrap;
 }
@@ -110,8 +108,6 @@
 }
 
 .tabs > button {
-  border: none;
-  background: transparent;
   flex-shrink: 0;
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
@@ -142,8 +138,6 @@
 }
 
 .sub-switch button {
-  border: none;
-  background: transparent;
   flex: 1;
   padding: 4px 6px;
   border-radius: 3px;
@@ -162,18 +156,6 @@
   font-weight: 500;
 }
 
-.code-box {
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-md);
-  background: var(--surface-code);
-  font: 11.5px/1.6 var(--mono);
-  overflow-x: auto;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
 .notice {
   display: flex;
   align-items: flex-start;
@@ -182,14 +164,9 @@
   padding: 8px 12px;
   font-size: 12px;
   background: var(--background);
-  border-left: 3px solid var(--hairline);
+  border-left: 3px solid;
   border-radius: var(--radius-md);
   overflow-wrap: anywhere;
-}
-
-.notice-body {
-  flex: 1;
-  min-width: 0;
 }
 
 .notice-body p {
@@ -197,32 +174,33 @@
 }
 
 .notice-body pre {
-  margin: 6px 0 0;
+  margin: 0;
   font: 11.5px/1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.notice-body pre:first-child {
-  margin-top: 0;
+.notice-body pre:not(:first-child) {
+  margin-top: 6px;
+}
+
+.notice--neutral {
+  border-color: var(--hairline);
 }
 
 .notice--error {
   color: var(--destructive);
   background: var(--destructive-muted);
-  border-color: var(--destructive);
 }
 
 .notice--warning {
   color: var(--warning);
   background: var(--warning-muted);
-  border-color: var(--warning);
 }
 
 .notice--info {
   color: var(--info);
   background: var(--info-muted);
-  border-color: var(--info);
 }
 
 .field-error {
@@ -238,18 +216,9 @@
   gap: 6px;
 }
 
-details.dd {
+.dd {
   position: relative;
   display: inline-flex;
-}
-
-details.dd > summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-details.dd > summary::-webkit-details-marker {
-  display: none;
 }
 
 .dd-menu {
@@ -263,47 +232,40 @@ details.dd > summary::-webkit-details-marker {
   background: var(--sidebar);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   z-index: 60;
-  display: flex;
-  flex-direction: column;
   gap: 1px;
 }
 
-.dd-menu-right {
+.action-pair .dd-menu {
+  min-width: 176px;
   left: auto;
   right: 0;
 }
 
-.dd-menu-compact {
-  min-width: 176px;
-}
-
 .menu-item {
-  border: none;
-  background: transparent;
   width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
   border-radius: 4px;
-  text-align: left;
   font-size: 12px;
   color: var(--foreground);
   white-space: nowrap;
 }
 
-.menu-item:hover:not(:disabled) {
+.dd-menu .menu-item:hover:not(:disabled) {
   background: var(--hover);
 }
 
 .menu-meta {
+  flex-shrink: 0;
   margin-left: auto;
   font: 11px var(--mono);
   color: var(--muted-foreground);
 }
 
 /* Native <dialog> Modal */
-dialog.modal {
+.modal {
   width: min(520px, 92vw);
   padding: 0;
   border: 1px solid var(--border);
@@ -313,14 +275,11 @@ dialog.modal {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
 }
 
-dialog.modal::backdrop {
+.modal::backdrop {
   background: #080a0cb3;
 }
 
 .modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   padding: 16px 20px;
   border-bottom: 1px solid var(--border);
   font-weight: 600;
@@ -329,8 +288,6 @@ dialog.modal::backdrop {
 
 .modal-body {
   padding: 20px;
-  display: flex;
-  flex-direction: column;
   gap: 16px;
 }
 
@@ -338,4 +295,38 @@ dialog.modal::backdrop {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.selectable {
+  cursor: pointer;
+}
+
+.selectable:hover {
+  background: var(--hover);
+}
+
+.selectable.selected {
+  background: var(--accent);
+  box-shadow: inset 2px 0 var(--primary);
+}
+
+.custom-summary {
+  list-style: none;
+}
+
+.custom-summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Run Dialog */
+.run-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.run-row .search-dropdown {
+  position: static;
+  margin-top: 4px;
+  max-height: min(240px, 32vh);
 }

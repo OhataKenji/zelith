@@ -1,0 +1,113 @@
+.target-actions {
+  padding: 20px 0 12px;
+}
+
+.target-actions h2 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.action-item:not(:last-child) {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.target-actions .highlighted {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.action-summary {
+  padding: 6px 8px;
+}
+
+.action-mnemonic {
+  flex: 0 1 auto;
+  max-width: 12rem;
+  font-weight: 500;
+}
+
+.action-output {
+  flex: 1 1 auto;
+  color: var(--muted-foreground);
+}
+
+.action-mnemonic::before {
+  content: "▸";
+  margin-right: 6px;
+  color: var(--muted-foreground);
+}
+
+details[open] > .action-summary .action-mnemonic::before {
+  content: "▾";
+}
+
+.action-summary:hover .action-mnemonic {
+  text-decoration: underline;
+}
+
+.action-extra {
+  flex-shrink: 0;
+  font-size: 10.5px;
+}
+
+.action-exec {
+  flex-shrink: 0;
+  font-size: 10px;
+}
+
+.action-details {
+  gap: 10px;
+  margin: 0 0 4px 4px;
+  padding: 2px 0 12px 10px;
+  border-left: 2px solid var(--hairline);
+}
+
+.action-section p {
+  margin: 0;
+}
+
+.action-section .eyebrow {
+  font-size: 10px;
+}
+
+.action-section-head {
+  margin-bottom: 6px;
+}
+
+.action-section-head h3 {
+  margin: 0;
+}
+
+.action-command {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.action-command,
+.action-paths {
+  max-height: 9rem;
+  overflow-y: auto;
+}
+
+.action-paths li {
+  padding: 1px 0;
+}
+
+.action-paths code {
+  overflow-wrap: anywhere;
+}
+
+.action-input {
+  height: auto;
+  padding: 0;
+  font-size: inherit;
+}
+
+.action-meta {
+  margin: 0;
+  font-size: 11px;
+}

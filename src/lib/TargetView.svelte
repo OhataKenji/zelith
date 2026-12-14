@@ -131,7 +131,7 @@
 {#snippet files(values: string[], group: string, pkg: string)}
   <div class="chips">
     {#each expanded.has(group) ? values : values.slice(0, 16) as path (path)}
-      <span class="chip file" title={path}
+      <span class="chip" title={path}
         >{displayPath(path, pkg)}</span
       >
     {/each}
@@ -152,8 +152,8 @@
 
 {#snippet flagsBar()}
   {#if flagsDraft === null}
-    <div class="flag-bar">
-      <span class="flag-bar-value mono">
+    <div class="split flag-bar">
+      <span class="truncate mono">
         <span class="dim">Config:</span>
         {#if customFlags}
           <span class="flag-flags" title={flags}>{flags}</span>
@@ -161,7 +161,7 @@
           <span class="dim">Default</span>
         {/if}
       </span>
-      <span class="flag-bar-actions">
+      <span class="row flag-bar-actions">
         <button
           type="button"
           class="button button-ghost flag-button"
@@ -180,7 +180,7 @@
       </span>
     </div>
   {:else}
-    <form class="flag-bar flag-bar-edit" onsubmit={applyFlags}>
+    <form class="split flag-bar flag-bar-edit" onsubmit={applyFlags}>
       <input
         class="input mono"
         value={flagsDraft}
@@ -207,10 +207,10 @@
   {/if}
 {/snippet}
 
-  <header class="target-head">
-    <div class="target-identity">
+  <header class="row target-head">
+    <div class="grow">
       <h1>{target.label}</h1>
-      <div class="target-head-meta">
+      <div class="row target-head-meta">
         <span class="badge">{target.ruleClass}</span>
         {#if target.location}
           <span class="source-location" title={target.location.file}>
@@ -255,7 +255,7 @@
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
     {#if tab === "definition"}
       <h2 class="attributes-head">Attributes</h2>
-      <dl class="relations">
+      <dl class="properties mono relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
           {@const doc = attr.doc}
           <dt>{name}</dt>
@@ -294,9 +294,9 @@
           <p class="dim">Loading configuration…</p>
         {:else}
           <section class="configured-section">
-            <h2 class="configured-head">Config</h2>
+            <h2 class="eyebrow">Config</h2>
             {#if configured.configuration}
-              <div class="configured-config mono">
+              <div class="row configured-config mono">
                 <span>{configured.configuration.mnemonic}</span>
                 <span class="dim">·</span>
                 <span title={configured.configuration.checksum}
@@ -312,7 +312,7 @@
             {/if}
           </section>
           <section class="configured-section">
-            <h2 class="configured-head">
+            <h2 class="eyebrow">
               Resolved Outputs ({configured.outputs.paths.length}{configured.outputs.truncated
                 ? "+"
                 : ""})
@@ -320,10 +320,10 @@
             {#if configured.outputs.paths.length === 0}
               <p class="dim">None</p>
             {:else}
-              <div class="configured-rows">
+              <div class="stack configured-rows">
                 {#each configured.outputs.paths as path}
-                  <div class="configured-row">
-                    <span class="configured-path mono" title={path}
+                  <div class="row configured-row">
+                    <span class="truncate dim mono" title={path}
                       >{shortOutputPath(path)}</span
                     >
                     <CopyButton text={path} label={`Copy output path ${path}`} />
@@ -333,7 +333,7 @@
             {/if}
           </section>
           <section class="configured-section">
-            <h2 class="configured-head">
+            <h2 class="eyebrow">
               Direct deps &amp; transitions ({configured.deps.length}{configured.depsTruncated
                 ? "+"
                 : ""})
@@ -341,23 +341,23 @@
             {#if configured.deps.length === 0}
               <p class="dim">None</p>
             {:else}
-              <div class="configured-rows">
+              <div class="stack configured-rows">
                 {#each configured.deps as dep}
-                  <div class="configured-row">
+                  <div class="row configured-row">
                     {#if targets.has(dep.label)}
                       <button
                         type="button"
-                        class="link configured-dep mono"
+                        class="plain link truncate"
                         title={dep.label}
                         onclick={() => onselect(dep.label)}>{dep.label}</button
                       >
                     {:else}
-                      <span class="configured-dep configured-dep-static mono" title={dep.label}
+                      <span class="truncate dim mono" title={dep.label}
                         >{dep.label}</span
                       >
                     {/if}
                     {#if dep.transition}
-                      <span class="badge dep-transition" title={dep.transition}
+                      <span class="truncate badge dep-transition" title={dep.transition}
                         >{dep.transition}</span
                       >
                     {/if}
