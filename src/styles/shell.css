@@ -736,10 +736,16 @@ dialog.palette-modal {
 
   .sidebar {
     width: 100%;
-    max-height: min(24vh, 180px);
+    max-height: min(40vh, 280px);
     flex: none;
+    overflow: auto;
     border-right: 0;
     border-bottom: 1px solid var(--hairline);
+  }
+
+  .sidebar-body {
+    flex: none;
+    overflow: visible;
   }
 
   .content {
