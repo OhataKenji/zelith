@@ -1,3 +1,7 @@
+.search-input {
+  position: relative;
+}
+
 .search-input .search-dropdown {
   position: absolute;
   top: calc(100% + 10px);
@@ -25,17 +29,12 @@
   align-items: baseline;
   gap: 2px 8px;
   width: 100%;
-  margin: 0;
-  border: 0;
   border-radius: var(--radius-md);
   padding: 6px 8px;
-  background: none;
   color: var(--muted-foreground);
-  font: inherit;
   font-size: 12px;
   text-align: left;
   overflow-wrap: anywhere;
-  cursor: pointer;
 }
 
 .search-dropdown .match > .label {
@@ -54,8 +53,4 @@
 
 .search-dropdown .match.dim {
   cursor: default;
-}
-
-.search-input {
-  position: relative;
 }
