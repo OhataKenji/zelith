@@ -538,25 +538,24 @@
     padding: 0 8px;
     border-radius: var(--radius-md);
     color: var(--foreground);
-    font: inherit;
+  }
+
+  .filters,
+  .breakdown {
+    display: flex;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted-foreground);
   }
 
   .breakdown {
-    display: flex;
     gap: 6px;
-    align-items: center;
     margin-top: 8px;
-    font-size: 12px;
-    color: var(--muted-foreground);
   }
 
   .filters {
-    display: flex;
     gap: 10px 14px;
     flex-wrap: wrap;
-    align-items: center;
-    font-size: 12px;
-    color: var(--muted-foreground);
   }
 
   .date-filters {
@@ -576,7 +575,8 @@
     align-items: center;
   }
 
-  .chart-scroll {
+  .chart-scroll,
+  .table-scroll {
     overflow-x: auto;
   }
 
@@ -621,37 +621,62 @@
     border-radius: 2px;
   }
 
-  .line-p50 {
+  .line-p50,
+  .line-execution {
     fill: none;
-    stroke: var(--success);
     stroke-width: 2;
   }
 
-  .line-p95 {
+  .line-p50 {
+    stroke: var(--success);
+  }
+
+  .line-execution {
+    stroke: var(--chart-bar);
+  }
+
+  .line-p95,
+  .line-analysis {
     fill: none;
     stroke: var(--warning);
     stroke-width: 1.5;
     stroke-dasharray: 4 3;
   }
 
-  .dot-p50 {
+  .dot-p50,
+  .bar-cached {
     fill: var(--success);
   }
 
-  .dot-p95 {
+  .dot-p95,
+  .dot-analysis {
     fill: var(--warning);
   }
 
-  .sw-p50 {
+  .dot-execution {
+    fill: var(--chart-bar);
+  }
+
+  .bar-executed {
+    fill: var(--chart-executed);
+  }
+
+  .sw-p50,
+  .sw-cached {
     background: var(--success);
   }
 
-  .sw-p95 {
+  .sw-p95,
+  .sw-analysis {
     background: var(--warning);
   }
 
-  .table-scroll {
-    overflow-x: auto;
+  .sw-execution {
+    background: var(--chart-bar);
+  }
+
+  .sw-executed {
+    background: var(--chart-executed);
   }
 
   .patterns {
@@ -694,10 +719,7 @@
     background: none;
     border: none;
     padding: 0;
-    font: inherit;
     font-family: var(--mono);
-    color: inherit;
-    cursor: pointer;
     text-align: left;
   }
 
@@ -719,50 +741,5 @@
     stroke: var(--ring);
     stroke-width: 1.5;
     outline: none;
-  }
-
-  .line-analysis {
-    fill: none;
-    stroke: var(--warning);
-    stroke-width: 1.5;
-    stroke-dasharray: 4 3;
-  }
-
-  .line-execution {
-    fill: none;
-    stroke: var(--chart-bar);
-    stroke-width: 2;
-  }
-
-  .dot-analysis {
-    fill: var(--warning);
-  }
-
-  .dot-execution {
-    fill: var(--chart-bar);
-  }
-
-  .sw-analysis {
-    background: var(--warning);
-  }
-
-  .sw-execution {
-    background: var(--chart-bar);
-  }
-
-  .bar-cached {
-    fill: var(--success);
-  }
-
-  .bar-executed {
-    fill: var(--chart-executed);
-  }
-
-  .sw-cached {
-    background: var(--success);
-  }
-
-  .sw-executed {
-    background: var(--chart-executed);
   }
 </style>

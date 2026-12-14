@@ -161,7 +161,8 @@
     width: 100%;
   }
 
-  .ws-trigger :global(.ws-folder) {
+  .ws-trigger :global(.ws-folder),
+  .ws-trigger :global(.ws-caret) {
     flex-shrink: 0;
     color: var(--muted-foreground);
   }
@@ -175,8 +176,6 @@
   }
 
   .ws-trigger :global(.ws-caret) {
-    flex-shrink: 0;
-    color: var(--muted-foreground);
     font-size: 10px;
   }
 
