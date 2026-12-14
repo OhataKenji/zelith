@@ -23,6 +23,9 @@
 }
 
 .search-dropdown .match {
+  margin: 0;
+  border: 0;
+  background: none;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;

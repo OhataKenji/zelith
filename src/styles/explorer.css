@@ -3,6 +3,8 @@
 }
 
 .tree-row {
+  border: 0;
+  background: none;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -35,6 +37,9 @@
 
 .tree-caret,
 .tree-body {
+  padding: 0;
+  border: 0;
+  background: none;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -550,6 +555,9 @@ details[open] > .action-summary .action-mnemonic::before {
 }
 
 .link {
+  border: 0;
+  background: none;
+  padding: 0;
   color: var(--primary);
   text-align: left;
 }

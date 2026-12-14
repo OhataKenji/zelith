@@ -43,6 +43,7 @@
 }
 
 .toolbar-search {
+  margin: 0;
   grid-column: 2;
   width: clamp(240px, 38vw, 520px);
   height: 30px;
@@ -103,6 +104,8 @@
 }
 
 .rail-btn {
+  border: none;
+  background: transparent;
   width: 100%;
   min-height: 38px;
   flex-shrink: 0;
@@ -156,6 +159,7 @@
 }
 
 .day-chip {
+  border: 0;
   height: 20px;
   padding: 0 6px;
   font: 500 11px var(--mono);
@@ -166,6 +170,12 @@
 
 .day-chip:hover {
   filter: brightness(1.1);
+}
+
+.sidebar-root {
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .sidebar-root:hover {
@@ -318,6 +328,8 @@
 }
 
 .table-link {
+  border: 0;
+  background: transparent;
   padding: 2px 0;
   color: var(--foreground);
   overflow-wrap: anywhere;
@@ -389,6 +401,8 @@ dialog.palette-modal {
 }
 
 .palette-item {
+  border: none;
+  background: transparent;
   display: flex;
   align-items: center;
   gap: 8px;
