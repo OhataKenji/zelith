@@ -465,7 +465,7 @@
         <h2>Target patterns</h2>
         <p class="dim">Complete pattern lists by total duration</p>
         <div class="table-scroll">
-        <table class="patterns">
+        <table class="data-table patterns">
           <thead
             ><tr
               ><th>Target patterns</th><th>Invocations</th><th>Total</th><th>p50</th><th
@@ -681,31 +681,18 @@
   }
 
   .patterns {
-    width: 100%;
+    --table-font-size: 12px;
+    --table-head-pad: 7px 10px;
+    --table-cell-pad: 7px 10px;
+    --table-head-border: var(--border);
+    --table-align: right;
     min-width: 560px;
     margin-top: 8px;
-    border-collapse: collapse;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .patterns th,
-  .patterns td {
-    padding: 7px 10px;
-    font-size: 12px;
-    text-align: right;
-    border-bottom: 1px solid var(--hairline);
   }
 
   .patterns th:first-child,
   .patterns td:first-child {
     text-align: left;
-  }
-
-  .patterns thead th {
-    color: var(--muted-foreground);
-    font-size: 11px;
-    font-weight: 500;
-    border-bottom: 1px solid var(--border);
   }
 
   .patterns tbody tr:hover td {

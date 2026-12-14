@@ -296,60 +296,6 @@
   color: var(--foreground);
 }
 
-.lens-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.lens-table th {
-  text-align: left;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--muted-foreground);
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.lens-table td {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--hairline);
-  vertical-align: middle;
-}
-
-.lens-table tbody tr.clickable {
-  cursor: pointer;
-}
-
-.lens-table tbody tr.clickable:hover {
-  background: var(--hover);
-}
-
-.lens-table tbody tr.selected {
-  background: var(--accent);
-  box-shadow: inset 2px 0 var(--primary);
-}
-
-.table-link {
-  border: 0;
-  background: transparent;
-  padding: 2px 0;
-  color: var(--foreground);
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-
-.table-link:hover {
-  color: var(--primary);
-  text-decoration: underline;
-}
-
-.table-link:focus-visible {
-  outline-offset: 1px;
-  border-radius: 2px;
-}
-
 .workspace-empty {
   margin: 64px 0;
   max-width: 55ch;

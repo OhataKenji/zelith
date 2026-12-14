@@ -1,0 +1,82 @@
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--table-font-size, 12.5px);
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table th,
+.data-table td {
+  padding: var(--table-cell-pad, 9px 12px);
+  border-bottom: 1px solid var(--table-cell-border, var(--hairline));
+  text-align: var(--table-align, left);
+  vertical-align: var(--table-valign, middle);
+}
+
+.data-table thead th {
+  padding: var(--table-head-pad, 8px 12px);
+  border-bottom: 1px solid var(--table-head-border, var(--hairline));
+  font-size: var(--table-head-size, 11px);
+  font-weight: var(--table-head-weight, 500);
+  color: var(--table-head-color, var(--muted-foreground));
+}
+
+.data-table tbody tr.clickable {
+  cursor: pointer;
+}
+
+.data-table tbody tr.clickable:hover {
+  background: var(--hover);
+}
+
+.data-table tbody tr.selected {
+  background: var(--accent);
+  box-shadow: inset 2px 0 var(--primary);
+}
+
+.table-link {
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.table-link:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.table-link:focus-visible {
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+.property-list {
+  display: grid;
+  grid-template-columns: var(--prop-label-width, 128px) minmax(0, 1fr);
+  margin: 0;
+  font: 12px/1.5 var(--prop-font, var(--font-sans));
+  font-variant-numeric: tabular-nums;
+}
+
+.property-list dt,
+.property-list dd {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.property-list dt {
+  color: var(--muted-foreground);
+  padding: var(--prop-dt-pad, 9px 16px 9px 0);
+}
+
+.property-list dd {
+  margin: 0;
+  padding: var(--prop-dd-pad, 9px 0);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow-wrap: var(--prop-dd-wrap, anywhere);
+}

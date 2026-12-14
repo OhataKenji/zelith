@@ -101,7 +101,7 @@
     <p class="dim">Loading bazel info…</p>
   {/if}
   {#if rows.length}
-    <table class="lens-table">
+    <table class="data-table">
       <tbody>
         {#each rows as row (row.key)}
           <tr>

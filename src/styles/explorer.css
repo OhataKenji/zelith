@@ -140,20 +140,19 @@
 }
 
 .relations {
-  display: grid;
-  grid-template-columns: 148px minmax(0, 1fr);
-  margin: 0;
+  --prop-label-width: 148px;
+  --prop-font: var(--mono);
+  --prop-dt-pad: 10px 16px;
+  --prop-dd-pad: 8px 16px 8px 0;
+  --prop-dd-wrap: normal;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
   background: var(--surface-panel);
   overflow: hidden;
-  font: 12px/1.5 var(--mono);
+  font-variant-numeric: normal;
 }
 
 .relations dt {
-  color: var(--muted-foreground);
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--hairline);
   overflow-wrap: anywhere;
 }
 
@@ -162,16 +161,6 @@
   font: 10px var(--mono);
   color: var(--muted-foreground);
   margin-top: 6px;
-}
-
-.relations dd {
-  margin: 0;
-  padding: 8px 16px 8px 0;
-  border-bottom: 1px solid var(--hairline);
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
 }
 
 .relations dt:last-of-type,
@@ -655,6 +644,6 @@ details[open] > .action-summary .action-mnemonic::before {
 
 @media (max-width: 800px) {
   .relations {
-    grid-template-columns: 100px minmax(0, 1fr);
+    --prop-label-width: 100px;
   }
 }

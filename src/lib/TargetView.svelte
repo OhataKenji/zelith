@@ -255,7 +255,7 @@
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
     {#if tab === "definition"}
       <h2 class="attributes-head">Attributes</h2>
-      <dl class="relations">
+      <dl class="property-list relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
           {@const doc = attr.doc}
           <dt>{name}</dt>

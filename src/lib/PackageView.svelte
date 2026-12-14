@@ -46,7 +46,7 @@
   {/if}
 </div>
 
-<table class="lens-table">
+<table class="data-table">
   <thead>
     <tr><th>Target</th><th>Rule</th></tr>
   </thead>

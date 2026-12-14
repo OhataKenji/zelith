@@ -160,7 +160,7 @@
               {:else if section === "Logs"}
                 <LogPanel section={view.detail?.log} loading={view.detailLoading} />
               {:else if section === "Details"}
-                <dl class="invocation-details">
+                <dl class="property-list">
                   <dt>Command</dt>
                   <dd>{#if shown.cmd}<code>{shown.cmd}</code>{:else}Not recorded{/if}</dd>
                   <dt>Pattern</dt>

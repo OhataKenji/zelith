@@ -126,7 +126,7 @@
   });
 </script>
 
-<table class="compare-table" aria-label="Invocation comparison">
+<table class="data-table compare-table" aria-label="Invocation comparison">
   <thead>
     <tr>
       <td class="compare-item-head"></td>

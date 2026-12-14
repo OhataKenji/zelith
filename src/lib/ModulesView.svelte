@@ -110,7 +110,7 @@
           <option value="transitive">Transitive</option>
         </select>
       </div>
-      <table class="lens-table">
+      <table class="data-table">
         <thead><tr><th>Module</th><th>Depth</th><th>Required by</th></tr></thead>
         <tbody>
           {#each filterModules(snapshot.modules, query, depth) as node (node.key)}
