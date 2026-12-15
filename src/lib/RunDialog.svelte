@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Button from "./ui/Button.svelte";
   import { onMount } from "svelte";
   import Notice from "./Notice.svelte";
   import SearchInput from "./SearchInput.svelte";
@@ -107,8 +106,8 @@
     />
     <pre class="code-block code-box">{preview}</pre>
     <div class="end-row">
-      <Button type="button" variant="outline" onclick={() => dialog.close()}>Cancel</Button>
-      <Button type="submit" disabled={!submittable}>Execute</Button>
+      <button type="button" class="button" onclick={() => dialog.close()}>Cancel</button>
+      <button type="submit" class="button button-primary" disabled={!submittable}>Execute</button>
     </div>
   </form>
 </dialog>

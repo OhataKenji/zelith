@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Button from "./ui/Button.svelte";
   import { ArrowClockwise } from "phosphor-svelte";
   import Notice from "./Notice.svelte";
   import { filterModules, type ModuleDepth, type ModulesState } from "./modules";
@@ -92,9 +91,9 @@
           Run <code>bazel mod graph</code> to load dependencies.
           With a cold cache, Bazel may take a few minutes to resolve dependencies.
         </p>
-        <Button type="button" {disabled} onclick={onload}>
+        <button type="button" class="button button-primary" {disabled} onclick={onload}>
           {view.busy === "load" ? "Loading modules…" : "Load modules"}
-        </Button>
+        </button>
       {/if}
     {:else}
       <div class="row wrap module-filters">
@@ -161,9 +160,9 @@
     <section class="section">
       <div class="split section-head">
         <h3>Explain (MVS)</h3>
-        <Button type="button" variant="outline" {disabled} onclick={onexplain}>
+        <button type="button" class="button" {disabled} onclick={onexplain}>
           {view.busy === "explain" ? "Explanation in progress…" : "Explain"}
-        </Button>
+        </button>
       </div>
       {#if view.explanation && "error" in view.explanation}
         <Notice tone="error" onaction={disabled ? undefined : onexplain}>

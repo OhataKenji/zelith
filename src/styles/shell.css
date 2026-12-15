@@ -50,7 +50,18 @@
   color: var(--foreground);
 }
 
+.toolbar .icon-button,
+.sidebar-head .icon-button {
+  width: 32px;
+  height: 32px;
+}
+
 .toolbar-search-kbd {
+  display: inline-flex;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 5%);
+  user-select: none;
   font: 500 11px var(--font-sans);
 }
 

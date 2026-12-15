@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Button from "./ui/Button.svelte";
   import type { Snippet } from "svelte";
 
   let {
@@ -31,5 +30,5 @@
     : undefined}
 >
   <div class="grow notice-body">{@render children()}</div>
-  {#if onaction}<Button type="button" variant="outline" onclick={onaction}>{actionLabel}</Button>{/if}
+  {#if onaction}<button type="button" class="button" onclick={onaction}>{actionLabel}</button>{/if}
 </div>

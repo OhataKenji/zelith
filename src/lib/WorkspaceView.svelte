@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Button from "./ui/Button.svelte";
   import { untrack } from "svelte";
   import { ArrowClockwise } from "phosphor-svelte";
   import BesSetup from "./BesSetup.svelte";
@@ -145,9 +144,9 @@
     ></textarea>
     {#if save.kind === "failed" && save.error}<Notice tone="error">{save.error}</Notice>{/if}
     <div>
-      <Button type="submit" variant="outline" disabled={saving || includeText.trim() === ""}>
+      <button type="submit" class="button" disabled={saving || includeText.trim() === ""}>
         {saving ? "Saving…" : "Save scope"}
-      </Button>
+      </button>
     </div>
   </form>
 </section>

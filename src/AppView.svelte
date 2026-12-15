@@ -26,8 +26,6 @@
   import { pages, type Page } from "./lib/pages";
   import { createIndex } from "./lib/search";
   import { isMacPlatform, matchAppShortcut } from "./lib/shortcuts";
-  import Button from "./lib/ui/Button.svelte";
-  import Kbd from "./lib/ui/Kbd.svelte";
   import ResizableSidebar from "./lib/ResizableSidebar.svelte";
   import Tree from "./lib/Tree.svelte";
   import PackageView from "./lib/PackageView.svelte";
@@ -304,10 +302,9 @@
       <div class="sidebar-toggle-slot">
         {#if st && sidebarPage && surface?.kind !== "workspace"}
           {@const action = collapsed[sidebarPage] ? "Show sidebar" : "Hide sidebar"}
-          <Button
-            variant="ghost"
-            size="icon"
-            class="dim"
+          <button
+            type="button"
+            class="button button-ghost icon-button dim"
             aria-label={action}
             aria-controls="workspace-sidebar"
             aria-expanded={!collapsed[sidebarPage]}
@@ -315,7 +312,7 @@
             onclick={toggleSidebar}
           >
             <SidebarSimple size={17} />
-          </Button>
+          </button>
         {/if}
       </div>
       <WorkspaceSwitcher
@@ -336,7 +333,7 @@
       >
         <MagnifyingGlass size={15} />
         <span class="truncate grow">Search targets, invocations, commands…</span>
-        <Kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</Kbd>
+        <kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
       </button>
     {/if}
   </header>
@@ -368,9 +365,9 @@
       <nav class="stack rail" aria-label="Workspace domains">
         {#each pages as { id, label } (id)}
           {@const Icon = pageIcons[id]}
-          <Button
-            variant="ghost"
-            class="rail-btn"
+          <button
+            type="button"
+            class="button button-ghost rail-btn"
             title={label}
             aria-label={label}
             aria-current={view.page === id ? "page" : undefined}
@@ -378,7 +375,7 @@
           >
             <Icon size={19} />
             <span class="rail-lbl">{label}</span>
-          </Button>
+          </button>
         {/each}
       </nav>
 
@@ -392,16 +389,16 @@
                 title="Show root package"
                 onclick={() => session.select(null)}>Targets</button
               >
-              <Button
-                variant="ghost"
-                size="icon"
+              <button
+                type="button"
+                class="button button-ghost icon-button"
                 aria-label="Reload targets"
                 title="Reload targets"
                 onclick={session.refresh}
                 disabled={view.snapshotLoading}
               >
                 <ArrowClockwise size={14} />
-              </Button>
+              </button>
             </div>
             <div class="sidebar-body">
               {#if view.snapshotError}

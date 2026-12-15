@@ -1,7 +1,5 @@
 <script lang="ts">
-  import Input from "./ui/Input.svelte";
   import { FolderOpen } from "phosphor-svelte";
-  import Button from "./ui/Button.svelte";
   import { untrack } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import BesSetup from "./BesSetup.svelte";
@@ -95,8 +93,8 @@
   <div class="row wrap workspace-folder">
     <label class="workspace-selection">
       <span>Workspace</span>
-      <Input
-        class="mono workspace-path"
+      <input
+        class="input mono workspace-path"
         type="text"
         bind:value={path}
         placeholder="/path/to/workspace"
@@ -105,9 +103,9 @@
         required
       />
     </label>
-    <Button variant="outline" type="button" onclick={selectWorkspace} disabled={busy}>
+    <button class="button" type="button" onclick={selectWorkspace} disabled={busy}>
       <FolderOpen size={16} /> Choose folder…
-    </Button>
+    </button>
   </div>
   <Notice tone="warning">Do not open an untrusted repository.</Notice>
   <label>
@@ -133,12 +131,13 @@
     </Notice>
   {/if}
   <div class="row">
-    <Button
+    <button
+      class="button button-primary"
       type="submit"
-      disabled={!canSubmit}>Open workspace</Button
+      disabled={!canSubmit}>Open workspace</button
     >
     {#if onclose}
-      <Button variant="outline" type="button" onclick={onclose} disabled={busy}>Cancel</Button>
+      <button class="button" type="button" onclick={onclose} disabled={busy}>Cancel</button>
     {/if}
   </div>
   {#if action.kind === "failed" && action.error}

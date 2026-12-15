@@ -58,9 +58,7 @@ keep their state in their views.
 
 See [tests](../tests) for behavior and [development](../docs/development.md) for checks.
 
-## UI components
+## Styling
 
-`lib/ui` contains local adaptations of [shadcn-svelte](https://github.com/huntabyte/shadcn-svelte/tree/7da90a3/docs/src/lib/registry/ui)
-under its [MIT license](../public/licenses/shadcn-svelte.txt). Tailwind scans this directory only.
-Use `styles/base.css` for shared colors and `app.css` to expose them to Tailwind.
-Inter is bundled locally for offline use.
+Shared colors and typography live in `styles/base.css`. Use the button and
+input classes in `styles/controls.css`. Inter is bundled locally for offline use.

@@ -53,12 +53,10 @@ body {
   background: var(--background);
 }
 
-@layer base {
-  :is(button, input, select, textarea) {
-    font: inherit;
-    color: inherit;
-    -webkit-tap-highlight-color: transparent;
-  }
+:is(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button,

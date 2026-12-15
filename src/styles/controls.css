@@ -16,7 +16,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  gap: 7px;
+  gap: 6px;
   height: 34px;
   padding: 0 12px;
   border: var(--control-border);
@@ -25,10 +25,34 @@
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button {
+    transition:
+      background-color 150ms,
+      color 150ms,
+      border-color 150ms;
+  }
+}
+
+.button svg {
+  flex-shrink: 0;
 }
 
 .button:not(:disabled):hover {
   background: var(--muted);
+}
+
+.button-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+
+.button-primary:enabled:hover {
+  background: var(--primary-hover);
 }
 
 .button-ghost {
