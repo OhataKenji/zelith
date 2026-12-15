@@ -26,7 +26,9 @@ keep their state in their views.
   history filters and modules for that canonical path. History reloads on
   return. Use Reload targets after editing BUILD files. Changing scope
   invalidates the index even while away.
-- Discovery waits for known local builds, tests and runs on that path.
+- Discovery waits for known local builds and tests on that path.
+  A run can outlive the lock, so discovery proceeds and may fail fast
+  while Bazel is still building the executable.
   The last exit resumes pending work in the active workspace. Inactive
   workspaces resume on selection. Eviction leaves Bazel processes running.
 - The target explorer builds one package tree per snapshot: the sidebar tree

@@ -22,10 +22,10 @@ exercise hits, promotion and eviction. The session uses four slots.
 while its owner is inactive. Eviction and scope changes retire outstanding
 requests. [TargetSnapshot](TargetSnapshot.tla) covers individual tokens.
 
-`running` groups builds, tests and runs visible in core state by path.
+`running` groups builds and tests visible in core state by path.
 `NoConflict` checks that discovery waits while that path is busy. `Recovered`
 assumes a stable scope, an available Bazel and successful uncontended queries.
-External locks and races before core notification are outside this model.
+Run commands, external locks and races before core notification are outside this model.
 
 With unconditional refresh on return, the original model produced
 `Start → Leave → Return → Reply (locked) → Finish → stuttering`.

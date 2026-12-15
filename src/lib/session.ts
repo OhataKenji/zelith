@@ -2,7 +2,6 @@ import { COMMANDS } from "./commands.ts";
 import {
   DEFAULT_HISTORY_FILTER,
   filterInvocations,
-  isCoreCommand,
   nextHistorySelection,
   matchesHistoryFilter,
   type HistoryFilter,
@@ -376,8 +375,11 @@ export function createSession(
   const workspaces = new Map<string, Workspace>();
   const deferredRefresh = {};
 
-  function executing(path: string, core = state.core) {
-    return core?.invocations.some((run) => run.workspace === path && isCoreCommand(run.cmd));
+  function building(path: string, core = state.core) {
+    // A run executable can outlive Bazel's lock.
+    return core?.invocations.some(
+      ({ workspace, cmd }) => workspace === path && (cmd === "build" || cmd === "test"),
+    );
   }
 
   function trackDiscovery(path: string, operation: Promise<unknown>) {
@@ -482,7 +484,7 @@ export function createSession(
       !ws ||
       !target ||
       ws.targetBusy ||
-      executing(ws.path) ||
+      building(ws.path) ||
       ws.refresh !== null ||
       !state.core?.bazel ||
       selection?.kind !== "target" ||
@@ -552,7 +554,7 @@ export function createSession(
     if (disposed || !ws) return;
     const entry = wsEntry(state.core, ws.path);
     if (!entry || !discoveryReady(state.core)) return;
-    if (executing(ws.path)) {
+    if (building(ws.path)) {
       ws.refresh = deferredRefresh;
       publish();
       return;
@@ -593,7 +595,7 @@ export function createSession(
     const active = state.workspace;
     if (!active) return;
     const ready = !discoveryReady(before) && discoveryReady(state.core);
-    const finished = executing(active.path, before) && !executing(active.path);
+    const finished = building(active.path, before) && !building(active.path);
     let resume = ready || finished;
     for (const ws of workspaces.values()) {
       if (sameScope(wsEntry(before, ws.path), wsEntry(state.core, ws.path))) continue;
@@ -785,7 +787,7 @@ export function createSession(
   function loadWorkspaceInfo() {
     const ws = state.workspace;
     if (disposed || !ws || !state.core?.bazel || !wsEntry(state.core, ws.path)) return;
-    if (ws.refresh || executing(ws.path)) return;
+    if (ws.refresh || building(ws.path)) return;
     const current = () => !disposed && state.workspace === ws;
     trackDiscovery(
       ws.path,

@@ -79,7 +79,7 @@ control transitions, not claims about unknown or undocumented state. Every
 | [TestLog](TestLog.tla)                             | `store/events.rs` `save_test_log`/`write_test_log_file`, `store/database.rs` `test_log`, `detail.rs` `invocation_test_log`.                                                                                            | Two failed tests, per-log cap 2 (16 MiB), invocation budget 3 (64 MiB), source size 0–3 with optional UTF-8 expansion. Verifies `SingleArtifact`, `BudgetBounded`, `SavedBounded`, `SectionMatchesDisk`, `WriteOnce`, and `BudgetMonotone`.                                                                                                                                                                                                                                                                                                                                                               |
 
 [BuildDiscovery](BuildDiscovery.tla) covers workspace reuse, eviction and deferred
-discovery during a local build, test, or run. See [session checks](session-state.md#implementation-correspondence)
+discovery during a local build or test. See [session checks](session-state.md#implementation-correspondence)
 for the lock, scope and progress assumptions.
 
 ## State ownership at the boundaries

@@ -630,6 +630,15 @@ test("a scope change while away discards the retained tree", async () => {
   assert.deepEqual(lastPendingRequest(h, "refresh").args?.scope, scope);
 });
 
+test("a long-lived bazel run allows discovery and target reads", async () => {
+  const server = owned("server", WS, { cmd: "run" });
+  const h = harness(Promise.resolve(coreState({ invocations: [server] })));
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
+  assert.equal(requestCount(h, "get_target_detail"), 1);
+});
+
 test("a user build defers discovery but does not queue another start", async () => {
   const running = owned("a-run", WS);
   const h = harness(Promise.resolve(coreState({ invocations: [running] })), "workspace");
