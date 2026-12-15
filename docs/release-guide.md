@@ -29,14 +29,26 @@
 
 ## 公開後に Homebrew を更新する
 
-このリポジトリが Tap です。DMG の公開後に [Casks/zelith.rb](../Casks/zelith.rb) を更新します。
+このリポジトリが Tap です。DMG と両方の AppImage の公開後に [Casks/zelith.rb](../Casks/zelith.rb) を更新します。
 
-1. 公開したタグを指定し、DMG の名前と SHA-256 を確認します。
+1. 公開したタグを指定し、3 ファイルの名前と SHA-256 を確認します。
 
    ```sh
    gh api repos/OhataKenji/zelith/releases/tags/v0.4.0 \
-     --jq '.assets[] | select(.name | endswith(".dmg")) | [.name, .digest] | @tsv'
+     --jq '.assets[] | select(.name | endswith(".dmg") or endswith(".AppImage")) | [.name, .digest] | @tsv'
    ```
 
-2. `version` にタグから先頭の `v` を除いた値を、`sha256` に `sha256:` を除いた値を入れます。`url` のファイル名が公開した DMG と一致することを確認し、変更を `main` にマージします。
-3. [README の手順](../README.md#step-1-install)で Zelith をインストール済みの Mac で、`brew update` と `brew fetch --cask ohatakenji/zelith/zelith` を実行します。新バージョンが表示され、ハッシュの検証が通ることを確認します。
+2. `version` にタグから先頭の `v` を除いた値を入れます。`sha256` の各欄に `sha256:` を除いた値を入れます。
+
+   - macOS の `_aarch64.dmg` は `arm` に入れます。
+   - Linux の `_aarch64.AppImage` は `arm64_linux` に入れます。
+   - Linux の `_amd64.AppImage` は `x86_64_linux` に入れます。
+
+3. 変更を `main` にマージしたら、[README の手順](../README.md#step-1-install)で Zelith をインストール済みの環境で次を実行します。3 件とも新バージョンが表示され、ハッシュの検証が通ることを確認します。
+
+   ```sh
+   brew update
+   brew fetch --cask --os=macos --arch=arm ohatakenji/zelith/zelith
+   brew fetch --cask --os=linux --arch=arm ohatakenji/zelith/zelith
+   brew fetch --cask --os=linux --arch=intel ohatakenji/zelith/zelith
+   ```

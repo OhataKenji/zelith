@@ -28,7 +28,7 @@
 
 ### Step 1: Install
 
-#### Option 1: Homebrew (macOS on Apple Silicon)
+#### Option 1: Homebrew (macOS on Apple Silicon, Linux on ARM64 or AMD64)
 
 Register this repository as a [third-party tap](https://docs.brew.sh/Taps). Installing by full name [trusts only the Zelith cask](https://docs.brew.sh/Tap-Trust).
 
