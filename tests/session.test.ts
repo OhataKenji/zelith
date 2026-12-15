@@ -499,30 +499,27 @@ async function switchTo(h: ReturnType<typeof harness>, entry: WorkspaceState, st
   assert.equal(await opened, true);
 }
 
-test("returning during a build retains the tree and refreshes once after the last local exit", async () => {
+test("a busy workspace keeps its tree and leaves retry to the user", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
   const workspaces = [wsEntry(WS), wsEntry(OTHER)];
-  const a = owned("a", WS);
-  const b = owned("b", OTHER);
-  const both = coreState({ workspaces, invocations: [a, b, owned("second", WS)] });
-  h.emit("app-state", { ...both, revision: 2 });
-  await switchTo(h, wsEntry(OTHER), { ...both, revision: 3 });
-  assert.equal(h.view.snapshot, null);
-  await switchTo(h, wsEntry(WS), { ...both, revision: 4 });
+  const invocations = [owned("a", WS)];
+  await switchTo(h, wsEntry(OTHER), coreState({ workspaces, invocations, revision: 2 }));
+  await switchTo(h, wsEntry(WS), coreState({ workspaces, invocations, revision: 3 }));
   assert.equal(h.view.snapshot, SNAPSHOT);
   h.session.refresh();
   h.session.select({ kind: "target", label: "//app:first" });
-  h.emit("app-state", { ...both, revision: 5, invocations: [a, b] });
-  assert.equal(requestCount(h, "refresh"), 1);
-  assert.equal(requestCount(h, "get_target_detail"), 0);
-  h.emit("app-state", { ...both, revision: 6, invocations: [b] });
-  h.emit("app-state", { ...both, revision: 7, invocations: [] });
-  assert.equal(requestCount(h, "refresh"), 2);
-  assert.equal(lastPendingRequest(h, "refresh").args?.workspace, WS);
-  await loadSnapshot(h);
   assert.equal(h.view.snapshotLoading, false);
+  assert.match(h.view.snapshotError ?? "", /Retry/);
+  assert.match(h.view.targetDetailError ?? "", /Retry/);
+  h.emit("app-state", coreState({ workspaces, revision: 4 }));
+  assert.equal(h.view.snapshot, SNAPSHOT);
+  assert.equal(requestCount(h, "refresh"), 2);
+  assert.equal(requestCount(h, "get_target_detail"), 0);
+  h.session.refresh();
+  await loadSnapshot(h);
+  assert.equal(h.view.snapshotError, null);
   assert.equal(requestCount(h, "get_target_detail"), 1);
 });
 
@@ -625,8 +622,9 @@ test("a scope change while away discards the retained tree", async () => {
   );
   await switchTo(h, changed, coreState({ revision: 3, invocations, workspaces: [changed] }));
   assert.equal(h.view.snapshot, null);
-  assert.equal(h.view.snapshotLoading, true);
+  assert.equal(h.view.snapshotLoading, false);
   h.emit("app-state", coreState({ revision: 4, workspaces: [changed] }));
+  h.session.refresh();
   assert.deepEqual(lastPendingRequest(h, "refresh").args?.scope, scope);
 });
 
@@ -639,12 +637,13 @@ test("a long-lived bazel run allows discovery and target reads", async () => {
   assert.equal(requestCount(h, "get_target_detail"), 1);
 });
 
-test("a user build defers discovery but does not queue another start", async () => {
+test("a user build blocks discovery but does not queue another start", async () => {
   const running = owned("a-run", WS);
   const h = harness(Promise.resolve(coreState({ invocations: [running] })), "workspace");
   await initReady(h);
   assert.equal(requestCount(h, "refresh"), 0);
   assert.equal(requestCount(h, "get_workspace_info"), 0);
+  assert.match(h.view.workspaceInfoError ?? "", /Retry/);
   h.session.start("build", "//app:second");
   assert.equal(requestCount(h, "start_invocation"), 1);
   assert.deepEqual(h.view.core?.invocations, [running]);
@@ -1502,7 +1501,7 @@ test("a revisit promotes the workspace and eviction retires its pending reply", 
   assert.equal(h.view.snapshot, SNAPSHOT);
 });
 
-test("a build continues across eviction and discovery resumes on exit", async () => {
+test("a build survives eviction and the user can reload after exit", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -1517,6 +1516,8 @@ test("a build continues across eviction and discovery resumes on exit", async ()
   assert.equal(requestCount(h, "refresh"), MAX_WORKSPACES + 1);
   assert.equal(requestCount(h, "stop_invocation"), 0);
   h.emit("app-state", coreState({ revision: ++revision, workspaces }));
+  assert.equal(requestCount(h, "refresh"), MAX_WORKSPACES + 1);
+  h.session.refresh();
   assert.equal(lastPendingRequest(h, "refresh").args?.workspace, WS);
   await loadSnapshot(h);
   assert.equal(h.view.snapshot, SNAPSHOT);
@@ -3094,7 +3095,7 @@ test("History auto-selection skips query rows and picks the first build/test/run
   assert.equal(h.view.selectedInvocationId, "b-1");
 });
 
-test("finishing a build on Workspace only loads the visible page", async () => {
+test("finishing a build leaves Workspace idle until manual reload", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -3102,6 +3103,8 @@ test("finishing a build on Workspace only loads the visible page", async () => {
   h.session.select({ kind: "target", label: "//app:first" });
   h.session.showPage("workspace");
   h.emit("app-state", coreState({ revision: 3 }));
+  assert.equal(requestCount(h, "get_workspace_info"), 0);
+  h.session.loadWorkspaceInfo();
   assert.equal(requestCount(h, "get_workspace_info"), 1);
   assert.equal(requestCount(h, "get_target_detail"), 0);
   pendingRequest(h, "get_workspace_info").reply.resolve({});

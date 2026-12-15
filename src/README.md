@@ -27,13 +27,11 @@ keep their state in their views.
   history rows and diagnostics. Returning fetches them again. Use Reload
   targets after editing BUILD files. Changing scope invalidates the index
   even while away.
-- Discovery waits for known local builds and tests on that path.
+- During a local build or test, cached targets remain available. Retry
+  blocked reads manually after the command finishes. Target details load
+  only on the Targets page. Eviction leaves Bazel processes running.
   A run can outlive the lock, so discovery proceeds and may fail fast
-  while Bazel is still building the executable.
-  The last exit resumes pending work in the active workspace. Inactive
-  workspaces resume on selection. Target details wait for the Targets page.
-  Bazel info reloads are disabled during builds, tests and snapshot refreshes.
-  Eviction leaves Bazel processes running.
+  while Bazel builds the executable.
 - The target explorer builds one package tree per snapshot: the sidebar tree
   walks the nodes while `packageContents` projects a selection into the
   package table's direct targets, its `//path:all` heading and action

@@ -384,7 +384,12 @@ export function createSession(
   // Track process lifetimes by canonical path, separately from UI ownership.
   const discovery = new Map<string, Promise<void>>();
   const workspaces = new Map<string, Workspace>();
-  const deferredRefresh = {};
+  const busyMessage = "Bazel was busy. Retry after the build or test finishes.";
+
+  function reportBusy<T>(slot: Reader<T>) {
+    slot.state = { phase: "failed", value: slot.state.value, error: busyMessage };
+    publish();
+  }
 
   function trackDiscovery(path: string, operation: Promise<unknown>) {
     const idle: Promise<void> = Promise.allSettled([discovery.get(path), operation]).then(() => {
@@ -453,6 +458,7 @@ export function createSession(
     if (state.page !== "targets" || phase === "definition") return;
     const slot = target.phase;
     if (slot.state.phase !== "empty") return;
+    if (building(state.core, ws.path)) return reportBusy(slot);
     const active = () => current() && state.page === "targets";
     const flags = ws.targetFlags;
     const load = <T>(step: TargetReadStep) => {
@@ -489,7 +495,6 @@ export function createSession(
       !target ||
       state.page !== "targets" ||
       ws.targetBusy ||
-      building(state.core, ws.path) ||
       ws.refresh !== null ||
       !state.core?.bazel ||
       selection?.kind !== "target" ||
@@ -497,6 +502,8 @@ export function createSession(
       !ws.snapshot?.targets.some((item) => item.label === selection.label)
     )
       return;
+    if (!target.detail.state.value && building(state.core, ws.path))
+      return reportBusy(target.detail);
     const args = { workspace: ws.path, label: selection.label };
     const current = () =>
       !disposed && state.workspace === ws && ws.target === target && ws.refresh === null;
@@ -560,7 +567,7 @@ export function createSession(
     const entry = wsEntry(state.core, ws.path);
     if (!entry || !discoveryReady(state.core)) return;
     if (building(state.core, ws.path)) {
-      ws.refresh = deferredRefresh;
+      ws.snapshotError = busyMessage;
       publish();
       return;
     }
@@ -599,16 +606,14 @@ export function createSession(
   function reconcileWorkspaces(before: AppState | null) {
     const active = state.workspace;
     if (!active) return;
-    const ready = !discoveryReady(before) && discoveryReady(state.core);
-    const finished = building(before, active.path) && !building(state.core, active.path);
-    let resume = ready || finished;
+    let reload = !discoveryReady(before) && discoveryReady(state.core);
     for (const ws of workspaces.values()) {
       if (sameScope(wsEntry(before, ws.path), wsEntry(state.core, ws.path))) continue;
       ws.refresh = null;
       acceptSnapshot(ws, null);
-      resume ||= ws === active;
+      reload ||= ws === active;
     }
-    if (resume) resumeDiscovery(active);
+    if (reload) loadWorkspace(active);
   }
 
   function setHistorySelection(ws: Workspace, id: string | null): boolean {
@@ -795,7 +800,8 @@ export function createSession(
   function loadWorkspaceInfo() {
     const ws = state.workspace;
     if (disposed || !ws || !state.core?.bazel || !wsEntry(state.core, ws.path)) return;
-    if (workspaceInfoBusy(state.core, ws)) return;
+    if (ws.refresh || ws.info.state.phase === "loading") return;
+    if (building(state.core, ws.path)) return reportBusy(ws.info);
     const current = () => !disposed && state.workspace === ws;
     trackDiscovery(
       ws.path,
@@ -845,7 +851,7 @@ export function createSession(
     reconcileHistorySelection();
     publish();
     requestHistory();
-    resumeDiscovery(ws);
+    loadWorkspace(ws);
   }
 
   function revealInvocation(
@@ -1004,8 +1010,8 @@ export function createSession(
     return snapshot.lastWorkspace;
   }
 
-  function resumeDiscovery(ws: Workspace) {
-    if (ws.refresh === deferredRefresh || (!ws.refresh && !ws.snapshot)) refreshSnapshot();
+  function loadWorkspace(ws: Workspace) {
+    if (!ws.refresh && !ws.snapshot) refreshSnapshot();
     else loadTarget();
     if (state.page === "workspace") maybeLoadWorkspaceInfo();
   }
