@@ -100,8 +100,8 @@ export const MAX_COMPARE_BASELINES = 64;
 
 export const MAX_WORKSPACES = 4;
 
-/** Map insertion order runs from least to most recently used. */
-function remember<T>(entries: Map<string, T>, key: string, value: T, limit: number) {
+/** Mark the key as most recently used and return the evicted value, if any. */
+function setLruEntry<T>(entries: Map<string, T>, key: string, value: T, limit: number) {
   entries.delete(key);
   entries.set(key, value);
   if (entries.size <= limit) return;
@@ -824,7 +824,7 @@ export function createSession(
   function selectWorkspace(path: string) {
     if (disposed || state.workspace?.path === path) return;
     const ws = workspaces.get(path) ?? createWorkspace(path);
-    remember(workspaces, path, ws, MAX_WORKSPACES)?.modules.dispose();
+    setLruEntry(workspaces, path, ws, MAX_WORKSPACES)?.modules.dispose();
     state.workspace = ws;
     state.startFeedback = null;
     state.saved = savedReader();
@@ -904,7 +904,7 @@ export function createSession(
     }
     const key = compareKey(workspace, invocationId);
     const previous = state.compareTargets.get(key);
-    remember(state.compareTargets, key, targetId, MAX_COMPARE_BASELINES);
+    setLruEntry(state.compareTargets, key, targetId, MAX_COMPARE_BASELINES);
     if (previous !== targetId) publish();
   }
 
