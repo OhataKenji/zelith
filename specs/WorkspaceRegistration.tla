@@ -47,25 +47,22 @@ Invalid ==
     \/ (input.kind = "open" /\ input.scope = "none")
     \/ (input.kind # "open" /\ (input.path \notin Keys \/ input.root # "same"))
     \/ (input.kind = "scope" /\ input.scope \notin Scopes)
+\* One synchronous command. Disk failure may retain an older preference
+\* or corrupt the file, but cannot roll back the in-memory update.
 Apply ==
-    /\ stage = "validate" /\ ~Invalid /\ UNCHANGED input
-    /\ CASE input.kind = "open" ->
-               /\ stage' = "save" /\ \E o \in Origins : Register(input,o)
-         [] input.kind = "select" ->
-               /\ stage' = "save" /\ last' = input.path /\ UNCHANGED registry
+    /\ stage = "validate" /\ ~Invalid
+    /\ CASE input.kind = "open" -> \E o \in Origins : Register(input,o)
+         [] input.kind = "select" -> last' = input.path /\ UNCHANGED registry
          [] input.kind = "scope" ->
-               /\ stage' = IF input.path = last THEN "save" ELSE "reply"
                /\ registry' = [registry EXCEPT ![input.path].scope = input.scope]
                /\ UNCHANGED last
-    /\ UNCHANGED <<saved,revision,dto>>
+    /\ IF input.kind # "scope" \/ input.path = last
+       THEN saved' \in {saved, Unavailable("invalid"), [path |-> last', scope |-> registry'[last'].scope]}
+       ELSE UNCHANGED saved
+    /\ stage' = IF input.kind = "select" THEN "ready" ELSE "reply"
+    /\ input' = Idle /\ UNCHANGED <<revision,dto>>
 Reject == /\ stage = "validate" /\ Invalid /\ stage' = "ready" /\ input' = Idle
           /\ UNCHANGED <<saved,registry,last,revision,dto>>
-\* A write is best-effort. Select replies without a snapshot.
-Save == /\ stage = "save"
-        /\ stage' = IF input.kind = "select" THEN "ready" ELSE "reply"
-        /\ input' = IF input.kind = "select" THEN Idle ELSE input
-        /\ saved' \in {saved, Unavailable("invalid"), [path |-> last, scope |-> registry[last].scope]}
-        /\ UNCHANGED <<registry,last,revision,dto>>
 
 \* state.rs CoreState::workspace_dtos and Core::dto: groups are numbered
 \* by first distinct origin in path order; no origin yields no group.
@@ -84,31 +81,38 @@ Next == Restore \/ (\E req \in Inputs \cup InvalidOpen : Begin("open",req,"same"
         \/ (\E p \in Paths, root \in RootStatus : Begin("select",[path |-> p, scope |-> "none"],root))
         \/ (\E req \in Inputs \cup {[path |-> p, scope |-> "none"] : p \in Paths}, root \in RootStatus :
                Begin("scope",req,root))
-        \/ Apply \/ Reject \/ Save \/ Snapshot \/ (stage = "ready" /\ UNCHANGED vars)
+        \/ Apply \/ Reject \/ Snapshot \/ (stage = "ready" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars
 
 PreferredRegistered == last = "none" \/ last \in Keys
+\* Even with best-effort I/O, saving a changed preferred scope must
+\* offer a successful write. Preserving the old file alone is insufficient.
+CanPersistScope == stage = "validate" /\ ~Invalid /\ input.kind = "scope" /\ input.path = last =>
+    ENABLED (Apply /\ saved' = [path |-> last, scope |-> input.scope])
 InvalidCannotPublish == [][stage = "validate" /\ Invalid =>
     UNCHANGED <<registry,last,saved,revision,dto>>]_vars
 ChangedRootCannotPublish == [][stage = "validate" /\ input.kind \in {"select","scope"}
     /\ input.root \in {"missingMarker","redirected"} =>
     UNCHANGED <<registry,last,saved,revision,dto>>]_vars
-CanonicalUpsert == [][Apply /\ input.kind = "open" =>
+Accepted == stage = "validate" /\ ~Invalid /\ stage' # stage
+CanonicalUpsert == [][Accepted /\ input.kind = "open" =>
     /\ last' = Canon(input.path) /\ registry'[last'].scope = input.scope
     /\ \A p \in Roots \ {last'} : registry'[p] = registry[p]]_vars
-SelectOnlyPreference == [][Apply /\ input.kind = "select" =>
-    /\ last' = input.path /\ UNCHANGED <<registry,revision,dto>>]_vars
-ScopeOnlyOwnEntry == [][Apply /\ input.kind = "scope" =>
-    /\ registry' = [registry EXCEPT ![input.path].scope = input.scope]
+SelectOnlyPreference == [][Accepted /\ input.kind = "select" =>
+    /\ last' = input.path /\ stage' = "ready" /\ UNCHANGED <<registry,revision,dto>>]_vars
+ScopeOnlyOwnEntry == [][Accepted /\ input.kind = "scope" =>
+    /\ registry'[input.path].scope = input.scope
+    /\ \A p \in Roots : registry'[p].origin = registry[p].origin
+    /\ \A p \in Roots \ {input.path} : registry'[p] = registry[p]
     /\ UNCHANGED last
-    /\ (stage' = "save") = (last = input.path)]_vars
+    /\ (input.path # last => UNCHANGED saved)]_vars
 RestoreOnlySaved == [][(stage \in Startup /\ stage' = "ready") =>
     (IF stage = "restoreOK" /\ saved \in Inputs
      THEN last' = Canon(saved.path) /\ registry'[last'].scope = saved.scope
      ELSE last' = "none" /\ registry' = Empty)]_vars
-PreferenceCannotRollback == [][stage = "save" => UNCHANGED <<registry,last>>]_vars
+DataReply == [][Accepted /\ input.kind \in {"open","scope"} => stage' = "reply"]_vars
 SavedPair == [][saved' # saved /\ saved' \in Inputs =>
-    stage = "save" /\ saved'.path = last /\ saved'.scope = registry[last].scope]_vars
+    Accepted /\ saved'.path = last' /\ saved'.scope = registry'[last'].scope]_vars
 SnapshotProjection == [][dto' # dto =>
     /\ revision' = revision + 1 /\ dto'.rev = revision' /\ dto'.preferred = last
     /\ DOMAIN dto'.rows = Keys

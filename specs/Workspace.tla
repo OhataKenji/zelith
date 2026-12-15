@@ -35,13 +35,15 @@ LatestSelects == [][\A c \in calls, r \in 1..MaxRevision :
     c.kind # "scope" /\ Reply(c,r) =>
         IF live /\ c.token = latest THEN workspace' = c.path ELSE UNCHANGED workspace]_vars
 MonotoneSnapshot == [][revision' >= revision]_vars
-NoRestoreAfterPick == [][latest # "none" /\ calls' = calls => workspace' = workspace]_vars
+NoRestoreAfterPick == [][latest # "none" =>
+    /\ latest' # "none"
+    /\ (calls' = calls => UNCHANGED workspace)]_vars
 ScopeCannotPick == [][((\E t \in Requests, p \in Paths : Send(t,"scope",p)) \/
                      (\E c \in calls, r \in 1..MaxRevision :
                         c.kind = "scope" /\ Reply(c,r))) => UNCHANGED <<latest, workspace>>]_vars
 SelectHasNoSnapshot == [][(\E c \in calls, r \in 1..MaxRevision :
                           c.kind = "select" /\ Reply(c,r)) => UNCHANGED revision]_vars
-NewerScopePublishes == [][\A c \in calls, r \in 1..MaxRevision :
-    c.kind = "scope" /\ Reply(c,r) /\ live /\ r > revision => revision' = r]_vars
+NewerSnapshotPublishes == [][\A c \in calls, r \in 1..MaxRevision :
+    c.kind # "select" /\ Reply(c,r) /\ live /\ r > revision => revision' = r]_vars
 Frozen == [][~live => UNCHANGED <<revision, workspace>>]_vars
 =============================================================================

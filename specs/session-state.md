@@ -22,12 +22,33 @@ The session test “stopping a sibling build while opening Compare keeps late sa
 
 A chart-day click atomically chooses the longest visible invocation or clears the selection on an empty day. A successful launch carries a revisioned process snapshot. The session uses the newest snapshot from the reply or a push. Running immediately selects a live row or clears the selection if the process already exited. Returning to a failed saved detail through a chart click retries the read.
 
+## Scope delivery
+
+[Workspace](Workspace.tla) determines which pick may change the selection.
+[ScopeDelivery](ScopeDelivery.tla) starts with two registered workspaces.
+A switch represents an accepted pick. A successful save captures the edited
+path and queues a full snapshot. Switching can happen before delivery.
+The expected scope comes from the edit history for each path, so receiving
+the right revision with the wrong rows fails the check.
+
+The session clears targets when the active path or its scope changes.
+[TargetSnapshot](TargetSnapshot.tla) checks that retired reads stay silent,
+including A → B → A. Scope delivery models only the current read. Progress
+assumes a live session, available discovery, eventual delivery and successful
+reads. Safety also applies while replies are pending.
+
 ## Negative controls
 
 TLC 2.19 reported these violations when a single transition was changed in a temporary copy of each model.
 
 | Mutated transition                                                          | Detected by                           |
 | --------------------------------------------------------------------------- | ------------------------------------- |
+| Clear the latest pick token on rejection                                    | `Workspace.NoRestoreAfterPick`        |
+| Save to the other registered path                                           | `ScopeDelivery.CorrectScopes`         |
+| Advance the revision without replacing the rows                             | `ScopeDelivery.CorrectScopes`         |
+| Keep the previous targets on a scope change                                 | `ScopeDelivery.CurrentTargets`        |
+| Clear targets without starting discovery                                    | `ScopeDelivery.Converges`             |
+| Accept an older save reply after a newer one                                | `ScopeDelivery.NoRollback`            |
 | Keep a missing Running id pinned after its live owner disappears            | `HistorySelection.RunningSelection`   |
 | Keep a previous lookup on a chart day with no matching rows                 | `HistorySelection.ChartSelection`     |
 | Reset a compatible filter when a launch reply precedes its row              | `HistorySelection.KeepLaunchFilter`   |
