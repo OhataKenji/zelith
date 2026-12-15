@@ -79,9 +79,8 @@ SignalWithinRequest ==
 ReleaseAfterRevoke == [][Signalable \subseteq Held']_vars
 AdmissionClosed == [][exit # "open" => Held' \subseteq Held /\ (moduleBusy' => moduleBusy)]_vars
 KillOnce ==
-    [][/\ signals'.kill \cap accepted = {}
-       /\ signals'.kill \subseteq ((captured' \ captured) \cup signals'.foreground \cup
-            (IF exit = "grace" /\ exit' = "confirm" THEN Signalable ELSE {}))]_vars
+    [][signals'.kill = (((captured' \ captured) \cup signals'.foreground \cup
+            (IF exit = "grace" /\ exit' = "confirm" THEN Signalable ELSE {})) \ accepted)]_vars
 ForegroundOnEscalation == [][signals'.foreground = Grace \cap Confirming']_vars
 ReadFailurePreservesStopPhase ==
     [][~(captured' \subseteq captured) => UNCHANGED slot /\ signals'.foreground = {}]_vars

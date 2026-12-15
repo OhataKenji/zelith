@@ -50,7 +50,9 @@ NoRevokedSignal == [][process \notin Live => signalled' = {}]_vars
 ReleaseAfterRevoke == [][(process \in Live => ~(process' = "absent"))]_vars
 ForegroundOnEscalation ==
     [][("foregroundKill" \in signalled') <=> (process = "interrupt" /\ process' = "confirm")]_vars
-ReadFailurePreservesStopPhase == [][ReadFailed => UNCHANGED process /\ signalled' = {"ownedKill"}]_vars
+ReadFailurePreservesStopPhase ==
+    (process \in {"running", "interrupt"} /\ killAttempts = "zero") =>
+        ENABLED (Next /\ UNCHANGED process /\ signalled' = {"ownedKill"})
 KillOnce == killAttempts # "repeated"
 ShutdownGate == shutdown => process # "running"
 =============================================================================

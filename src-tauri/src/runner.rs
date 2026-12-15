@@ -412,40 +412,39 @@ fn observe_process(
         else {
             return Err(io::Error::other("invocation no longer owned"));
         };
-        let read_failed = match poll() {
+        let observation = match poll() {
             Ok(Observation::Exited(code)) => {
                 process.group.revoke();
                 return Ok(code);
             }
-            Ok(Observation::ReadFailed) => true,
-            Ok(Observation::Running) => false,
+            Ok(event) => event,
             Err(error) => {
-                // A failed wait can mean another reaper already consumed the
-                // child. Its former PID is no longer safe to signal.
+                // Another reaper may have consumed the child. Never signal its old PID.
                 process.group.revoke();
                 return Err(error);
             }
         };
         let now = Instant::now();
-        if matches!(process.group, ProcessGroup::Revoked { stopping: true })
-            || (!shutting_down
-                && matches!(process.group,
-                ProcessGroup::Owned { stop: StopPhase::Confirm(deadline), .. } if now >= deadline))
-        {
-            process.group.revoke();
-            return Err(io::Error::new(io::ErrorKind::TimedOut, STOP_UNCONFIRMED));
-        }
+        let timeout = || io::Error::new(io::ErrorKind::TimedOut, STOP_UNCONFIRMED);
         match process.group {
+            ProcessGroup::Revoked { stopping: true } => return Err(timeout()),
+            ProcessGroup::Owned {
+                stop: StopPhase::Confirm(deadline),
+                ..
+            } if !shutting_down && now >= deadline => {
+                process.group.revoke();
+                return Err(timeout());
+            }
             ProcessGroup::Owned {
                 stop: StopPhase::Grace(since),
                 ..
             } if !shutting_down && now >= since + grace => {
-                request_kill(process, Some(now + confirm));
+                request_kill(process, Some(now + confirm))
             }
             ProcessGroup::Owned {
                 stop: StopPhase::Idle | StopPhase::Grace(_),
                 ..
-            } if read_failed => request_kill(process, None),
+            } if matches!(observation, Observation::ReadFailed) => request_kill(process, None),
             _ => {}
         }
         drop(st);

@@ -72,7 +72,7 @@ pub struct Capture {
 
 impl Capture {
     pub fn take_read_failure(&self) -> bool {
-        self.read_failed.load(Ordering::Acquire) && self.read_failed.swap(false, Ordering::AcqRel)
+        self.read_failed.swap(false, Ordering::AcqRel)
     }
     pub fn finish(&mut self) -> io::Result<()> {
         self.done.store(true, Ordering::Release);
