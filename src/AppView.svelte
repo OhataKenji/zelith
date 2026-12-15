@@ -8,6 +8,7 @@
     HardDrives,
     MagnifyingGlass,
     Package,
+    SidebarSimple,
     TreeStructure,
   } from "phosphor-svelte";
   import { canSend } from "./lib/session";
@@ -25,6 +26,9 @@
   import { pages, type Page } from "./lib/pages";
   import { createIndex } from "./lib/search";
   import { isMacPlatform, matchAppShortcut } from "./lib/shortcuts";
+  import Button from "./lib/ui/Button.svelte";
+  import Kbd from "./lib/ui/Kbd.svelte";
+  import ResizableSidebar from "./lib/ResizableSidebar.svelte";
   import Tree from "./lib/Tree.svelte";
   import PackageView from "./lib/PackageView.svelte";
   import TargetView from "./lib/TargetView.svelte";
@@ -82,6 +86,15 @@
   const promptInitial = $derived(promptPath ?? st?.workspace ?? core?.lastWorkspace ?? "");
 
   const isMac = isMacPlatform();
+  const sidebarPage = $derived(
+    view.page === "targets" || view.page === "history" ? view.page : null,
+  );
+  const sidebarWidths = $state({ targets: 210, history: 210 });
+  const collapsed = $state({ targets: false, history: false });
+
+  function toggleSidebar() {
+    if (sidebarPage) collapsed[sidebarPage] = !collapsed[sidebarPage];
+  }
 
   const pageIcons = {
     workspace: HardDrives,
@@ -179,6 +192,12 @@
     }
   }
 
+  function toggleSidebarShortcut(event: KeyboardEvent) {
+    if (!st || !sidebarPage || surface || event.defaultPrevented) return;
+    event.preventDefault();
+    toggleSidebar();
+  }
+
   function onWindowKeydown(event: KeyboardEvent) {
     switch (matchAppShortcut(event, isMac)) {
       case "open-workspace":
@@ -189,6 +208,9 @@
         if (!st) return;
         event.preventDefault();
         openRunShortcut();
+        break;
+      case "toggle-sidebar":
+        toggleSidebarShortcut(event);
         break;
       case "palette":
         if (!canOpenPalette) return;
@@ -279,6 +301,23 @@
       <div class="app-brand">
         <img src="{import.meta.env.BASE_URL}favicon.svg" width="22" height="22" alt="Zelith" />
       </div>
+      <div class="sidebar-toggle-slot">
+        {#if st && sidebarPage && surface?.kind !== "workspace"}
+          {@const action = collapsed[sidebarPage] ? "Show sidebar" : "Hide sidebar"}
+          <Button
+            variant="ghost"
+            size="icon"
+            class="dim"
+            aria-label={action}
+            aria-controls="workspace-sidebar"
+            aria-expanded={!collapsed[sidebarPage]}
+            title={`${action} (${isMac ? "⌘B" : "Ctrl+B"})`}
+            onclick={toggleSidebar}
+          >
+            <SidebarSimple size={17} />
+          </Button>
+        {/if}
+      </div>
       <WorkspaceSwitcher
         workspace={st?.workspace ?? null}
         {opening}
@@ -297,7 +336,7 @@
       >
         <MagnifyingGlass size={15} />
         <span class="truncate grow">Search targets, invocations, commands…</span>
-        <kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
+        <Kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</Kbd>
       </button>
     {/if}
   </header>
@@ -329,137 +368,138 @@
       <nav class="stack rail" aria-label="Workspace domains">
         {#each pages as { id, label } (id)}
           {@const Icon = pageIcons[id]}
-          <button
-            type="button"
-            class="stack plain rail-btn"
-            class:active={view.page === id}
+          <Button
+            variant="ghost"
+            class="rail-btn"
+            title={label}
+            aria-label={label}
             aria-current={view.page === id ? "page" : undefined}
             onclick={() => selectPage(id)}
           >
-            <Icon size={18} />
+            <Icon size={19} />
             <span class="rail-lbl">{label}</span>
-          </button>
+          </Button>
         {/each}
       </nav>
 
-      {#if view.page === "targets"}
-        <aside class="stack sidebar">
-          <div class="split sidebar-head">
-            <button
-              type="button"
-              class="plain"
-              title="Show root package"
-              onclick={() => session.select(null)}>Targets</button
-            >
-            <button
-              type="button"
-              class="button button-ghost icon-button"
-              aria-label="Reload targets"
-              title="Reload targets"
-              onclick={session.refresh}
-              disabled={view.snapshotLoading}
-            >
-              <ArrowClockwise size={14} />
-            </button>
-          </div>
-          <div class="sidebar-body">
-            {#if view.snapshotError}
-              <Notice tone={snap ? "warning" : "error"} onaction={session.refresh}>
-                {view.snapshotError}
-              </Notice>
-            {/if}
-            {#if snap && tree}
-              <Tree root={tree.root} {selection} onselect={session.select} />
-            {:else if view.snapshotLoading}
-              <p class="dim">Loading targets…</p>
-            {:else}
-              <p class="dim">—</p>
-            {/if}
-          </div>
-        </aside>
-      {:else if view.page === "history"}
-        <aside class="stack sidebar">
-          <div class="split sidebar-head">
-            <span>Invocations</span>
-            {#if historyFilter.day}
+      {#if sidebarPage}
+        <ResizableSidebar hidden={collapsed[sidebarPage]} bind:preferred={sidebarWidths[sidebarPage]}>
+          {#if sidebarPage === "targets"}
+            <div class="split wrap sidebar-head">
               <button
                 type="button"
-                class="day-chip"
-                title="Clear date, workspace, result and target filters"
-                aria-label={`Clear Analytics day and filters for ${historyFilter.day.date}`}
-                onclick={() => session.setHistoryFilter({ ...historyFilter, day: null })}
-                >{historyFilter.day.date} ×</button
+                class="plain"
+                title="Show root package"
+                onclick={() => session.select(null)}>Targets</button
               >
-            {/if}
-          </div>
-          <div class="stack-spaced sidebar-filters">
-            {#if historyFilter.day?.workspace}
-              <div class="row tight breakable"><span class="dim">Workspace</span> {historyFilter.day.workspace}</div>
-            {/if}
-            {#if historyFilter.day?.outcome}
-              <div class="row tight breakable"><span class="dim">Result</span> {historyFilter.day.outcome}</div>
-            {/if}
-            {#if historyFilter.day?.pattern}
-              <div class="row tight breakable"><span class="dim">Target</span> {historyFilter.day.pattern}</div>
-            {/if}
-            {#if typeof historyFilter.commands === "object"}
-              <div class="row tight breakable"><span class="dim">Command</span> {historyFilter.commands.exact}</div>
-            {/if}
-            <div class="row tight">
-              <span class="dim">Cmd</span>
-              <div class="sub-switch" role="group" aria-label="Command filter">
-                <button
-                  type="button"
-                  aria-pressed={historyFilter.commands === "core"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "core" })}
-                  >build/test/run</button
-                >
-                <button
-                  type="button"
-                  aria-pressed={historyFilter.commands === "all"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "all" })}
-                  >All</button
-                >
-              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Reload targets"
+                title="Reload targets"
+                onclick={session.refresh}
+                disabled={view.snapshotLoading}
+              >
+                <ArrowClockwise size={14} />
+              </Button>
             </div>
-            <div class="row tight">
-              <span class="dim">Filter</span>
-              <div class="sub-switch" role="group" aria-label="Status filter">
-                <button
-                  type="button"
-                  aria-pressed={historyFilter.status === "all"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, status: "all" })}>All</button
-                >
-                <button
-                  type="button"
-                  aria-pressed={historyFilter.status === "failed"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, status: "failed" })}
-                  >Failed</button
-                >
-                <button
-                  type="button"
-                  aria-pressed={historyFilter.status === "running"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, status: "running" })}
-                  >Running</button
-                >
-              </div>
-            </div>
-          </div>
-          <div class="sidebar-body">
-            <ul class="list">
-              {#each filteredInvocations as row (row.record.id)}
-                {@render invocationRow(row)}
+            <div class="sidebar-body">
+              {#if view.snapshotError}
+                <Notice tone={snap ? "warning" : "error"} onaction={session.refresh}>
+                  {view.snapshotError}
+                </Notice>
+              {/if}
+              {#if snap && tree}
+                <Tree root={tree.root} {selection} onselect={session.select} />
+              {:else if view.snapshotLoading}
+                <p class="dim">Loading targets…</p>
               {:else}
-                <li class="caption empty-row">{historyEmpty}</li>
-              {/each}
-            </ul>
-            {#if view.invocationsError}
-              <Notice tone="error" onaction={session.loadInvocations}>
-                {view.invocationsError}
-              </Notice>
-            {/if}
-          </div>
-        </aside>
+                <p class="dim">—</p>
+              {/if}
+            </div>
+          {:else}
+            <div class="split wrap sidebar-head">
+              <span>Invocations</span>
+              {#if historyFilter.day}
+                <button
+                  type="button"
+                  class="day-chip"
+                  title="Clear date, workspace, result and target filters"
+                  aria-label={`Clear Analytics day and filters for ${historyFilter.day.date}`}
+                  onclick={() => session.setHistoryFilter({ ...historyFilter, day: null })}
+                  >{historyFilter.day.date} ×</button
+                >
+              {/if}
+            </div>
+            <div class="stack-spaced sidebar-filters">
+              {#if historyFilter.day?.workspace}
+                <div class="row tight breakable"><span class="dim">Workspace</span> {historyFilter.day.workspace}</div>
+              {/if}
+              {#if historyFilter.day?.outcome}
+                <div class="row tight breakable"><span class="dim">Result</span> {historyFilter.day.outcome}</div>
+              {/if}
+              {#if historyFilter.day?.pattern}
+                <div class="row tight breakable"><span class="dim">Target</span> {historyFilter.day.pattern}</div>
+              {/if}
+              {#if typeof historyFilter.commands === "object"}
+                <div class="row tight breakable"><span class="dim">Command</span> {historyFilter.commands.exact}</div>
+              {/if}
+              <div class="row tight">
+                <span class="dim">Cmd</span>
+                <div class="sub-switch" role="group" aria-label="Command filter">
+                  <button
+                    type="button"
+                    aria-pressed={historyFilter.commands === "core"}
+                    onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "core" })}
+                    >build/test/run</button
+                  >
+                  <button
+                    type="button"
+                    aria-pressed={historyFilter.commands === "all"}
+                    onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "all" })}
+                    >All</button
+                  >
+                </div>
+              </div>
+              <div class="row tight">
+                <span class="dim">Filter</span>
+                <div class="sub-switch" role="group" aria-label="Status filter">
+                  <button
+                    type="button"
+                    aria-pressed={historyFilter.status === "all"}
+                    onclick={() => session.setHistoryFilter({ ...historyFilter, status: "all" })}>All</button
+                  >
+                  <button
+                    type="button"
+                    aria-pressed={historyFilter.status === "failed"}
+                    onclick={() => session.setHistoryFilter({ ...historyFilter, status: "failed" })}
+                    >Failed</button
+                  >
+                  <button
+                    type="button"
+                    aria-pressed={historyFilter.status === "running"}
+                    onclick={() => session.setHistoryFilter({ ...historyFilter, status: "running" })}
+                    >Running</button
+                  >
+                </div>
+              </div>
+            </div>
+            <div class="sidebar-body">
+              <ul class="list">
+                {#each filteredInvocations as row (row.record.id)}
+                  {@render invocationRow(row)}
+                {:else}
+                  <li class="caption empty-row">{historyEmpty}</li>
+                {/each}
+              </ul>
+              {#if view.invocationsError}
+                <Notice tone="error" onaction={session.loadInvocations}>
+                  {view.invocationsError}
+                </Notice>
+              {/if}
+            </div>
+          {/if}
+        </ResizableSidebar>
       {/if}
 
       {#snippet pageContent()}
@@ -529,6 +569,7 @@
                 {#key pkg.pattern}
                   <PackageView
                     {pkg}
+                    onfolder={(path) => session.select({ kind: "package", path })}
                     canRun={canSend(view, pkg.pattern)}
                     onselect={selectTarget}
                     onrun={startWithZelithFlags}

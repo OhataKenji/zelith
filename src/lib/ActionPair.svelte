@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Play } from "phosphor-svelte";
+  import Button from "./ui/Button.svelte";
   import { isMacPlatform } from "./shortcuts";
   import type { BazelCommand } from "./types";
 
@@ -33,14 +35,13 @@
 <svelte:window onpointerdown={onWindowPointerDown} />
 
 <div class="action-pair">
-  <button
+  <Button
     type="button"
-    class="button button-primary"
     {disabled}
     onclick={() => onrun(primaryCmd, target)}
   >
-    {primaryLabel}
-  </button>
+    <Play size={13} weight="fill" />{primaryLabel}
+  </Button>
   <details class="dd" bind:this={menu}>
     <summary class="custom-summary button button-ghost" aria-label="More actions">⋯</summary>
     <div class="stack dd-menu">

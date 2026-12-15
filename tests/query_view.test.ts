@@ -10,19 +10,19 @@ test("QueryView blocks Execute only on Bazel availability", async (t) => {
   function output(bazelAvailable: boolean): string {
     return render(QueryView, {
       props: { targetIndex: null, workspace: "/workspace", bazelAvailable },
-    }).body;
+    }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
 
   await t.test("missing Bazel disables Execute and explains why", () => {
     const html = output(false);
-    assert.match(html, /class="button button-primary"[^>]*disabled/);
+    assert.match(html, /<button[^>]*\sdisabled[^>]*>\s*Execute/);
     assert.match(html, /Bazel is not available/);
   });
 
   await t.test("available Bazel leaves Execute enabled with no reason", () => {
     const html = output(true);
-    assert.match(html, /class="button button-primary" title="Execute query"/);
-    assert.doesNotMatch(html, /class="button button-primary"[^>]*disabled/);
+    assert.match(html, /<button[^>]*title="Execute query"[^>]*>\s*Execute/);
+    assert.doesNotMatch(html, /<button[^>]*\sdisabled[^>]*>\s*Execute/);
     assert.doesNotMatch(html, /query-busy/);
     assert.equal(html.match(/<h1[\s>]/g)?.length, 1);
     assert.match(html, /<h1[^>]*id="query-heading"[^>]*>Query editor<\/h1>/);

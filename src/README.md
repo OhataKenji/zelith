@@ -26,7 +26,8 @@ keep their state in their views.
   package table's direct targets, its `//path:all` heading and action
   pattern, and primary command — a scope note explains that Bazel may match
   unlisted targets. Selection and target reads live in the session;
-  expansion stays local to the views.
+  expansion stays local to the views. Folders with no direct targets link
+  to child folders and show their subtree counts.
   Run, Query, and the command palette share the target search index derived
   once per snapshot.
 - Target reads have two lifetimes: static detail once per selection, then one
@@ -56,3 +57,10 @@ keep their state in their views.
   feedback.
 
 See [tests](../tests) for behavior and [development](../docs/development.md) for checks.
+
+## UI components
+
+`lib/ui` contains local adaptations of [shadcn-svelte](https://github.com/huntabyte/shadcn-svelte/tree/7da90a3/docs/src/lib/registry/ui)
+under its [MIT license](../public/licenses/shadcn-svelte.txt). Tailwind scans this directory only.
+Use `styles/base.css` for shared colors and `app.css` to expose them to Tailwind.
+Inter is bundled locally for offline use.

@@ -183,27 +183,23 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
     assert.equal(h1Text(header({ id: "run-id", cmd: "build" })), "build run-id");
 
     const record: InvocationRecord = { id: "run-id", cmd: "test", pattern: "//pkg:all" };
-    const enabled = render(InvocationHeader, {
-      props: {
-        record,
-        status: invocationStatus(record, null),
-        canRerun: true,
-        onstop: () => {},
-        onrerun: () => {},
-      },
-    }).body;
-    assert.match(enabled, /<button(?![^>]*disabled)[^>]*>\s*Re-run…\s*<\/button>/);
+    function rerunHeader(canRerun: boolean): string {
+      return render(InvocationHeader, {
+        props: {
+          record,
+          status: invocationStatus(record, null),
+          canRerun,
+          onstop: () => {},
+          onrerun: () => {},
+        },
+      }).body.replace(/<!--[\s\S]*?-->/g, "");
+    }
+
+    const enabled = rerunHeader(true);
+    assert.match(enabled, /<button(?![^>]*\sdisabled=)[^>]*>\s*Re-run…\s*<\/button>/);
     assert.doesNotMatch(enabled, /Edit flags…/);
 
-    const disabled = render(InvocationHeader, {
-      props: {
-        record,
-        status: invocationStatus(record, null),
-        canRerun: false,
-        onstop: () => {},
-        onrerun: () => {},
-      },
-    }).body;
-    assert.match(disabled, /<button(?=[^>]*disabled)[^>]*>\s*Re-run…\s*<\/button>/);
+    const disabled = rerunHeader(false);
+    assert.match(disabled, /<button(?=[^>]*\sdisabled=)[^>]*>\s*Re-run…\s*<\/button>/);
   });
 });

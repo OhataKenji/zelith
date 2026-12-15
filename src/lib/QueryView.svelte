@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "./ui/Button.svelte";
   import VizWorker from "./viz-worker?worker";
   import { createGraphRenderer } from "./graph-renderer";
   import Notice from "./Notice.svelte";
@@ -446,13 +447,12 @@
           {#if runBlockReason}
             <span class="text-xs dim">{runBlockReason}</span>
           {/if}
-          <button
+          <Button
             type="button"
-            class="button button-primary"
             disabled={!canRun}
             title={runBlockReason ?? "Execute query"}
             onclick={run}
-            >{qstate.running ? "Executing…" : "Execute"}</button
+            >{qstate.running ? "Executing…" : "Execute"}</Button
           >
         </div>
       </div>
@@ -559,14 +559,14 @@
           <pre class="code-block raw-output">{stored.stdout}</pre>
         {:else if graph && "url" in graph}
           <div class="end-row">
-            <button
+            <Button
               type="button"
-              class="button"
+              variant="outline"
               onclick={() => {
                 graphZoom = 1;
                 graphDialog?.showModal();
                 graphCanvas?.focus();
-              }}>Open viewer</button
+              }}>Open viewer</Button
             >
           </div>
           <img
@@ -581,33 +581,33 @@
           >
             <div class="row query-graph-toolbar">
               <span class="grow">Graph</span>
-              <button
+              <Button
                 type="button"
-                class="button"
+                variant="outline"
                 aria-label="Zoom out"
                 disabled={graphZoom <= 0.25}
                 onclick={() => (graphZoom = Math.max(0.25, graphZoom - 0.25))}
-                >−</button
+                >−</Button
               >
-              <button
+              <Button
                 type="button"
-                class="button"
+                variant="outline"
                 title="Reset to original size"
                 onclick={() => (graphZoom = 1)}
-                >{Math.round(graphZoom * 100)}%</button
+                >{Math.round(graphZoom * 100)}%</Button
               >
-              <button
+              <Button
                 type="button"
-                class="button"
+                variant="outline"
                 aria-label="Zoom in"
                 disabled={graphZoom >= 4}
                 onclick={() => (graphZoom = Math.min(4, graphZoom + 0.25))}
-                >+</button
+                >+</Button
               >
-              <button
+              <Button
                 type="button"
-                class="button"
-                onclick={() => graphDialog?.close()}>Close</button
+                variant="outline"
+                onclick={() => graphDialog?.close()}>Close</Button
               >
             </div>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex (The scroll container needs focus for keyboard scrolling.) -->

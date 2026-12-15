@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "./ui/Button.svelte";
   import type { Snippet } from "svelte";
   import type { BazelCommand, InvocationRecord, OwnedInvocation } from "./types";
   import { rerunArgs, type InvocationStatus as Status } from "./invocation";
@@ -47,14 +48,13 @@
           </svg>
         </button>
       {:else if !execution && onrerun}
-        <button
+        <Button
           type="button"
-          class="button button-primary"
           disabled={rerunDisabled}
           onclick={() => rerun && onrerun(rerun.cmd, rerun.pattern)}
         >
           Re-run…
-        </button>
+        </Button>
       {/if}
     </div>
   </div>

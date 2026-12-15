@@ -1,42 +1,40 @@
 :root {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SFMono-Regular", "Menlo", "Liberation Mono", monospace;
 
-  /* Neutral carbon surfaces keep dense build data, not chrome, in focus. */
-  --background: #191c22;
-  --foreground: #e6ebf2;
-  --surface-chrome: #111419;
-  --surface-panel: #14181e;
-  --surface-code: #101318;
-  --hairline: #272d37;
-  --border: #333b48;
-  --muted: #242a34;
-  --muted-foreground: #9ca6b5;
-  --accent: #253246;
-  --sidebar: #1d222b;
-  --input: #788390;
+  --background: #17181b;
+  --foreground: #eeeef1;
+  --surface-chrome: #101113;
+  --surface-panel: #141518;
+  --surface-code: #111215;
+  --hairline: #28292e;
+  --border: #36373d;
+  --muted: #2b2c32;
+  --muted-foreground: #a0a1ab;
+  --accent: #213631;
+  --sidebar: #202126;
+  --input: #484951;
   --hover: #ffffff0a;
 
-  /* Cool slate-blue for selection, focus, and links; green stays semantic. */
-  --primary: #91b7f6;
-  --primary-foreground: #101a2a;
-  --primary-hover: #a8c7f8;
+  --primary: #66dfbd;
+  --primary-foreground: #072c23;
+  --primary-hover: #89ebcf;
 
   /* Semantic Status Tokens */
-  --success: #a3d69b;
-  --success-muted: #a3d69b14;
-  --destructive: #f59b9b;
-  --destructive-muted: #f59b9b14;
-  --warning: #e3b765;
+  --success: #9ad692;
+  --success-muted: #9ad69214;
+  --destructive: #ff888d;
+  --destructive-muted: #ff888d14;
+  --warning: #f0bc70;
   --warning-muted: rgba(227, 183, 101, 0.12);
   --chart-executed: #636e79;
-  --info: #83bfd1;
+  --info: #90baff;
   --info-muted: rgba(131, 191, 209, 0.12);
 
   --divider: 1px solid var(--hairline);
   --control-border: 1px solid var(--border);
   --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-lg: 10px;
 
   color-scheme: dark;
 }
@@ -49,15 +47,18 @@
 
 body {
   margin: 0;
+  letter-spacing: -0.012em;
   font: 13px/1.5 var(--font-sans);
   color: var(--foreground);
   background: var(--background);
 }
 
-:is(button, input, select, textarea) {
-  font: inherit;
-  color: inherit;
-  -webkit-tap-highlight-color: transparent;
+@layer base {
+  :is(button, input, select, textarea) {
+    font: inherit;
+    color: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 button,
@@ -65,7 +66,8 @@ summary {
   cursor: pointer;
 }
 
-button:disabled {
+button:disabled,
+input:disabled {
   cursor: default;
   opacity: 0.5;
 }

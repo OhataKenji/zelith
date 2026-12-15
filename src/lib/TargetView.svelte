@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "./ui/Button.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { CaretDown, CaretUp } from "phosphor-svelte";
   import type {
@@ -190,10 +191,10 @@
         aria-label="Build flags"
         spellcheck="false"
       />
-      <button
+      <Button
         type="submit"
-        class="button button-primary flag-apply"
-        disabled={!flagsDraft.trim()}>Apply</button
+        class="flag-apply"
+        disabled={!flagsDraft.trim()}>Apply</Button
       >
       <button
         type="button"

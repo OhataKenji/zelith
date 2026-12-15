@@ -466,7 +466,7 @@ test("Run dialog completes targets freely and explains only direct package wildc
   const field = html.match(/<input[^>]*aria-label="Target pattern"[^>]*>/)?.[0] ?? "";
   assert.match(field, /role="combobox"/);
   assert.ok(html.includes("bazel build //app/..."));
-  assert.doesNotMatch(html, /class="button button-primary"[^>]*disabled/);
+  assert.doesNotMatch(html, /<button[^>]*type="submit"[^>]*\sdisabled/);
   assert.doesNotMatch(html, /notice--warning/);
 
   const withNotice = dialog("//app/...", "Recorded flags are unavailable.");
@@ -510,6 +510,7 @@ test("PackageView lists direct package targets and hides actions for grouping fo
     return render(PackageView, {
       props: {
         pkg: packageContents(node),
+        onfolder: () => {},
         onselect: () => {},
         onrun: () => {},
         onopenflags: () => {},
@@ -559,8 +560,10 @@ test("PackageView lists direct package targets and hides actions for grouping fo
     const html = output([indexedTarget("//app/lib:deep"), indexedTarget("//app/web:ui")], "app");
     // //app:all may not name a real Bazel package, so no actions are offered.
     assert.match(html, /<h1[^>]*>\/\/app:all<\/h1>/);
-    assert.match(html, />\s*0 discovered targets\s*</);
+    assert.match(html, />1 target in tree</);
     assert.match(html, /No targets discovered directly at this path\./);
+    assert.ok(html.includes('title="//app/lib"'));
+    assert.ok(html.includes('title="//app/web"'));
     assert.doesNotMatch(html, /<tr class="selectable"/);
     assert.doesNotMatch(html, /action-pair/);
     assert.doesNotMatch(html, />Build<\/button>|>Test<\/button>/);
