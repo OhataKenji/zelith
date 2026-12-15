@@ -28,14 +28,25 @@
 
 ### Step 1: Install
 
-#### Option 1: Download a release
+#### Option 1: Homebrew (macOS on Apple Silicon, Linux on ARM64 or AMD64)
+
+Register this repository as a [third-party tap](https://docs.brew.sh/Taps). Installing by full name [trusts only the Zelith cask](https://docs.brew.sh/Tap-Trust).
+
+```sh
+brew tap ohatakenji/zelith https://github.com/OhataKenji/zelith.git
+brew install --cask ohatakenji/zelith/zelith
+```
+
+To upgrade, run `brew update` followed by `brew upgrade --cask ohatakenji/zelith/zelith`.
+
+#### Option 2: Download a release
 
 Choose a package from [GitHub Releases](https://github.com/OhataKenji/zelith/releases):
 
 - macOS (Apple Silicon): DMG
 - Linux (x86_64 or ARM64): AppImage or `.deb`
 
-#### Option 2: Build from source
+#### Option 3: Build from source
 
 Follow the [Development guide](docs/development.md#getting-started).
 

@@ -26,3 +26,32 @@
    - **macOS:** ブラウザーでダウンロードしたDMGからApplicationsへコピーし、確認ダイアログの`開く`だけで起動できること。
    - **Linux:** x86_64とARM64でAppImageと`.deb`（`sudo apt install ./ファイル名.deb`）が起動すること。
    - **全パッケージ:** Bazelの検出、ターゲット検索、ビルドとキャンセル、再起動後の履歴。
+
+## 公開後に Homebrew を更新する
+
+このリポジトリが Tap です。DMG と両方の AppImage の公開後に [Casks/zelith.rb](../Casks/zelith.rb) を更新します。
+
+1. `src-tauri/tauri.conf.json` のバージョンが公開したものと一致することを確認します。リポジトリのルートで 3 ファイルの名前と SHA-256 を取得します。
+
+   ```sh
+   version=$(jq -er '.version | strings | select(length > 0)' src-tauri/tauri.conf.json)
+   gh api "repos/OhataKenji/zelith/releases/tags/v${version}" \
+     --jq '.assets[] | select(.name | endswith(".dmg") or endswith(".AppImage")) | [.name, .digest] | @tsv'
+   ```
+
+2. `version` にタグから先頭の `v` を除いた値を入れます。`sha256` の各欄に `sha256:` を除いた値を入れます。
+
+   - macOS の `_aarch64.dmg` は `arm` に入れます。
+   - Linux の `_aarch64.AppImage` は `arm64_linux` に入れます。
+   - Linux の `_amd64.AppImage` は `x86_64_linux` に入れます。
+
+3. 変更を `main` にマージしたら、次のコマンドで 3 ファイルを取得し、バージョンとハッシュを確認します。Tap の登録と Cask の信頼設定だけで検証できます。Zelith のインストールは不要です。
+
+   ```sh
+   brew tap ohatakenji/zelith https://github.com/OhataKenji/zelith.git
+   brew trust --cask ohatakenji/zelith/zelith
+   brew update
+   brew fetch --cask --os=macos --arch=arm ohatakenji/zelith/zelith
+   brew fetch --cask --os=linux --arch=arm ohatakenji/zelith/zelith
+   brew fetch --cask --os=linux --arch=intel ohatakenji/zelith/zelith
+   ```
