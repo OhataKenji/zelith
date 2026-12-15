@@ -202,7 +202,7 @@ importers:
         version: 6.0.0
       anser:
         specifier: ^2.3.5
-        version: 2.3.6
+        version: 2.4.0
       diff-match-patch:
         specifier: 1.0.5
         version: 1.0.5
@@ -960,8 +960,8 @@ packages:
   ajv@6.15.0:
     resolution: {integrity: sha512-fgFx7Hfoq60ytK2c7DhnF8jIvzYgOMxfugjLOSMHjLIPgenqa7S7oaagATUq99mV6IYvN2tRmC0wnTYX6iPbMw==}
 
-  anser@2.3.6:
-    resolution: {integrity: sha512-isxDXhKcBDAQYCnFmpwAPr9SIRQkNOgBmJII8zBF/RxHwuYp4UE+9MY9rdboBCbZUCI6wKSThSQRmgvRNYU2tw==}
+  anser@2.4.0:
+    resolution: {integrity: sha512-DQK/fMasWCQ5xbxAHM5SJ09NPZJ7cSnUdKZFxgV64FoyTLEL0EiseINrivZq2jbAYds4NbSCIGARIogMz8ahNg==}
 
   aria-query@5.3.1:
     resolution: {integrity: sha512-Z/ZeOgVl7bcSYZ/u/rh0fOpvEpq//LZmdbkXyc7syVzjPAhfOa9ebsdTSjEBDU4vs5nC98Kfduj1uFo0qyET3g==}
@@ -2045,7 +2045,7 @@ snapshots:
       json-schema-traverse: 0.4.1
       uri-js: 4.4.1
 
-  anser@2.3.6: {}
+  anser@2.4.0: {}
 
   aria-query@5.3.1: {}
 
