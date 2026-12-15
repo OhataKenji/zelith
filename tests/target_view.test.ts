@@ -466,7 +466,7 @@ test("Run dialog completes targets freely and explains only direct package wildc
   const field = html.match(/<input[^>]*aria-label="Target pattern"[^>]*>/)?.[0] ?? "";
   assert.match(field, /role="combobox"/);
   assert.ok(html.includes("bazel build //app/..."));
-  assert.doesNotMatch(html, /<button[^>]*type="submit"[^>]*\sdisabled/);
+  assert.doesNotMatch(html, /class="button button-primary"[^>]*disabled/);
   assert.doesNotMatch(html, /notice--warning/);
 
   const withNotice = dialog("//app/...", "Recorded flags are unavailable.");

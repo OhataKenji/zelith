@@ -9,7 +9,7 @@
   }: { hidden: boolean; preferred: number; children: Snippet } = $props();
 
   const min = 180;
-  const max = $derived(Math.min(480, Math.floor((innerWidth.current ?? 1200) * 0.4)));
+  const max = $derived(Math.max(min, Math.min(480, Math.floor((innerWidth.current ?? 1200) * 0.4))));
   const width = $derived(Math.min(preferred, max));
   let offset = 0;
 
@@ -18,22 +18,11 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    switch (event.key) {
-      case "ArrowLeft":
-        resize(width - 10);
-        break;
-      case "ArrowRight":
-        resize(width + 10);
-        break;
-      case "Home":
-        resize(min);
-        break;
-      case "End":
-        resize(max);
-        break;
-      default:
-        return;
-    }
+    if (event.key === "ArrowLeft") resize(width - 10);
+    else if (event.key === "ArrowRight") resize(width + 10);
+    else if (event.key === "Home") resize(min);
+    else if (event.key === "End") resize(max);
+    else return;
     event.preventDefault();
   }
 </script>

@@ -84,14 +84,18 @@
   const promptInitial = $derived(promptPath ?? st?.workspace ?? core?.lastWorkspace ?? "");
 
   const isMac = isMacPlatform();
-  const sidebarPage = $derived(
-    view.page === "targets" || view.page === "history" ? view.page : null,
+  const sidebars = $state({
+    targets: { width: 210, hidden: false },
+    history: { width: 210, hidden: false },
+  });
+  const sidebar = $derived(
+    view.page === "targets" || view.page === "history" ? sidebars[view.page] : null,
   );
-  const sidebarWidths = $state({ targets: 210, history: 210 });
-  const collapsed = $state({ targets: false, history: false });
 
-  function toggleSidebar() {
-    if (sidebarPage) collapsed[sidebarPage] = !collapsed[sidebarPage];
+  function toggleSidebar(event: Event) {
+    if (!st || !sidebar || surface || event.defaultPrevented) return;
+    event.preventDefault();
+    sidebar.hidden = !sidebar.hidden;
   }
 
   const pageIcons = {
@@ -190,12 +194,6 @@
     }
   }
 
-  function toggleSidebarShortcut(event: KeyboardEvent) {
-    if (!st || !sidebarPage || surface || event.defaultPrevented) return;
-    event.preventDefault();
-    toggleSidebar();
-  }
-
   function onWindowKeydown(event: KeyboardEvent) {
     switch (matchAppShortcut(event, isMac)) {
       case "open-workspace":
@@ -208,7 +206,7 @@
         openRunShortcut();
         break;
       case "toggle-sidebar":
-        toggleSidebarShortcut(event);
+        toggleSidebar(event);
         break;
       case "palette":
         if (!canOpenPalette) return;
@@ -300,14 +298,14 @@
         <img src="{import.meta.env.BASE_URL}favicon.svg" width="22" height="22" alt="Zelith" />
       </div>
       <div class="sidebar-toggle-slot">
-        {#if st && sidebarPage && surface?.kind !== "workspace"}
-          {@const action = collapsed[sidebarPage] ? "Show sidebar" : "Hide sidebar"}
+        {#if st && sidebar && surface?.kind !== "workspace"}
+          {@const action = sidebar.hidden ? "Show sidebar" : "Hide sidebar"}
           <button
             type="button"
             class="button button-ghost icon-button dim"
             aria-label={action}
             aria-controls="workspace-sidebar"
-            aria-expanded={!collapsed[sidebarPage]}
+            aria-expanded={!sidebar.hidden}
             title={`${action} (${isMac ? "⌘B" : "Ctrl+B"})`}
             onclick={toggleSidebar}
           >
@@ -379,9 +377,9 @@
         {/each}
       </nav>
 
-      {#if sidebarPage}
-        <ResizableSidebar hidden={collapsed[sidebarPage]} bind:preferred={sidebarWidths[sidebarPage]}>
-          {#if sidebarPage === "targets"}
+      {#if sidebar}
+        <ResizableSidebar hidden={sidebar.hidden} bind:preferred={sidebar.width}>
+          {#if view.page === "targets"}
             <div class="split wrap sidebar-head">
               <button
                 type="button"
