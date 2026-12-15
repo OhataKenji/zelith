@@ -26,7 +26,7 @@
   <Notice tone={sectionNoticeTone(section)}>{sectionMessage(section)}</Notice>
 {/if}
 {#if log !== null}
-  <div class="log-panel">
+  <div class="stack log-panel">
     <div
       class="invocation-log"
       style={TERMINAL_TEXT_STYLE}

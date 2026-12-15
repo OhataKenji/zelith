@@ -12,7 +12,6 @@
     displayLabel,
     displayPath,
     isTestRule,
-    relations,
     shortOutputPath,
   } from "./model";
   import { tabKeydown } from "./tabs";
@@ -49,7 +48,13 @@
     ontab: (tab: TargetTab) => void;
     onapply: (flags: string) => void;
   } = $props();
-  const rel = $derived(relations(detail));
+  const empty = { labels: [], files: [], doc: null };
+  const attributes: TargetDetail["attributes"] = $derived({
+    srcs: empty,
+    data: empty,
+    deps: empty,
+    ...detail.attributes,
+  });
   const configured = $derived(
     phaseData && "configured" in phaseData ? phaseData.configured : null,
   );
@@ -62,7 +67,7 @@
     { id: "configured" as const, label: "Configured" },
     { id: "actions" as const, label: "Actions" },
   ];
-  const target = $derived(rel.target);
+  const target = $derived(detail.target);
   const primary = $derived.by((): { cmd: BazelCommand; label: string } => {
     if (isTestRule(target.ruleClass)) return { cmd: "test", label: "Test" };
     if (target.ruleClass.endsWith("_binary")) return { cmd: "run", label: "Run" };
@@ -126,7 +131,7 @@
 {#snippet files(values: string[], group: string, pkg: string)}
   <div class="chips">
     {#each expanded.has(group) ? values : values.slice(0, 16) as path (path)}
-      <span class="chip file" title={path}
+      <span class="chip" title={path}
         >{displayPath(path, pkg)}</span
       >
     {/each}
@@ -147,8 +152,8 @@
 
 {#snippet flagsBar()}
   {#if flagsDraft === null}
-    <div class="flag-bar">
-      <span class="flag-bar-value mono">
+    <div class="split flag-bar">
+      <span class="truncate mono">
         <span class="dim">Config:</span>
         {#if customFlags}
           <span class="flag-flags" title={flags}>{flags}</span>
@@ -156,7 +161,7 @@
           <span class="dim">Default</span>
         {/if}
       </span>
-      <span class="flag-bar-actions">
+      <span class="row dense no-shrink">
         <button
           type="button"
           class="button button-ghost flag-button"
@@ -175,7 +180,7 @@
       </span>
     </div>
   {:else}
-    <form class="flag-bar flag-bar-edit" onsubmit={applyFlags}>
+    <form class="split flag-bar flag-bar-edit" onsubmit={applyFlags}>
       <input
         class="input mono"
         value={flagsDraft}
@@ -202,18 +207,20 @@
   {/if}
 {/snippet}
 
-  <header class="target-head">
-    <h1>{target.label}</h1>
-    <div class="target-head-meta">
-      <span class="badge">{target.ruleClass}</span>
-      {#if target.location}
-        <span class="source-location" title={target.location.file}>
-          {location(target.location.file, target.location.line)}
-        </span>
-      {/if}
+  <header class="row wrap target-head">
+    <div class="grow">
+      <h1>{target.label}</h1>
+      <div class="row wrap target-head-meta">
+        <span class="rule-class">{target.ruleClass}</span>
+        {#if target.location}
+          <span class="source-location" title={target.location.file}>
+            {location(target.location.file, target.location.line)}
+          </span>
+        {/if}
+      </div>
     </div>
     {#if onrun && onopenflags}
-      <div class="target-head-actions">
+      <div class="push">
         <ActionPair
           primaryCmd={primary.cmd}
           primaryLabel={primary.label}
@@ -247,29 +254,35 @@
   </div>
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
     {#if tab === "definition"}
-      <h2 class="attributes-head">Attributes</h2>
-      <dl class="relations">
-        {#each rel.attributes as attribute (attribute.name)}
-          <dt>{attribute.name}</dt>
+      <h2 class="caption attributes-head">Attributes</h2>
+      <dl class="properties mono card relations">
+        {#each Object.entries(attributes) as [name, attr] (name)}
+          {@const doc = attr.doc}
+          <dt>{name}</dt>
           <dd>
-            {#if attribute.labels.length}
-              {@render labels(attribute.labels, `${attribute.name}-labels`, target.pkg)}
+            {#if attr.labels.length}
+              {@render labels(attr.labels, `${name}-labels`, target.pkg)}
             {/if}
-            {#if attribute.files.length}
-              {@render files(attribute.files, `${attribute.name}-files`, target.pkg)}
-            {/if}
-            {#if !attribute.labels.length && !attribute.files.length}
+            {#if attr.files.length}
+              {@render files(attr.files, `${name}-files`, target.pkg)}
+            {:else if !attr.labels.length}
               <span class="dim">None</span>
+            {/if}
+            {#if doc}
+              {@const first = doc.match(/^.*?(?:[.!?](?=\s+\S)|[。！？](?=\s*\S))/s)?.[0]}
+              {#if first}
+                <details class="attribute-doc dim">
+                  <summary>{first}</summary>{doc.slice(first.length)}
+                </details>
+              {:else}
+                <div class="attribute-doc dim">{doc}</div>
+              {/if}
             {/if}
           </dd>
         {/each}
         <dt>outs</dt>
         <dd>
-          {@render files(
-            [...new Set(rel.outputs.map((file) => file.path))],
-            "outs",
-            target.pkg,
-          )}
+          {@render files(detail.outputs, "outs", target.pkg)}
         </dd>
       </dl>
     {:else}
@@ -281,9 +294,9 @@
           <p class="dim">Loading configuration…</p>
         {:else}
           <section class="configured-section">
-            <h2 class="configured-head">Config</h2>
+            <h2 class="eyebrow">Config</h2>
             {#if configured.configuration}
-              <div class="configured-config mono">
+              <div class="row wrap mono configured-config">
                 <span>{configured.configuration.mnemonic}</span>
                 <span class="dim">·</span>
                 <span title={configured.configuration.checksum}
@@ -299,7 +312,7 @@
             {/if}
           </section>
           <section class="configured-section">
-            <h2 class="configured-head">
+            <h2 class="eyebrow">
               Resolved Outputs ({configured.outputs.paths.length}{configured.outputs.truncated
                 ? "+"
                 : ""})
@@ -307,10 +320,10 @@
             {#if configured.outputs.paths.length === 0}
               <p class="dim">None</p>
             {:else}
-              <div class="configured-rows">
+              <div class="stack dense">
                 {#each configured.outputs.paths as path}
-                  <div class="configured-row">
-                    <span class="configured-path mono" title={path}
+                  <div class="row text-xs">
+                    <span class="truncate dim mono" title={path}
                       >{shortOutputPath(path)}</span
                     >
                     <CopyButton text={path} label={`Copy output path ${path}`} />
@@ -320,7 +333,7 @@
             {/if}
           </section>
           <section class="configured-section">
-            <h2 class="configured-head">
+            <h2 class="eyebrow">
               Direct deps &amp; transitions ({configured.deps.length}{configured.depsTruncated
                 ? "+"
                 : ""})
@@ -328,23 +341,23 @@
             {#if configured.deps.length === 0}
               <p class="dim">None</p>
             {:else}
-              <div class="configured-rows">
+              <div class="stack dense">
                 {#each configured.deps as dep}
-                  <div class="configured-row">
+                  <div class="row text-xs">
                     {#if targets.has(dep.label)}
                       <button
                         type="button"
-                        class="link configured-dep mono"
+                        class="plain link truncate"
                         title={dep.label}
                         onclick={() => onselect(dep.label)}>{dep.label}</button
                       >
                     {:else}
-                      <span class="configured-dep configured-dep-static mono" title={dep.label}
+                      <span class="truncate dim mono" title={dep.label}
                         >{dep.label}</span
                       >
                     {/if}
                     {#if dep.transition}
-                      <span class="badge dep-transition" title={dep.transition}
+                      <span class="truncate badge dep-transition" title={dep.transition}
                         >{dep.transition}</span
                       >
                     {/if}

@@ -129,15 +129,15 @@
 <table class="compare-table" aria-label="Invocation comparison">
   <thead>
     <tr>
-      <td class="compare-item-head"></td>
-      <th scope="col" class="compare-side-head">
+      <td></td>
+      <th scope="col">
         Current invocation
         {#if leftLoading}
-          <p class="compare-status" role="status">Loading…</p>
+          <p class="label flush" role="status">Loading…</p>
         {:else if leftError}
           <p class="field-error">{leftError}</p>
         {:else if leftActive}
-          <p class="compare-status">
+          <p class="label flush">
             Comparison is available after the invocation finishes.
           </p>
         {/if}
@@ -145,12 +145,12 @@
           <Notice tone={sectionNoticeTone(left.bep)}>{sectionMessage(left.bep)}</Notice>
         {/if}
       </th>
-      <th scope="col" class="compare-side-head">
-        <form class="compare-form" onsubmit={submit}>
+      <th scope="col">
+        <form class="stack tight" onsubmit={submit}>
           <label for="compare-invocation-id">Comparison invocation</label>
           <SearchInput
             id="compare-invocation-id"
-            class="input compare-id-input"
+            class="input mono text-sm"
             index={historyCandidates.index}
             value={input}
             oninput={handleInput}
@@ -161,12 +161,12 @@
           />
         </form>
         {#if comparison.kind === "loading"}
-          <p class="compare-status" role="status">Loading…</p>
+          <p class="label flush" role="status">Loading…</p>
         {:else if comparison.kind === "failed" && comparison.error}
           <Notice tone="error">{comparison.error}</Notice>
         {/if}
         {#if rightActive}
-          <p class="compare-status">
+          <p class="label flush">
             Comparison is available after the invocation finishes.
           </p>
         {/if}
@@ -179,17 +179,15 @@
   <tbody>
     {#each rows as compareRow (compareRow.label)}
       <tr class:compare-changed={compareRow.status === "changed"}>
-        <th scope="row" class="compare-item">{compareRow.label}</th>
-        <td class="compare-value"
+        <th scope="row">{compareRow.label}</th>
+        <td
           ><code
-            >{#each compareRow.leftParts as part}{#if part.changed}<del class="compare-removed"
-                >{part.text}</del
+            >{#each compareRow.leftParts as part}{#if part.changed}<del class="negative">{part.text}</del
               >{:else}{part.text}{/if}{/each}</code
           ></td>
-        <td class="compare-value"
+        <td
           ><code
-            >{#each compareRow.rightParts as part}{#if part.changed}<ins class="compare-added"
-                >{part.text}</ins
+            >{#each compareRow.rightParts as part}{#if part.changed}<ins class="positive">{part.text}</ins
               >{:else}{part.text}{/if}{/each}</code
           ></td>
       </tr>

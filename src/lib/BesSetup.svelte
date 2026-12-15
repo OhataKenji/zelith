@@ -11,15 +11,15 @@ build --experimental_collect_system_network_usage`;
 </script>
 
 {#snippet copyBlock(text: string, label: string)}
-  <div class="query-command">
-    <pre class="query-command-pre"><code>{text}</code></pre>
+  <div class="command-preview command">
+    <pre class="code-block"><code>{text}</code></pre>
     <CopyButton {text} {label} />
   </div>
 {/snippet}
-<p class="scope-help">Add to your workspace's <code>.bazelrc</code> to record CLI invocations:</p>
+<p class="caption flush scope-help">Add to your workspace's <code>.bazelrc</code> to record CLI invocations:</p>
 {@render copyBlock(BAZELRC, "Copy .bazelrc settings")}
 {#if endpoint && endpoint !== DEFAULT_ENDPOINT}
-  <p class="scope-help">
+  <p class="caption flush scope-help">
     Temporary port: pass this flag on each Bazel command this session, not in <code>.bazelrc</code>.
   </p>
   {@render copyBlock(`--bes_backend=${endpoint}`, "Copy session option")}

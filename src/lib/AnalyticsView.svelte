@@ -151,16 +151,22 @@
 {#snippet lineSeries(
   values: Array<number | null>,
   maxVal: number,
-  lineClass: string,
-  dotClass: string,
+  color: string,
+  dashed = false,
 )}
   {#each segments(values, maxVal, step) as points}
-    <polyline class={lineClass} {points} />
+    <polyline
+      {points}
+      fill="none"
+      stroke={color}
+      stroke-width={dashed ? 1.5 : 2}
+      stroke-dasharray={dashed ? "4 3" : undefined}
+    />
   {/each}
   {#each values as value, index}
     {#if value !== null}
       <circle
-        class={dotClass}
+        fill={color}
         cx={PLOT.left + index * step + step / 2}
         cy={PLOT.baseline - (value / maxVal) * PLOT.height}
         r="2.5"
@@ -177,8 +183,9 @@
   body: Snippet,
   describedBy?: string,
 )}
-  <div class="chart-scroll" bind:clientWidth={chartWidth}>
+  <div class="scroll-x" bind:clientWidth={chartWidth}>
     <svg
+      height="240"
       viewBox="0 0 {width} 240"
       style:width="{width}px"
       role="group"
@@ -186,8 +193,8 @@
       aria-describedby={describedBy}
     >
       <title>{label}</title>
-      <line x1="50" y1="20" x2="50" y2={PLOT.baseline} />
-      <line x1="50" y1={PLOT.baseline} x2={width - 10} y2={PLOT.baseline} />
+      <line stroke="var(--border)" x1="50" y1="20" x2="50" y2={PLOT.baseline} />
+      <line stroke="var(--border)" x1="50" y1={PLOT.baseline} x2={width - 10} y2={PLOT.baseline} />
       <text x="44" y={PLOT.baseline - PLOT.height + 4} text-anchor="end">{yMax}</text>
       <text x="44" y={PLOT.baseline} text-anchor="end">{yZero}</text>
       <text x={width - 45} y="236">Date</text>
@@ -220,8 +227,8 @@
   </div>
 {/snippet}
 
-<section class="analytics">
-  <header class="view-head">
+<section class="scroll">
+  <header class="split view-head">
     <h1 class="view-title">Analytics</h1>
     <button
       type="button"
@@ -234,10 +241,10 @@
       <ArrowClockwise size={14} aria-hidden="true" />
     </button>
   </header>
-  <div class="filters">
-    <div class="date-filters">
+  <div class="row wrap caption filters">
+    <div class="wrap row">
       <label
-        >Start date <input
+        >Start date <input class="field"
           type="date"
           aria-label="Start date"
           aria-invalid={!!dateError}
@@ -247,7 +254,7 @@
         /></label
       >
       <label
-        >End date <input
+        >End date <input class="field"
           type="date"
           aria-label="End date"
           aria-invalid={!!dateError}
@@ -257,13 +264,13 @@
         /></label
       >
       {#if dateError}
-        <p id="analytics-date-error" class="error date-error" role="alert">
+        <p id="analytics-date-error" class="error flush date-error" role="alert">
           {dateError}
         </p>
       {/if}
     </div>
     <label
-      >Workspace <select
+      >Workspace <select class="field"
         aria-label="Workspace path"
         value={view.filter.workspaceId ?? ""}
         onchange={(e) =>
@@ -275,7 +282,7 @@
       </select></label
     >
     <label
-      >Command <input
+      >Command <input class="field"
         type="text"
         list="analytics-commands"
         aria-label="Command"
@@ -294,7 +301,7 @@
       </datalist></label
     >
     <label
-      >Result <select
+      >Result <select class="field"
         aria-label="Result"
         value={view.filter.outcome ?? ""}
         onchange={(e) =>
@@ -308,7 +315,7 @@
       </select></label
     >
     <label
-      >Target patterns <input
+      >Target patterns <input class="field"
         type="text"
         aria-label="Target patterns"
         placeholder="//app:server"
@@ -323,11 +330,11 @@
       Unable to load analytics: {view.error}
     </Notice>{/if}
   {#if data}
-    <section>
+    <section class="card">
       <h2>Invocations</h2>
       <p class="dim">{data.filter.start} to {data.filter.end} · Invocations without a recorded start time are excluded.</p>
-      <label class="breakdown"
-        >Breakdown <select bind:value={breakdown} aria-label="Breakdown"
+      <label class="row tight caption breakdown"
+        >Breakdown <select class="field" bind:value={breakdown} aria-label="Breakdown"
           ><option value="result">Result</option><option value="workspace">Workspace</option></select
         ></label
       >
@@ -356,18 +363,19 @@
         {/each}
       {/snippet}
       {@render chartSvg("Invocations per day", max, "0", "count", countChart, "analytics-daily-counts")}
-      <p class="legend">
+      <p class="label wrap legend">
         {#each series as item}
           <span><i class="sw" style:background={item.color}></i>{item.label}</span>
         {/each}
       </p>
     </section>
-    <section>
+    <section class="card">
       <h2>Total duration</h2>
       <p class="dim">Total duration per day</p>
       {#snippet totalChart()}
         {#each data.days as day, index}
           <rect
+            fill="var(--primary)"
             x={PLOT.left + index * step}
             y={PLOT.baseline - (day.totalMs / maxTotal) * PLOT.height}
             width={Math.max(1, step - 3)}
@@ -377,56 +385,54 @@
       {/snippet}
       {@render chartSvg("Total duration per day", fmtMs(maxTotal), "0", "total", totalChart)}
     </section>
-    <section>
+    <section class="card">
       <h2>Duration</h2>
       <p class="dim">Per-day invocation duration percentiles</p>
       {#snippet durationChart()}
         {@render lineSeries(
           data.days.map((d) => (d.timed ? d.p95Ms : null)),
           maxP95,
-          "line-p95",
-          "dot-p95",
+          "var(--warning)",
+          true,
         )}
         {@render lineSeries(
           data.days.map((d) => (d.timed ? d.p50Ms : null)),
           maxP95,
-          "line-p50",
-          "dot-p50",
+          "var(--success)",
         )}
       {/snippet}
       {@render chartSvg("Per-day invocation duration percentiles", fmtMs(maxP95), "0", "duration", durationChart)}
-      <p class="legend">
-        <span><i class="sw sw-p50"></i>p50</span>
-        <span><i class="sw sw-p95"></i>p95</span>
+      <p class="label wrap legend">
+        <span><i class="sw" style:background="var(--success)"></i>p50</span>
+        <span><i class="sw" style:background="var(--warning)"></i>p95</span>
       </p>
     </section>
     {#if hasPhaseData}
-      <section>
+      <section class="card">
         <h2>Phase duration</h2>
         <p class="dim">Average analysis and execution phase time (independent averages)</p>
         {#snippet phaseChart()}
           {@render lineSeries(
             data.days.map((d) => (d.executionMs > 0 ? d.executionMs : null)),
             maxPhase,
-            "line-execution",
-            "dot-execution",
+            "var(--primary)",
           )}
           {@render lineSeries(
             data.days.map((d) => (d.analysisMs > 0 ? d.analysisMs : null)),
             maxPhase,
-            "line-analysis",
-            "dot-analysis",
+            "var(--warning)",
+            true,
           )}
         {/snippet}
         {@render chartSvg("Phase duration per day", fmtMs(maxPhase), "0", "phase", phaseChart)}
-        <p class="legend">
-          <span><i class="sw sw-analysis"></i>Analysis</span>
-          <span><i class="sw sw-execution"></i>Execution</span>
+        <p class="label wrap legend">
+          <span><i class="sw" style:background="var(--warning)"></i>Analysis</span>
+          <span><i class="sw" style:background="var(--primary)"></i>Execution</span>
         </p>
       </section>
     {/if}
     {#if hasSpawnData}
-      <section>
+      <section class="card">
         <h2>Spawn cache</h2>
         <p class="dim">Daily cached vs executed spawns</p>
         {#snippet cacheChart()}
@@ -435,7 +441,7 @@
             {@const execH = (Math.max(0, day.spawnTotal - day.spawnCacheHits) / maxSpawns) * PLOT.height}
             {#if cachedH > 0}
               <rect
-                class="bar-cached"
+                fill="var(--success)"
                 x={PLOT.left + index * step}
                 y={PLOT.baseline - cachedH}
                 width={Math.max(1, step - 3)}
@@ -444,7 +450,7 @@
             {/if}
             {#if execH > 0}
               <rect
-                class="bar-executed"
+                fill="var(--chart-executed)"
                 x={PLOT.left + index * step}
                 y={PLOT.baseline - cachedH - execH}
                 width={Math.max(1, step - 3)}
@@ -454,18 +460,18 @@
           {/each}
         {/snippet}
         {@render chartSvg("Spawn cache per day", compactCount.format(maxSpawns), "0", "cache", cacheChart)}
-        <p class="legend">
-          <span><i class="sw sw-cached"></i>Cached</span>
-          <span><i class="sw sw-executed"></i>Executed</span>
+        <p class="label wrap legend">
+          <span><i class="sw" style:background="var(--success)"></i>Cached</span>
+          <span><i class="sw" style:background="var(--chart-executed)"></i>Executed</span>
         </p>
       </section>
     {/if}
     {#if data.patterns.length}
-      <section>
+      <section class="card">
         <h2>Target patterns</h2>
         <p class="dim">Complete pattern lists by total duration</p>
-        <div class="table-scroll">
-        <table class="patterns">
+        <div class="scroll-x">
+        <table class="lens-table patterns">
           <thead
             ><tr
               ><th>Target patterns</th><th>Invocations</th><th>Total</th><th>p50</th><th
@@ -479,7 +485,7 @@
                 <td
                   ><button
                     type="button"
-                    class="target-link"
+                    class="plain mono target-link"
                     onclick={() =>
                       filter({
                         pattern:
@@ -502,79 +508,35 @@
 </section>
 
 <style>
-
-  .analytics {
-    min-width: 0;
-    overflow: auto;
+  .card {
+    padding: 16px 18px;
+    margin-top: 14px;
   }
 
-  .analytics > section {
-    padding: 24px 0 0;
-    margin-top: 24px;
+  .card h2 {
+    font-size: 13.5px;
+    letter-spacing: -0.01em;
   }
 
-  .analytics > section h2 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-  }
-
-  .filters input,
-  .filters select,
-  .breakdown select {
-    height: 32px;
-    background: var(--muted);
-    border: 1px solid var(--border);
-    padding: 0 8px;
-    border-radius: 8px;
-    color: var(--foreground);
-    font: inherit;
+  .card > p.dim {
+    margin: 3px 0 10px;
+    font-size: 12px;
   }
 
   .breakdown {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-    margin-top: 10px;
-    font-size: 12px;
-    color: var(--muted-foreground);
+    margin-top: 8px;
   }
 
   .filters {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  .date-filters {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
+    gap: 10px 14px;
   }
 
   .date-error {
     flex-basis: 100%;
-    margin: 0;
-  }
-
-  .filters label {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-  }
-
-  .chart-scroll {
-    overflow-x: auto;
   }
 
   svg {
-    height: 240px;
     display: block;
-  }
-
-  svg line {
-    stroke: var(--border);
   }
 
   svg text {
@@ -582,104 +544,51 @@
     font-size: 11px;
   }
 
-  rect {
-    fill: var(--chart-bar, #0891b2);
-  }
-
   .legend {
     display: flex;
-    flex-wrap: wrap;
     gap: 6px 14px;
     margin: 6px 0 0;
-    font-size: 11px;
-    color: var(--muted-foreground);
   }
 
+  .filters label,
   .legend span {
-    display: inline-flex;
+    overflow-wrap: anywhere;
+    display: flex;
     gap: 4px;
     align-items: center;
-    overflow-wrap: anywhere;
   }
 
   .sw {
-    display: inline-block;
     width: 8px;
     height: 8px;
     border-radius: 2px;
   }
 
-  .line-p50 {
-    fill: none;
-    stroke: var(--success);
-    stroke-width: 2;
-  }
-
-  .line-p95 {
-    fill: none;
-    stroke: var(--warning);
-    stroke-width: 1.5;
-    stroke-dasharray: 4 3;
-  }
-
-  .dot-p50 {
-    fill: var(--success);
-  }
-
-  .dot-p95 {
-    fill: var(--warning);
-  }
-
-  .sw-p50 {
-    background: var(--success);
-  }
-
-  .sw-p95 {
-    background: var(--warning);
-  }
-
-  .table-scroll {
-    overflow-x: auto;
-  }
-
   .patterns {
-    width: 100%;
+    font-size: 12px;
     min-width: 560px;
-    margin-top: 10px;
-    border-collapse: collapse;
+    margin-top: 8px;
   }
 
-  .patterns th,
-  .patterns td {
-    padding: 4px 8px;
-    font-size: 12px;
+  .patterns :is(th, td) {
+    padding: 7px 10px;
     text-align: right;
   }
 
-  .patterns th:first-child,
-  .patterns td:first-child {
+  .patterns tr > :first-child {
     text-align: left;
   }
 
   .patterns thead th {
-    color: var(--muted-foreground);
-    font-weight: 500;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--control-border);
   }
 
-  .patterns tr.active td {
+  .patterns tbody tr:hover {
+    background: var(--hover);
+  }
+
+  .patterns tr.active {
     background: var(--accent);
-  }
-
-  .target-link {
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
-    font-family: var(--mono);
-    color: inherit;
-    cursor: pointer;
-    text-align: left;
   }
 
   .target-link:hover {
@@ -697,53 +606,8 @@
 
   .day-hit:focus-visible {
     fill: color-mix(in srgb, var(--primary) 12%, transparent);
-    stroke: var(--ring);
+    stroke: var(--primary);
     stroke-width: 1.5;
     outline: none;
-  }
-
-  .line-analysis {
-    fill: none;
-    stroke: var(--warning);
-    stroke-width: 1.5;
-    stroke-dasharray: 4 3;
-  }
-
-  .line-execution {
-    fill: none;
-    stroke: var(--chart-bar, #0891b2);
-    stroke-width: 2;
-  }
-
-  .dot-analysis {
-    fill: var(--warning);
-  }
-
-  .dot-execution {
-    fill: var(--chart-bar, #0891b2);
-  }
-
-  .sw-analysis {
-    background: var(--warning);
-  }
-
-  .sw-execution {
-    background: var(--chart-bar, #0891b2);
-  }
-
-  .bar-cached {
-    fill: var(--success);
-  }
-
-  .bar-executed {
-    fill: var(--input);
-  }
-
-  .sw-cached {
-    background: var(--success);
-  }
-
-  .sw-executed {
-    background: var(--input);
   }
 </style>

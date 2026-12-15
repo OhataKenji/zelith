@@ -37,6 +37,10 @@ jobs:
             build:
               - '**'
               - '!docs/**'
+              - '!tests/**'
+              - '!tsconfig.tests.json'
+              - '!.oxfmtrc.json'
+              - '!.oxlintrc.json'
               - '!.vscode/**'
               - '!.github/pull_request_template.md'
               - '!.github/workflows/ci.yml'

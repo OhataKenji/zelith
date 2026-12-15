@@ -10,8 +10,6 @@ import type {
   AppState,
   Bep,
   ConfiguredDep,
-  Edge,
-  FileEntry,
   InvocationRecord,
   ModulesSnapshot,
   OwnedInvocation,
@@ -49,8 +47,8 @@ interface CapturedInvocation {
 interface WorkspaceCapture {
   info: WorkspaceInfo;
   targets: Target[];
-  edges: Edge[];
-  files: FileEntry[];
+  edges: { from: string; to: string; attr: string }[];
+  files: { owner: string; path: string; role: string }[];
   modules: ModulesSnapshot;
   actions: TargetAction[];
   outputs: Record<string, string[]>;
@@ -494,12 +492,22 @@ export function installPreview() {
       const label = String(payload?.label);
       const selected = capture.targets.find((item) => item.label === label);
       if (!selected) throw new Error("Target not found");
-      return structuredClone({
-        target: selected,
-        edges: capture.edges.filter((edge) => edge.from === label || edge.to === label),
-        files: capture.files.filter((file) => file.owner === label),
-        status: "ok",
-      });
+      const attributes: TargetDetail["attributes"] = Object.create(null);
+      const row = (name: string) => (attributes[name] ??= { labels: [], files: [], doc: null });
+      for (const { attr, to } of capture.edges.filter((edge) => edge.from === label)) {
+        row(attr).labels.push(to);
+      }
+      const outputs: string[] = [];
+      for (const { role, path } of capture.files.filter((file) => file.owner === label)) {
+        if (role === "out") outputs.push(path);
+        else row(role).files.push(path);
+      }
+      if (selected.ruleClass === "py_library") {
+        row("srcs").doc = "Python source files that make up this library.";
+        row("data").doc = "Files available to the library at runtime.";
+        row("deps").doc = "Libraries imported by these Python sources.";
+      }
+      return { target: structuredClone(selected), attributes, outputs, status: "ok" };
     },
     read_target: (payload) => {
       wsEntry(payload?.workspace);

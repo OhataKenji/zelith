@@ -146,7 +146,7 @@ function offWindowRecord(id = OFF_WINDOW_ID): InvocationRecord {
 function targetDetail(label: string): TargetDetail {
   const target = SNAPSHOT.targets.find((item) => item.label === label);
   assert.ok(target);
-  return { target, edges: [], files: [], status: "ok" };
+  return { target, attributes: {}, outputs: [], status: "ok" };
 }
 
 const CONFIGURED: ConfiguredTarget = {
@@ -1331,12 +1331,7 @@ test("scope change invalidates stale target results and readers name the workspa
   // Late replies cannot publish: neither the old-scope refresh nor the old
   // detail may replace the new snapshot or restart the old target chain.
   oldScopeRefresh.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  detail.reply.resolve({
-    target: SNAPSHOT.targets[0],
-    edges: [],
-    files: [],
-    status: "ok",
-  } satisfies TargetDetail);
+  detail.reply.resolve(targetDetail(SNAPSHOT.targets[0].label));
   await settle();
   assert.equal(h.view.snapshot?.meta.fetchedAt, 2);
   assert.equal(h.view.snapshot?.targets.length, 0);
@@ -1776,8 +1771,11 @@ test("rapid target selection queues the newest target without concurrent detail 
   await settle();
   // The newest selection waits; no second detail call runs concurrently.
   assert.equal(requestCount(h, "get_target_detail"), 1);
-  first.reply.resolve(targetDetail("//app:first"));
+  const stale = targetDetail("//app:first");
+  stale.attributes.srcs = { files: [], labels: [], doc: "Stale docs" };
+  first.reply.resolve(stale);
   await settle();
+  assert.equal(h.view.targetDetail, null);
   // The stale detail never launches phase reads for the old context.
   assert.equal(phaseRequests(h, "configured").length, 0);
   assert.equal(phaseRequests(h, "actions").length, 0);
@@ -1789,7 +1787,8 @@ test("rapid target selection queues the newest target without concurrent detail 
   // configured/actions read runs until its tab activates.
   assert.equal(phaseRequests(h, "configured").length, 0);
   assert.equal(phaseRequests(h, "actions").length, 0);
-  assert.equal(h.view.targetDetail?.target.label, "//app:first");
+  assert.deepEqual(h.view.targetDetail, targetDetail("//app:first"));
+  assert.equal(requestCount(h, "get_target_detail"), 2);
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
 });
 

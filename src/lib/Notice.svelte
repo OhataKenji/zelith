@@ -29,6 +29,6 @@
         : undefined
     : undefined}
 >
-  <div class="notice-body">{@render children()}</div>
+  <div class="grow notice-body">{@render children()}</div>
   {#if onaction}<button type="button" class="button" onclick={onaction}>{actionLabel}</button>{/if}
 </div>

@@ -90,11 +90,13 @@ The build and browser preview also manage asynchronous work:
 
 The Vite middleware serves immutable fixture traces. The static design mock renders its initial datasets. The hosted CI job graph, platform matrix and release-draft dependencies are explicit in `.github/workflows/`. GitHub scheduling, Bazel, SQLite, the OS and the embedded Perfetto application are external state owners. Their observable success, failure and delayed replies enter the relevant component models as inputs.
 
+[ReleaseDraft](ReleaseDraft.tla) follows one workflow run and its draft ID. The three jobs may upload the five assets in any order, fail after partial upload, and retry. Publication is the maintainer action in the release guide after all three jobs pass. The macOS check represents a successful stapler and Gatekeeper assessment of the bundled app. A published release must contain every package and have passed that check. TLC explored all 6,806 reachable states of this configuration. GitHub API behavior, Apple services and publication outside the guide are external.
+
 ## What a successful run means
 
-TLC 2.19 (tools v1.7.4) exhausted all 52 configurations. The sum of the distinct-state counts across these separate searches was 164,420. Each queue ended empty.
+TLC 2.19 (tools v1.7.4) exhausted the 54 configurations excluding ReleaseDraft. The sum of the distinct-state counts across these separate searches was 164,861. Each queue ended empty.
 
-The [session checks](session-state.md#negative-controls) exercise ten broken transitions. For example, retaining a finished row under Running violates `RunningSelection`. The real selection function also runs against 3,888 combinations of rows, filters, current selection and pin policy. The [native inventory](native-state.md) describes seven additional protocols checked with individual mutations. Marking an asset complete without publishing verified bytes also fails `AssetFetch.Verified`.
+The [session checks](session-state.md#negative-controls) exercise eleven broken transitions. For example, retaining a finished row under Running violates `RunningSelection`. The real selection function also runs against 3,888 combinations of rows, filters, current selection and pin policy. The [native inventory](native-state.md) describes seven additional protocols checked with individual mutations. Marking an asset complete without publishing verified bytes also fails `AssetFetch.Verified`.
 
 Earlier checks on the original models used seven single-transition mutations:
 lost history follow-up (`ServeQueued`), gap ACK (`AckSeen`), stale graph

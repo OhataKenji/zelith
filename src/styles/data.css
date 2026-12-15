@@ -1,0 +1,114 @@
+.properties {
+  display: grid;
+  margin: 0;
+  font-size: 12px;
+}
+
+.properties > * {
+  overflow-wrap: anywhere;
+  border-bottom: var(--divider);
+}
+
+.properties dt {
+  color: var(--muted-foreground);
+}
+
+.properties dd {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  margin: 0;
+}
+
+.code-block {
+  display: block;
+  margin: 0;
+  padding: 10px 14px;
+  border: var(--divider);
+  border-radius: var(--radius-md);
+  background: var(--surface-code);
+  font: 12px/1.6 var(--mono);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.command-preview {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.command-preview > .icon-button {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
+
+.command-preview .code-block,
+.raw-output {
+  padding-right: 44px;
+}
+
+.raw-output {
+  white-space: pre;
+}
+
+.command {
+  margin-top: 6px;
+}
+
+.code-box {
+  padding-inline: 12px;
+  font-size: 11.5px;
+  word-break: break-all;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+:where(th, td) {
+  border-bottom: var(--divider);
+}
+
+.lens-table th {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  text-align: left;
+  padding: 8px 12px;
+}
+
+.lens-table {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lens-table td {
+  padding: 9px 12px;
+}
+
+.table-link {
+  color: var(--foreground);
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.table-link:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.table-link:focus-visible {
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+.list li {
+  display: flex;
+  gap: 8px;
+  padding: 3px 0;
+}

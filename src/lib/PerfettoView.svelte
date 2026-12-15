@@ -20,7 +20,7 @@
   });
 </script>
 
-<div class="perfetto-view">
+<div class="pane">
   {#await viewer}
     <p class="panel-empty" role="status">Loading timing viewer…</p>
   {:then url}
@@ -33,24 +33,9 @@
 </div>
 
 <style>
-  .perfetto-view {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
-  }
-  .perfetto-notice {
-    padding: 16px 24px;
-  }
-  @media (max-width: 800px) {
-    .perfetto-notice {
-      padding: 16px;
-    }
-  }
   iframe {
     flex: 1;
     width: 100%;
-    height: 100%;
     border: 0;
     min-height: 0;
   }

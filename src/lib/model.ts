@@ -1,4 +1,4 @@
-import type { FileEntry, Target, TargetDetail } from "./types";
+import type { Target } from "./types";
 
 /** Splits a Bazel label into package and target name. */
 export function splitLabel(label: string): { pkg: string; name: string } {
@@ -122,50 +122,4 @@ export function ancestorsOf(pkg: string): string[] {
     ancestors.push(parts.slice(0, index + 1).join("/"));
   }
   return ancestors;
-}
-
-// ---------------------------------------------------------------------------
-// Selected target attributes and outputs
-
-/** Direct attributes and outputs for a target. */
-export interface Relations {
-  target: Target;
-  attributes: Array<{ name: string; labels: string[]; files: string[] }>;
-  outputs: FileEntry[];
-}
-
-/** Returns direct relationships from the selected target's detail. */
-export function relations(detail: TargetDetail): Relations {
-  const { target } = detail;
-  const label = target.label;
-  const attributes = new Map<string, { labels: Set<string>; files: Set<string> }>();
-  function attribute(name: string) {
-    let value = attributes.get(name);
-    if (!value) {
-      value = { labels: new Set(), files: new Set() };
-      attributes.set(name, value);
-    }
-    return value;
-  }
-  for (const name of ["srcs", "data", "deps"]) attribute(name);
-  for (const e of detail.edges) {
-    if (e.from === label) {
-      attribute(e.attr).labels.add(e.to);
-    }
-  }
-  for (const file of detail.files) {
-    if (file.owner === label && file.role !== "out") {
-      attribute(file.role).files.add(file.path);
-    }
-  }
-
-  return {
-    target,
-    attributes: [...attributes].map(([name, value]) => ({
-      name,
-      labels: [...value.labels].sort(),
-      files: [...value.files].sort(),
-    })),
-    outputs: detail.files.filter((f) => f.owner === label && f.role === "out"),
-  };
 }

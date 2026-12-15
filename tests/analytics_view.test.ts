@@ -50,7 +50,7 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
     await t.test("omits the day-click hint and uses an icon refresh button in the header", () => {
       const html = output();
       assert.doesNotMatch(html, /Click any day to inspect/);
-      const header = tag(html, /<header[^>]*class="view-head\b[^"]*"[\s\S]*?<\/header>/);
+      const header = tag(html, /<header\b[\s\S]*?<\/header>/);
       const refresh = tag(header, /<button[^>]*aria-label="Refresh analytics"[\s\S]*?<\/button>/);
       assert.match(refresh, /title="Refresh analytics"/);
       assert.match(refresh, /<svg\b/);
