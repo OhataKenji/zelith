@@ -9,6 +9,7 @@ import {
   defaultNodeFor,
   emptyQueryState,
   EXAMPLES,
+  highlightQuery,
   KIND_GROUPS,
   attrCandidates,
   kindCandidates,
@@ -32,6 +33,31 @@ import {
   type QueryState,
 } from "../src/lib/query.ts";
 import type { Target } from "../src/lib/types.ts";
+
+test("Code highlights calls, labels, set operations and literals without changing input", () => {
+  const text = 'deps (//app:my-lib, 2) union kind("cc_.*", @@repo+ext//pkg:deps)';
+  const parts = highlightQuery(text);
+  assert.equal(parts.map((part) => part.text).join(""), text);
+  assert.deepEqual(
+    parts.filter((part) => part.color !== "plain"),
+    [
+      { color: "function", text: "deps" },
+      { color: "target", text: "//app:my-lib" },
+      { color: "number", text: "2" },
+      { color: "operator", text: "union" },
+      { color: "function", text: "kind" },
+      { color: "string", text: '"cc_.*"' },
+      { color: "target", text: "@@repo+ext//pkg:deps" },
+    ],
+  );
+});
+
+test("Code keeps incomplete queries visible while typing", () => {
+  const text = "let x = //app:日本語 in\n\t$x + kind('cc_.*\n";
+  const parts = highlightQuery(text);
+  assert.equal(parts.map((part) => part.text).join(""), text);
+  assert.deepEqual(parts.at(-1), { color: "string", text: "'cc_.*\n" });
+});
 
 const validate = (expr: Expr) => validateForKind(expr, "query");
 

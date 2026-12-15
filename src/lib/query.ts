@@ -431,6 +431,36 @@ export function queryInputs(
 type QueryInputs = ReturnType<typeof queryInputs>;
 export type QueryRequest = QueryInputs & { workspace: string };
 
+const HIGHLIGHT_TOKENS = new RegExp(
+  [
+    /"[^"]*"?/, // Double-quoted strings, including unfinished ones.
+    /'[^']*'?/, // Single-quoted strings, including unfinished ones.
+    /[\s(),]+/, // Whitespace, parentheses and commas.
+    /[+^-]/, // Set operators at the start of a token.
+    /@@[^\s(),^'"]*/, // Canonical labels can contain "+".
+    /[^\s(),^+'"]+/, // Other words can contain "-" as in "//app:my-lib".
+  ]
+    .map((pattern) => pattern.source)
+    .join("|"),
+  "g",
+);
+
+export function highlightQuery(text: string) {
+  return Array.from(text.matchAll(HIGHLIGHT_TOKENS), (match) => ({
+    text: match[0],
+    color: queryColor(match[0], text.slice(match.index + match[0].length)),
+  }));
+}
+
+function queryColor(token: string, rest: string) {
+  if (/^[\s(),]/.test(token)) return "plain";
+  if (/^['"]/.test(token)) return "string";
+  if (KEYWORDS.has(token) || /^[+^-]$/.test(token)) return "operator";
+  if (/^\d+$/.test(token)) return "number";
+  if (Object.hasOwn(FUNCTIONS, token) && /^\s*\(/.test(rest)) return "function";
+  return "target";
+}
+
 interface Token {
   type: string;
   value: string;
