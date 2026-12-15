@@ -15,6 +15,7 @@
     shortOutputPath,
   } from "./model";
   import { isExternalTarget } from "./target";
+  import { attributeDoc, type DocNode } from "./attribute-doc";
   import { tabKeydown } from "./tabs";
   import ActionPair from "./ActionPair.svelte";
   import ActionsSection from "./TargetActions.svelte";
@@ -104,6 +105,18 @@
     }
   }
 </script>
+
+{#snippet documentation(nodes: DocNode[])}
+  {#each nodes as node}
+    {#if typeof node === "string"}
+      {node}
+    {:else if node.tag === "br"}
+      <br />
+    {:else}
+      <svelte:element this={node.tag}>{@render documentation(node.children)}</svelte:element>
+    {/if}
+  {/each}
+{/snippet}
 
 {#snippet labels(values: string[], id: string, pkg: string)}
   <div class="chips">
@@ -257,9 +270,9 @@
       <h2 class="caption attributes-head">Attributes</h2>
       <dl class="properties mono card relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
-          {@const doc = attr.doc}
+          {@const doc = attr.doc ? attributeDoc(attr.doc) : []}
           {@const docId = `attribute-doc-${name}`}
-          <dt>{name}{#if doc}
+          <dt>{name}{#if doc.length}
               <button
                 type="button"
                 class="button button-ghost attribute-help"
@@ -280,8 +293,8 @@
             {:else if !attr.labels.length}
               <span class="dim">None</span>
             {/if}
-            {#if doc}
-              <div id={docId} class="attribute-doc dim" hidden={!expanded.has(docId)}>{doc}</div>
+            {#if doc.length}
+              <div id={docId} class="attribute-doc dim" hidden={!expanded.has(docId)}>{@render documentation(doc)}</div>
             {/if}
           </dd>
         {/each}

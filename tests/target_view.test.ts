@@ -1,3 +1,4 @@
+import { attributeDoc } from "../src/lib/attribute-doc.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type {
@@ -177,7 +178,7 @@ test("TargetView renders target details", async (t) => {
     assert.ok(withOuts.includes("libparser.jar"));
   });
 
-  await t.test("Definition links each help button to its collapsed plain text", () => {
+  await t.test("Definition links each help button to its collapsed documentation", () => {
     const html = view({
       detail: {
         ...DETAIL,
@@ -202,6 +203,67 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /id="attribute-doc-data"[^>]* hidden="">Runtime files\.<\/div>/);
     assert.doesNotMatch(html, /Documentation for (deps|outs)/);
     assert.doesNotMatch(view(), /attribute-doc/);
+  });
+
+  function renderDoc(doc: string) {
+    return view({
+      detail: { ...DETAIL, attributes: { srcs: { labels: [], files: [], doc } } },
+    }).replace(/<!--.*?-->/gs, "");
+  }
+
+  await t.test("renders nested formatting and keeps placeholders literal", () => {
+    const doc = renderDoc(
+      '<ul><li><a href="url"><b>Keep</b></a> <File-Name> and </File-Name>.</li></ul><pre>a\n  b</pre>',
+    );
+    assert.ok(
+      doc.includes(
+        "<ul><li><b>Keep</b> &lt;File-Name> and &lt;/File-Name>.</li></ul><pre>a\n  b</pre>",
+      ),
+    );
+  });
+
+  await t.test("closes omitted paragraphs and unfinished inline formatting", () => {
+    const doc = renderDoc("<p>First<p>Second<p><code>x</p><p>y<ul><li>z</ul>After");
+    assert.ok(
+      doc.includes(
+        "<p>First</p><p>Second</p><p><code>x</code></p><p>y</p><ul><li>z</li></ul>After",
+      ),
+    );
+  });
+
+  await t.test("closes list items within their own list", () => {
+    const doc = renderDoc("<ul><li>A<li>B<ol><li>C<li>D</ol>E</ul>After");
+    assert.ok(doc.includes("<ul><li>A</li><li>B<ol><li>C</li><li>D</li></ol>E</li></ul>After"));
+  });
+
+  await t.test("excludes comments and stray closing breaks from documentation", () => {
+    const comment = "<!-- <p>\n" + "x".repeat(100) + " -->";
+    assert.deepEqual(attributeDoc("A" + comment + "B</br>C"), ["A", "B", "C"]);
+  });
+
+  await t.test("only emits supported elements without attributes", () => {
+    const doc = renderDoc(
+      '<strong onclick="bad()" data-a="1" aria-label="bad">First.</strong> ' +
+        '<script>bad()</script><img src="url"><iframe src="url"></iframe>' +
+        '<code style="color:red" id="bad">Next</code>',
+    );
+    assert.ok(doc.includes("<strong>First.</strong> <code>Next</code>"));
+    assert.doesNotMatch(doc, /bad\(\)|<script|<img|<iframe/);
+  });
+
+  await t.test("keeps decoded markup and inline code inert", () => {
+    assert.deepEqual(attributeDoc("Use `--<lang>_out`<br/>2<sup>3</sup> &lt;img&gt;"), [
+      "Use ",
+      { tag: "code", children: ["--<lang>_out"] },
+      { tag: "br" },
+      "2",
+      { tag: "sup", children: ["3"] },
+      " <img>",
+    ]);
+    const doc = renderDoc("&lt;img src=x&gt; `<script>code</script>`<custom onclick=bad>");
+    assert.doesNotMatch(doc, /<img|<script|<custom/);
+    assert.ok(doc.includes("<code>&lt;script>code&lt;/script></code>"));
+    assert.ok(renderDoc("<b>".repeat(10000) + "end").includes("end"));
   });
 
   await t.test("the shared flags bar shows Default or the applied flags", () => {

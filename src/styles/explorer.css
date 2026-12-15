@@ -144,6 +144,23 @@
   font: 12px/1.5 var(--font-sans);
 }
 
+.attribute-doc :is(p, pre, ul, ol) {
+  margin: 0.4em 0;
+}
+
+.attribute-doc :is(ul, ol) {
+  padding-left: 1.5em;
+  white-space: normal;
+}
+
+.attribute-doc ul {
+  list-style: disc;
+}
+
+.attribute-doc pre {
+  white-space: pre-wrap;
+}
+
 .chips {
   font: 12px/1.5 var(--mono);
   overflow-wrap: anywhere;
