@@ -16,13 +16,16 @@ Keep == /\ UNCHANGED <<surface, edited>> /\ focusInput' = FALSE
 
 \* k means Ctrl/Meta+K without shift/alt/repeat. ignored includes composing,
 \* missing Ctrl/Meta, extra K modifiers/repeat, and R without shift.
-\* runOK abstracts the package guard (true on the non-package branch).
-Key(k, runOK) ==
+\* eligible means Run is allowed for this selection (R), or a sidebar exists
+\* and the event has not already been handled (B).
+Key(k, eligible) ==
     /\ UNCHANGED <<workspace, opening>>
     /\ prevented' = CASE k = "o" -> TRUE [] k = "r" -> workspace
-                      [] k = "k" -> PaletteAllowed [] OTHER -> FALSE
+                      [] k = "k" -> PaletteAllowed
+                      [] k = "b" -> workspace /\ surface = "none" /\ eligible
+                      [] OTHER -> FALSE
     /\ CASE k = "o" /\ workspace /\ ~opening /\ surface # "workspace" -> Show("workspace")
-         [] k = "r" /\ PaletteAllowed /\ runOK -> Show("run")
+         [] k = "r" /\ PaletteAllowed /\ eligible -> Show("run")
          [] k = "k" /\ PaletteAllowed -> Show(IF surface = "palette" THEN "none" ELSE "palette")
          [] OTHER -> Keep
 
@@ -63,7 +66,7 @@ Publish(hasWorkspace) ==
     /\ IF surface = "workspace" THEN Keep ELSE Show("none")
     /\ UNCHANGED <<opening, prevented>>
 
-Keys == {"k", "o", "r", "ignored"}
+Keys == {"k", "o", "r", "b", "ignored"}
 Next == \/ \E k \in Keys, b \in BOOLEAN : Key(k,b)
         \/ PickPath \/ Toolbar \/ RunButton \/ Edit
         \/ \E a \in {"open", "run", "other"}, b, c \in BOOLEAN : Choose(a,b,c)
@@ -75,12 +78,13 @@ OnlyFormEdited == edited => Form
 GuardedClose == [][\A s \in Owners \ {"none"}, b \in BOOLEAN :
     Close(s,b) /\ (s # surface \/ (s = "palette" /\ b)) => UNCHANGED <<surface, edited>>]_vars
 ShortcutsRespectOwner == [][\A k \in Keys, b \in BOOLEAN :
-    Key(k,b) /\ (~workspace \/ k = "ignored" \/
+    Key(k,b) /\ (~workspace \/ k \in {"ignored", "b"} \/
                  (k \in {"k", "r"} /\ surface \in {"run", "workspace"}) \/
                  (k = "r" /\ ~b) \/ (k = "o" /\ (opening \/ surface = "workspace")))
     => UNCHANGED <<surface, edited>>]_vars
 KeyDisposition == [][\A k \in Keys, b \in BOOLEAN : Key(k,b) =>
     /\ prevented' = (k = "o" \/ (workspace /\ k = "r") \/
+                      (workspace /\ k = "b" /\ surface = "none" /\ b) \/
                       (workspace /\ k = "k" /\ surface \in {"none", "palette"}))
     /\ focusInput' = (k = "k" /\ workspace /\ surface = "none")
     /\ (focusInput' => surface' = "palette")

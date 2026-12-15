@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CaretDown, CaretRight } from "phosphor-svelte";
+  import { CaretDown, CaretRight, FolderSimple, FolderOpen } from "phosphor-svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { ancestorsOf, splitLabel, type DirNode } from "./model";
   import type { ExplorerSelection } from "./types";
@@ -76,7 +76,8 @@
         title={`//${dir.path}`}
         onclick={() => selectDir(dir)}
       >
-        <span class="truncate grow">{dir.name}/</span>
+        {#if open}<FolderOpen size={15} />{:else}<FolderSimple size={15} />{/if}
+        <span class="truncate grow">{dir.name}</span>
         <small>{dir.count}</small>
       </button>
     </div>

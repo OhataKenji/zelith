@@ -62,6 +62,8 @@ Find your build output and test logs. Choose which packages Zelith scans. To rec
 
 ### Targets
 
+In **Targets** and **History**, press `⌘B` / `Ctrl+B` or use the sidebar button next to the workspace name to toggle the list. Drag its right edge to resize it, or focus the edge and press the left or right arrow key.
+
 Browse packages or press `⌘K` / `Ctrl+K` to find a target. Build, test, or run it. **Definition** shows the first sentence of Bazel's documentation below each attribute value when available. Click the sentence to read more. Open **Configured** for resolved outputs and dependencies. **Actions** shows each action's command, inputs, and outputs.
 
 Counts show targets discovered within your workspace's target patterns, and each package lists its direct targets under its `//path:all` heading. A note explains that Bazel may build or test targets the list doesn't show. To run just one target, select its row instead.

@@ -132,14 +132,14 @@
   .ws-switch {
     min-width: 0;
     max-width: 240px;
-    margin: 0 0 0 12px;
+    margin: 0;
   }
 
   .ws-trigger {
     min-width: 0;
     height: 30px;
     padding: 0 10px;
-    border: var(--divider);
+    border: 1px solid transparent;
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--foreground);
@@ -188,8 +188,13 @@
 
   @media (max-width: 760px) {
     .ws-switch {
-      margin: 0;
+      position: static;
       max-width: 100%;
+    }
+
+    .ws-menu {
+      left: 10px;
+      top: 100%;
     }
 
     .ws-trigger {

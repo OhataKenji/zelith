@@ -115,6 +115,13 @@ test("Linux skips Ctrl shortcuts inside editable targets and matches them elsewh
   assert.equal(matchAppShortcut(event({ key: "k", metaKey: true }), false), null);
 });
 
+test("sidebar toggle uses the platform shortcut and preserves terminal input", () => {
+  assert.equal(matchAppShortcut(event({ key: "b", metaKey: true }), true), "toggle-sidebar");
+  assert.equal(matchAppShortcut(event({ key: "b", ctrlKey: true }), false), "toggle-sidebar");
+  const target = element("TEXTAREA");
+  assert.equal(matchAppShortcut(event({ key: "b", ctrlKey: true, target }), false), null);
+});
+
 test("matchAppShortcut rejects mismatched modifiers, repeats, and IME composition", () => {
   assert.equal(matchAppShortcut(event({ key: "k", metaKey: true, shiftKey: true }), true), null);
   assert.equal(matchAppShortcut(event({ key: "o", metaKey: true, shiftKey: true }), true), null);

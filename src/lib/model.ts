@@ -105,8 +105,9 @@ export function isTestRule(ruleClass: string): boolean {
 }
 
 /** The package view's data: direct targets, the shared //path:all pattern, and primary command. */
-export function packageContents({ path, targets }: DirNode) {
+export function packageContents({ path, targets, dirs }: DirNode) {
   return {
+    dirs,
     targets,
     pattern: `//${path}:all`,
     primaryCmd: targets.some((t) => isTestRule(t.ruleClass)) ? "test" : "build",

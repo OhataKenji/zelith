@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { FolderOpen } from "phosphor-svelte";
   import { untrack } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import BesSetup from "./BesSetup.svelte";
@@ -103,7 +104,7 @@
       />
     </label>
     <button class="button" type="button" onclick={selectWorkspace} disabled={busy}>
-      Choose folder…
+      <FolderOpen size={16} /> Choose folder…
     </button>
   </div>
   <Notice tone="warning">Do not open an untrusted repository.</Notice>
