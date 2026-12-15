@@ -1,7 +1,7 @@
 --------------------------- MODULE TargetSnapshot --------------------------
-\* session.ts fetchSnapshot/acceptSnapshot/updateTargetsForWorkspace. A label
-\* represents any retained target/package. A workspace/scope replacement
-\* invalidates all pending owners (including A -> B -> A). Pending replies
+\* session.ts fetchSnapshot/acceptSnapshot/reconcileWorkspaces. A label
+\* represents any retained target/package. A scope change or eviction
+\* invalidates pending owners. Switching between residents preserves them. Pending replies
 \* persist independently of their ability to change visible state.
 CONSTANT Tokens
 Labels == {"a","b"}

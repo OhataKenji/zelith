@@ -70,13 +70,11 @@ interface Workspace {
   refresh: object | null;
   target: TargetSelection;
   targetBusy: boolean;
-  /** Inspector tab for the selected target; workspace-scoped so it survives
-   * refresh and reselection but resets on an actual workspace switch. */
   targetTab: TargetTab;
   /** Applied build flags for the configured/actions reads; "" is default. */
   targetFlags: string;
   modules: ReturnType<typeof createModules>;
-  /** Active sub-tab in InvocationView; workspace-scoped, resets on workspace switch. */
+  selectedInvocationId: string | null;
   invocationTab: InvocationTab;
   historyFilter: HistoryFilter;
   history: InvocationRecord[];
@@ -101,6 +99,20 @@ interface Initialization {
 /** Maximum number of `(workspace, invocationId) -> baselineId` entries retained per session. */
 export const MAX_COMPARE_BASELINES = 64;
 
+export const MAX_WORKSPACES = 4;
+
+/** Map insertion order runs from least to most recently used. */
+function remember<T>(entries: Map<string, T>, key: string, value: T, limit: number) {
+  entries.delete(key);
+  entries.set(key, value);
+  if (entries.size <= limit) return;
+  const oldest = entries.keys().next().value;
+  if (oldest === undefined) return;
+  const evicted = entries.get(oldest);
+  entries.delete(oldest);
+  return evicted;
+}
+
 function compareKey(workspace: string, invocationId: string): string {
   return `${workspace}\0${invocationId}`;
 }
@@ -109,7 +121,6 @@ interface SessionState {
   core: AppState | null;
   workspace: Workspace | null;
   page: Page;
-  selectedInvocationId: string | null;
   /** The pending start that may still open its Console in the current view. */
   startFeedback: object | null;
   error: string | null;
@@ -151,7 +162,6 @@ function initialState(page: Page): SessionState {
     core: null,
     workspace: null,
     page,
-    selectedInvocationId: null,
     startFeedback: null,
     error: null,
     saved: savedReader(),
@@ -173,7 +183,7 @@ function visibleExecution(state: SessionState, id: string): OwnedInvocation | un
 }
 
 function selectedInvocationId(state: SessionState): string | null {
-  return state.page === "history" ? state.selectedInvocationId : null;
+  return state.page === "history" ? (state.workspace?.selectedInvocationId ?? null) : null;
 }
 
 function savedEligible(state: SessionState): boolean {
@@ -188,7 +198,8 @@ function savedEligible(state: SessionState): boolean {
   );
 }
 
-function sameScope(left: WorkspaceState, right: WorkspaceState): boolean {
+function sameScope(left: WorkspaceState | null, right: WorkspaceState | null): boolean {
+  if (!left || !right) return false;
   return JSON.stringify(left.scope.include) === JSON.stringify(right.scope.include);
 }
 
@@ -288,12 +299,13 @@ function sessionView(state: SessionState) {
   const ws = state.workspace;
   const history = ws?.history ?? [];
   const rows = invocationRows(state);
-  const selected = rows.find((row) => row.record.id === state.selectedInvocationId);
+  const id = ws?.selectedInvocationId ?? null;
+  const selected = rows.find((row) => row.record.id === id);
   const target = ws?.target ?? null;
   const saved = state.saved;
   return {
     page: state.page,
-    selectedInvocationId: state.selectedInvocationId,
+    selectedInvocationId: id,
     invocation: state.page === "history" ? (selected ?? null) : null,
     core,
     state: wsEntry(core, ws?.path ?? null),
@@ -315,8 +327,8 @@ function sessionView(state: SessionState) {
     modules: ws?.modules.state ?? null,
     invocationTab: ws?.invocationTab ?? "All",
     compareTargetId:
-      ws !== null && state.selectedInvocationId !== null
-        ? (state.compareTargets.get(compareKey(ws.path, state.selectedInvocationId)) ?? null)
+      ws !== null && id !== null
+        ? (state.compareTargets.get(compareKey(ws.path, id)) ?? null)
         : null,
     starting: state.startFeedback !== null,
     error: state.error,
@@ -361,8 +373,7 @@ export function createSession(
   // A superseded reader can still hold Bazel's lock, even after A → B → A.
   // Track process lifetimes by canonical path, separately from UI ownership.
   const discovery = new Map<string, Promise<void>>();
-  // Only keep the index while a terminal invocation can block its replacement.
-  const retained = new Map<string, TargetIndex>();
+  const workspaces = new Map<string, Workspace>();
   const deferredRefresh = {};
 
   function executing(path: string, core = state.core) {
@@ -557,7 +568,7 @@ export function createSession(
     // selection survives once it lands.
     ws.target = targetSelection(ws.target.selection);
     publish();
-    const current = () => !disposed && state.workspace === ws && ws.refresh === token;
+    const current = () => workspaces.get(ws.path) === ws && ws.refresh === token;
     try {
       const load = await transport.invoke<TargetLoad>(COMMANDS.refresh, {
         workspace: ws.path,
@@ -572,32 +583,30 @@ export function createSession(
       ws.refresh = null;
       ws.snapshotError = `Could not load the workspace snapshot: ${String(error)}`;
     }
+    if (state.workspace !== ws) return;
     publish();
     loadTarget();
     if (state.page === "workspace") maybeLoadWorkspaceInfo();
   }
 
-  function updateTargetsForWorkspace(
-    before: WorkspaceState | null,
-    after: WorkspaceState | null,
-    discoveryBecameReady: boolean,
-  ) {
-    const ws = state.workspace;
-    if (!ws) return;
-    if (before !== null && after !== null && sameScope(before, after)) {
-      if (discoveryBecameReady && ws.snapshot === null && ws.refresh === null) refreshSnapshot();
-      return;
+  function reconcileWorkspaces(before: AppState | null) {
+    const active = state.workspace;
+    if (!active) return;
+    const ready = !discoveryReady(before) && discoveryReady(state.core);
+    const finished = executing(active.path, before) && !executing(active.path);
+    let resume = ready || finished;
+    for (const ws of workspaces.values()) {
+      if (sameScope(wsEntry(before, ws.path), wsEntry(state.core, ws.path))) continue;
+      ws.refresh = null;
+      acceptSnapshot(ws, null);
+      resume ||= ws === active;
     }
-    // A different workspace entry or scope discards the target context; the
-    // next refresh belongs to the new scope.
-    ws.refresh = null;
-    acceptSnapshot(ws, null);
-    if (after !== null) refreshSnapshot();
+    if (resume) resumeDiscovery(active);
   }
 
   function setHistorySelection(ws: Workspace, id: string | null): boolean {
-    if (id === state.selectedInvocationId) return false;
-    state.selectedInvocationId = id;
+    if (id === ws.selectedInvocationId) return false;
+    ws.selectedInvocationId = id;
     ws.invocationTab = "All";
     state.saved = savedReader();
     return true;
@@ -609,7 +618,7 @@ export function createSession(
     const rows = invocationRows(state);
     return setHistorySelection(
       ws,
-      nextHistorySelection(rows, ws.historyFilter, state.selectedInvocationId, keepLookup),
+      nextHistorySelection(rows, ws.historyFilter, ws.selectedInvocationId, keepLookup),
     );
   }
 
@@ -645,7 +654,7 @@ export function createSession(
       return;
     }
     const records = result.saved.Ok;
-    const id = state.selectedInvocationId;
+    const id = ws.selectedInvocationId;
     const next = records.find((record) => record.id === id);
     // Retry with the new selection pinned before replacing its history row.
     if (id !== null && id !== selectedId && next === undefined) {
@@ -688,7 +697,7 @@ export function createSession(
   async function readHistory(ws: Workspace) {
     ws.historyRead = "reading";
     ws.historyError = null;
-    const selectedId = state.selectedInvocationId;
+    const selectedId = ws.selectedInvocationId;
     publish();
     const current = () => !disposed && state.workspace === ws;
     try {
@@ -701,6 +710,7 @@ export function createSession(
       if (current()) ws.historyError = String(error);
     } finally {
       if (current()) finishHistory(ws);
+      else ws.historyRead = "idle";
     }
   }
 
@@ -750,7 +760,7 @@ export function createSession(
 
   /** A history update re-reads the saved detail even when its value is cached. */
   function refreshSavedFromHistory() {
-    if (state.selectedInvocationId === null) return;
+    if (state.workspace?.selectedInvocationId == null) return;
     if (state.page !== "history") {
       state.saved = savedReader();
       return;
@@ -787,17 +797,11 @@ export function createSession(
     );
   }
 
-  function selectWorkspace(path: string) {
-    if (disposed || state.workspace?.path === path) return;
-    const previous = state.workspace;
-    if (previous?.snapshot && executing(previous.path)) {
-      retained.set(previous.path, previous.snapshot);
-    }
-    previous?.modules.dispose();
-    state.workspace = {
+  function createWorkspace(path: string): Workspace {
+    return {
       path,
       info: reader(),
-      snapshot: retained.get(path) ?? null,
+      snapshot: null,
       snapshotError: null,
       refresh: null,
       target: targetSelection(),
@@ -805,6 +809,7 @@ export function createSession(
       targetTab: "definition",
       targetFlags: "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
+      selectedInvocationId: null,
       invocationTab: "All",
       historyFilter: DEFAULT_HISTORY_FILTER,
       history: [],
@@ -812,13 +817,19 @@ export function createSession(
       historyRead: "idle",
       diagnostics: [],
     };
-    state.selectedInvocationId = null;
+  }
+
+  function selectWorkspace(path: string) {
+    if (disposed || state.workspace?.path === path) return;
+    const ws = workspaces.get(path) ?? createWorkspace(path);
+    remember(workspaces, path, ws, MAX_WORKSPACES)?.modules.dispose();
+    state.workspace = ws;
     state.startFeedback = null;
     state.saved = savedReader();
+    reconcileHistorySelection();
     publish();
     requestHistory();
-    refreshSnapshot();
-    if (state.page === "workspace") loadWorkspaceInfo();
+    resumeDiscovery(ws);
   }
 
   function revealInvocation(
@@ -885,18 +896,13 @@ export function createSession(
       disposed ||
       !targetId ||
       state.workspace?.path !== workspace ||
-      state.selectedInvocationId !== invocationId
+      state.workspace.selectedInvocationId !== invocationId
     ) {
       return;
     }
     const key = compareKey(workspace, invocationId);
     const previous = state.compareTargets.get(key);
-    state.compareTargets.delete(key);
-    state.compareTargets.set(key, targetId);
-    if (state.compareTargets.size > MAX_COMPARE_BASELINES) {
-      const oldest = state.compareTargets.keys().next().value;
-      if (oldest !== undefined) state.compareTargets.delete(oldest);
-    }
+    remember(state.compareTargets, key, targetId, MAX_COMPARE_BASELINES);
     if (previous !== targetId) publish();
   }
 
@@ -982,22 +988,9 @@ export function createSession(
     return snapshot.lastWorkspace;
   }
 
-  function pruneRetained(before: AppState | null) {
-    for (const path of retained.keys()) {
-      const old = wsEntry(before, path);
-      const next = wsEntry(state.core, path);
-      if (!old || !next || !sameScope(old, next) || !executing(path)) retained.delete(path);
-    }
-  }
-
-  function resumeDiscovery(ws: Workspace, before: AppState | null) {
-    if (!executing(ws.path, before) || executing(ws.path)) return;
-    if (ws.refresh === deferredRefresh) {
-      ws.refresh = null;
-      refreshSnapshot();
-    } else {
-      loadTarget();
-    }
+  function resumeDiscovery(ws: Workspace) {
+    if (ws.refresh === deferredRefresh || (!ws.refresh && !ws.snapshot)) refreshSnapshot();
+    else loadTarget();
     if (state.page === "workspace") maybeLoadWorkspaceInfo();
   }
 
@@ -1006,23 +999,12 @@ export function createSession(
     const before = state.core;
     if (before !== null && snapshot.revision <= before.revision) return;
     const wasEligible = savedEligible(state);
-    const wsBefore = state.workspace;
     state.core = snapshot;
-    pruneRetained(before);
+    reconcileWorkspaces(before);
     if (before === null) state.error = null;
 
     const restore = restorableWorkspace(snapshot);
     if (restore !== null) selectWorkspace(restore);
-    // A workspace selected above already reset its readers; only an unchanged
-    // selection needs its target context reconciled against the new snapshot.
-    if (state.workspace !== null && state.workspace === wsBefore) {
-      updateTargetsForWorkspace(
-        wsEntry(before, state.workspace.path),
-        wsEntry(snapshot, state.workspace.path),
-        !discoveryReady(before) && discoveryReady(snapshot),
-      );
-      resumeDiscovery(state.workspace, before);
-    }
     reconcileHistorySelection();
     reconcileSaved(wasEligible);
     publish();
@@ -1172,7 +1154,8 @@ export function createSession(
   function dispose() {
     if (disposed) return;
     disposed = true;
-    state.workspace?.modules.dispose();
+    for (const ws of workspaces.values()) ws.modules.dispose();
+    workspaces.clear();
     initialization.unlistens.splice(0).forEach((remove) => remove());
   }
 

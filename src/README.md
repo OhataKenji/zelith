@@ -21,10 +21,14 @@ keep their state in their views.
   starts. User invocations do not wait for other user invocations: Bazel
   still rejects output-base lock contention immediately. An explicit open
   blocks saved-workspace restoration even after failure.
-- While a local build, test, or run is active, switching away retains only
-  the target index for that path and scope. Returning reuses it for browsing
-  and search. The last local exit resumes deferred discovery in the current
-  workspace. Workspace info waits for a pending snapshot refresh.
+- The session keeps the four most recently selected workspaces, including
+  the active one. A switch reuses the target index, selection, tabs, flags,
+  history filters and modules for that canonical path. History reloads on
+  return. Use Reload targets after editing BUILD files. Changing scope
+  invalidates the index even while away.
+- Discovery waits for known local builds, tests and runs on that path.
+  The last exit resumes pending work in the active workspace. Inactive
+  workspaces resume on selection. Eviction leaves Bazel processes running.
 - The target explorer builds one package tree per snapshot: the sidebar tree
   walks the nodes while `packageContents` projects a selection into the
   package table's direct targets, its `//path:all` heading and action
@@ -51,8 +55,8 @@ keep their state in their views.
   chosen baseline IDs are kept in `session.ts` in a bounded LRU cache keyed by
   workspace and invocation ID so tab, page, invocation, and workspace round
   trips restore the active baseline.
-- The selected workspace keeps the module graph, selection, and explanation across
-  page navigation. Switching workspaces discards them. Search and depth filters
+- Each cached workspace keeps its module graph, selection and explanation.
+  Search and depth filters
   are local to the Modules page and reset when you leave it.
 - Query input changes clear results; execution is explicit.
 - Clipboard actions use `CopyButton` with a target-specific accessible label.

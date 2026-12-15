@@ -3,7 +3,7 @@
 \* and `src/AppView.svelte`). History defaults to build/test/run ("core"), can
 \* toggle between "core" and "all" commands independently of status/day, reveals
 \* all rows when the command palette selects a hidden invocation, opens a day
-\* from Analytics, and resets to default when the workspace changes.
+\* from Analytics, and resets on creation of a new workspace instance.
 
 \* Days abstracts complete chart-day selections (date, workspace, BEP result,
 \* and target pattern). Clearing the day clears the whole chart constraint.

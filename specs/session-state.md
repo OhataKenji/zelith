@@ -6,7 +6,7 @@ The models below follow the state owners in `src/lib/session.ts` and its views. 
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Mount, retry initialization, install listeners, restore a workspace, replace its readers, accept a newer core revision, dispose                                       | [Subscription](Subscription.tla), [Workspace](Workspace.tla), [WorkspaceRegistration](WorkspaceRegistration.tla). Session tests use deferred transport replies, explicit open failures and A → B → A navigation.                                                                                                                                                                                |
 | Start or stop, wait for discovery on the canonical path, drop pending launch focus after navigation, reject stale stop feedback                                       | [Launch](Launch.tla), [LaunchAdmission](LaunchAdmission.tla), [Invocation](Invocation.tla) and [HistoryRow](HistoryRow.tla). Session tests check dispatch, the workspace that owns Stop, and late replies. The native runtime owns the process.                                                                                                                                                 |
-| Start a snapshot refresh, supersede it, retain the previous tree on an error, accept a partial tree with a warning, retain or clear selection on replacement          | [TargetSnapshot](TargetSnapshot.tla). Three tokens represent outstanding refreshes. Scope/workspace replacement retires all current tokens. Two labels represent membership in a refreshed index. Two independent inputs represent the presence of a snapshot and a diagnostic.                                                                                                                 |
+| Start a snapshot refresh, supersede it, retain the previous tree on an error, accept a partial tree with a warning, retain or clear selection on replacement          | [TargetSnapshot](TargetSnapshot.tla). Three tokens represent outstanding refreshes. Scope changes and eviction retire current tokens. Two labels represent membership in a refreshed index. Two independent inputs represent the presence of a snapshot and a diagnostic.                                                                                                                       |
 | Change target, inspector tab or flags while a read is in flight, defer work, retry and release the single read slot                                                   | [TargetLoader](TargetLoader.tla), [Reader](Reader.tla), [TargetRead](TargetRead.tla). [TargetLoader](TargetLoader.tla) follows the static detail and phase wrappers in one workspace. An old job can still occupy the slot after its wrapper is replaced. [TargetRead](TargetRead.tla) checks the steps inside a configured read. Session tests cover the flag payload and discovery admission. |
 | Load workspace information or the module graph and explanation                                                                                                        | [Reader](Reader.tla), [ModuleSelection](ModuleSelection.tla), [Modules](Modules.tla). Session tests cover workspace-scoped caching, retirement, page navigation and retry.                                                                                                                                                                                                                      |
 | Notify, queue or retry a list read with a pin, join live/saved/diagnostic rows and route controls to the owner                                                        | [History](History.tla), [HistoryRow](HistoryRow.tla), [DiagnosticRetention](DiagnosticRetention.tla). Session tests cover same-id collisions, worktree groups and list replies that predate the selected pin.                                                                                                                                                                                   |
@@ -16,19 +16,21 @@ The models below follow the state owners in `src/lib/session.ts` and its views. 
 
 ## Implementation correspondence
 
-[BuildDiscovery](BuildDiscovery.tla) follows one canonical path through
-`selectWorkspace`, `refreshSnapshot` and `applyState`. `running` groups all
-builds, tests and runs visible in core state for that path. Other paths do
-not hold its lock. `Leave` saves the index while busy. `Return` restores it
-until the last exit schedules a fresh query. A scope change drops the index.
-[TargetSnapshot](TargetSnapshot.tla) still retires the old request owners.
+[BuildDiscovery](BuildDiscovery.tla) uses three paths and two slots to
+exercise hits, promotion and eviction. The session uses four slots.
+`Switch` preserves each resident tree and selection. A reply can finish
+while its owner is inactive. Eviction and scope changes retire outstanding
+requests. [TargetSnapshot](TargetSnapshot.tla) covers individual tokens.
 
-`NoConflict` excludes refresh during a known build. `RetainOnLeave` and
-`KeepTree` check that the tree survives the round trip. `Recovered` assumes discovery is available and a continuously
-enabled query eventually succeeds. External locks, races before core
-notification, and unrelated query errors are outside this progress check.
-With unconditional refresh on return, TLC found
+`running` groups builds, tests and runs visible in core state by path.
+`NoConflict` checks that discovery waits while that path is busy. `Recovered`
+assumes a stable scope, an available Bazel and successful uncontended queries.
+External locks and races before core notification are outside this model.
+
+With unconditional refresh on return, the original model produced
 `Start → Leave → Return → Reply (locked) → Finish → stuttering`.
+Dropping a resident tree on return in the new model violates `Reuse`
+after `Reply(A) → Switch(B) → Switch(A)`.
 
 [TargetLoader](TargetLoader.tla) models a successful detail reply as `plain` or `documented`. Both carry the attribute values. Documentation travels with the same reply and has no separate request or cache. `NoDetailReload` rules out a second current detail read while either result is ready. `NoRetiredPublication` prevents a retired reply from publishing either result.
 

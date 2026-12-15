@@ -1,31 +1,53 @@
 ------------------------ MODULE BuildDiscovery ------------------------
-\* One path A. Other workspaces can run independently while A is away.
-\* A known build owns the lock until the last local execution leaves.
-\* Isolate lock contention: an uncontended query eventually succeeds.
-VARIABLES active, running, tree, cached
-vars == <<active, running, tree, cached>>
-Init == active = TRUE /\ running = FALSE /\ tree = "ready" /\ cached = FALSE
-Start == /\ active /\ ~running /\ tree = "ready"
-         /\ running' = TRUE /\ UNCHANGED <<active, tree, cached>>
-Leave == /\ active /\ active' = FALSE /\ tree' = "empty"
-         /\ cached' = (running /\ tree \in {"ready", "retained"})
-         /\ UNCHANGED running
-Discover == IF running THEN "waiting" ELSE "loading"
-Return == /\ ~active /\ active' = TRUE
-          /\ tree' = IF cached THEN "retained" ELSE Discover
-          /\ UNCHANGED <<running, cached>>
-Rescope == /\ cached' = FALSE /\ tree' = IF active THEN Discover ELSE "empty"
-           /\ UNCHANGED <<active, running>>
-Reply == /\ tree = "loading" /\ tree' = IF running THEN "locked" ELSE "ready"
-         /\ UNCHANGED <<active, running, cached>>
-Finish == /\ running /\ running' = FALSE /\ cached' = FALSE
-          /\ tree' = IF tree \in {"waiting", "retained"} THEN "loading" ELSE tree
-          /\ UNCHANGED active
-Next == Start \/ Leave \/ Return \/ Rescope \/ Reply \/ Finish
-Spec == Init /\ [][Next]_vars /\ WF_vars(Reply)
-NoConflict == running => tree # "loading"
-KeepTree == active /\ cached => tree = "retained"
-RetainOnLeave == [][(active /\ ~active' /\ running /\ tree \in {"ready", "retained"})
-                    => cached']_vars
-Recovered == (active /\ ~running) ~> (~active \/ tree = "ready")
+\* Two resident slots (most recent first), three canonical paths. The UI
+\* uses four slots. "selected" represents a tree with a selection and tab.
+\* TargetSnapshot checks individual refresh tokens within a resident.
+Paths == {"A","B","C"}
+None == "none"
+VARIABLES active, previous, tree, running, retired
+vars == <<active, previous, tree, running, retired>>
+Residents == {active, previous} \ {None}
+Init == /\ active = "A" /\ previous = None
+        /\ tree = [p \in Paths |-> IF p = active THEN "loading" ELSE "absent"]
+        /\ running = {} /\ retired = {}
+Discover(p) == IF p \in running THEN "waiting" ELSE "loading"
+Switch(p) ==
+    /\ p # active /\ active' = p /\ previous' = active
+    /\ tree' = [q \in Paths |-> IF q = active \/ (q = p /\ p = previous)
+                               THEN tree[q] ELSE IF q = p THEN Discover(p) ELSE "absent"]
+    /\ retired' = retired \cup {q \in Residents \ {active,p} : tree[q] = "loading"}
+    /\ UNCHANGED running
+Rescope(p) ==
+    /\ p \in Residents
+    /\ tree' = [tree EXCEPT ![p] = IF p = active THEN Discover(p) ELSE "empty"]
+    /\ retired' = IF tree[p] = "loading" THEN retired \cup {p} ELSE retired
+    /\ UNCHANGED <<active, previous, running>>
+Start == /\ tree[active] \in {"ready","selected"}
+         /\ running' = running \cup {active}
+         /\ UNCHANGED <<active, previous, tree, retired>>
+Finish(p) == /\ p \in running /\ running' = running \ {p}
+             /\ UNCHANGED <<active, previous, tree, retired>>
+Read == /\ tree[active] \in {"waiting","empty"} /\ active \notin running
+        /\ tree' = [tree EXCEPT ![active] = "loading"]
+        /\ UNCHANGED <<active, previous, running, retired>>
+Reply(p) == /\ tree[p] = "loading"
+            /\ tree' = [tree EXCEPT ![p] = "ready"]
+            /\ UNCHANGED <<active, previous, running, retired>>
+Late(p) == /\ p \in retired /\ retired' = retired \ {p}
+           /\ UNCHANGED <<active, previous, tree, running>>
+Select == /\ tree[active] = "ready" /\ tree' = [tree EXCEPT ![active] = "selected"]
+          /\ UNCHANGED <<active, previous, running, retired>>
+Next == Start \/ Select \/ Read \/
+        (\E p \in Paths : Switch(p) \/ Rescope(p) \/ Finish(p) \/ Reply(p) \/ Late(p))
+Spec == Init /\ [][Next]_vars /\ WF_vars(Read) /\ (\A p \in Paths : WF_vars(Reply(p)))
+Bounded == active # previous /\ Residents = {p \in Paths : tree[p] # "absent"}
+NoConflict == \A p \in running : tree[p] # "loading"
+Reuse == [][active' # active => previous' = active /\
+            (\A p \in Residents \cap Residents' : tree'[p] = tree[p])]_vars
+LateSilent == [][retired \ retired' # {} => UNCHANGED tree]_vars
+Isolated == [][(\E p \in Paths \ {active} : Reply(p)) => tree'[active] = tree[active]]_vars
+\* Stable scope, available Bazel and successful uncontended queries.
+Recovered == \A p \in Paths :
+    (<>[](active = p /\ p \notin running) /\ <>[][~Rescope(p)]_vars)
+    => <>[](tree[p] \in {"ready","selected"})
 =======================================================================

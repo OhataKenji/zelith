@@ -6,6 +6,7 @@ import {
   createSession,
   emptyView,
   MAX_COMPARE_BASELINES,
+  MAX_WORKSPACES,
   type Transport,
 } from "../src/lib/session.ts";
 import type { Page } from "../src/lib/pages.ts";
@@ -525,7 +526,7 @@ test("returning during a build retains the tree and refreshes once after the las
   assert.equal(requestCount(h, "get_target_detail"), 1);
 });
 
-test("returning to A waits for its abandoned discovery but not B's", async () => {
+test("returning to A waits for its existing discovery but not B's", async () => {
   const h = harness();
   await initReady(h);
   const original = pendingRequest(h, "refresh");
@@ -537,7 +538,7 @@ test("returning to A waits for its abandoned discovery but not B's", async () =>
     });
     await opened;
   }
-  await loadSnapshot(h);
+  assert.equal(requestCount(h, "refresh"), 2);
   h.session.start("build", "//app:first");
   await settle();
   assert.equal(requestCount(h, "start_invocation"), 0);
@@ -1432,39 +1433,53 @@ test("late history/detail replies cannot populate another workspace", async () =
   assert.equal(h.view.selectedInvocationId, null);
 });
 
-test("returning to a workspace refetches and the reply loads without app-state", async () => {
+test("a revisit promotes the workspace and eviction retires its pending reply", async () => {
   const h = harness();
   await initReady(h);
-  lastPendingRequest(h, "refresh").reply.resolve({ snapshot: SNAPSHOT, error: null });
+  await loadSnapshot(h);
+  const workspaces = [
+    wsEntry(WS),
+    ...Array.from({ length: MAX_WORKSPACES }, (_, i) => wsEntry("/ws-" + i)),
+  ];
+  let revision = 1;
+  const visit = (i: number) =>
+    switchTo(h, workspaces[i], coreState({ revision: ++revision, workspaces }));
+  await visit(1);
+  const evicted = lastPendingRequest(h, "refresh");
+  for (let i = 2; i < MAX_WORKSPACES; i++) await visit(i);
+  await visit(0);
+  await visit(MAX_WORKSPACES);
+  await visit(0);
+  assert.equal(h.view.snapshot, SNAPSHOT);
+  assert.equal(requestCount(h, "refresh"), MAX_WORKSPACES + 1);
+  await visit(1);
+  assert.equal(requestCount(h, "refresh"), MAX_WORKSPACES + 2);
+  evicted.reply.resolve({ snapshot: SNAPSHOT, error: null });
   await settle();
-  assert.equal(h.view.snapshot?.meta.fetchedAt, 1);
-  // Switch away and back: each selection issues its own refresh.
-  void h.session.openWorkspace(OTHER, { include: ["//..."] });
-  pendingRequest(h, "open_workspace").reply.resolve({
-    workspace: OTHER,
-    state: coreState({
-      revision: 2,
-      workspaces: [wsEntry(WS), wsEntry(OTHER)],
-    }),
-  });
-  await settle();
-  const refreshes = requestCount(h, "refresh");
-  void h.session.openWorkspace(WS, { include: ["//app/..."] });
-  lastPendingRequest(h, "open_workspace").reply.resolve({
-    workspace: WS,
-    state: coreState({
-      revision: 3,
-      workspaces: [wsEntry(WS), wsEntry(OTHER)],
-    }),
-  });
-  await settle();
-  assert.equal(requestCount(h, "refresh"), refreshes + 1);
-  const load = lastPendingRequest(h, "refresh");
-  assert.equal(load.args?.workspace, WS);
-  assert.deepEqual(load.args?.scope, { include: ["//app/..."] });
-  load.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
-  assert.equal(h.view.snapshot?.meta.fetchedAt, 1);
+  assert.equal(h.view.snapshot, null);
+  assert.equal(h.view.snapshotLoading, true);
+  await loadSnapshot(h);
+  assert.equal(h.view.snapshot, SNAPSHOT);
+});
+
+test("a build continues across eviction and discovery resumes on exit", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  const others = Array.from({ length: MAX_WORKSPACES }, (_, i) => wsEntry("/ws-" + i));
+  const workspaces = [wsEntry(WS), ...others];
+  const invocations = [owned("build", WS)];
+  let revision = 1;
+  for (const entry of [...others, wsEntry(WS)]) {
+    await switchTo(h, entry, coreState({ revision: ++revision, workspaces, invocations }));
+  }
+  assert.equal(h.view.snapshot, null);
+  assert.equal(requestCount(h, "refresh"), MAX_WORKSPACES + 1);
+  assert.equal(requestCount(h, "stop_invocation"), 0);
+  h.emit("app-state", coreState({ revision: ++revision, workspaces }));
+  assert.equal(lastPendingRequest(h, "refresh").args?.workspace, WS);
+  await loadSnapshot(h);
+  assert.equal(h.view.snapshot, SNAPSHOT);
 });
 
 test("canSend requires readiness, a workspace, bazel, BES, and a valid target", async () => {
@@ -1556,53 +1571,26 @@ test("failed state subscription removes the history subscription", async () => {
   session.dispose();
 });
 
-test("outstanding refresh replies cannot overwrite the latest workspace's snapshot", async () => {
-  const h = harness(
-    Promise.resolve(coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] })),
-  );
+test("a refresh belongs to its workspace across switches, including a reply while away", async () => {
+  const h = harness();
   await initReady(h);
-  await loadSnapshot(h);
-  h.session.select({ kind: "target", label: "//app:first" });
+  const a = pendingRequest(h, "refresh");
+  const workspaces = [wsEntry(WS), wsEntry(OTHER)];
+  await switchTo(h, wsEntry(OTHER), coreState({ revision: 2, workspaces }));
+  const b = lastPendingRequest(h, "refresh");
+  await switchTo(h, wsEntry(WS), coreState({ revision: 3, workspaces }));
+  assert.equal(requestCount(h, "refresh"), 2);
+  b.reply.resolve({ snapshot: SNAPSHOT, error: null });
   await settle();
-  // A manual refresh stays in flight across both workspace switches.
-  h.session.refresh();
+  assert.equal(h.view.snapshot, null);
+  assert.equal(h.view.snapshotLoading, true);
+  a.reply.resolve({ snapshot: null, error: { exitCode: 1, summary: "A failed" } });
   await settle();
-  const abandonedA = lastPendingRequest(h, "refresh");
-  assert.equal(abandonedA.args?.workspace, WS);
-  void h.session.openWorkspace(OTHER, { include: ["//..."] });
-  pendingRequest(h, "open_workspace").reply.resolve({
-    workspace: OTHER,
-    state: coreState({
-      revision: 3,
-      workspaces: [wsEntry(WS), wsEntry(OTHER)],
-    }),
-  });
-  await settle();
-  const staleB = lastPendingRequest(h, "refresh");
-  assert.equal(staleB.args?.workspace, OTHER);
-  void h.session.openWorkspace(WS, { include: ["//app/..."] });
-  lastPendingRequest(h, "open_workspace").reply.resolve({
-    workspace: WS,
-    state: coreState({
-      revision: 4,
-      workspaces: [wsEntry(WS), wsEntry(OTHER)],
-    }),
-  });
-  await settle();
-  const currentA = lastPendingRequest(h, "refresh");
-  assert.equal(currentA.args?.workspace, WS);
-  assert.deepEqual(currentA.args?.scope, { include: ["//app/..."] });
-  // Older replies and errors are dropped; only the newest A reply lands.
-  staleB.reply.resolve({ snapshot: null, error: { exitCode: 1, summary: "stale B" } });
-  abandonedA.reply.reject(new Error("old A failed"));
-  await settle();
-  const droppedSnapshot = h.view.snapshot;
-  assert.equal(droppedSnapshot, null);
+  assert.equal(h.view.snapshotError, "A failed");
+  await switchTo(h, wsEntry(OTHER), coreState({ revision: 4, workspaces }));
+  assert.equal(h.view.snapshot, SNAPSHOT);
   assert.equal(h.view.snapshotError, null);
-  currentA.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
-  assert.equal(h.view.snapshot?.meta.fetchedAt, 1);
-  assert.equal(h.view.snapshotError, null);
+  assert.equal(requestCount(h, "refresh"), 2);
 });
 
 test("reload keeps an existing package selected, including a grouping directory", async () => {
@@ -1962,7 +1950,7 @@ test("flags stored on Definition reach the phase read when its tab opens", async
   assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
 });
 
-test("tab and flags survive refresh and reselection but reset on workspace switch", async () => {
+test("target, tab, flags and phase survive a workspace round trip", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -2001,18 +1989,17 @@ test("tab and flags survive refresh and reselection but reset on workspace switc
   assert.equal(h.view.targetTab, "configured");
   assert.equal(h.view.targetFlags, "--config=opt");
 
-  // An actual workspace switch discards both.
-  void h.session.openWorkspace(OTHER, { include: ["//..."] });
-  pendingRequest(h, "open_workspace").reply.resolve({
-    workspace: OTHER,
-    state: coreState({
-      revision: 2,
-      workspaces: [wsEntry(WS), wsEntry(OTHER)],
-    }),
-  });
-  await settle();
+  const workspaces = [wsEntry(WS), wsEntry(OTHER)];
+  await switchTo(h, wsEntry(OTHER), coreState({ revision: 2, workspaces }));
   assert.equal(h.view.targetTab, "definition");
   assert.equal(h.view.targetFlags, "");
+  await switchTo(h, wsEntry(WS), coreState({ revision: 3, workspaces }));
+  assert.equal(h.view.targetTab, "configured");
+  assert.equal(h.view.targetFlags, "--config=opt");
+  assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
+  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  assert.equal(requestCount(h, "get_target_detail"), details);
+  assert.equal(phaseRequests(h, "configured").length, configuredReads);
 });
 
 test("a stale phase reply after a tab or flag change is dropped", async () => {
@@ -2925,7 +2912,7 @@ test("auto-selection never fires off the history page or over a selection", asyn
   assert.equal(h.view.selectedInvocationId, "live-1");
 });
 
-test("Invocation active tab survives page navigation and resets on workspace switch", async () => {
+test("history selection, filter and invocation tab belong to each workspace", async () => {
   const h = harness(
     Promise.resolve(coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] })),
   );
@@ -2945,14 +2932,17 @@ test("Invocation active tab survives page navigation and resets on workspace swi
   h.session.selectInvocation("inv-2");
   assert.equal(h.view.invocationTab, "All");
 
+  const workspaces = [wsEntry(WS), wsEntry(OTHER)];
+  h.session.setHistoryFilter({ status: "all", commands: "all", day: null });
+  h.session.selectInvocation("inv-2");
   h.session.setInvocationTab("Logs");
-  void h.session.openWorkspace(OTHER, { include: ["//..."] });
-  pendingRequest(h, "open_workspace").reply.resolve({
-    workspace: OTHER,
-    state: coreState({ revision: 3, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
-  });
-  await settle();
+  await switchTo(h, wsEntry(OTHER), coreState({ revision: 3, workspaces }));
   assert.equal(h.view.invocationTab, "All");
+  assert.equal(h.view.historyFilter.commands, "core");
+  await switchTo(h, wsEntry(WS), coreState({ revision: 4, workspaces }));
+  assert.equal(h.view.selectedInvocationId, "inv-2");
+  assert.equal(h.view.invocationTab, "Logs");
+  assert.equal(h.view.historyFilter.commands, "all");
 });
 
 test("Compare baseline persists across tab, page, invocation, and workspace switches with LRU eviction", async () => {

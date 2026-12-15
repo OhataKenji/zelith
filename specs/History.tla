@@ -1,8 +1,8 @@
 ------------------------------ MODULE History ------------------------------
 EXTENDS Naturals
 
-\* One workspace object, not one path. Switching away retires this object;
-\* opening the same path later creates another instance.
+\* One resident workspace. Eviction or session disposal retires it.
+\* Leaving the page can drop a queued read once its owner is inactive.
 VARIABLES phase, live, outstanding, owed
 vars == <<phase, live, outstanding, owed>>
 Init == /\ phase = "idle" /\ live = TRUE /\ outstanding = 0 /\ owed = FALSE
