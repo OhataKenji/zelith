@@ -431,11 +431,22 @@ export function queryInputs(
 type QueryInputs = ReturnType<typeof queryInputs>;
 export type QueryRequest = QueryInputs & { workspace: string };
 
-/** Match unfinished strings too, so editing never requires a valid expression. */
+const HIGHLIGHT_TOKENS = new RegExp(
+  [
+    /"[^"]*"?/, // Double-quoted strings, including unfinished ones.
+    /'[^']*'?/, // Single-quoted strings, including unfinished ones.
+    /[\s(),]+/, // Whitespace, parentheses and commas.
+    /[+^-]/, // Set operators at the start of a token.
+    /@@[^\s(),^'"]*/, // Canonical labels can contain "+".
+    /[^\s(),^+'"]+/, // Other words can contain "-" as in "//app:my-lib".
+  ]
+    .map((pattern) => pattern.source)
+    .join("|"),
+  "g",
+);
+
 export function highlightQuery(text: string) {
-  // Keep "+" inside canonical repository names and "-" inside target names.
-  const tokens = /"[^"]*"?|'[^']*'?|[\s(),]+|[+^-]|@@[^\s(),^'"]*|[^\s(),^+'"]+/g;
-  return Array.from(text.matchAll(tokens), (match) => ({
+  return Array.from(text.matchAll(HIGHLIGHT_TOKENS), (match) => ({
     text: match[0],
     color: queryColor(match[0], text.slice(match.index + match[0].length)),
   }));
