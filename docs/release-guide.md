@@ -26,3 +26,17 @@
    - **macOS:** ブラウザーでダウンロードしたDMGからApplicationsへコピーし、確認ダイアログの`開く`だけで起動できること。
    - **Linux:** x86_64とARM64でAppImageと`.deb`（`sudo apt install ./ファイル名.deb`）が起動すること。
    - **全パッケージ:** Bazelの検出、ターゲット検索、ビルドとキャンセル、再起動後の履歴。
+
+## 公開後に Homebrew を更新する
+
+このリポジトリが Tap です。DMG の公開後に [Casks/zelith.rb](../Casks/zelith.rb) を更新します。
+
+1. 公開したタグを指定し、DMG の名前と SHA-256 を確認します。
+
+   ```sh
+   gh api repos/OhataKenji/zelith/releases/tags/v0.4.0 \
+     --jq '.assets[] | select(.name | endswith(".dmg")) | [.name, .digest] | @tsv'
+   ```
+
+2. `version` にタグから先頭の `v` を除いた値を、`sha256` に `sha256:` を除いた値を入れます。`url` のファイル名が公開した DMG と一致することを確認し、変更を `main` にマージします。
+3. [README の手順](../README.md#step-1-install)で Zelith をインストール済みの Mac で、`brew update` と `brew fetch --cask ohatakenji/zelith/zelith` を実行します。新バージョンが表示され、ハッシュの検証が通ることを確認します。
