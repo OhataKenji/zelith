@@ -37,7 +37,7 @@ brew tap ohatakenji/zelith https://github.com/OhataKenji/zelith.git
 brew install --cask ohatakenji/zelith/zelith
 ```
 
-To upgrade, run `brew update` followed by `brew upgrade --cask zelith`.
+To upgrade, run `brew update` followed by `brew upgrade --cask ohatakenji/zelith/zelith`.
 
 #### Option 2: Download a release
 

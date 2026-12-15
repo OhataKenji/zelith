@@ -31,10 +31,11 @@
 
 このリポジトリが Tap です。DMG と両方の AppImage の公開後に [Casks/zelith.rb](../Casks/zelith.rb) を更新します。
 
-1. 公開したタグを指定し、3 ファイルの名前と SHA-256 を確認します。
+1. `src-tauri/tauri.conf.json` のバージョンが公開したものと一致することを確認します。リポジトリのルートで 3 ファイルの名前と SHA-256 を取得します。
 
    ```sh
-   gh api repos/OhataKenji/zelith/releases/tags/v0.4.0 \
+   version=$(jq -er '.version | strings | select(length > 0)' src-tauri/tauri.conf.json)
+   gh api "repos/OhataKenji/zelith/releases/tags/v${version}" \
      --jq '.assets[] | select(.name | endswith(".dmg") or endswith(".AppImage")) | [.name, .digest] | @tsv'
    ```
 
@@ -44,9 +45,11 @@
    - Linux の `_aarch64.AppImage` は `arm64_linux` に入れます。
    - Linux の `_amd64.AppImage` は `x86_64_linux` に入れます。
 
-3. 変更を `main` にマージしたら、[README の手順](../README.md#step-1-install)で Zelith をインストール済みの環境で次を実行します。3 件とも新バージョンが表示され、ハッシュの検証が通ることを確認します。
+3. 変更を `main` にマージしたら、次のコマンドで 3 ファイルを取得し、バージョンとハッシュを確認します。Tap の登録と Cask の信頼設定だけで検証できます。Zelith のインストールは不要です。
 
    ```sh
+   brew tap ohatakenji/zelith https://github.com/OhataKenji/zelith.git
+   brew trust --cask ohatakenji/zelith/zelith
    brew update
    brew fetch --cask --os=macos --arch=arm ohatakenji/zelith/zelith
    brew fetch --cask --os=linux --arch=arm ohatakenji/zelith/zelith
