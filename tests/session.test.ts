@@ -492,6 +492,39 @@ test("a workspace switch sends both starts and only the current reply routes", a
   assert.equal(h.view.state?.workspace, OTHER);
 });
 
+async function switchTo(h: ReturnType<typeof harness>, entry: WorkspaceState, state: AppState) {
+  const opened = h.session.openWorkspace(entry.workspace, entry.scope);
+  lastPendingRequest(h, "open_workspace").reply.resolve({ workspace: entry.workspace, state });
+  assert.equal(await opened, true);
+}
+
+test("returning during a build retains the tree and refreshes once after the last local exit", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  const workspaces = [wsEntry(WS), wsEntry(OTHER)];
+  const a = owned("a", WS);
+  const b = owned("b", OTHER);
+  const both = coreState({ workspaces, invocations: [a, b, owned("second", WS)] });
+  h.emit("app-state", { ...both, revision: 2 });
+  await switchTo(h, wsEntry(OTHER), { ...both, revision: 3 });
+  assert.equal(h.view.snapshot, null);
+  await switchTo(h, wsEntry(WS), { ...both, revision: 4 });
+  assert.equal(h.view.snapshot, SNAPSHOT);
+  h.session.refresh();
+  h.session.select({ kind: "target", label: "//app:first" });
+  h.emit("app-state", { ...both, revision: 5, invocations: [a, b] });
+  assert.equal(requestCount(h, "refresh"), 1);
+  assert.equal(requestCount(h, "get_target_detail"), 0);
+  h.emit("app-state", { ...both, revision: 6, invocations: [b] });
+  h.emit("app-state", { ...both, revision: 7, invocations: [] });
+  assert.equal(requestCount(h, "refresh"), 2);
+  assert.equal(lastPendingRequest(h, "refresh").args?.workspace, WS);
+  await loadSnapshot(h);
+  assert.equal(h.view.snapshotLoading, false);
+  assert.equal(requestCount(h, "get_target_detail"), 1);
+});
+
 test("returning to A waits for its abandoned discovery but not B's", async () => {
   const h = harness();
   await initReady(h);
@@ -573,17 +606,50 @@ test("disposal prevents a start that has not reached Bazel", async () => {
   assert.equal(requestCount(h, "start_invocation"), 0);
 });
 
-test("starts wait for workspace info but not an existing user build in that workspace", async () => {
+test("a scope change while away discards the retained tree", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  const invocations = [owned("a", WS)];
+  const scope = { include: ["//new/..."] };
+  const changed = wsEntry(WS, { scope });
+  await switchTo(
+    h,
+    wsEntry(OTHER),
+    coreState({
+      revision: 2,
+      invocations,
+      workspaces: [wsEntry(WS), wsEntry(OTHER)],
+    }),
+  );
+  await switchTo(h, changed, coreState({ revision: 3, invocations, workspaces: [changed] }));
+  assert.equal(h.view.snapshot, null);
+  assert.equal(h.view.snapshotLoading, true);
+  h.emit("app-state", coreState({ revision: 4, workspaces: [changed] }));
+  assert.deepEqual(lastPendingRequest(h, "refresh").args?.scope, scope);
+});
+
+test("a user build defers discovery but does not queue another start", async () => {
   const running = owned("a-run", WS);
   const h = harness(Promise.resolve(coreState({ invocations: [running] })), "workspace");
   await initReady(h);
+  assert.equal(requestCount(h, "refresh"), 0);
+  assert.equal(requestCount(h, "get_workspace_info"), 0);
+  h.session.start("build", "//app:second");
+  assert.equal(requestCount(h, "start_invocation"), 1);
+  assert.deepEqual(h.view.core?.invocations, [running]);
+});
+
+test("workspace info follows discovery and delays a submitted start", async () => {
+  const h = harness(Promise.resolve(READY), "workspace");
+  await initReady(h);
+  assert.equal(requestCount(h, "get_workspace_info"), 0);
   await loadSnapshot(h);
   h.session.start("build", "//app:second");
   assert.equal(requestCount(h, "start_invocation"), 0);
   pendingRequest(h, "get_workspace_info").reply.reject(new Error("info failed"));
   await settle();
   assert.equal(requestCount(h, "start_invocation"), 1);
-  assert.deepEqual(h.view.core?.invocations, [running]);
 });
 
 test("a reload's follow-up target read finishes before the queued start", async () => {

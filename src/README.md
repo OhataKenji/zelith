@@ -21,6 +21,10 @@ keep their state in their views.
   starts. User invocations do not wait for other user invocations: Bazel
   still rejects output-base lock contention immediately. An explicit open
   blocks saved-workspace restoration even after failure.
+- While a local build, test, or run is active, switching away retains only
+  the target index for that path and scope. Returning reuses it for browsing
+  and search. The last local exit resumes deferred discovery in the current
+  workspace. Workspace info waits for a pending snapshot refresh.
 - The target explorer builds one package tree per snapshot: the sidebar tree
   walks the nodes while `packageContents` projects a selection into the
   package table's direct targets, its `//path:all` heading and action

@@ -79,6 +79,10 @@ control transitions, not claims about unknown or undocumented state. Every
 | [RerunDialog](RerunDialog.tla)                     | `InvocationView.svelte`, `AppView.svelte`, `RunDialog.svelte`, `runner.rs`: Re-run (header and failed-test row) and launch pad → explicit flags → submit/cancel, plus direct Target/Package runs and workspace change. | Single selected invocation (`none`/`live`/`diagnostic`/`saved`), settled vs loading detail, three BEP options states (`none`/`empty`/`recorded`), explicit Zelith default flags on fresh launch pad / direct Target runs and verbatim recorded flags on Re-run; surface arbitration stays in `ViewSurface`. `ClosedDialogClean`, `OpenDialogHasFlags`, `OptionsOnlyWhenSavedSettled`; `ExecuteMatchesSource`, `OpenNoticeOnlyWhenMissingOptions`, `OpenPrefilledRecordedFlagsOnlyWhenRecorded`, `OpenDirectPrefillsZelithFlagsWithoutNotice`, `CloseClearsTransientState`, `NoticeNeverAppearsAfterOpen`. |
 | [TestLog](TestLog.tla)                             | `store/events.rs` `save_test_log`/`write_test_log_file`, `store/database.rs` `test_log`, `detail.rs` `invocation_test_log`.                                                                                            | Two failed tests, per-log cap 2 (16 MiB), invocation budget 3 (64 MiB), source size 0–3 with optional UTF-8 expansion. Verifies `SingleArtifact`, `BudgetBounded`, `SavedBounded`, `SectionMatchesDisk`, `WriteOnce`, and `BudgetMonotone`.                                                                                                                                                                                                                                                                                                                                                               |
 
+[BuildDiscovery](BuildDiscovery.tla) covers returning to a workspace during
+a local build, test, or run. See [session checks](session-state.md#implementation-correspondence)
+for the lock, scope and progress assumptions.
+
 ## State ownership at the boundaries
 
 The [C4 overview](../docs/design/overview.md) places the UI session, query operations, process ownership and invocation history in the desktop application. See the [session transitions and correspondence tests](session-state.md), [view inventory](view-state.md) and [native inventory](native-state.md) for the source owners, events and abstraction boundaries.
@@ -94,7 +98,7 @@ The Vite middleware serves immutable fixture traces. The static design mock rend
 
 ## What a successful run means
 
-TLC 2.19 (tools v1.7.4) exhausted the 54 configurations excluding ReleaseDraft. The sum of the distinct-state counts across these separate searches was 164,861. Each queue ended empty.
+TLC 2.19 (tools v1.7.4) exhausted all 56 configurations. The sum of the distinct-state counts across these separate searches was 171,675. Each queue ended empty.
 
 The [session checks](session-state.md#negative-controls) exercise eleven broken transitions. For example, retaining a finished row under Running violates `RunningSelection`. The real selection function also runs against 3,888 combinations of rows, filters, current selection and pin policy. The [native inventory](native-state.md) describes seven additional protocols checked with individual mutations. Marking an asset complete without publishing verified bytes also fails `AssetFetch.Verified`.
 

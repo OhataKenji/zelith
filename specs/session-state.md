@@ -16,6 +16,20 @@ The models below follow the state owners in `src/lib/session.ts` and its views. 
 
 ## Implementation correspondence
 
+[BuildDiscovery](BuildDiscovery.tla) follows one canonical path through
+`selectWorkspace`, `refreshSnapshot` and `applyState`. `running` groups all
+builds, tests and runs visible in core state for that path. Other paths do
+not hold its lock. `Leave` saves the index while busy. `Return` restores it
+until the last exit schedules a fresh query. A scope change drops the index.
+[TargetSnapshot](TargetSnapshot.tla) still retires the old request owners.
+
+`NoConflict` excludes refresh during a known build. `RetainOnLeave` and
+`KeepTree` check that the tree survives the round trip. `Recovered` assumes discovery is available and a continuously
+enabled query eventually succeeds. External locks, races before core
+notification, and unrelated query errors are outside this progress check.
+With unconditional refresh on return, TLC found
+`Start → Leave → Return → Reply (locked) → Finish → stuttering`.
+
 [TargetLoader](TargetLoader.tla) models a successful detail reply as `plain` or `documented`. Both carry the attribute values. Documentation travels with the same reply and has no separate request or cache. `NoDetailReload` rules out a second current detail read while either result is ready. `NoRetiredPublication` prevents a retired reply from publishing either result.
 
 The rapid selection test in `tests/session.test.ts` switches A → B → A. The first A reply includes documentation. The view stays empty until the second A reply arrives without documentation. Rust and view tests cover how each attribute is matched and rendered.

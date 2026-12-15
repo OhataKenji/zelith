@@ -2,6 +2,7 @@ import { COMMANDS } from "./commands.ts";
 import {
   DEFAULT_HISTORY_FILTER,
   filterInvocations,
+  isCoreCommand,
   nextHistorySelection,
   matchesHistoryFilter,
   type HistoryFilter,
@@ -360,6 +361,13 @@ export function createSession(
   // A superseded reader can still hold Bazel's lock, even after A → B → A.
   // Track process lifetimes by canonical path, separately from UI ownership.
   const discovery = new Map<string, Promise<void>>();
+  // Only keep the index while a terminal invocation can block its replacement.
+  const retained = new Map<string, TargetIndex>();
+  const deferredRefresh = {};
+
+  function executing(path: string, core = state.core) {
+    return core?.invocations.some((run) => run.workspace === path && isCoreCommand(run.cmd));
+  }
 
   function trackDiscovery(path: string, operation: Promise<unknown>) {
     const idle: Promise<void> = Promise.allSettled([discovery.get(path), operation]).then(() => {
@@ -463,6 +471,7 @@ export function createSession(
       !ws ||
       !target ||
       ws.targetBusy ||
+      executing(ws.path) ||
       ws.refresh !== null ||
       !state.core?.bazel ||
       selection?.kind !== "target" ||
@@ -532,6 +541,11 @@ export function createSession(
     if (disposed || !ws) return;
     const entry = wsEntry(state.core, ws.path);
     if (!entry || !discoveryReady(state.core)) return;
+    if (executing(ws.path)) {
+      ws.refresh = deferredRefresh;
+      publish();
+      return;
+    }
     trackDiscovery(ws.path, fetchSnapshot(ws, entry.scope));
   }
 
@@ -560,6 +574,7 @@ export function createSession(
     }
     publish();
     loadTarget();
+    if (state.page === "workspace") maybeLoadWorkspaceInfo();
   }
 
   function updateTargetsForWorkspace(
@@ -760,6 +775,7 @@ export function createSession(
   function loadWorkspaceInfo() {
     const ws = state.workspace;
     if (disposed || !ws || !state.core?.bazel || !wsEntry(state.core, ws.path)) return;
+    if (ws.refresh || executing(ws.path)) return;
     const current = () => !disposed && state.workspace === ws;
     trackDiscovery(
       ws.path,
@@ -773,11 +789,15 @@ export function createSession(
 
   function selectWorkspace(path: string) {
     if (disposed || state.workspace?.path === path) return;
-    state.workspace?.modules.dispose();
+    const previous = state.workspace;
+    if (previous?.snapshot && executing(previous.path)) {
+      retained.set(previous.path, previous.snapshot);
+    }
+    previous?.modules.dispose();
     state.workspace = {
       path,
       info: reader(),
-      snapshot: null,
+      snapshot: retained.get(path) ?? null,
       snapshotError: null,
       refresh: null,
       target: targetSelection(),
@@ -962,6 +982,25 @@ export function createSession(
     return snapshot.lastWorkspace;
   }
 
+  function pruneRetained(before: AppState | null) {
+    for (const path of retained.keys()) {
+      const old = wsEntry(before, path);
+      const next = wsEntry(state.core, path);
+      if (!old || !next || !sameScope(old, next) || !executing(path)) retained.delete(path);
+    }
+  }
+
+  function resumeDiscovery(ws: Workspace, before: AppState | null) {
+    if (!executing(ws.path, before) || executing(ws.path)) return;
+    if (ws.refresh === deferredRefresh) {
+      ws.refresh = null;
+      refreshSnapshot();
+    } else {
+      loadTarget();
+    }
+    if (state.page === "workspace") maybeLoadWorkspaceInfo();
+  }
+
   function applyState(snapshot: AppState) {
     if (disposed) return;
     const before = state.core;
@@ -969,6 +1008,7 @@ export function createSession(
     const wasEligible = savedEligible(state);
     const wsBefore = state.workspace;
     state.core = snapshot;
+    pruneRetained(before);
     if (before === null) state.error = null;
 
     const restore = restorableWorkspace(snapshot);
@@ -981,6 +1021,7 @@ export function createSession(
         wsEntry(snapshot, state.workspace.path),
         !discoveryReady(before) && discoveryReady(snapshot),
       );
+      resumeDiscovery(state.workspace, before);
     }
     reconcileHistorySelection();
     reconcileSaved(wasEligible);
