@@ -8,7 +8,7 @@ import {
   type InvocationRow,
   type InvocationTab,
 } from "./invocation.ts";
-import { createModules } from "./modules.ts";
+import { createModules, type Modules } from "./modules.ts";
 import type { Page } from "./pages.ts";
 import { targetError } from "./target.ts";
 import type {
@@ -74,7 +74,7 @@ interface Workspace {
   targetTab: TargetTab;
   /** Applied build flags for the configured/actions reads; "" is default. */
   targetFlags: string;
-  modules: ReturnType<typeof createModules>;
+  modules: Modules;
   /** Active sub-tab in InvocationView; workspace-scoped, resets on workspace switch. */
   invocationTab: InvocationTab;
   historyFilter: HistoryFilter;
@@ -343,11 +343,35 @@ export function emptyView(page: Page = "targets"): SessionView {
   return sessionView(initialState(page));
 }
 
+export interface Session {
+  init: () => Promise<void>;
+  dispose: () => void;
+  start: (cmd: BazelCommand, pattern: string, argumentsText?: string) => void;
+  stop: (id: string) => void;
+  openWorkspace: (path: string, scope: TargetScope) => Promise<boolean>;
+  loadWorkspaceInfo: () => void;
+  refresh: () => void;
+  loadModules: () => Promise<void> | undefined;
+  selectModule: (key: string | null) => void;
+  explainModule: () => Promise<void> | undefined;
+  selectInvocation: (id: string) => void;
+  setHistoryFilter: (filter: HistoryFilter) => void;
+  openHistoryDay: (filter: HistoryFilter) => void;
+  setInvocationTab: (tab: InvocationTab) => void;
+  setCompareTarget: (workspace: string, invocationId: string, targetId: string) => void;
+  showPage: (page: Page) => void;
+  loadDetail: () => void;
+  loadInvocations: () => void;
+  select: (selection: ExplorerSelection) => void;
+  setTargetTab: (tab: TargetTab) => void;
+  applyTargetFlags: (flags: string) => void;
+}
+
 export function createSession(
   transport: Transport,
   changed: (view: SessionView) => void,
   page: Page = "targets",
-) {
+): Session {
   const state = initialState(page);
   let disposed = false;
   // After an explicit open, saved preferences no longer choose the workspace.
@@ -1138,15 +1162,15 @@ export function createSession(
   return {
     init,
     dispose,
-    start: (cmd: BazelCommand, pattern: string, argumentsText = "") =>
+    start: (cmd: BazelCommand, pattern: string, argumentsText = ""): void =>
       void start(cmd, pattern, argumentsText),
-    stop: (id: string) => void stop(id),
+    stop: (id: string): void => void stop(id),
     openWorkspace,
     loadWorkspaceInfo,
     refresh: refreshSnapshot,
-    loadModules: () => state.workspace?.modules.load(),
-    selectModule: (key: string | null) => state.workspace?.modules.select(key),
-    explainModule: () => state.workspace?.modules.explain(),
+    loadModules: (): Promise<void> | undefined => state.workspace?.modules.load(),
+    selectModule: (key: string | null): void => state.workspace?.modules.select(key),
+    explainModule: (): Promise<void> | undefined => state.workspace?.modules.explain(),
     selectInvocation,
     setHistoryFilter,
     openHistoryDay,

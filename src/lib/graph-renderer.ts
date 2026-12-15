@@ -13,7 +13,12 @@ type State =
 
 const VIZ_TIMEOUT = 30_000;
 
-export function createGraphRenderer(makeWorker: () => GraphWorker) {
+interface GraphRenderer {
+  render: (dot: string, ok: (svg: string) => void, fail: (error: string) => void) => () => void;
+  dispose: () => void;
+}
+
+export function createGraphRenderer(makeWorker: () => GraphWorker): GraphRenderer {
   let state: State = { kind: "cold" };
 
   function render(dot: string, ok: (svg: string) => void, fail: (error: string) => void) {

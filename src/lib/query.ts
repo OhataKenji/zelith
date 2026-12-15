@@ -408,6 +408,15 @@ export function commandLine(request: QueryInputs): string {
   return [...argv, "--", request.expr].map(shellQuote).join(" ");
 }
 
+interface QueryInputs {
+  kind: QueryKind;
+  expr: string;
+  output: OutputFormat;
+  noImplicitDeps: boolean;
+  noToolDeps: boolean;
+  flags: string;
+}
+
 /**
  * Non-workspace fields of the run_query request. Inactive graph controls
  * cannot affect execution. Send flags as entered, not as frontend argv.
@@ -417,7 +426,7 @@ export function queryInputs(
   expr: string,
   output: OutputFormat,
   flags: CommandFlags,
-) {
+): QueryInputs {
   return {
     kind,
     expr,
@@ -428,7 +437,6 @@ export function queryInputs(
   };
 }
 
-type QueryInputs = ReturnType<typeof queryInputs>;
 export type QueryRequest = QueryInputs & { workspace: string };
 
 const HIGHLIGHT_TOKENS = new RegExp(
@@ -445,7 +453,7 @@ const HIGHLIGHT_TOKENS = new RegExp(
   "g",
 );
 
-export function highlightQuery(text: string) {
+export function highlightQuery(text: string): { text: string; color: string }[] {
   return Array.from(text.matchAll(HIGHLIGHT_TOKENS), (match) => ({
     text: match[0],
     color: queryColor(match[0], text.slice(match.index + match[0].length)),
@@ -1016,13 +1024,23 @@ type QueryExecution =
   | { phase: "ready"; result: QueryOutput }
   | { phase: "failed"; error: string };
 
+interface QueryController {
+  select: (args: QueryInputs) => void;
+  run: (args: QueryInputs) => Promise<void>;
+  dispose: () => void;
+}
+
 /**
  * One editor owns its query result: `select` (the inputs changed) clears the
  * result and marks the in-flight reply stale, `run` publishes only the reply
  * that is still current, and `dispose` drops everything. The workspace-keyed
  * editor owns this controller, so results never cross workspaces.
  */
-export function createQuery(workspace: string, t: Transport, changed: (s: QueryState) => void) {
+export function createQuery(
+  workspace: string,
+  t: Transport,
+  changed: (s: QueryState) => void,
+): QueryController {
   let state: QueryExecution = { phase: "idle" };
   let selected: QueryInputs | null = null;
   function inFlight() {

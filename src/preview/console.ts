@@ -1,5 +1,8 @@
 /** Interprets input for the preview's sample process, which doubles one number. */
-export function interpretConsoleInput(input: string, text: string) {
+export function interpretConsoleInput(
+  input: string,
+  text: string,
+): { input: string; output: string; exitCode: number | null } {
   let output = "";
   for (const ch of text) {
     switch (ch) {

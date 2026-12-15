@@ -68,7 +68,10 @@ function compare(a: string, b: string): number {
  * package selection without another scan. Shared by the sidebar tree and
  * the package view.
  */
-export function buildTree(targets: readonly Target[]) {
+export function buildTree(targets: readonly Target[]): {
+  root: DirNode;
+  byPath: Map<string, DirNode>;
+} {
   const byPath = new Map<string, DirNode>();
   function ensure(path: string): DirNode {
     const existing = byPath.get(path);
@@ -104,14 +107,21 @@ export function isTestRule(ruleClass: string): boolean {
   return ruleClass.endsWith("_test") || ruleClass === "test_suite";
 }
 
+export interface PackageContents {
+  readonly dirs: DirNode[];
+  readonly targets: Target[];
+  readonly pattern: `//${string}:all`;
+  readonly primaryCmd: "test" | "build";
+}
+
 /** The package view's data: direct targets, the shared //path:all pattern, and primary command. */
-export function packageContents({ path, targets, dirs }: DirNode) {
+export function packageContents({ path, targets, dirs }: DirNode): PackageContents {
   return {
     dirs,
     targets,
     pattern: `//${path}:all`,
     primaryCmd: targets.some((t) => isTestRule(t.ruleClass)) ? "test" : "build",
-  } as const;
+  };
 }
 
 /** Returns package ancestors from the root through the selected package. */

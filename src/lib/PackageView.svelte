@@ -1,7 +1,7 @@
 <script lang="ts">
   import { FolderSimple, CaretRight } from "phosphor-svelte";
   import ActionPair from "./ActionPair.svelte";
-  import type { packageContents } from "./model";
+  import type { PackageContents } from "./model";
   import { isMacPlatform } from "./shortcuts";
   import { packageScopeNote } from "./target";
   import type { BazelCommand } from "./types";
@@ -14,7 +14,7 @@
     onrun,
     onopenflags,
   }: {
-    pkg: ReturnType<typeof packageContents>;
+    pkg: PackageContents;
     canRun?: boolean;
     onfolder: (path: string) => void;
     onselect: (label: string) => void;

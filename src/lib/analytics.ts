@@ -79,7 +79,7 @@ export function createAnalytics(
   workspace: string,
   transport: Pick<Transport, "invoke">,
   changed: (view: AnalyticsView) => void,
-) {
+): { load: (filter?: AnalyticsFilter) => Promise<void>; dispose: () => void } {
   let view = emptyAnalytics();
   let owner: object | "disposed" | null = null;
   async function load(filter = view.filter) {
@@ -112,7 +112,7 @@ export function createAnalytics(
   }
   return {
     load,
-    dispose: () => {
+    dispose: (): void => {
       owner = "disposed";
     },
   };
