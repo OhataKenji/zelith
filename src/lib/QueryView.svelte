@@ -70,11 +70,6 @@
   let transitions = $state(false);
   let resultView = $state<ResultView>("raw");
   const outputFormat = $derived(outputFormatFor(kind, resultView, transitions));
-  const phases = {
-    query: "Loading — explore target dependencies before configuration.",
-    cquery: "Analysis — inspect targets and their configurations.",
-    aquery: "Action Graph — inspect build actions and trace their inputs.",
-  };
   const kinds: QueryKind[] = ["query", "cquery", "aquery"];
   let feedback = $state("");
   let fbTimer: ReturnType<typeof setTimeout> | undefined;
@@ -321,14 +316,13 @@
 
 <section class="scroll query-view" bind:this={viewEl}>
   <div class="split view-head">
-    <h1 class="view-title" id="query-heading">Query editor</h1>
+    <h1 class="view-title" id="query-heading">Query</h1>
   </div>
   <div class="tabs" role="tablist" aria-label="Bazel graph">
     {#each kinds as value}
       <button type="button" role="tab" aria-selected={kind === value} onclick={() => { if (kind !== value) selectKind(value); }}>{value}</button>
     {/each}
   </div>
-  <p class="dim">{phases[kind]}</p>
   <section class="query-panel" aria-labelledby="query-heading">
     <div class="split query-panel-head">
       <details
