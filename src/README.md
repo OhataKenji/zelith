@@ -23,14 +23,17 @@ keep their state in their views.
   blocks saved-workspace restoration even after failure.
 - The session keeps the four most recently selected workspaces, including
   the active one. A switch reuses the target index, selection, tabs, flags,
-  history filters and modules for that canonical path. History reloads on
-  return. Use Reload targets after editing BUILD files. Changing scope
-  invalidates the index even while away.
+  history filters and modules for that canonical path. Switching clears
+  history rows and diagnostics. Returning fetches them again. Use Reload
+  targets after editing BUILD files. Changing scope invalidates the index
+  even while away.
 - Discovery waits for known local builds and tests on that path.
   A run can outlive the lock, so discovery proceeds and may fail fast
   while Bazel is still building the executable.
   The last exit resumes pending work in the active workspace. Inactive
-  workspaces resume on selection. Eviction leaves Bazel processes running.
+  workspaces resume on selection. Target details wait for the Targets page.
+  Bazel info reloads are disabled during builds, tests and snapshot refreshes.
+  Eviction leaves Bazel processes running.
 - The target explorer builds one package tree per snapshot: the sidebar tree
   walks the nodes while `packageContents` projects a selection into the
   package table's direct targets, its `//path:all` heading and action

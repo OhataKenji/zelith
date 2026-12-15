@@ -2,7 +2,8 @@
 EXTENDS Naturals
 
 \* One resident workspace. Eviction or session disposal retires it.
-\* Leaving the page can drop a queued read once its owner is inactive.
+\* Switching workspaces clears rows and invalidates the pending reply.
+\* Returning before it settles queues a fresh read for the new visit.
 VARIABLES phase, live, outstanding, owed
 vars == <<phase, live, outstanding, owed>>
 Init == /\ phase = "idle" /\ live = TRUE /\ outstanding = 0 /\ owed = FALSE

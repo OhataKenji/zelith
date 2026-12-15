@@ -289,6 +289,17 @@ function invocationRows(state: SessionState): InvocationRow[] {
   ];
 }
 
+function building(core: AppState | null, path: string) {
+  // A run executable can outlive Bazel's lock.
+  return core?.invocations.some(
+    ({ workspace, cmd }) => workspace === path && (cmd === "build" || cmd === "test"),
+  );
+}
+
+function workspaceInfoBusy(core: AppState | null, ws: Workspace) {
+  return ws.info.state.phase === "loading" || ws.refresh !== null || !!building(core, ws.path);
+}
+
 /** Flat projection of session state consumed by the Svelte views. */
 export type SessionView = ReturnType<typeof sessionView>;
 
@@ -309,7 +320,7 @@ function sessionView(state: SessionState) {
     core,
     state: wsEntry(core, ws?.path ?? null),
     workspaceInfo: ws?.info.state.value ?? null,
-    workspaceInfoLoading: ws?.info.state.phase === "loading",
+    workspaceInfoLoading: ws !== null && workspaceInfoBusy(core, ws),
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
     historyFilter: ws?.historyFilter ?? DEFAULT_HISTORY_FILTER,
@@ -374,13 +385,6 @@ export function createSession(
   const discovery = new Map<string, Promise<void>>();
   const workspaces = new Map<string, Workspace>();
   const deferredRefresh = {};
-
-  function building(path: string, core = state.core) {
-    // A run executable can outlive Bazel's lock.
-    return core?.invocations.some(
-      ({ workspace, cmd }) => workspace === path && (cmd === "build" || cmd === "test"),
-    );
-  }
 
   function trackDiscovery(path: string, operation: Promise<unknown>) {
     const idle: Promise<void> = Promise.allSettled([discovery.get(path), operation]).then(() => {
@@ -483,8 +487,9 @@ export function createSession(
     if (
       !ws ||
       !target ||
+      state.page !== "targets" ||
       ws.targetBusy ||
-      building(ws.path) ||
+      building(state.core, ws.path) ||
       ws.refresh !== null ||
       !state.core?.bazel ||
       selection?.kind !== "target" ||
@@ -554,7 +559,7 @@ export function createSession(
     if (disposed || !ws) return;
     const entry = wsEntry(state.core, ws.path);
     if (!entry || !discoveryReady(state.core)) return;
-    if (building(ws.path)) {
+    if (building(state.core, ws.path)) {
       ws.refresh = deferredRefresh;
       publish();
       return;
@@ -595,7 +600,7 @@ export function createSession(
     const active = state.workspace;
     if (!active) return;
     const ready = !discoveryReady(before) && discoveryReady(state.core);
-    const finished = building(active.path, before) && !building(active.path);
+    const finished = building(before, active.path) && !building(state.core, active.path);
     let resume = ready || finished;
     for (const ws of workspaces.values()) {
       if (sameScope(wsEntry(before, ws.path), wsEntry(state.core, ws.path))) continue;
@@ -700,8 +705,11 @@ export function createSession(
     ws.historyRead = "reading";
     ws.historyError = null;
     const selectedId = ws.selectedInvocationId;
+    // A switch clears the rows. An older read may finish after A → B → A,
+    // but only its queued follow-up belongs to the new visit.
+    const history = ws.history;
+    const current = () => !disposed && state.workspace === ws && ws.history === history;
     publish();
-    const current = () => !disposed && state.workspace === ws;
     try {
       const result = await transport.invoke<InvocationHistory>(COMMANDS.listInvocations, {
         workspace: ws.path,
@@ -711,7 +719,7 @@ export function createSession(
     } catch (error) {
       if (current()) ws.historyError = String(error);
     } finally {
-      if (current()) finishHistory(ws);
+      if (!disposed && state.workspace === ws) finishHistory(ws);
       else ws.historyRead = "idle";
     }
   }
@@ -787,7 +795,7 @@ export function createSession(
   function loadWorkspaceInfo() {
     const ws = state.workspace;
     if (disposed || !ws || !state.core?.bazel || !wsEntry(state.core, ws.path)) return;
-    if (ws.refresh || building(ws.path)) return;
+    if (workspaceInfoBusy(state.core, ws)) return;
     const current = () => !disposed && state.workspace === ws;
     trackDiscovery(
       ws.path,
@@ -823,6 +831,12 @@ export function createSession(
 
   function selectWorkspace(path: string) {
     if (disposed || state.workspace?.path === path) return;
+    // Shared history depends on the Git origin sampled at registration.
+    if (state.workspace) {
+      state.workspace.history = [];
+      state.workspace.diagnostics = [];
+      state.workspace.historyError = null;
+    }
     const ws = workspaces.get(path) ?? createWorkspace(path);
     setLruEntry(workspaces, path, ws, MAX_WORKSPACES)?.modules.dispose();
     state.workspace = ws;

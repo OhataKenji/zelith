@@ -95,9 +95,9 @@
     </button>
   </div>
   {#if error}
-    <Notice tone="warning" onaction={onretry}>Could not read bazel info: {error}</Notice>
+    <Notice tone="warning" onaction={loading ? undefined : onretry}>Could not read bazel info: {error}</Notice>
   {/if}
-  {#if loading && !info}
+  {#if loading && !info && !error}
     <p class="dim">Loading bazel info…</p>
   {/if}
   {#if rows.length}

@@ -1039,6 +1039,37 @@ test("Running shows same-origin owners before BEP and reconciles their records b
   assert.equal(requestCount(h, "get_invocation"), 1);
 });
 
+test("returning after an origin change discards both cached and in-flight sibling history", async () => {
+  const a = wsEntry(WS, { repositoryGroup: 0 });
+  const b = wsEntry(OTHER, { repositoryGroup: 0 });
+  const state = coreState({ workspaces: [a, b], invocations: [owned(OTHER_RECORD.id, OTHER)] });
+  const h = harness(Promise.resolve(state), "history");
+  await initReady(h);
+  await loadHistory(h, [OTHER_RECORD]);
+  assert.equal(h.view.invocation?.execution?.workspace, OTHER);
+  h.session.loadInvocations();
+  const stale = lastPendingRequest(h, "list_invocations");
+
+  await switchTo(h, b, { ...state, revision: 2 });
+  const changed = wsEntry(WS, { repositoryGroup: 1 });
+  await switchTo(h, changed, { ...state, revision: 3, workspaces: [changed, b] });
+  assert.deepEqual(h.view.invocationRows, []);
+
+  stale.reply.resolve(history([OTHER_RECORD]));
+  await settle();
+  assert.deepEqual(h.view.invocationRows, []);
+  assert.equal(h.view.historyLoading, true);
+  lastPendingRequest(h, "list_invocations").reply.resolve({
+    saved: { Err: "offline" },
+    diagnostics: [],
+  });
+  await settle();
+  assert.equal(h.view.invocationsError, "offline");
+  assert.deepEqual(h.view.invocationRows, []);
+  await h.session.stop(OTHER_RECORD.id);
+  assert.equal(requestCount(h, "stop_invocation"), 0);
+});
+
 test("stopping a sibling build while opening Compare keeps late saved data with its owner", async () => {
   const sibling = owned(OTHER_RECORD.id, OTHER);
   const state = coreState({
@@ -3061,4 +3092,38 @@ test("History auto-selection skips query rows and picks the first build/test/run
     { id: "b-1", workspace: WS, cmd: "build", pattern: "//:app", startedAt: 10, exitCode: 0 },
   ]);
   assert.equal(h.view.selectedInvocationId, "b-1");
+});
+
+test("finishing a build on Workspace only loads the visible page", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.emit("app-state", coreState({ revision: 2, invocations: [owned("a", WS)] }));
+  h.session.select({ kind: "target", label: "//app:first" });
+  h.session.showPage("workspace");
+  h.emit("app-state", coreState({ revision: 3 }));
+  assert.equal(requestCount(h, "get_workspace_info"), 1);
+  assert.equal(requestCount(h, "get_target_detail"), 0);
+  pendingRequest(h, "get_workspace_info").reply.resolve({});
+  await settle();
+  h.session.showPage("targets");
+  assert.equal(requestCount(h, "get_target_detail"), 1);
+});
+
+test("Bazel info stays visible with reload disabled while discovery is busy", async () => {
+  const h = harness(Promise.resolve(READY), "workspace");
+  await initReady(h);
+  assert.equal(h.view.workspaceInfoLoading, true);
+  await loadSnapshot(h);
+  const info = { version: "8.0.0", entries: [] };
+  pendingRequest(h, "get_workspace_info").reply.resolve(info);
+  await settle();
+  assert.equal(h.view.workspaceInfoLoading, false);
+  h.emit("app-state", coreState({ revision: 2, invocations: [owned("a", WS)] }));
+  assert.equal(h.view.workspaceInfoLoading, true);
+  assert.deepEqual(h.view.workspaceInfo, info);
+  h.emit("app-state", coreState({ revision: 3 }));
+  assert.equal(h.view.workspaceInfoLoading, false);
+  h.session.loadWorkspaceInfo();
+  assert.equal(requestCount(h, "get_workspace_info"), 2);
 });
