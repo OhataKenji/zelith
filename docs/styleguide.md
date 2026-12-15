@@ -6,11 +6,6 @@ Follow the configured formatter and linter when their rules conflict with the gu
 - [TypeScript](https://google.github.io/styleguide/tsguide.html)
 - [HTML and CSS](https://google.github.io/styleguide/htmlcssguide.html)
 
-## TypeScript
-
-Declare return types on all exported functions, including `void` for
-functions that return nothing. Internal functions can use type inference.
-
 ## Rust tests
 
 - Put unit tests in the same file as the code they test, inside a
