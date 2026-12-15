@@ -25,7 +25,7 @@ test("QueryView blocks Execute only on Bazel availability", async (t) => {
     assert.doesNotMatch(html, /class="button button-primary"[^>]*disabled/);
     assert.doesNotMatch(html, /query-busy/);
     assert.equal(html.match(/<h1[\s>]/g)?.length, 1);
-    assert.match(html, /<h1[^>]*id="query-heading"[^>]*>Query editor<\/h1>/);
+    assert.match(html, /<h1[^>]*id="query-heading"[^>]*>Query<\/h1>/);
     assert.doesNotMatch(html, /Bazel query/);
     assert.match(html, /aria-labelledby="query-heading"/);
     for (const kind of ["query", "cquery", "aquery"]) {
