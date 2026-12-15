@@ -18,6 +18,7 @@
     DEFAULT_FLAGS,
     emptyQueryState,
     EXAMPLES,
+    highlightQuery,
     kindCandidates,
     parse,
     parseQuery,
@@ -58,6 +59,8 @@
   let root = $state<Expr>(
     parseQuery(EXAMPLES.query.Dependencies[0].expr, "query"),
   );
+  let highlights = $state<HTMLPreElement>();
+  let codeWidth = $state<number>();
   // The Builder tree survives code edits until a successful conversion.
   let code = $state<{ draft: string; error: string | null } | null>(null);
   let noImplicit = $state(DEFAULT_FLAGS.noImplicit);
@@ -399,16 +402,25 @@
       </div>
     {:else}
       <div class="query-code-body">
-        <textarea
-          id="query-code-input"
-          aria-label="Bazel query expression"
-          aria-invalid={!!code.error}
-          aria-describedby={codeWarning ? "query-code-message" : undefined}
-          spellcheck="false"
-          autocomplete="off"
-          value={code.draft}
-          oninput={(event) => (code = { draft: event.currentTarget.value, error: null })}
-        ></textarea>
+        <div class="query-code-editor">
+          <pre aria-hidden="true" bind:this={highlights} style:width={codeWidth ? `${codeWidth}px` : undefined}>{#each highlightQuery(code.draft) as part}<span class="query-{part.color}">{part.text}</span>{/each}{"\u200b"}</pre>
+          <textarea
+            id="query-code-input"
+            bind:clientWidth={codeWidth}
+            onscroll={(event) => {
+              if (!highlights) return;
+              highlights.scrollTop = event.currentTarget.scrollTop;
+              highlights.scrollLeft = event.currentTarget.scrollLeft;
+            }}
+            aria-label="Bazel query expression"
+            aria-invalid={!!code.error}
+            aria-describedby={codeWarning ? "query-code-message" : undefined}
+            spellcheck="false"
+            autocomplete="off"
+            value={code.draft}
+            oninput={(event) => (code = { draft: event.currentTarget.value, error: null })}
+          ></textarea>
+        </div>
         {#if codeWarning}
           <Notice id="query-code-message" tone={code.error ? "error" : "warning"}
             onaction={revertToBuilder} actionLabel="Revert to last Builder"

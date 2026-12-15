@@ -456,6 +456,14 @@ function readWord(text: string, start: number): [token: Token, end: number] {
     if (end < 0) throw syntaxError({ pos: text.length }, "Unterminated quoted word");
     return [{ type: "word", value: text.slice(start + 1, end), pos: start, quoted: true }, end + 1];
   }
+  const end = wordEnd(text, start);
+  if (end === start)
+    throw syntaxError({ pos: start }, `'${text[start]}' must be quoted when used in a target name`);
+  const value = text.slice(start, end);
+  return [{ type: KEYWORDS.has(value) ? value : "word", value, pos: start }, end];
+}
+
+function wordEnd(text: string, start: number): number {
   let end = start;
   while (
     end < text.length &&
@@ -465,10 +473,42 @@ function readWord(text: string, start: number): [token: Token, end: number] {
   ) {
     end++;
   }
-  if (end === start)
-    throw syntaxError({ pos: start }, `'${text[start]}' must be quoted when used in a target name`);
-  const value = text.slice(start, end);
-  return [{ type: KEYWORDS.has(value) ? value : "word", value, pos: start }, end];
+  return end;
+}
+
+type QueryColor = "function" | "target" | "string" | "operator" | "number" | "plain";
+
+function wordColor(word: string, rest: string): QueryColor {
+  if (KEYWORDS.has(word)) return "operator";
+  if (Object.hasOwn(FUNCTIONS, word) && /^\s*\(/.test(rest)) return "function";
+  if (/^\d+$/.test(word)) return "number";
+  return "target";
+}
+
+function queryPart(text: string, start: number): [QueryColor, number] {
+  const c = text[start];
+  if (c === '"' || c === "'") {
+    const close = text.indexOf(c, start + 1);
+    return ["string", close < 0 ? text.length : close + 1];
+  }
+  if ("^+-".includes(c)) return ["operator", start + 1];
+  const end = wordEnd(text, start);
+  if (end === start) return ["plain", start + 1];
+  return [wordColor(text.slice(start, end), text.slice(end)), end];
+}
+
+/** Preserve every character, including incomplete input that Builder rejects. */
+export function highlightQuery(text: string) {
+  const parts: { color: QueryColor; text: string }[] = [];
+  let start = 0;
+  while (start < text.length) {
+    const [color, end] = queryPart(text, start);
+    const last = parts.at(-1);
+    if (last && last.color === color) last.text += text.slice(start, end);
+    else parts.push({ color, text: text.slice(start, end) });
+    start = end;
+  }
+  return parts;
 }
 
 function tokenize(text: string): Token[] {

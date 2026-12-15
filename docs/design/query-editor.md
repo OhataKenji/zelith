@@ -136,6 +136,9 @@ Code モードには欄エラーがないため、式が空の間だけ Execute 
 
 ### Builder ⇄ Code の往復
 
+Code は入力欄の背面に色付きの式を重ねる。関数、ターゲット、文字列、演算子、数値を色分けする。
+入力途中の式も表示し、色分けの結果は実行や Builder への変換に使わない。
+
 Builder → Code は serialize の結果をそのまま流す。
 serialize が失敗する間は Code へ切り替えられない。
 Code → Builder は tokenizer と recursive descent で、対応する構文 subset(3種のノード・word・括弧・記号表記)を parse する。

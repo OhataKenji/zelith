@@ -106,7 +106,7 @@
   font-family: var(--mono);
 }
 
-.query-view :where(input[type="text"], textarea, select) {
+.query-view :where(input[type="text"], textarea, select, .query-code-editor pre) {
   min-height: 32px;
   font-size: 12.5px;
   background: var(--background);
@@ -154,10 +154,56 @@
   white-space: nowrap;
 }
 
-.query-code-body textarea {
+.query-code-editor {
+  position: relative;
+}
+
+.query-code-editor :is(pre, textarea) {
+  margin: 0;
+  line-height: 1.5;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.query-code-editor pre {
+  position: absolute;
+  inset: 1px;
+  border: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.query-code-editor textarea {
+  position: relative;
+  display: block;
   width: 100%;
   min-height: 84px;
   resize: vertical;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--foreground);
+}
+
+.query-function {
+  color: #cca5ff;
+}
+
+.query-target {
+  color: var(--info);
+}
+
+.query-string {
+  color: var(--success);
+}
+
+.query-operator {
+  color: var(--warning);
+}
+
+.query-number {
+  color: #f5df87;
 }
 
 .query-panel > .notice,
