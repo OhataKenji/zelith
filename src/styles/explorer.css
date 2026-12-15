@@ -1,3 +1,26 @@
+.package-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.package-folders button {
+  text-align: left;
+  font-weight: 500;
+  padding: 16px;
+  gap: 12px;
+}
+
+.package-folders button:hover {
+  border-color: var(--border);
+  background: var(--muted);
+}
+
+.package-folders svg:first-child {
+  color: var(--primary);
+}
+
 .tree {
   font: 12px/1.65 var(--mono);
 }
@@ -28,6 +51,15 @@
   color: var(--muted-foreground);
   width: 10px;
   justify-content: center;
+}
+
+.tree-body {
+  font: 500 12.5px/1.65 var(--font-sans);
+}
+
+.tree-body svg {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
 }
 
 .tree-body small {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Play } from "phosphor-svelte";
   import { isMacPlatform } from "./shortcuts";
   import type { BazelCommand } from "./types";
 
@@ -39,7 +40,7 @@
     {disabled}
     onclick={() => onrun(primaryCmd, target)}
   >
-    {primaryLabel}
+    <Play size={13} weight="fill" />{primaryLabel}
   </button>
   <details class="dd" bind:this={menu}>
     <summary class="custom-summary button button-ghost" aria-label="More actions">⋯</summary>

@@ -26,7 +26,8 @@ keep their state in their views.
   package table's direct targets, its `//path:all` heading and action
   pattern, and primary command — a scope note explains that Bazel may match
   unlisted targets. Selection and target reads live in the session;
-  expansion stays local to the views.
+  expansion stays local to the views. Folders with no direct targets link
+  to child folders and show their subtree counts.
   Run, Query, and the command palette share the target search index derived
   once per snapshot.
 - Target reads have two lifetimes: static detail once per selection, then one
@@ -56,3 +57,8 @@ keep their state in their views.
   feedback.
 
 See [tests](../tests) for behavior and [development](../docs/development.md) for checks.
+
+## Styling
+
+Shared colors and typography live in `styles/base.css`. Use the button and
+input classes in `styles/controls.css`. The interface uses the operating system’s default UI font.

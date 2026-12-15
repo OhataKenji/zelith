@@ -73,7 +73,7 @@
 .card {
   border: var(--divider);
   border-radius: var(--radius-lg);
-  background: var(--surface-panel);
+  background: var(--sidebar);
 }
 
 .scroll-x {
@@ -93,14 +93,12 @@
 
 .view-head {
   gap: 16px;
-  padding-bottom: 16px;
-  border-bottom: var(--divider);
   margin-bottom: 20px;
 }
 
 .view-title {
   overflow-wrap: anywhere;
-  font-size: 20px;
+  font-size: 22px;
   line-height: 1.3;
   letter-spacing: -0.025em;
 }

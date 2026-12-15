@@ -16,7 +16,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  gap: 7px;
+  gap: 6px;
   height: 34px;
   padding: 0 12px;
   border: var(--control-border);
@@ -25,6 +25,20 @@
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button {
+    transition:
+      background-color 150ms,
+      color 150ms,
+      border-color 150ms;
+  }
+}
+
+.button svg {
+  flex-shrink: 0;
 }
 
 .button:not(:disabled):hover {
@@ -34,17 +48,11 @@
 .button-primary {
   background: var(--primary);
   color: var(--primary-foreground);
-  border-color: var(--primary);
-  font-weight: 600;
+  border-color: transparent;
 }
 
-.button-primary:not(:disabled):hover {
+.button-primary:enabled:hover {
   background: var(--primary-hover);
-  border-color: var(--primary-hover);
-}
-
-.button-primary:focus-visible {
-  outline-color: var(--primary-foreground);
 }
 
 .button-ghost {
@@ -68,7 +76,7 @@
 
 .input,
 .field {
-  border: 1px solid var(--input);
+  border: var(--control-border);
   border-radius: var(--radius-md);
   background: var(--surface-code);
 }
@@ -106,7 +114,7 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 12px;
+  gap: 18px;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -281,7 +289,8 @@ dialog {
 }
 
 .modal::backdrop {
-  background: #080a0cb3;
+  background: #06070a99;
+  backdrop-filter: blur(4px);
 }
 
 .modal-head {
@@ -311,7 +320,7 @@ dialog {
 
 .selectable.selected {
   background: var(--accent);
-  box-shadow: inset 2px 0 var(--primary);
+  color: var(--primary);
 }
 
 .custom-summary {
