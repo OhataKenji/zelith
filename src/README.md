@@ -61,4 +61,4 @@ See [tests](../tests) for behavior and [development](../docs/development.md) for
 ## Styling
 
 Shared colors and typography live in `styles/base.css`. Use the button and
-input classes in `styles/controls.css`. Inter is bundled locally for offline use.
+input classes in `styles/controls.css`. The interface uses the operating system’s default UI font.
