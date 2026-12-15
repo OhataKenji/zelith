@@ -186,6 +186,7 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
   let view = emptyView(page);
   const selections: Array<typeof view.selection> = [];
   const historyLoading: boolean[] = [];
+  const detailStatuses: Array<string | undefined> = [];
   let coreState = READY;
   let initialRequested = false;
   let stateReads = 0;
@@ -227,6 +228,7 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
       view = next;
       selections.push(next.selection);
       historyLoading.push(next.historyLoading);
+      detailStatuses.push(next.detail?.log.status);
     },
     page,
   );
@@ -235,6 +237,7 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
     session,
     selections,
     historyLoading,
+    detailStatuses,
     get view() {
       return view;
     },
@@ -2269,6 +2272,29 @@ test("saved publications during a read queue one follow-up without showing the s
   await settle();
   assert.equal(h.view.detail?.log.status, "incomplete");
   assert.equal(requestCount(h, "get_invocation"), 2);
+});
+
+test("a superseded success never replaces the cached detail, even for one frame", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  pendingRequest(h, "get_invocation").reply.resolve(PENDING_DETAIL);
+  await settle();
+
+  const publication = { id: RECORD.id };
+  h.emit("invocations-changed", publication);
+  const refresh = lastPendingRequest(h, "get_invocation");
+  h.emit("invocations-changed", publication);
+  refresh.reply.resolve(PARTIAL_DETAIL);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "pending");
+  assert.equal(requestCount(h, "get_invocation"), 3);
+
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+  assert.ok(!h.detailStatuses.includes("incomplete"));
 });
 
 test("reselecting the first saved row does not revive its retired read or queued refresh", async () => {
