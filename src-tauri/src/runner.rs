@@ -275,7 +275,7 @@ fn remember_diagnostic(
     Ok(true)
 }
 
-/// A capture failure must stop the still-owned child before its output blocks.
+/// A PTY read failure must stop the still-owned child before its output blocks.
 fn poll_capture(
     child: &mut std::process::Child,
     capture: &crate::terminal::Capture,
@@ -761,43 +761,31 @@ mod tests {
         );
     }
 
-    fn capture_failure_exit(revoked: bool) -> i32 {
+    #[test]
+    fn unwritable_log_does_not_block_or_stop_the_child() {
         let core = Core::new();
-        let dir = LogDir::new();
-        let release = dir.0.join("release");
-        let (mut child, _terminal, capture) = crate::terminal::spawn(
-            Command::new("sh").current_dir(&dir.0).args([
+        let (mut child, _terminal, mut capture) = crate::terminal::spawn(
+            Command::new("sh").args([
                 "-c",
-                "echo ready; while [ ! -f release ]; do sleep 0.05; done; exit 7",
+                "dd if=/dev/zero bs=65536 count=16 2>/dev/null && exit 7",
             ]),
-            &File::open("/dev/null").unwrap(), // Read-only: capture cannot write the output.
+            &File::open("/dev/null").unwrap(),
         )
         .unwrap();
         let pgid = child.id() as i32;
         let _guard = GroupGuard(pgid);
         hold_process(&core, Path::new(WS), "invocation", Some(pgid));
-        if revoked {
-            revoke_unconfirmed_groups(&mut core.state.lock().unwrap());
-        }
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !capture.failed() {
-            assert!(Instant::now() < deadline, "capture did not fail");
-            thread::sleep(Duration::from_millis(10));
-        }
-        wait(&core, "invocation", |pgid| {
+        let exit = wait(&core, "invocation", |pgid| {
             assert!(Instant::now() < deadline, "child did not exit");
-            let status = poll_capture(&mut child, &capture, pgid)?;
-            // After polling, let an unsignalled shell complete normally.
-            File::create(&release)?;
-            Ok(status)
+            poll_capture(&mut child, &capture, pgid)
         })
-        .unwrap()
-    }
-
-    #[test]
-    fn capture_failure_kills_only_a_still_owned_group() {
-        assert_eq!(capture_failure_exit(false), -1);
-        assert_eq!(capture_failure_exit(true), 7);
+        .unwrap();
+        assert_eq!(exit, 7);
+        assert_eq!(
+            capture.finish().unwrap_err().raw_os_error(),
+            Some(libc::EBADF)
+        );
     }
 
     #[test]
