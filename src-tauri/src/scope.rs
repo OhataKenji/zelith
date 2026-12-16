@@ -52,7 +52,20 @@ pub fn cquery_target(label: &str) -> Result<String, String> {
 }
 
 fn validate_label(label: &str) -> Result<(), String> {
-    if !label.starts_with("//")
+    let external = label
+        .strip_prefix("@@")
+        .or_else(|| label.strip_prefix('@'))
+        .and_then(|rest| rest.split_once("//"))
+        .is_some_and(|(repo, target)| {
+            !repo.is_empty()
+                && repo
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._+~-".contains(&b))
+                && target
+                    .split_once(':')
+                    .is_some_and(|(_, name)| !name.is_empty())
+        });
+    if !(label.starts_with("//") || external)
         || label
             .chars()
             .any(|c| c == '"' || c == '\\' || c.is_control())
@@ -181,8 +194,28 @@ mod tests {
     }
 
     #[test]
+    fn inspector_preserves_external_repository_names() {
+        for label in ["@repo//app:x", "@@repo+ext~1//:lib"] {
+            assert!(
+                target_query(label)
+                    .unwrap()
+                    .contains(&format!("\"{label}\""))
+            );
+            assert_eq!(cquery_target(label).unwrap(), label);
+        }
+    }
+
+    #[test]
     fn target_query_rejects_unsafe_labels() {
-        for label in ["//app:\"x", "//app:\\x", "//app:\nx", "@repo//app:x"] {
+        for label in [
+            "//app:\"x",
+            "//app:\\x",
+            "//app:\nx",
+            "@repo//...",
+            "@//app:x",
+            "@@@repo//:x",
+            "@repo//:x\"",
+        ] {
             assert!(target_query(label).is_err(), "{label:?}");
         }
     }

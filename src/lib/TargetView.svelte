@@ -14,6 +14,7 @@
     isTestRule,
     shortOutputPath,
   } from "./model";
+  import { isExternalTarget } from "./target";
   import { tabKeydown } from "./tabs";
   import ActionPair from "./ActionPair.svelte";
   import ActionsSection from "./TargetActions.svelte";
@@ -108,11 +109,10 @@
   <div class="chips">
     {#each expanded.has(id) ? values : values.slice(0, 12) as value (value)}
       {@const target = targets.get(value)}
-      {#if target}
+      {#if target || isExternalTarget(value)}
         <button class="chip" title={value} onclick={() => onselect(value)}>
-          <span>{displayLabel(value, pkg)}</span><small
-            >{target.ruleClass}</small
-          >
+          <span>{displayLabel(value, pkg)}</span>
+          {#if target}<small>{target.ruleClass}</small>{/if}
         </button>
       {:else}<span class="chip" title={value}>{displayLabel(value, pkg)}</span
         >{/if}
@@ -349,7 +349,7 @@
               <div class="stack dense">
                 {#each configured.deps as dep}
                   <div class="row text-xs">
-                    {#if targets.has(dep.label)}
+                    {#if targets.has(dep.label) || isExternalTarget(dep.label)}
                       <button
                         type="button"
                         class="plain link truncate"
