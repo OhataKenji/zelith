@@ -30,7 +30,7 @@ function decode(text: string) {
   return text.replace(/&(lt|gt|amp|quot|apos|#39|nbsp);/g, (_, name: string) => entities[name]!);
 }
 
-export function attributeDoc(source: string) {
+export function attributeDoc(source: string): DocNode[] {
   const body: DocNode[] = [];
   const stack: Element[] = [];
   let hidden = "";

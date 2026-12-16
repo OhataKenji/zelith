@@ -1,4 +1,3 @@
-import { attributeDoc } from "../src/lib/attribute-doc.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type {
@@ -208,7 +207,7 @@ test("TargetView renders target details", async (t) => {
   function renderDoc(doc: string) {
     return view({
       detail: { ...DETAIL, attributes: { srcs: { labels: [], files: [], doc } } },
-    }).replace(/<!--.*?-->/gs, "");
+    });
   }
 
   await t.test("renders nested formatting and keeps placeholders literal", () => {
@@ -237,8 +236,7 @@ test("TargetView renders target details", async (t) => {
   });
 
   await t.test("excludes comments and stray closing breaks from documentation", () => {
-    const comment = "<!-- <p>\n" + "x".repeat(100) + " -->";
-    assert.deepEqual(attributeDoc("A" + comment + "B</br>C"), ["A", "B", "C"]);
+    assert.ok(renderDoc("A<!-- <p>\nignored -->B</br>C").includes(">ABC</div>"));
   });
 
   await t.test("only emits supported elements without attributes", () => {
@@ -252,14 +250,8 @@ test("TargetView renders target details", async (t) => {
   });
 
   await t.test("keeps decoded markup and inline code inert", () => {
-    assert.deepEqual(attributeDoc("Use `--<lang>_out`<br/>2<sup>3</sup> &lt;img&gt;"), [
-      "Use ",
-      { tag: "code", children: ["--<lang>_out"] },
-      { tag: "br" },
-      "2",
-      { tag: "sup", children: ["3"] },
-      " <img>",
-    ]);
+    const example = renderDoc("Use `--<lang>_out`<br/>2<sup>3</sup> &lt;img&gt;");
+    assert.match(example, /Use <code>--&lt;lang>_out<\/code><br\s*\/?>2<sup>3<\/sup> &lt;img>/);
     const doc = renderDoc("&lt;img src=x&gt; `<script>code</script>`<custom onclick=bad>");
     assert.doesNotMatch(doc, /<img|<script|<custom/);
     assert.ok(doc.includes("<code>&lt;script>code&lt;/script></code>"));
