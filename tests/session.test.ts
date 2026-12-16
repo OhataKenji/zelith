@@ -1311,6 +1311,24 @@ test("a stale history reply cannot leak one workspace's diagnostics into another
   assert.equal(h.view.invocationsError, null);
 });
 
+test("external targets load on demand without changing the workspace index", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  assert.equal(requestCount(h, "get_target_detail"), 0);
+  for (const label of ["@other//:lib", "@@other+//:lib"]) {
+    h.session.select({ kind: "target", label });
+    await settle();
+    const request = lastPendingRequest(h, "get_target_detail");
+    assert.deepEqual(request.args, { workspace: WS, label });
+    const detail = targetDetail("//app:first");
+    request.reply.resolve({ ...detail, target: { ...detail.target, label, pkg: "", name: "lib" } });
+    await settle();
+    assert.equal(h.view.targetDetail?.target.label, label);
+    assert.deepEqual(h.view.snapshot, SNAPSHOT);
+  }
+});
+
 test("scope change invalidates stale target results and readers name the workspace", async () => {
   const h = harness();
   await initReady(h);

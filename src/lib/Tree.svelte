@@ -40,7 +40,7 @@
   // so a folder the user collapsed stays collapsed.
   $effect(() => {
     const paths =
-      selection?.kind === "target"
+      selection?.kind === "target" && selection.label.startsWith("//")
         ? ancestorsOf(splitLabel(selection.label).pkg)
         : selection?.kind === "package"
           ? ancestorsOf(selection.path).slice(0, -1)

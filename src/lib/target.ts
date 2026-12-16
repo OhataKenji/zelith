@@ -1,3 +1,8 @@
+/** External rules can be inspected without adding them to the workspace index. */
+export function isExternalTarget(label: string): boolean {
+  return /^@@?[A-Za-z0-9._+~-]+\/\/[^:]*:.+$/u.test(label);
+}
+
 // The composer accepts exactly one label or pattern, passed to bazel as one
 // argument without trimming, splitting, quoting or escaping. This mirrors the
 // core's validation; shell metacharacters in a single token stay valid because

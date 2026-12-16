@@ -116,6 +116,19 @@ test("TargetView renders target details", async (t) => {
     );
   }
 
+  await t.test("Definition links external dependencies without an indexed rule class", () => {
+    const html = view({
+      detail: {
+        ...DETAIL,
+        attributes: {
+          deps: { labels: ["@@other+//:lib", "//tools:protoc"], files: [], doc: null },
+        },
+      },
+    });
+    assert.match(html, /<button[^>]*title="@@other\+\/\/:lib"/);
+    assert.match(html, /<span[^>]*title="\/\/tools:protoc"/);
+  });
+
   await t.test("three tabs render; the tab prop selects the panel", () => {
     const html = view();
     for (const label of ["Definition", "Configured", "Actions"]) {
@@ -230,14 +243,14 @@ test("TargetView renders target details", async (t) => {
         'aria-label="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar"',
       ),
     );
-    // Indexed deps navigate; external deps stay readable text.
+    assert.match(html, /<span[^>]*title="\/\/tools:protoc"/);
     assert.match(
       html,
       /<button[^>]*title="\/\/app\/lib:helper"[^>]*>\/\/app\/lib:helper<\/button>/,
     );
     assert.match(
       html,
-      /<span[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"[^>]*>@bazel_tools\/\/tools\/cpp:toolchain<\/span>/,
+      /<button[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"[^>]*>@bazel_tools\/\/tools\/cpp:toolchain<\/button>/,
     );
     assert.match(html, /<span[^>]* title="exec">exec<\/span>/);
   });

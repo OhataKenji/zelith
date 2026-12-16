@@ -11,7 +11,7 @@ import {
 } from "./invocation.ts";
 import { createModules, type Modules } from "./modules.ts";
 import type { Page } from "./pages.ts";
-import { targetError } from "./target.ts";
+import { isExternalTarget, targetError } from "./target.ts";
 import type {
   AppState,
   BazelCommand,
@@ -474,6 +474,10 @@ export function createSession(
     );
   }
 
+  function canInspect(snapshot: TargetIndex, label: string): boolean {
+    return isExternalTarget(label) || snapshot.targets.some((item) => item.label === label);
+  }
+
   /**
    * The selected target's reads: static detail once per selection, then only
    * the active non-Definition phase while the targets page is showing. Tab
@@ -492,7 +496,8 @@ export function createSession(
       !state.core?.bazel ||
       selection?.kind !== "target" ||
       !wsEntry(state.core, ws.path) ||
-      !ws.snapshot?.targets.some((item) => item.label === selection.label)
+      !ws.snapshot ||
+      !canInspect(ws.snapshot, selection.label)
     )
       return;
     const args = { workspace: ws.path, label: selection.label };
@@ -534,7 +539,7 @@ export function createSession(
     const selection = ws.target.selection;
     let present = false;
     if (snapshot && selection?.kind === "target") {
-      present = snapshot.targets.some(({ label }) => label === selection.label);
+      present = canInspect(snapshot, selection.label);
     } else if (snapshot && selection?.kind === "package") {
       // The tree also contains directories whose only rules are in subpackages.
       present =
