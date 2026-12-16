@@ -187,15 +187,19 @@ test("TargetView renders target details", async (t) => {
       /aria-label="Documentation for java_library" aria-expanded="false" aria-controls="rule-doc"/,
     );
     assert.match(html, /id="rule-doc"[^>]* hidden="">Compiles &lt;Java>\.<\/div>/);
-    assert.match(html, /aria-label="Documentation for malloc" aria-expanded="false"/);
-    assert.match(html, /id="attribute-doc-malloc"[^>]* hidden=""><code>Type: label<\/code><\/div>/);
     assert.match(
       html,
-      /<dt>srcs\s*<button [^>]*aria-label="Documentation for srcs" aria-expanded="false" aria-controls="attribute-doc-srcs"/,
+      /aria-label="Documentation for malloc" aria-expanded="false" aria-controls="attribute-type-malloc"/,
+    );
+    assert.match(html, /id="attribute-type-malloc" hidden="">label<\/small>/);
+    assert.doesNotMatch(html, /attribute-doc-malloc/);
+    assert.match(
+      html,
+      /<dt>srcs\s*<button [^>]*aria-label="Documentation for srcs" aria-expanded="false" aria-controls="attribute-type-srcs attribute-doc-srcs"/,
     );
     assert.match(
       html,
-      /Parser\.java.*?id="attribute-doc-srcs"[^>]* hidden=""><code>Type: label_list<\/code>Use &lt;filename>\.\n  Keep indentation\.<\/div>/s,
+      /id="attribute-type-srcs" hidden="">label_list<\/small>\s*<\/dt>.*?Parser\.java.*?id="attribute-doc-srcs"[^>]* hidden="">Use &lt;filename>\.\n  Keep indentation\.<\/div>/s,
     );
     assert.match(html, /id="attribute-doc-data"[^>]* hidden="">Runtime files\.<\/div>/);
     assert.doesNotMatch(html, /Documentation for (deps|outs)/);

@@ -137,9 +137,10 @@
   border-bottom: 0;
 }
 
-.target-doc code {
+.relations dt small {
   display: block;
-  font-family: var(--mono);
+  margin-top: 6px;
+  font-size: 11px;
 }
 
 .target-head > .target-doc {
@@ -147,6 +148,9 @@
 }
 
 .target-doc {
+  background: var(--muted);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin-top: 4px;

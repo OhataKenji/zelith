@@ -152,14 +152,14 @@
   </div>
 {/snippet}
 
-{#snippet help(name: string, docId: string)}
+{#snippet help(name: string, controls: string)}
   <button
     type="button"
     class="button button-ghost doc-help"
     aria-label={`Documentation for ${name}`}
-    aria-expanded={expanded.has(docId)}
-    aria-controls={docId}
-    onclick={() => toggle(docId)}
+    aria-expanded={expanded.has(controls)}
+    aria-controls={controls}
+    onclick={() => toggle(controls)}
   >
     <Question size={14} />
   </button>
@@ -275,10 +275,13 @@
       <h2 class="caption attributes-head">Attributes</h2>
       <dl class="properties mono card relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
-          {@const hasHelp = attr.type || attr.doc}
-          {@const docId = `attribute-doc-${name}`}
-          <dt>{name}{#if hasHelp}
-              {@render help(name, docId)}
+          {@const typeId = attr.type && `attribute-type-${name}`}
+          {@const docId = attr.doc && `attribute-doc-${name}`}
+          {@const controls = [typeId, docId].filter(Boolean).join(" ")}
+          <dt>{name}{#if controls}
+              {@render help(name, controls)}
+            {/if}{#if typeId}
+              <small id={typeId} hidden={!expanded.has(controls)}>{attr.type}</small>
             {/if}</dt>
           <dd>
             {#if attr.labels.length}
@@ -289,10 +292,8 @@
             {:else if !attr.labels.length}
               <span class="dim">None</span>
             {/if}
-            {#if hasHelp}
-              <div id={docId} class="target-doc dim" hidden={!expanded.has(docId)}>
-                {#if attr.type}<code>Type: {attr.type}</code>{/if}{attr.doc ?? ""}
-              </div>
+            {#if docId}
+              <div id={docId} class="target-doc dim" hidden={!expanded.has(controls)}>{attr.doc}</div>
             {/if}
           </dd>
         {/each}
