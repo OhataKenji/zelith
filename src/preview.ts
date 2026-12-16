@@ -423,7 +423,7 @@ function fallbackQueryOutput({ kind, output, expr }: QueryRequest): QueryOutput 
 }
 
 /** Installs mock core IPC for the browser preview. */
-export function installPreview() {
+export function installPreview(): void {
   if ((!import.meta.env.DEV && import.meta.env.MODE !== "preview") || isTauri()) {
     throw new Error("Preview requires a browser");
   }

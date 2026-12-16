@@ -12,7 +12,7 @@
     TreeStructure,
   } from "phosphor-svelte";
   import { canSend } from "./lib/session";
-  import type { createSession, SessionView } from "./lib/session";
+  import type { Session, SessionView } from "./lib/session";
   import {
     filterInvocations,
     historyEmptyMessage,
@@ -48,7 +48,7 @@
     return (consoleComponent ??= import("./lib/ConsoleView.svelte"));
   }
 
-  let { view, session }: { view: SessionView; session: ReturnType<typeof createSession> } =
+  let { view, session }: { view: SessionView; session: Session } =
     $props();
 
   const st = $derived(view.state);

@@ -6,7 +6,7 @@ export interface ClipboardFeedback {
 export function createClipboardFeedback(
   write: (text: string) => Promise<void>,
   publish: (feedback: ClipboardFeedback) => void,
-) {
+): { copy: (text: string) => Promise<void>; dispose: () => void } {
   let owner: symbol | "disposed" | undefined;
 
   async function copy(text: string) {

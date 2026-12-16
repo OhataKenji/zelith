@@ -4,7 +4,11 @@ import type { ModuleExplanation, ModuleNode, ModulesSnapshot } from "./types.ts"
 
 export type ModuleDepth = "all" | "direct" | "transitive";
 
-export function filterModules(modules: readonly ModuleNode[], query: string, depth: ModuleDepth) {
+export function filterModules(
+  modules: readonly ModuleNode[],
+  query: string,
+  depth: ModuleDepth,
+): ModuleNode[] {
   const term = query.trim().toLowerCase();
   return modules.filter(
     (node) =>
@@ -40,13 +44,21 @@ export function emptyModulesState(): ModulesState {
   };
 }
 
+export interface Modules {
+  load: () => Promise<void>;
+  select: (key: string | null) => void;
+  explain: () => Promise<void>;
+  readonly state: ModulesState;
+  dispose: () => void;
+}
+
 /** Tracks at most one in-flight module request and one explanation for the selected workspace. */
 export function createModules(
   workspace: string,
   transport: Transport,
   bazelAvailable: () => boolean,
   changed: () => void,
-) {
+): Modules {
   let state = emptyModulesState();
   let phase: keyof typeof busyByPhase | "disposed" = "idle";
 
@@ -100,10 +112,10 @@ export function createModules(
     load,
     select,
     explain,
-    get state() {
+    get state(): ModulesState {
       return state;
     },
-    dispose: () => {
+    dispose: (): void => {
       phase = "disposed";
     },
   };

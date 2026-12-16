@@ -6,7 +6,10 @@ import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
-export async function createSvelteHarness(t: TestContext) {
+export async function createSvelteHarness(t: TestContext): Promise<{
+  load: ViteDevServer["ssrLoadModule"];
+  render: typeof import("svelte/server").render;
+}> {
   const cacheDir = await mkdtemp(join(tmpdir(), "zelith-svelte-"));
   let server: ViteDevServer | undefined;
   t.after(async () => {

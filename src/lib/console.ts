@@ -9,6 +9,14 @@ export interface ConsoleOutput {
 
 type InputQueue = { pending: Uint8Array };
 
+export interface ConsoleConnection {
+  setWritable: (active: boolean) => void;
+  input: (bytes: Uint8Array) => void;
+  poll: () => Promise<void>;
+  resize: (cols: number, rows: number) => Promise<void>;
+  dispose: () => void;
+}
+
 /**
  * Creates a terminal stream reader and bounded input queue for one live
  * invocation. Polling advances from the saved offset while the view is
@@ -22,7 +30,7 @@ export function createConsole(
   transport: Pick<Transport, "invoke">,
   display: (bytes: Uint8Array) => Promise<void>,
   report: (error: string | null) => void,
-) {
+): ConsoleConnection {
   let offset = 0;
   let inputOwner: InputQueue | "readonly" | "disposed" = { pending: new Uint8Array() };
   let reading = false;
@@ -139,7 +147,7 @@ export function createConsole(
   }
 
   return {
-    setWritable(active: boolean) {
+    setWritable(active: boolean): void {
       if (isDisposed()) return;
       if (!active) inputOwner = "readonly";
       else if (inputOwner === "readonly") inputOwner = { pending: new Uint8Array() };
@@ -147,7 +155,7 @@ export function createConsole(
     input,
     poll,
     resize,
-    dispose() {
+    dispose(): void {
       inputOwner = "disposed";
     },
   };
