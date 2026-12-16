@@ -1,9 +1,12 @@
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { invocationStatus } from "../src/lib/invocation.ts";
+import { DEFAULT_FILTER, invocationStatus, localDay } from "../src/lib/invocation.ts";
 import { createSession, emptyView } from "../src/lib/session.ts";
 import type { AppState, OwnedInvocation, TargetIndex, WorkspaceState } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
+
+// Keep the dated fixtures inside the default 30-day window.
+mock.method(Date, "now", () => 1_700_000_000_000);
 
 const WS: WorkspaceState = {
   workspace: "/workspace",
@@ -38,12 +41,14 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   const session = renderSession();
 
   function output(startedAt: number | undefined): string {
+    const day = localDay(startedAt);
     const record = { id: "invocation", cmd: "build", pattern: "//app:app", startedAt };
     const view = Object.assign(emptyView("history"), {
       core: CORE,
       state: WS,
       invocations: [record],
       invocationRows: [{ record }],
+      invocationFilter: { ...DEFAULT_FILTER, start: day, end: day },
     });
     return render(AppView, { props: { view, session } }).body;
   }
@@ -148,62 +153,24 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     assert.match(html, /<button[^>]*aria-label="Stop in \/other\/workspace"/);
   });
 
-  await t.test("exposes history command and status filter pressed states", () => {
-    const groupButtons = (html: string, label: string) => {
-      const group = html.match(
-        new RegExp(`<div[^>]*role="group"[^>]*aria-label="${label}"[^>]*>([\\s\\S]*?)<\\/div>`),
-      )?.[1];
-      assert.ok(group, `missing ${label} group`);
-      return [
-        ...group.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g),
-      ].map(([, pressed, text]) => [text, pressed] as const);
+  await t.test("uses shared inputs and displays active History filters", () => {
+    const invocationFilter = {
+      ...DEFAULT_FILTER,
+      cmd: "build",
+      status: "running" as const,
+      pattern: "//:app",
     };
-
-    const cases = [
-      {
-        historyFilter: { commands: "core" as const, status: "all" as const, day: null },
-        cmd: [
-          ["build/test/run", "true"],
-          ["All", "false"],
-        ],
-        status: [
-          ["All", "true"],
-          ["Failed", "false"],
-          ["Running", "false"],
-        ],
-      },
-      {
-        historyFilter: { commands: "all" as const, status: "failed" as const, day: null },
-        cmd: [
-          ["build/test/run", "false"],
-          ["All", "true"],
-        ],
-        status: [
-          ["All", "false"],
-          ["Failed", "true"],
-          ["Running", "false"],
-        ],
-      },
-      {
-        historyFilter: { commands: { exact: "build" }, status: "running" as const, day: null },
-        cmd: [
-          ["build/test/run", "false"],
-          ["All", "false"],
-        ],
-        status: [
-          ["All", "false"],
-          ["Failed", "false"],
-          ["Running", "true"],
-        ],
-      },
-    ];
-
-    for (const { historyFilter, cmd, status } of cases) {
-      const view = { ...emptyView("history"), core: CORE, state: WS, historyFilter };
-      const html = render(AppView, { props: { view, session } }).body;
-      assert.deepEqual(groupButtons(html, "Command filter"), cmd);
-      assert.deepEqual(groupButtons(html, "Status filter"), status);
-    }
+    const view = { ...emptyView("history"), core: CORE, state: WS, invocationFilter };
+    const html = render(AppView, { props: { view, session } }).body.split(
+      'class="sidebar-body"',
+    )[0];
+    assert.match(html.replace(/<!--[\s\S]*?-->/g, ""), /Filters\s*\(3\)/);
+    assert.match(html, /title="[^"]*build[^"]*app"/);
+    assert.doesNotMatch(html, /Clear Command|Clear Target/);
+    assert.match(html, /Workspace path/);
+    assert.match(html, /Start date/);
+    assert.match(html, /<option[^>]*selected=""[^>]*>Running<\/option>/);
+    assert.doesNotMatch(html.split("<div popover")[0], /Status filter|>Running</);
   });
 });
 
@@ -299,7 +266,7 @@ test("AppView shows lookup states without invocation tabs when the record is una
   await t.test("a completed build drops out of Running details when its process exits", () => {
     const record = { id: "pending", cmd: "build", pattern: "//app:app", exitCode: 0 };
     const html = output({
-      historyFilter: { status: "running", commands: "core", day: null },
+      invocationFilter: { ...DEFAULT_FILTER, status: "running" },
       invocation: { record },
       invocationRows: [{ record }],
     });

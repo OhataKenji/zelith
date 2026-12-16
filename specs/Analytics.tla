@@ -14,17 +14,14 @@ Request(t,f) == /\ owner # "disposed" /\ t \in Tokens \ Pending
                 /\ jobs' = [jobs EXCEPT ![t] = f] /\ owner' = t /\ latest' = t
                 /\ input' = f /\ phase' = "loading" /\ UNCHANGED <<chart,drilled>>
 Load(t,f) == /\ visible /\ Request(t,f) /\ UNCHANGED visible
-Invalidate == /\ visible /\ owner # "disposed" /\ owner' = "idle" /\ latest' = None
-              /\ input' = "invalid" /\ chart' = None /\ phase' = "empty"
-              /\ UNCHANGED <<jobs,visible,drilled>>
+\* Invalid drafts stay in the form and do not trigger a transition.
 Hide == /\ visible /\ visible' = FALSE /\ UNCHANGED <<jobs,owner,latest,input,chart,drilled,phase>>
 Activate(t) == /\ ~visible /\ owner # "disposed" /\ visible' = TRUE
-               /\ IF input \in Filters THEN Request(t,input)
-                  ELSE UNCHANGED <<jobs,owner,latest,input,chart,drilled,phase>>
+               /\ Request(t,input)
 \* A hidden history notification creates no work. Hiding a view leaves any
 \* request already admitted free to finish and cache its response.
-Notify(t) == IF visible /\ input \in Filters THEN Load(t,input) ELSE UNCHANGED vars
-ClickDay == /\ visible /\ chart # None /\ owner # "disposed"
+Notify(t) == IF visible THEN Load(t,input) ELSE UNCHANGED vars
+ClickDay == /\ visible /\ phase = "ready" /\ owner = "idle"
             /\ drilled' = chart /\ visible' = FALSE
             /\ UNCHANGED <<jobs,owner,latest,input,chart,phase>>
 Reply(t,ok) == /\ t \in Pending /\ jobs' = [jobs EXCEPT ![t] = None]
@@ -36,7 +33,7 @@ Reply(t,ok) == /\ t \in Pending /\ jobs' = [jobs EXCEPT ![t] = None]
 Dispose == /\ owner # "disposed" /\ owner' = "disposed" /\ latest' = None
            /\ visible' = FALSE /\ UNCHANGED <<jobs,phase,input,chart,drilled>>
 Settle(t) == \E ok \in BOOLEAN : Reply(t,ok)
-Next == Hide \/ Invalidate \/ ClickDay \/ Dispose \/
+Next == Hide \/ ClickDay \/ Dispose \/
         (\E t \in Tokens : Activate(t) \/ Notify(t) \/ Settle(t) \/ (\E f \in Filters : Load(t,f)))
 Spec == Init /\ [][Next]_vars /\ \A t \in Tokens : WF_vars(Settle(t))
 Owned == owner \in Pending \cup {"idle","disposed"}

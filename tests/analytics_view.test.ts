@@ -1,3 +1,4 @@
+import { DEFAULT_FILTER } from "../src/lib/invocation.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -27,7 +28,13 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
 
     function output(): string {
       return render(AnalyticsView, {
-        props: { workspace: "/workspace", active: true, invocations: [] },
+        props: {
+          value: DEFAULT_FILTER,
+          onchange: () => {},
+          workspace: "/workspace",
+          active: true,
+          invocations: [],
+        },
       }).body.replace(/<!--[\s\S]*?-->/g, "");
     }
 
@@ -47,10 +54,46 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
       assert.equal(select.match(/<option/g)?.length, 1);
     });
 
+    await t.test("offers the core command set alongside all and individual commands", () => {
+      const html = output();
+      assert.doesNotMatch(html, /Clear Command|Clear Result|Clear Target|>Status/);
+      assert.match(html, /<option[^>]*selected=""[^>]*>build \/ test \/ run<\/option>/);
+      assert.match(html, /<option[^>]*value="\*"[^>]*>All commands<\/option>/);
+      assert.match(html, /<option[^>]*>build<\/option>/);
+    });
+
+    await t.test(
+      "counts the date range once and keeps filter details inside the popover",
+      async () => {
+        const { default: Filters } = await server!.ssrLoadModule(
+          "/src/lib/InvocationFilters.svelte",
+        );
+        const sidebar = (day: string | null, cmd: string | null = null) =>
+          render(Filters, {
+            props: {
+              compact: true,
+              workspace: "/workspace",
+              value: { ...DEFAULT_FILTER, cmd, start: day, end: day },
+              onchange: () => {},
+            },
+          })
+            .body.split("<div popover")[0]
+            .replace(/<!--[\s\S]*?-->/g, "")
+            .replace(/<[^>]+>/g, "");
+        assert.doesNotMatch(sidebar(null), /build|Filters\s*\(/);
+        assert.match(sidebar(null, "*"), /Filters\s*\(1\)/);
+        assert.match(sidebar("2026-12-16", "build"), /Filters\s*\(2\)/);
+        assert.doesNotMatch(sidebar(null), /Last 30 days|All commands/);
+        assert.match(sidebar("2026-12-16"), /Filters\s*\(1\)/);
+        assert.doesNotMatch(sidebar("2026-12-16"), /2026-12-16|Running|Failed/);
+      },
+    );
+
     await t.test("omits the day-click hint and uses an icon refresh button in the header", () => {
       const html = output();
       assert.doesNotMatch(html, /Click any day to inspect/);
       const header = tag(html, /<header\b[\s\S]*?<\/header>/);
+      assert.match(header, /<button[^>]*>\s*Reset filters\s*<\/button>/);
       const refresh = tag(header, /<button[^>]*aria-label="Refresh analytics"[\s\S]*?<\/button>/);
       assert.match(refresh, /title="Refresh analytics"/);
       assert.match(refresh, /<svg\b/);

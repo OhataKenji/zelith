@@ -79,10 +79,7 @@ const records: PreviewRecord[] = history
   .toSorted((a, b) => b.startedAt - a.startedAt);
 const captured = new Map(history.map((h) => [h.record.id, h]));
 
-type AnalyticsSample = Pick<
-  PreviewRecord,
-  "cmd" | "pattern" | "workspace" | "startedAt" | "finishedAt" | "exitCode"
-> & {
+type AnalyticsSample = PreviewRecord & {
   spawnCacheHits: number;
   spawnTotal: number;
   analysisMs: number;
@@ -98,7 +95,7 @@ function sampleExitCode(sequence: number): number {
   return sequence % 37 === 0 ? 8 : sequence % 13 === 0 ? 1 : 0;
 }
 
-/** Synthetic prior days for the browser chart only; never invocation history. */
+/** Synthetic prior days shared by both browser views. Only captures have logs and traces. */
 function sampleAnalyticsActivity(
   seeds: readonly CapturedInvocation["record"][],
   workspace: string,
@@ -122,6 +119,7 @@ function sampleAnalyticsActivity(
       const cachePct = exitCode === 0 ? 55 + ((ago * 9 + i * 5) % 40) : 15 + ((ago * 7) % 35);
       const analysisMs = Math.max(50, Math.round(elapsed * (0.2 + ((ago + i) % 3) * 0.08)));
       rows.push({
+        id: `sample-${sequence}`,
         workspace,
         cmd: seed.cmd,
         pattern: seed.pattern,
@@ -138,12 +136,12 @@ function sampleAnalyticsActivity(
   return rows;
 }
 
-// Deterministic synthetic rows for the Analytics chart only; History and
-// Timing keep serving just the captured invocations.
-const analyticsSamples = sampleAnalyticsActivity(
-  history.map(({ record }) => record),
-  WORKSPACE,
-  NOW,
+records.push(
+  ...sampleAnalyticsActivity(
+    history.map(({ record }) => record),
+    WORKSPACE,
+    NOW,
+  ).reverse(),
 );
 
 const SNAPSHOT: TargetIndex = {
@@ -596,7 +594,7 @@ export function installPreview(): void {
       const workspace = String(payload?.workspace ?? "");
       wsEntry(workspace);
       return previewAnalytics(
-        [...analyticsSamples, ...records].filter((inv) => inv.workspace === workspace),
+        records.filter((inv) => inv.workspace === workspace),
         (payload?.filter ?? {}) as Partial<AnalyticsFilter>,
         NOW,
       );

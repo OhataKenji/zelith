@@ -1,20 +1,23 @@
-import { test } from "node:test";
-import type { DailyAnalytics } from "../src/lib/analytics.ts";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_HISTORY_FILTER,
+  DEFAULT_FILTER,
+  dateRange,
   filterInvocations,
   historyEmptyMessage,
-  historyForAnalyticsDay,
+  analyticsQuery,
   invocationStatus,
   isCoreCommand,
   localDay,
-  matchesHistoryFilter,
+  matchesInvocationFilter,
   sectionData,
   sectionMessage,
   sectionNoticeTone,
 } from "../src/lib/invocation.ts";
 import type { InvocationRecord, OwnedInvocation } from "../src/lib/types.ts";
+
+// Keep the dated fixtures inside the default 30-day window.
+mock.method(Date, "now", () => 86400000);
 
 const RECORD: InvocationRecord = {
   id: "one",
@@ -94,19 +97,15 @@ test("History filters distinguish process failures, running owners and saved res
     { record: { ...RECORD, exitCode: 8 } },
   ];
   assert.deepEqual(
-    rows.filter((row) => matchesHistoryFilter(row, DEFAULT_HISTORY_FILTER)),
+    rows.filter((row) => matchesInvocationFilter(row, DEFAULT_FILTER)),
     rows,
   );
   assert.deepEqual(
-    rows.filter((row) =>
-      matchesHistoryFilter(row, { ...DEFAULT_HISTORY_FILTER, status: "failed" }),
-    ),
+    rows.filter((row) => matchesInvocationFilter(row, { ...DEFAULT_FILTER, status: "failed" })),
     [rows[0], rows[4]],
   );
   assert.deepEqual(
-    rows.filter((row) =>
-      matchesHistoryFilter(row, { ...DEFAULT_HISTORY_FILTER, status: "running" }),
-    ),
+    rows.filter((row) => matchesInvocationFilter(row, { ...DEFAULT_FILTER, status: "running" })),
     [rows[2], rows[3]],
   );
 });
@@ -120,26 +119,45 @@ test("History default filter keeps build/test/run, hides query commands, and sor
   assert.equal(isCoreCommand(undefined), false);
 
   const day = new Date(2026, 10, 1, 12, 0, 0).getTime();
-  const dayFilter = { date: "2026-11-01", outcome: null, workspace: null, pattern: null };
+  const dayFilter = { ...DEFAULT_FILTER, start: "2026-11-01", end: "2026-11-01", cmd: "*" };
   const rows = [
     { record: { ...RECORD, id: "q", cmd: "query", startedAt: day, finishedAt: day + 500 } },
     { record: { ...RECORD, id: "fast", cmd: "build", startedAt: day, finishedAt: day + 100 } },
     { record: { ...RECORD, id: "slow", cmd: "test", startedAt: day, finishedAt: day + 900 } },
   ];
   assert.deepEqual(
-    filterInvocations(rows, DEFAULT_HISTORY_FILTER).map((r) => r.record.id),
+    filterInvocations(
+      rows.map(({ record }) => ({ record: { ...record, startedAt: 1 } })),
+      DEFAULT_FILTER,
+    ).map((r) => r.record.id),
     ["fast", "slow"],
   );
   assert.deepEqual(
-    filterInvocations(rows, { status: "all", commands: "all", day: dayFilter }).map(
-      (r) => r.record.id,
-    ),
+    filterInvocations(rows, dayFilter).map((r) => r.record.id),
     ["slow", "q", "fast"],
   );
-  assert.equal(historyEmptyMessage(DEFAULT_HISTORY_FILTER), "No build/test/run invocations.");
+  assert.equal(historyEmptyMessage(DEFAULT_FILTER), "No build/test/run invocations.");
   assert.equal(
-    historyEmptyMessage({ status: "failed", commands: "all", day: dayFilter }),
+    historyEmptyMessage({ ...dayFilter, status: "failed" }),
     "No failed invocations for 2026-11-01 in recent history.",
+  );
+});
+
+test("a shared date range includes both local endpoints and keeps History order", () => {
+  const now = new Date(2026, 10, 30, 12).getTime();
+  const range = dateRange(DEFAULT_FILTER, now);
+  assert.deepEqual(range, { start: "2026-11-01", end: "2026-11-30" });
+  const rows = [31, 30, 12, 1, 0].map((day) => ({
+    record: {
+      ...RECORD,
+      id: String(day),
+      startedAt: new Date(2026, 10, day, day === 30 ? 23 : 0).getTime(),
+    },
+  }));
+  const selected = filterInvocations(rows, { ...DEFAULT_FILTER, ...range });
+  assert.deepEqual(
+    selected.map((row) => row.record.id),
+    ["30", "12", "1"],
   );
 });
 
@@ -157,25 +175,23 @@ test("Analytics drilldown keeps the chart's command, recorded result, workspace 
     { record: run, execution: run },
     { record, diagnostic: { ...run, processExitCode: 1, output: "" } },
   ];
-  const chart: Pick<DailyAnalytics, "filter" | "workspaces"> = {
-    workspaces: [{ id: "workspace-id", path: record.workspace }],
-    filter: {
-      workspaceId: "workspace-id",
-      pattern: record.pattern,
-      outcome: "ok",
-      start: day,
-      end: day,
-      cmd: null,
-    },
+  const filter = {
+    ...DEFAULT_FILTER,
+    workspace: { id: "workspace-id", path: record.workspace },
+    pattern: record.pattern,
+    outcome: "ok" as const,
+    start: day,
+    end: day,
   };
-  const matching = (cmd: string | null) =>
-    filterInvocations(
-      rows,
-      historyForAnalyticsDay(day, {
-        ...chart,
-        filter: { ...chart.filter, cmd },
-      }),
-    );
+  assert.deepEqual(analyticsQuery(filter), {
+    workspaceId: "workspace-id",
+    pattern: record.pattern,
+    outcome: "ok",
+    start: day,
+    end: day,
+    cmd: null,
+  });
+  const matching = (cmd: string | null) => filterInvocations(rows, { ...filter, cmd });
   assert.deepEqual(matching(null), [rows[0]]);
   assert.deepEqual(matching("*"), rows.slice(0, 2));
   assert.deepEqual(matching("query"), [rows[1]]);

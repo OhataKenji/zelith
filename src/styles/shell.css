@@ -136,42 +136,6 @@
   border-bottom: var(--divider);
 }
 
-.day-chip {
-  border: 0;
-  height: 20px;
-  padding: 0 6px;
-  font: 500 11px var(--mono);
-  color: var(--primary);
-  background: var(--info-muted);
-  border-radius: var(--radius-md);
-}
-
-.day-chip:hover {
-  filter: brightness(1.1);
-}
-
-.sidebar-filters {
-  padding: 8px;
-  border-bottom: var(--divider);
-  font-size: 11px;
-}
-
-.sidebar-filters .row {
-  flex-wrap: wrap;
-}
-
-.sidebar-filters .sub-switch button {
-  padding-inline: 4px;
-}
-
-.sidebar-filters .dim {
-  min-width: 30px;
-}
-
-.sidebar-filters .sub-switch {
-  flex: 1;
-}
-
 .sidebar-body {
   flex: 1;
   min-height: 0;
