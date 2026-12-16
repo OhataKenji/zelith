@@ -11,6 +11,7 @@ import {
   highlightedBranch,
   frontier,
   positionGraph,
+  graphViewport,
   missingInputs,
   neighbors,
 } from "../src/lib/build-flow.ts";
@@ -461,4 +462,64 @@ test("deep expansions stop at the drawing budget and closing the first branch re
   const collapsed = actionGraph(graph, null, { graph, open: open.slice(1) });
   assert.equal(collapsed.full, false);
   assert.deepEqual([...collapsed.nodes.keys()], [...initial.nodes.keys()]);
+});
+
+test("a producer lookup keeps the clicked file in place when the graph grows above it", () => {
+  const seed = buildGraph(artifacts, [action([lib], binary)]);
+  const graph = expandGraph(artifacts, seed.actions, [
+    action([object], lib),
+    action(["app/main.cc"], object),
+  ]);
+  const layers = (open: string[]) => actionGraph(seed, null, { graph, open }).layers;
+  for (const height of [338, 480]) {
+    const base = positionGraph(layers([lib]), 620);
+    const file = base.points.find((p) => p.node.item === object)!;
+    const initial = graphViewport(base, 620, height, null);
+    const anchor = { item: object, x: file.x, y: file.y + initial.inset };
+    for (const open of [[lib], [lib, object], [lib]]) {
+      const layout = positionGraph(layers(open), 620, anchor);
+      const point = layout.points.find((p) => p.node.item === object)!;
+      const view = graphViewport(layout, 620, height, anchor);
+      assert.equal(point.y + view.inset - view.top, anchor.y);
+      assert.equal(point.x - view.left, anchor.x);
+    }
+  }
+});
+
+test("branch placement preserves the clicked column without overlapping its neighbors", () => {
+  const link = action([lib, object, "third.a", "fourth.a"], binary);
+  const { layers } = actionGraph(buildGraph(artifacts, [link]), null);
+  const anchor = { item: lib, x: 420, y: 120 };
+  const wide = positionGraph(layers, 800, anchor);
+  const pinned = wide.points.find((p) => p.node.item === lib)!;
+  assert.equal(pinned.x, anchor.x);
+  assert.ok(wide.points.every((p) => p.maxWidth >= 104));
+  const narrow = positionGraph(layers, 300);
+  const point = narrow.points.find((p) => p.node.item === lib)!;
+  const view = graphViewport(narrow, 300, 300, { ...anchor, x: 100 });
+  assert.equal(point.x - view.left, 100);
+  assert.deepEqual(
+    graphViewport(narrow, 300, 300, { ...anchor, item: "gone" }),
+    graphViewport(narrow, 300, 300, null),
+  );
+});
+
+test("adding consumers below the selected action leaves its position unchanged", () => {
+  const link = action([object], binary);
+  const graph = buildGraph(artifacts, [link, action([binary], "stripped")]);
+  const initial = positionGraph(actionGraph(graph, null).layers, 600);
+  const point = initial.points.find((p) => p.node.item === link)!;
+  const anchor = {
+    item: link,
+    x: point.x,
+    y: point.y + graphViewport(initial, 600, 310, null).inset,
+  };
+  const layout = positionGraph(
+    actionGraph(graph, null, { graph, open: [link] }).layers,
+    600,
+    anchor,
+  );
+  const result = graphViewport(layout, 600, 310, anchor);
+  const moved = layout.points.find((p) => p.node.item === link)!;
+  assert.equal(moved.y + result.inset - result.top, anchor.y);
 });

@@ -4,15 +4,18 @@
     fileKind,
     fileName,
     fitName,
+    graphViewport,
     highlightedBranch,
+    type Focus,
     type Item,
     positionGraph,
     type Diagram,
     type Graph,
+    type GraphAnchor,
   } from "./build-flow";
 
   let {
-    graph, diagram, launcher, selected, inspecting, inspectorHeight, busy,
+    graph, diagram, launcher, selected, inspecting, focus, busy,
     canExpand, oninspect, ontogglebranch, owner,
   }: {
     graph: Graph;
@@ -21,16 +24,19 @@
     owner: string;
     selected: Item | null;
     inspecting: boolean;
-    inspectorHeight: number;
+    focus: Focus | null;
     busy: boolean;
     canExpand: (item: Item) => boolean;
     oninspect: (item: Item) => void;
     ontogglebranch: (item: Item) => void;
   } = $props();
 
-  let canvas: HTMLDivElement;
+  let drawing: HTMLDivElement;
   let width = $state(0);
-  const layout = $derived(positionGraph(diagram.layers, width || 800));
+  let height = $state(0);
+  let click = $state.raw<(GraphAnchor & { focus: Focus | null; width: number }) | null>(null);
+  const anchor = $derived(click?.focus === focus && click.width === width ? click : null);
+  const layout = $derived(positionGraph(diagram.layers, width || 800, anchor));
   const size = $derived(layout.width);
   let hover = $state.raw<Item | null>(null);
   let focused = $state.raw<Item | null>(null);
@@ -39,11 +45,27 @@
   );
   const branch = $derived(highlightedBranch(diagram.layers, activeItem, graph.outputs));
 
-  // A new selection, a taller inspector or a branch expansion can hide the node.
+  const viewport = $derived(graphViewport(layout, width, height, anchor));
+
+  function toggleBranch(item: Item, x: number, y: number) {
+    if (busy) return;
+    click = {
+      item, focus, width,
+      x: x - drawing.scrollLeft,
+      y: y + viewport.inset - drawing.scrollTop,
+    };
+    ontogglebranch(item);
+  }
+
+  // A branch may grow twice, first from loaded actions and again after aquery.
   $effect(() => {
-    if (!inspecting || !selected || !inspectorHeight) return;
-    void layout;
-    canvas.querySelector(".node.selected")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (!width || !height) return;
+    drawing.scrollTo(viewport.left, viewport.top);
+  });
+
+  $effect(() => {
+    if (!selected || !inspecting || !width) return;
+    drawing.querySelector(".node.selected")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 
   function icon(path: string) {
@@ -59,9 +81,9 @@
   }
 </script>
 
-<div class="scroll drawing" bind:clientWidth={width}>
-  <div class="canvas" bind:this={canvas} class:tracing={branch.size > 0}
-    style:--info-height={inspectorHeight + "px"} style:width={size + "px"} style:height={layout.height + "px"}>
+<div class="scroll drawing" bind:this={drawing} bind:clientWidth={width} bind:clientHeight={height}>
+  <div class="canvas" class:tracing={branch.size > 0}
+    style:margin-top={viewport.inset + "px"} style:width={size + "px"} style:height={layout.height + "px"}>
     <svg width={size} height={layout.height} aria-hidden="true">
       {#each layout.wires as wire}
         <g class:active={branch.has(wire.from.item) && branch.has(wire.to.item)}>
@@ -104,7 +126,7 @@
           {@const branchHint = (open ? "Hide " : "Show ") + (file ? "producer" : "connections")}
           <button class="plain toggle" aria-label={label + " · " + branchHint}
             aria-expanded={open} aria-disabled={busy}
-            onclick={() => ontogglebranch(item)}>
+            onclick={() => toggleBranch(item, x, y)}>
             <span>{#if open}<Minus size={12}/>{:else}<Plus size={12}/>{/if}</span>
           </button>
           <span class="instruction" aria-hidden="true">{branchHint}</span>
@@ -126,7 +148,7 @@
 <style>
   .product { color: var(--primary); }
   .owner { position: absolute; top: 50%; transform: translateY(-50%); left: calc(100% + 8px); max-width: 155px; font-size: 10.5px; color: var(--muted-foreground); }
-  .drawing { container-type: inline-size; }
+
   .owner.partial { white-space: nowrap; width: max-content; font-size: 11px; color: var(--warning); }
   @container (max-width: 510px) { .owner:not(.partial) { display:none; } }
 
@@ -136,7 +158,10 @@
     background-size: 16px 16px;
     border-block: var(--divider);
     overflow: auto;
-    padding-block: 11px 8px;
+    container-type: inline-size;
+    width: 100%;
+    height: var(--graph-height);
+    overflow-anchor: none;
   }
   .canvas { position: relative; }
   @media (prefers-reduced-motion: no-preference) {
@@ -211,8 +236,7 @@
   .over, .point:has(button:focus-visible) { z-index: 1; }
   .onpath .action { border-color: color-mix(in srgb, var(--primary) 48%, #444952); }
   .onpath .artifact:not(.product) { color: var(--primary); }
-  /* Include the content pane's bottom padding and a gap above the inspector. */
-  .point button { scroll-margin-bottom: calc(var(--info-height) + 48px); }
+  .point button { scroll-margin: 8px; }
   .point button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   .over .node:hover, .point .node.selected { background: var(--accent); border-color: var(--primary); }
   .point .action.selected { color: var(--primary); }

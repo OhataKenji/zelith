@@ -76,7 +76,12 @@
   type Panel = "deps" | "runfiles" | "outputs" | "actions" | "details" | TargetAction | null;
   let panel = $state.raw<Panel>(null);
   const connections = $derived(typeof panel === "object" ? panel : null);
-  let inspectorHeight = $state(0);
+  const inspecting = $derived(panel === "details" || connections !== null);
+  let graphArea = $state<HTMLDivElement>();
+  let areaHeight = $state(0);
+  $effect(() => {
+    if (inspecting && areaHeight) graphArea?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
   let filter = $state("");
   function toggle(name: Panel) {
     filter = "";
@@ -110,10 +115,10 @@
   const room = $derived(maxExtra - extra.length - additional.length);
   const canLookup = (path: string) => room > 0 && !checked.has(path);
   const canExpand = (item: Item) => expandable(graph, diagram, item, canLookup);
-  const batch = $derived(
-    current && open.includes(current) ?
-      missingInputs(graph, current).filter(canLookup).slice(0, Math.min(room, producerBatch)) : [],
-  );
+  function pendingInputs(action: TargetAction) {
+    return missingInputs(graph, action).filter(canLookup).slice(0, Math.min(room, producerBatch));
+  }
+  const batch = $derived(current && open.includes(current) ? pendingInputs(current) : []);
   const shown = $derived(loading ? 0 : diagram.actions.length);
   const outputs = $derived([...graph.outputs]);
   const paths = $derived(panel === "runfiles" ? [...graph.runfiles] : outputs);
@@ -212,7 +217,8 @@
 
   function collapse(item?: Item) {
     open = item === undefined ? [] : [...diagram.expanded].filter((anchor) => anchor !== item);
-    if (item !== selected || panel !== "details") {
+    const inspected = connections ?? selected;
+    if (!item || !inspecting || !inspected || !diagram.nodes.has(inspected)) {
       toggle(null);
       selected = null;
     }
@@ -222,24 +228,23 @@
   function toggleBranch(item: Item) {
     if (busy) return;
     if (diagram.expanded.has(item)) return collapse(item);
-    if (selected !== item || panel !== "details") toggle(null);
+    if (!inspecting) {
+      toggle(null);
+      selected = item;
+    }
     error = "";
-    selected = item;
     open = [...diagram.expanded, item];
-    if (typeof item !== "string") return findProducers();
-    if (!graph.producers.has(item)) void load({ paths: [item] }, true);
+    if (typeof item === "string" && graph.producers.has(item)) return;
+    const paths = typeof item === "string" ? [item] : pendingInputs(item);
+    if (paths.length) void load({ paths }, true);
   }
 
   function chooseFile(path: string) {
     if (busy) return;
     if (!diagram.nodes.has(path)) return trace(path);
-    if (canExpand(path) && !diagram.expanded.has(path)) return toggleBranch(path);
     toggle(null);
+    if (canExpand(path) && !diagram.expanded.has(path)) return toggleBranch(path);
     selected = path;
-  }
-
-  function findProducers() {
-    if (batch.length) void load({ paths: batch }, true);
   }
 
   function inspect(item: Item) {
@@ -393,128 +398,134 @@
     <p class="dim" role="status">Reading {plan.artifacts ? "actions" : "target dependencies and outputs"}…</p>
   {:else}
     {#if diagram.nodes.size}
-      <ActionGraph {graph} {diagram} {launcher} {selected} {canExpand} busy={!!busy}
-        {inspectorHeight} inspecting={panel === "details"} oninspect={inspect} ontogglebranch={toggleBranch} owner={detail.target.label}/>
-      <div class="graph-info" bind:clientHeight={inspectorHeight}>
-        {#if busy || selected || limited || !shown || diagram.expanded.size > 1}
-          <div class="row wrap context">
-            <div class="row explanation" role="status">
-              {#if busy}
-                <span>{busy}</span>
-              {:else if typeof selected === "string"}
-                {@const users = graph.consumers.get(selected)}
-                <strong class="mono truncate" title={selected}>{fileName(selected)}</strong>
-                {#if graph.isSource(selected)}
-                  <span>Source file</span>
-                {:else if current}
-                  <span>made by</span> <strong class="mono">{current.mnemonic}</strong>
-                {:else}
-                  <span>Producer unavailable</span>
-                {/if}
-                {#if users?.length}
-                  <span>· used by</span> <strong class="mono">{users.length === 1 ? users[0].mnemonic : users.length + " actions"}</strong>
-                {/if}
-              {:else if selected && adjacent}
-                <strong class="mono truncate">{selected.mnemonic}</strong>
-                <span>{inputCount(selected)}</span>
-                <span>→</span>
-                <strong class="mono truncate" title={selected.output}>{fileName(selected.output)}{selected.outputs.length > 1 ? " +" + (selected.outputs.length-1) : ""}</strong>
-                {#if adjacent.after.size}
-                  <span>· used by {adjacent.after.size} {adjacent.after.size === 1 ? "action" : "actions"}</span>
-                {/if}
-              {:else if limited}
-                <span>{limited.mnemonic} · {inputCount(limited)} shown</span>
-              {:else if !shown}
-                <span>{[...diagram.nodes.keys()].every(item => typeof item === "string" && graph.isSource(item))
-                  ? "Source files have no generating action." : "No producer found in the loaded actions."}</span>
-              {/if}
-            </div>
-            {#if !busy}
-              {#if selected}
-                <button class="plain row plan-disclosure push" aria-expanded={panel === "details"}
-                  onclick={() => toggle("details")}>
-                  Details {#if panel === "details"}<CaretUp size={12}/>{:else}<CaretDown size={12}/>{/if}
-                </button>
-              {/if}
-              {@const more = selected ? (typeof selected === "string" ? null : selected) : limited}
-              {#if more}
-                <button class="plain row plan-disclosure" class:push={!selected}
-                  aria-expanded={connections === more} onclick={() => toggle(more)}>
-                  Inputs &amp; uses
-                  {#if connections === more}<CaretUp size={12}/>{:else}<CaretDown size={12}/>{/if}
-                </button>
-              {/if}
-              {#if batch.length}
-                <button class="plain table-link" onclick={findProducers}>Find producers for {batch.length} more {batch.length === 1 ? "input" : "inputs"}</button>
-              {/if}
-              {#if diagram.expanded.size > 1}
-                <button class="plain" class:push={!selected && !more} onclick={() => collapse()}>Collapse all</button>
-              {/if}
-            {/if}
-          </div>
-        {/if}
-        {#if diagram.full}
-          <p class="dim" role="status">The graph is full. Collapse a branch to make room for more connections.</p>
-        {/if}
-        {#if connections}
-          {@const consumers = [...neighbors(graph, connections).after].filter(([a, paths]) => match(a.mnemonic) || match(a.owner) || paths.some(match))}
-          {@const inputs = connections.inputs.filter(match)}
-          <div class="collection">
-            <input type="search" class="input" placeholder="Filter inputs and consumers" aria-label="Filter inputs and consumers" bind:value={filter}/>
-            <div class="scroll path-list">
-              {#if !inputs.length && !consumers.length}
-                <p class="dim">{filter ? "No matching connections." : "No inputs or consumers in the loaded actions."}</p>
-              {/if}
-              {#each consumers as [action, paths]}
-                <button class="plain row other" disabled={!!busy} onclick={() => inspect(action)}>
-                  <span class="dim">Used by</span><strong class="mono">{action.mnemonic}</strong>
-                  <span class="mono truncate" title={paths.join("\n")}>{fileName(paths[0])}{paths.length > 1 ? " +" + (paths.length - 1) : ""}</span>
-                  <span class="mono dim push">{action.owner}</span>
-                </button>
-              {/each}
-              {#each inputs as path}
-                <button class="plain row other" title={path} disabled={!!busy} onclick={() => chooseFile(path)}>
-                  <span class="dim">Input</span><span class="mono truncate">{shortOutputPath(path)}</span>
-                  <span class="mono dim push">{graph.producers.get(path)?.mnemonic ?? (graph.isSource(path) ? "Source" : "")}</span>
-                </button>
-              {/each}
-              {#if connections.inputsTruncated}<p class="dim">Partial inputs · {connections.inputs.length} loaded</p>{/if}
-            </div>
-          </div>
-        {/if}
-        {#if selected && panel === "details"}
-          {#key selected}
-            <div class="scroll inspect" role="region" aria-label="Node details">
-              {#if typeof selected === "string"}
-                {@const file = selected}
-                <div class="row wrap">
-                  <code class="breakable">{file}</code>
-                  <CopyButton text={file} label="Copy file path"/>
-                  {#if graph.isSource(file) && !file.startsWith("external/")}
-                    <button class="plain table-link" onclick={() => onsource(file)}>Check change impact</button>
+      <div class="graph-area" bind:this={graphArea} bind:clientHeight={areaHeight} class:inspecting>
+        <ActionGraph {graph} {diagram} {launcher} {selected} {canExpand} {focus} busy={!!busy}
+          inspecting={panel === "details"} oninspect={inspect} ontogglebranch={toggleBranch} owner={detail.target.label}/>
+        <div class="graph-info">
+          {#if busy || selected || connections || limited || !shown || diagram.expanded.size > 1}
+            <div class="row wrap context">
+              <div class="row explanation" role="status">
+                {#if busy && !inspecting}
+                  <span>{busy}</span>
+                {:else if typeof selected === "string"}
+                  {@const users = graph.consumers.get(selected)}
+                  <strong class="mono truncate" title={selected}>{fileName(selected)}</strong>
+                  {#if panel === "details"}
+                    <span>{artifactRole(graph, selected, launcher)}</span>
+                  {:else if graph.isSource(selected)}
+                    <span>Source file</span>
+                  {:else if current}
+                    <span>made by</span> <strong class="mono">{current.mnemonic}</strong>
+                  {:else}
+                    <span>Producer unavailable</span>
                   {/if}
-                </div>
-                {#if current}
-                  {@const producer = current}
-                  <div class="row wrap">
-                    <span class="dim">Produced by</span>
-                    <button class="plain table-link" onclick={() => inspect(producer)}>{producer.mnemonic}</button>
-                  </div>
+                  {#if users?.length && panel !== "details"}
+                    <span>· used by</span> <strong class="mono">{users.length === 1 ? users[0].mnemonic : users.length + " actions"}</strong>
+                  {/if}
+                {:else if selected && adjacent}
+                  <strong class="mono truncate">{selected.mnemonic}</strong>
+                  <span>{inputCount(selected)}</span>
+                  <span>→</span>
+                  <strong class="mono truncate" title={selected.output}>{fileName(selected.output)}{selected.outputs.length > 1 ? " +" + (selected.outputs.length-1) : ""}</strong>
+                  {#if adjacent.after.size}
+                    <span>· used by {adjacent.after.size} {adjacent.after.size === 1 ? "action" : "actions"}</span>
+                  {/if}
+                {:else if limited}
+                  <span>{limited.mnemonic} · {inputCount(limited)} shown</span>
+                {:else if !shown}
+                  <span>{[...diagram.nodes.keys()].every(item => typeof item === "string" && graph.isSource(item))
+                    ? "Source files have no generating action." : "No producer found in the loaded actions."}</span>
                 {/if}
-                {#if graph.consumers.has(file)}
-                  <div class="row wrap">
-                    <span class="dim">Used by</span>
-                    {#each graph.consumers.get(file) ?? [] as consumer}
-                      <button class="plain table-link" title={consumer.output} onclick={() => inspect(consumer)}>{consumer.mnemonic}</button>
-                    {/each}
-                  </div>
+              </div>
+              {#if !busy || inspecting}
+                {#if selected}
+                  <button class="plain row plan-disclosure push" aria-expanded={panel === "details"}
+                    onclick={() => toggle("details")}>
+                    Details {#if panel === "details"}<CaretUp size={12}/>{:else}<CaretDown size={12}/>{/if}
+                  </button>
                 {/if}
-              {:else}
-                <ActionDetails action={selected} showOwner={true} oninputclick={chooseFile}/>
+                {@const more = selected ? (typeof selected === "string" ? null : selected) : connections ?? limited}
+                {#if more}
+                  <button class="plain row plan-disclosure" class:push={!selected}
+                    aria-expanded={connections === more} onclick={() => toggle(more)}>
+                    Inputs &amp; uses
+                    {#if connections === more}<CaretUp size={12}/>{:else}<CaretDown size={12}/>{/if}
+                  </button>
+                {/if}
+                {#if busy && inspecting}
+                  <span role="status">{busy}</span>
+                {:else if batch.length}
+                  <button class="plain table-link" onclick={() => load({ paths: batch }, true)}>Find producers for {batch.length} more {batch.length === 1 ? "input" : "inputs"}</button>
+                {/if}
+                {#if !busy && diagram.expanded.size > 1}
+                  <button class="plain" class:push={!selected && !more} onclick={() => collapse()}>Collapse all</button>
+                {/if}
               {/if}
             </div>
-          {/key}
-        {/if}
+          {/if}
+          {#if diagram.full}
+            <p class="dim" role="status">The graph is full. Collapse a branch to make room for more connections.</p>
+          {/if}
+          {#if connections}
+            {@const consumers = [...neighbors(graph, connections).after].filter(([a, paths]) => match(a.mnemonic) || match(a.owner) || paths.some(match))}
+            {@const inputs = connections.inputs.filter(match)}
+            <div class="collection">
+              <input type="search" class="input" placeholder="Filter inputs and consumers" aria-label="Filter inputs and consumers" bind:value={filter}/>
+              <div class="scroll path-list">
+                {#if !inputs.length && !consumers.length}
+                  <p class="dim">{filter ? "No matching connections." : "No inputs or consumers in the loaded actions."}</p>
+                {/if}
+                {#each consumers as [action, paths]}
+                  <button class="plain row other" disabled={!!busy} onclick={() => inspect(action)}>
+                    <span class="dim no-shrink">Used by</span><strong class="mono">{action.mnemonic}</strong>
+                    <span class="mono truncate" title={paths.join("\n")}>{fileName(paths[0])}{paths.length > 1 ? " +" + (paths.length - 1) : ""}</span>
+                    <span class="mono dim push">{action.owner}</span>
+                  </button>
+                {/each}
+                {#each inputs as path}
+                  <button class="plain row other" title={path} disabled={!!busy} onclick={() => chooseFile(path)}>
+                    <span class="dim">Input</span><span class="mono truncate">{shortOutputPath(path)}</span>
+                    <span class="mono dim push">{graph.producers.get(path)?.mnemonic ?? (graph.isSource(path) ? "Source" : "")}</span>
+                  </button>
+                {/each}
+                {#if connections.inputsTruncated}<p class="dim">Partial inputs · {connections.inputs.length} loaded</p>{/if}
+              </div>
+            </div>
+          {/if}
+          {#if selected && panel === "details"}
+            {#key selected}
+              <div class="scroll inspect" role="region" aria-label="Node details">
+                {#if typeof selected === "string"}
+                  {@const file = selected}
+                  <div class="row wrap">
+                    <code class="breakable">{file}</code>
+                    <CopyButton text={file} label="Copy file path"/>
+                    {#if graph.isSource(file) && !file.startsWith("external/")}
+                      <button class="plain table-link" onclick={() => onsource(file)}>Check change impact</button>
+                    {/if}
+                  </div>
+                  {#if current}
+                    {@const producer = current}
+                    <div class="row wrap">
+                      <span class="dim">Produced by</span>
+                      <button class="plain table-link" onclick={() => inspect(producer)}>{producer.mnemonic}</button>
+                    </div>
+                  {/if}
+                  {#if graph.consumers.has(file)}
+                    <div class="row wrap">
+                      <span class="dim">Used by</span>
+                      {#each graph.consumers.get(file) ?? [] as consumer}
+                        <button class="plain table-link" title={consumer.output} onclick={() => inspect(consumer)}>{consumer.mnemonic}</button>
+                      {/each}
+                    </div>
+                  {/if}
+                {:else}
+                  <ActionDetails action={selected} showOwner={true} oninputclick={chooseFile}/>
+                {/if}
+              </div>
+            {/key}
+          {/if}
+        </div>
       </div>
     {:else if busy}
       <p class="dim" role="status">{busy}</p>
@@ -566,10 +577,26 @@
   .search:not(:focus-within) input:placeholder-shown { text-align: right; }
   .search input:placeholder-shown::-webkit-search-cancel-button { display: none; }
   .chosen { max-width: 55%; color: var(--primary); }
-  .graph-info { position: sticky; bottom: 0; z-index: 2; background: var(--surface-panel); }
+  .graph-area {
+    --graph-height: clamp(338px, 100dvh - 376px, 520px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    overflow-anchor: none;
+  }
+  .graph-info { min-width: 0; background: var(--surface-panel); }
+  .inspecting .graph-info {
+    display: flex;
+    flex-direction: column;
+    height: clamp(180px, 28dvh + 38px, 260px);
+    overflow: auto;
+  }
+  .inspecting .collection { min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+  .inspecting .collection .input { flex: none; }
   .graph-info .collection { margin-bottom: 0; }
   .context {
     padding: 3px 12px;
+    flex: none;
     min-height: 37px;
     gap: 5px 16px;
     border-top: var(--divider);
@@ -578,10 +605,10 @@
   }
   .explanation { min-width: 0; flex-wrap: wrap; gap: 4px 7px; }
   .explanation strong { max-width: 220px; color: var(--foreground); font-weight: 500; }
-  .inspect { max-height: min(220px, 28vh); padding: 12px; background: var(--surface-code); }
+  .inspect { flex: 1; padding: 12px; background: var(--surface-code); }
   .inspect :global(.action-details) { margin: 0; padding: 0; border: 0; }
   .inspect :global(.action-command) { max-height: min(120px, 16vh); }
-  @container (min-width: 660px) {
+  @container (660px <= width < 880px) {
     .inspect :global(.action-details) {
       display: grid;
       grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -591,6 +618,34 @@
     .inspect :global(.action-section:first-child) { grid-row: span 3; }
     .inspect :global(.action-section:not(:first-child)) { grid-column: 2; }
     .inspect :global(.action-details > p) { grid-column: 1 / -1; }
+  }
+  @container (min-width: 880px) {
+    .graph-area.inspecting {
+      --graph-height: clamp(350px, 100dvh - 338px, 560px);
+      grid-template-columns: minmax(0, 1fr) clamp(332px, 37%, 396px);
+    }
+    .inspecting .graph-info {
+      height: var(--graph-height);
+      border-block: var(--divider);
+      border-left: 1px solid var(--border);
+      background: var(--surface-code);
+    }
+    .inspecting .context { padding: 12px 14px 6px; border-top: 0; border-bottom: var(--divider); }
+    .inspecting .context .push { margin-left: 0; }
+    .inspecting .context .plan-disclosure { border-bottom: 2px solid transparent; }
+    .inspecting .context .plan-disclosure[aria-expanded=true] { border-color: var(--primary); }
+    .inspecting .context .plan-disclosure :global(svg) { display: none; }
+    .inspecting .explanation { flex-basis: 100%; }
+    .inspecting .explanation strong:first-child { color: var(--primary); font-weight: 600; }
+    .inspecting .explanation strong { max-width: 100%; }
+    .inspecting .path-list { max-height: none; }
+    .inspecting .inspect { padding: 12px 14px; }
+    .inspect :global(.action-command) { max-height: 9lh; }
+    .inspect :global(.action-details > p) { white-space: normal; overflow-wrap: anywhere; }
+    .inspect :global(.action-input) { white-space: normal; text-align: left; overflow-wrap: anywhere; max-width: 100%; }
+    .inspecting .other .push { max-width: 35%; overflow: hidden; text-overflow: ellipsis; }
+    .inspecting .other:has(strong) { flex-wrap: wrap; gap: 2px 8px; }
+    .inspecting .other:has(strong) .push { flex-basis: 100%; max-width: 100%; }
   }
   .inspect > .row:not(:last-child) { margin-bottom: 8px; }
 </style>

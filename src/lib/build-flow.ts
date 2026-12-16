@@ -498,27 +498,74 @@ function align(
   return points;
 }
 
+export interface GraphAnchor {
+  item: Item;
+  x: number;
+  y: number;
+}
+
+/** Only move neighbors that need to make room for the anchored column. */
+function pinColumn(points: { node: GraphNode; x: number }[], anchor: GraphAnchor, width: number) {
+  const index = points.findIndex(({ node }) => node.item === anchor.item);
+  if (index < 0) return;
+  const left = (index + 0.5) * minColumn;
+  const right = width - (points.length - index - 0.5) * minColumn;
+  points[index].x = Math.min(right, Math.max(left, anchor.x));
+  for (let i = index - 1; i >= 0; i--) {
+    points[i].x = Math.min(points[i].x, points[i + 1].x - minColumn);
+  }
+  for (let i = index + 1; i < points.length; i++) {
+    points[i].x = Math.max(points[i].x, points[i - 1].x + minColumn);
+  }
+}
+
 /** Lay out outputs first. Keep the same column along each unbranched edge.
  * For a fan-in order parents by their consumers, then distribute them. */
 export function positionGraph(
   layers: GraphNode[][],
   viewport: number,
+  anchor: GraphAnchor | null = null,
 ): { width: number; height: number; points: (Position & { node: GraphNode })[]; wires: Wire[] } {
   const width = Math.max(viewport, ...layers.map((layer) => layer.length * minColumn));
   const placed = new Map<GraphNode, Position>();
   const wires: Wire[] = [];
-  const height = layers.length * rowHeight + 22;
+  const height = layers.length * rowHeight + 34;
   for (const [rank, layer] of layers.entries()) {
     const points = align(layer, layers[rank - 1] ?? [], placed, width);
+    if (anchor && width === viewport) pinColumn(points, anchor, width);
     for (const [i, { node, x }] of points.entries()) {
       const left = x - (points[i - 1]?.x ?? -x);
       const right = (points[i + 1]?.x ?? 2 * width - x) - x;
       const maxWidth = Math.min(330, left, right) - 8;
-      const y = (layers.length - rank - 0.5) * rowHeight;
+      const y = (layers.length - rank - 0.5) * rowHeight + 11;
       placed.set(node, { x, y, maxWidth });
     }
   }
   connectPoints(placed, wires);
   const points = [...placed].map(([node, pos]) => ({ node, ...pos })).sort((a, b) => a.y - b.y);
   return { width, height, points, wires };
+}
+
+/** Keep the clicked node in place using free space first, then scrolling.
+ * Leave room for one producer and its input above the initial graph. */
+export function graphViewport(
+  layout: ReturnType<typeof positionGraph>,
+  width: number,
+  height: number,
+  anchor: GraphAnchor | null,
+): { inset: number; left: number; top: number } {
+  const spare = height - layout.height;
+  const point = anchor && layout.points.find(({ node }) => node.item === anchor.item);
+  if (!point || !anchor) {
+    return { inset: Math.max(0, Math.min(2 * rowHeight, spare)), left: 0, top: 0 };
+  }
+  // At the upper edge, expose at least the newly connected row. A branch
+  // growing downwards can extend beyond the viewport without moving its root.
+  const above = point.node.parents.length ? rowHeight * 1.5 : 0;
+  const offset = Math.max(above, anchor.y) - point.y;
+  return {
+    inset: Math.max(0, Math.min(offset, 2 * rowHeight)),
+    left: Math.max(0, Math.min(point.x - anchor.x, layout.width - width)),
+    top: Math.max(0, Math.min(-offset, -spare)),
+  };
 }

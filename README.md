@@ -71,7 +71,7 @@ The graph starts at the default outputs. Here it shows two of the nine actions l
 
 Click **+** on `libtariff.a`, then on `tariff.o`. The highlighted path shows how `tariff.cc` ends up in the executable. Click **−** on either file to close that branch. Other branches stay open.
 
-Click an action to see its command, inputs and outputs below the graph. Click a file to see its path and which actions produce or use it. Click the same node again to close its details. Open branches stay in place.
+Click an action to see its command, inputs and outputs beside the graph or below it in a narrow window. Click a file to see its path and which actions produce or use it. Click the same node again to close its details. You can expand other branches while reading the details.
 
 Click **+** on `CppLink` to see which actions make its inputs and which actions use its output. **Partial inputs** means that some inputs were omitted from the loaded data.
 
