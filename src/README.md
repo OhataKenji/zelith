@@ -50,7 +50,8 @@ keep their state in their views.
 - Saved detail follows the selected saved invocation ID, not the history list
   or log status. A publication for that ID invalidates the
   detail; notices during a read coalesce into one follow-up. Off-page updates
-  are read when History reopens.
+  wait until History reopens. Returning always refreshes the selected saved
+  detail, so a missed notice can recover even if the list looks unchanged.
 - The Timing tab loads the profile on demand; the session does not cache it.
 - Comparison's transient fetch/input state stays in `ComparisonPanel`; manually
   chosen baseline IDs are kept in `session.ts` in a bounded LRU cache keyed by

@@ -634,8 +634,7 @@ export function createSession(
       status: "all",
     };
     ws.invocationFilter = filter;
-    state.page = "history";
-    state.startFeedback = null;
+    setPage("history");
     setHistorySelection(ws, filterInvocations(invocationRows(state), filter)[0]?.record.id ?? null);
     publish();
     ensureSaved(true);
@@ -827,8 +826,7 @@ export function createSession(
     const rows = invocationRows(state);
     const row = rows.find((entry) => entry.record.id === id);
     revealInvocation(ws, row, launchedCommand);
-    state.page = "history";
-    state.startFeedback = null;
+    setPage("history");
     const selected =
       launchedCommand && ws.invocationFilter.status === "running"
         ? nextHistorySelection(rows, ws.invocationFilter, id, false)
@@ -878,11 +876,17 @@ export function createSession(
     if (previous !== targetId) publish();
   }
 
+  function setPage(page: Page) {
+    // A save notification may have been lost since the last visit.
+    if (page === "history" && state.page !== page && state.saved) state.saved.dirty = true;
+    state.page = page;
+    state.startFeedback = null;
+  }
+
   function showPage(page: Page) {
     if (disposed) return;
     const changed = state.page !== page || state.startFeedback !== null;
-    state.page = page;
-    state.startFeedback = null;
+    setPage(page);
     if (changed) {
       // Claim History's first row before the frame so it never flashes empty.
       reconcileHistorySelection();
@@ -924,8 +928,7 @@ export function createSession(
 
   function select(selection: ExplorerSelection) {
     if (disposed) return;
-    state.page = "targets";
-    state.startFeedback = null;
+    setPage("targets");
     const ws = state.workspace;
     if (!ws) {
       publish();

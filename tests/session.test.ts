@@ -2528,6 +2528,46 @@ test("a stop failure surfaces only while its invocation is displayed", async () 
   assert.match(h.view.error ?? "", /stop failed/);
 });
 
+test("returning to History recovers a missed save without a list change", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [COMPLETED_RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  pendingRequest(h, "get_invocation").reply.resolve({
+    ...PARTIAL_DETAIL,
+    record: COMPLETED_RECORD,
+  });
+  await settle();
+
+  h.session.showPage("analytics");
+  h.session.showPage("history");
+  h.session.showPage("history");
+  assert.equal(requestCount(h, "get_invocation"), 2);
+  assert.equal(h.view.detail?.log.status, "incomplete");
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+});
+
+test("reopening the same invocation during a read queues one fresh read", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [COMPLETED_RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  const first = pendingRequest(h, "get_invocation");
+  h.session.showPage("targets");
+  h.session.selectInvocation(RECORD.id);
+  assert.equal(requestCount(h, "get_invocation"), 1);
+  first.reply.resolve(PENDING_DETAIL);
+  await settle();
+  const interim = h.view;
+  assert.equal(interim.detail, null);
+  assert.equal(requestCount(h, "get_invocation"), 2);
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+});
+
 test("returning to History refreshes cached detail invalidated while off-page", async () => {
   const h = harness();
   await initReady(h);
@@ -2823,8 +2863,7 @@ test("history updates on the history page claim the first row once", async () =>
   assert.equal(h.view.selectedInvocationId, RECORD.id);
   assert.equal(requestCount(h, "get_invocation"), 1);
 
-  // A settled reader keeps the cached detail; only an in-flight or pending
-  // read would be orphaned by the identical row below.
+  // A list refresh alone does not invalidate the selected detail.
   pendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: RECORD });
   await settle();
 
