@@ -228,7 +228,7 @@
 {/snippet}
 
 <section class="scroll">
-  <header class="split view-head">
+  <header class="row view-head">
     <h1 class="view-title">Analytics</h1>
     <button
       type="button"

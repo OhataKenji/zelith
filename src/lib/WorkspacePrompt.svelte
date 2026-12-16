@@ -90,7 +90,7 @@
       Choose a Bazel repository to explore its targets and build history.
     </p>
   </header>
-  <div class="row wrap workspace-folder">
+  <div class="stack-spaced">
     <label class="workspace-selection">
       <span>Workspace</span>
       <input
@@ -103,7 +103,7 @@
         required
       />
     </label>
-    <button class="button" type="button" onclick={selectWorkspace} disabled={busy}>
+    <button class="button workspace-folder" type="button" onclick={selectWorkspace} disabled={busy}>
       <FolderOpen size={16} /> Choose folder…
     </button>
   </div>

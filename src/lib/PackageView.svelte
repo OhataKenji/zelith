@@ -27,7 +27,7 @@
   const { targets, pattern, primaryCmd } = $derived(pkg);
 </script>
 
-<div class="split view-head">
+<div class="row view-head">
   <div>
     <h1 class="view-title mono">{pattern}</h1>
     {#if targets.length > 0}

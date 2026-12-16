@@ -55,24 +55,24 @@
 
 <main class="content">
   <div class="page-center">
-    <header class="split view-head">
-      <div>
+    <header class="view-head">
+      <div class="row">
         <h1 class="view-title">Modules</h1>
-        <div class="view-meta">Explore resolved Bzlmod dependencies and their selected versions.</div>
+        {#if snapshot}
+          <button
+            type="button"
+            class="button button-ghost icon-button"
+            aria-label="Refresh modules"
+            title="Refresh modules"
+            aria-busy={view.busy === "load"}
+            {disabled}
+            onclick={onload}
+          >
+            <ArrowClockwise size={14} aria-hidden="true" />
+          </button>
+        {/if}
       </div>
-      {#if snapshot}
-        <button
-          type="button"
-          class="button button-ghost icon-button"
-          aria-label="Refresh modules"
-          title="Refresh modules"
-          aria-busy={view.busy === "load"}
-          {disabled}
-          onclick={onload}
-        >
-          <ArrowClockwise size={14} aria-hidden="true" />
-        </button>
-      {/if}
+      <div class="view-meta">Explore resolved Bzlmod dependencies and their selected versions.</div>
     </header>
     {#if !bazelAvailable}
       <Notice tone="neutral">Bazel is unavailable. Install Bazel or Bazelisk to load modules.</Notice>
@@ -143,7 +143,7 @@
 
 {#if selected}
   <aside class="stack inspector" aria-label="Module details">
-    <header class="split view-head">
+    <header class="row view-head">
       <div>
         <h2 class="view-title mono">{selected.key}</h2>
         <span class="badge">{selected.direct ? "direct" : "transitive"}</span>
@@ -158,7 +158,7 @@
     {@render relations("Required by", selected.requiredBy)}
     {@render relations("Dependencies", selected.dependencies)}
     <section class="section">
-      <div class="split section-head">
+      <div class="row section-head">
         <h3>Explain (MVS)</h3>
         <button type="button" class="button" {disabled} onclick={onexplain}>
           {view.busy === "explain" ? "Explanation in progress…" : "Explain"}

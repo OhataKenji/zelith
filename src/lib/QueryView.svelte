@@ -315,7 +315,7 @@
 <svelte:window onkeydown={onKey} />
 
 <section class="scroll query-view" bind:this={viewEl}>
-  <div class="split view-head">
+  <div class="row view-head">
     <h1 class="view-title" id="query-heading">Query</h1>
   </div>
   <div class="tabs" role="tablist" aria-label="Bazel graph">
@@ -324,7 +324,7 @@
     {/each}
   </div>
   <section class="query-panel" aria-labelledby="query-heading">
-    <div class="split query-panel-head">
+    <div class="row query-panel-head">
       <details
         class="query-examples"
         bind:this={detailsEl}
@@ -446,7 +446,7 @@
             <label class="query-check"><input type="checkbox" bind:checked={transitions} /> Transitions</label>
           {/if}
         {/if}
-        <div class="row wrap push">
+        <div class="row wrap">
           {#if runBlockReason}
             <span class="text-xs dim">{runBlockReason}</span>
           {/if}
@@ -562,7 +562,7 @@
         {:else if graph && "error" in graph}
           <pre class="code-block raw-output">{stored.stdout}</pre>
         {:else if graph && "url" in graph}
-          <div class="end-row">
+          <div class="row">
             <button
               type="button"
               class="button"
@@ -584,7 +584,7 @@
             bind:this={graphDialog}
           >
             <div class="row query-graph-toolbar">
-              <span class="grow">Graph</span>
+              <span>Graph</span>
               <button
                 type="button"
                 class="button"
