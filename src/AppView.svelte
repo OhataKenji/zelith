@@ -60,8 +60,8 @@
   const selection = $derived(view.selection);
   const selectedTarget = $derived(selection?.kind === "target" ? selection.label : null);
   const pkg = $derived.by(() => {
-    if (view.page !== "targets" || selectedTarget !== null || !tree) return null;
-    const node = selection?.kind === "package" ? tree.byPath.get(selection.path) : tree.root;
+    if (view.page !== "targets" || selection?.kind !== "package") return null;
+    const node = tree?.byPath.get(selection.path);
     return node ? packageContents(node) : null;
   });
   const invocation = $derived(view.invocation);
