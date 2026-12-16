@@ -175,6 +175,10 @@ afterEach(() => {
 });
 
 function harness(initial = Promise.resolve(READY), page: Page = "targets") {
+  return sessionHarness(initial, page);
+}
+
+function sessionHarness(initial: Promise<AppState>, page?: Page) {
   let view = emptyView(page);
   const selections: Array<typeof view.selection> = [];
   const historyLoading: boolean[] = [];
@@ -571,6 +575,14 @@ test("disposal prevents a start that has not reached Bazel", async () => {
   refresh.reply.resolve({ snapshot: SNAPSHOT, error: null });
   await settle();
   assert.equal(requestCount(h, "start_invocation"), 0);
+});
+
+test("startup opens Workspace and requests Bazel info by default", async () => {
+  const h = sessionHarness(Promise.resolve(READY));
+  assert.equal(h.view.page, "workspace");
+  await initReady(h);
+  assert.equal(h.view.page, "workspace");
+  assert.equal(requestCount(h, "get_workspace_info"), 1);
 });
 
 test("starts wait for workspace info but not an existing user build in that workspace", async () => {

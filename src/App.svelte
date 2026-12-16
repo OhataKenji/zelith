@@ -8,9 +8,13 @@
   const requestedPage = typeof location === "undefined"
     ? null
     : new URLSearchParams(location.search).get("view");
-  const initialPage = requestedPage === "analytics" || requestedPage === "query" || requestedPage === "modules"
-    ? requestedPage
-    : "targets";
+  const initialPage =
+    requestedPage === "targets" ||
+    requestedPage === "analytics" ||
+    requestedPage === "query" ||
+    requestedPage === "modules"
+      ? requestedPage
+      : undefined;
   let view = $state.raw(emptyView(initialPage));
   const session = createSession(
     {

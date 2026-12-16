@@ -145,7 +145,7 @@ function savedReader(): Reader<InvocationDetail> {
   return reader<InvocationDetail>();
 }
 
-function initialState(page: Page): SessionState {
+function initialState(page: Page = "workspace"): SessionState {
   return {
     core: null,
     workspace: null,
@@ -339,7 +339,7 @@ export function canSend(view: SessionView, target: string): boolean {
   );
 }
 
-export function emptyView(page: Page = "targets"): SessionView {
+export function emptyView(page?: Page): SessionView {
   return sessionView(initialState(page));
 }
 
@@ -370,7 +370,7 @@ export interface Session {
 export function createSession(
   transport: Transport,
   changed: (view: SessionView) => void,
-  page: Page = "targets",
+  page?: Page,
 ): Session {
   const state = initialState(page);
   let disposed = false;
