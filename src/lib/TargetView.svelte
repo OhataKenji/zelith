@@ -268,7 +268,7 @@
                 aria-controls={docId}
                 onclick={() => toggle(docId)}
               >
-                <Question size={16} />
+                <Question size={14} />
               </button>
             {/if}</dt>
           <dd>
