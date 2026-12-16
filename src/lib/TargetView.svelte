@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
-  import { CaretDown, CaretUp } from "phosphor-svelte";
+  import { CaretDown, CaretUp, Question } from "phosphor-svelte";
   import type {
     BazelCommand,
     TargetDetail,
@@ -77,6 +77,10 @@
     new Map(index.targets.map((target) => [target.label, target])),
   );
   const expanded = new SvelteSet<string>();
+  function toggle(id: string) {
+    if (expanded.has(id)) expanded.delete(id);
+    else expanded.add(id);
+  }
   // The flags editor holds a nullable draft: null is the collapsed bar,
   // a string is the in-progress edit. Apply only fires from Enter or the
   // button; nothing runs on draft changes or blur.
@@ -117,8 +121,7 @@
       <button
         class="chip more"
         aria-expanded={expanded.has(id)}
-        onclick={() =>
-          expanded.has(id) ? expanded.delete(id) : expanded.add(id)}
+        onclick={() => toggle(id)}
       >
         {#if expanded.has(id)}Show less <CaretUp
             size={10}
@@ -139,8 +142,7 @@
       <button
         class="chip more"
         aria-expanded={expanded.has(group)}
-        onclick={() =>
-          expanded.has(group) ? expanded.delete(group) : expanded.add(group)}
+        onclick={() => toggle(group)}
       >
         {expanded.has(group) ? "Show less" : `+${values.length - 16} more`}
         <CaretDown size={10} />
@@ -256,7 +258,19 @@
       <dl class="properties mono card relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
           {@const doc = attr.doc}
-          <dt>{name}</dt>
+          {@const docId = `attribute-doc-${name}`}
+          <dt>{name}{#if doc}
+              <button
+                type="button"
+                class="button button-ghost attribute-help"
+                aria-label={`Documentation for ${name}`}
+                aria-expanded={expanded.has(docId)}
+                aria-controls={docId}
+                onclick={() => toggle(docId)}
+              >
+                <Question size={16} />
+              </button>
+            {/if}</dt>
           <dd>
             {#if attr.labels.length}
               {@render labels(attr.labels, `${name}-labels`, target.pkg)}
@@ -267,14 +281,7 @@
               <span class="dim">None</span>
             {/if}
             {#if doc}
-              {@const first = doc.match(/^.*?(?:[.!?](?=\s+\S)|[。！？](?=\s*\S))/s)?.[0]}
-              {#if first}
-                <details class="attribute-doc dim">
-                  <summary>{first}</summary>{doc.slice(first.length)}
-                </details>
-              {:else}
-                <div class="attribute-doc dim">{doc}</div>
-              {/if}
+              <div id={docId} class="attribute-doc dim" hidden={!expanded.has(docId)}>{doc}</div>
             {/if}
           </dd>
         {/each}

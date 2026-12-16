@@ -164,7 +164,7 @@ test("TargetView renders target details", async (t) => {
     assert.ok(withOuts.includes("libparser.jar"));
   });
 
-  await t.test("Definition places Bazel's plain text under the matching attribute", () => {
+  await t.test("Definition links each help button to its collapsed plain text", () => {
     const html = view({
       detail: {
         ...DETAIL,
@@ -180,9 +180,14 @@ test("TargetView renders target details", async (t) => {
     });
     assert.match(
       html,
-      /<dt>srcs<\/dt>\s*<dd>.*?Parser\.java.*?<details class="attribute-doc dim">\s*<summary>Use &lt;filename>\.<\/summary>\n  Keep indentation\.<\/details>/s,
+      /<dt>srcs\s*<button [^>]*aria-label="Documentation for srcs" aria-expanded="false" aria-controls="attribute-doc-srcs"/,
     );
-    assert.match(html, /<div class="attribute-doc dim">Runtime files\.<\/div>/);
+    assert.match(
+      html,
+      /Parser\.java.*?id="attribute-doc-srcs"[^>]* hidden="">Use &lt;filename>\.\n  Keep indentation\.<\/div>/s,
+    );
+    assert.match(html, /id="attribute-doc-data"[^>]* hidden="">Runtime files\.<\/div>/);
+    assert.doesNotMatch(html, /Documentation for (deps|outs)/);
     assert.doesNotMatch(view(), /attribute-doc/);
   });
 
