@@ -10,6 +10,7 @@ Zelith は workspace を開いたとき、Scope 内の rule を `bazel query --o
 
 利用者が target を選ぶと、Zelith はその rule と直接依存する source file だけを proto 形式で取得する。
 Definition と Configured では、外部リポジトリの依存先（`@repo//pkg:name`、`@@repo//pkg:name`）もクリックして詳細を取得できる。外部の rule はツリーや検索の一覧には追加しない。
+Definition の workspace 内の入力ファイル名やヘッダーの定義位置をクリックすると、行番号を除いた絶対パスをコピーできる。外部ファイルの label と未解決の出力名はそのまま表示する。
 Bazel の query schema から生成した型で decode し、選択 target の属性、入出力ファイル、定義位置を求める。
 壊れた byte 列は error とし、`--keep_going` の正常な部分結果はこれまでどおり受理する。
 既定の出力では `select()` の scalar 属性が値なしで届くことがあり、その場合は関係を作らない。
