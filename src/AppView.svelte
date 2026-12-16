@@ -382,12 +382,7 @@
         <ResizableSidebar hidden={sidebar.hidden} bind:preferred={sidebar.width}>
           {#if view.page === "targets"}
             <div class="row wrap sidebar-head">
-              <button
-                type="button"
-                class="plain"
-                title="Show root package"
-                onclick={() => session.select(null)}>Targets</button
-              >
+              <h2>Targets</h2>
               <button
                 type="button"
                 class="button button-ghost icon-button"
