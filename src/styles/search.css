@@ -44,7 +44,7 @@ button.match:hover {
 
 /* Command Palette */
 .palette-modal {
-  width: min(720px, 92vw);
+  width: min(840px, 92vw);
 }
 
 .palette-input {
