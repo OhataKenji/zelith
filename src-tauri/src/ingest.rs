@@ -7,6 +7,7 @@
 
 use crate::actions;
 use crate::configured;
+use crate::impact;
 use crate::query_proto::{self, ParsedQuery};
 use crate::runner;
 use crate::snapshot::{self, Status, Target, TargetIndex};
@@ -72,6 +73,32 @@ pub fn request(
     Ok(target_load(outcome))
 }
 
+pub fn impact(
+    app: &AppHandle,
+    core: &Core,
+    ws: &str,
+    scope: crate::scope::Scope,
+) -> Result<impact::Impact, String> {
+    let changes = impact::changes(std::path::Path::new(ws));
+    let args = impact::query_args(&scope);
+    let (rules, warning) = match fetch(
+        core,
+        runner::spawn_query(core, ws, "query", &args[0], &args),
+        || core.emit(app),
+        impact::parse,
+        |rules| !rules.is_empty(),
+    ) {
+        Outcome::Ok(rules) => (rules, None),
+        Outcome::Partial(rules, error) => (rules, Some(error.summary)),
+        Outcome::Failed(error) => return Err(error.summary),
+    };
+    Ok(impact::Impact {
+        changes,
+        rules,
+        warning,
+    })
+}
+
 fn target_load(outcome: Outcome<Vec<Target>>) -> TargetLoad {
     let (snapshot, error) = match outcome {
         Outcome::Ok(targets) => (Some(snapshot::build_index(targets, Status::Ok)), None),
@@ -110,8 +137,8 @@ pub fn target_detail(
 }
 
 /// Which single inspector read a `read_target` call performs. Each variant
-/// is one Bazel process; the frontend stages the Configured tab's three
-/// reads so a tab, flag, or selection change can stop between them.
+/// is one Bazel process; the frontend stops between reads
+/// when the selection or flags change.
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TargetRead {
@@ -119,8 +146,8 @@ pub enum TargetRead {
     Configuration,
     /// `cquery --output=transitions` `config(label, target)` dependency rows.
     Transitions,
-    /// `cquery --output=files` `config(label, target)` outputs.
-    Outputs,
+    /// Default outputs and runfiles from the configured target.
+    Artifacts,
     /// `aquery` action list for the quoted label.
     Actions,
 }
@@ -150,7 +177,10 @@ impl TargetRead {
                 crate::query::QueryKind::Cquery,
                 &["--output=transitions", "--transitions=lite"],
             ),
-            Self::Outputs => (crate::query::QueryKind::Cquery, &["--output=files"]),
+            Self::Artifacts => (
+                crate::query::QueryKind::Cquery,
+                &["--output=starlark", configured::ARTIFACTS_EXPR],
+            ),
         };
         let label = crate::scope::cquery_target(label)?;
         let expr = if matches!(self, Self::Actions) {
@@ -173,27 +203,46 @@ impl TargetRead {
             Self::Transitions => {
                 configured::parse_transitions(input).map(TargetReadData::Transitions)
             }
-            Self::Outputs => configured::parse_output_paths(input).map(TargetReadData::Outputs),
-            Self::Actions => actions::parse(input).map(TargetReadData::Actions),
+            Self::Artifacts => configured::parse_artifacts(input).map(TargetReadData::Artifacts),
+            Self::Actions => {
+                read_actions(input, crate::query::AQUERY_JSON_CAP).map(TargetReadData::Actions)
+            }
         }
     }
 }
 
+/// Apply the query editor's JSON budget to target reads too. Drain the
+/// remaining pipe so a large response cannot strand the Bazel subprocess.
+fn read_actions(mut input: impl Read, cap: usize) -> Result<actions::TargetActions, String> {
+    let mut limited = input.by_ref().take(cap as u64 + 1);
+    let result = actions::parse(&mut limited);
+    let exceeds_limit = limited.limit() == 0;
+    if exceeds_limit || result.is_err() {
+        let _ = std::io::copy(&mut input, &mut std::io::sink());
+    }
+    if exceeds_limit {
+        return Err(
+            "Action graph exceeds the size limit. Select an output to trace its producer."
+                .to_string(),
+        );
+    }
+    result
+}
+
 /// One inspector read's untagged result: the bare payload of the requested
-/// step (`{"mnemonic":…}`, `{"deps":[…]}`, `{"paths":[…]}`, or
+/// step (`{"mnemonic":…}`, `{"deps":[…]}`, `{"outputs":[…],…}`, or
 /// `{"actions":[…]}`).
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum TargetReadData {
     Configuration(Option<configured::ConfigSummary>),
     Transitions(configured::TargetTransitions),
-    Outputs(configured::TargetOutputs),
+    Artifacts(configured::BuildArtifacts),
     Actions(actions::TargetActions),
 }
 
 /// One inspector read for the selected target under the applied build
-/// flags: a single `cquery`/`aquery` process per call. Definition never
-/// reaches this command.
+/// flags: a single `cquery`/`aquery` process per call.
 #[tracing::instrument(target = "zelith::operations", name = "target.read", skip_all)]
 pub fn read_target(
     app: AppHandle,
@@ -627,6 +676,16 @@ exit "$code"
     }
 
     #[test]
+    fn oversized_action_graphs_drain_the_pipe_and_report_the_limit() {
+        let json = br#"{"actions":[]}"#;
+        assert!(read_actions(json.as_slice(), json.len()).is_ok());
+        let mut input = json.as_slice();
+        let message = read_actions(&mut input, 4).unwrap_err();
+        assert!(message.contains("size limit"));
+        assert!(input.is_empty());
+    }
+
+    #[test]
     fn read_command_scopes_every_cquery_step_to_the_target_configuration() {
         let managed = [
             (
@@ -637,7 +696,10 @@ exit "$code"
                 TargetRead::Transitions,
                 &["--output=transitions", "--transitions=lite"][..],
             ),
-            (TargetRead::Outputs, &["--output=files"][..]),
+            (
+                TargetRead::Artifacts,
+                &["--output=starlark", configured::ARTIFACTS_EXPR][..],
+            ),
         ];
         for (step, options) in managed {
             let (args, kind, expr) = step.command("//app:t", "--config=opt").unwrap();
@@ -677,7 +739,7 @@ exit "$code"
         for step in [
             TargetRead::Configuration,
             TargetRead::Transitions,
-            TargetRead::Outputs,
+            TargetRead::Artifacts,
             TargetRead::Actions,
         ] {
             assert!(step.command("//app:t", "--output=files").is_err());
@@ -709,14 +771,6 @@ exit "$code"
             serde_json::json!({"deps": [], "depsTruncated": false})
         );
         assert_eq!(
-            serde_json::to_value(TargetReadData::Outputs(configured::TargetOutputs {
-                paths: vec![],
-                truncated: false,
-            }))
-            .unwrap(),
-            serde_json::json!({"paths": [], "truncated": false})
-        );
-        assert_eq!(
             serde_json::to_value(TargetReadData::Actions(actions::TargetActions {
                 actions: vec![],
                 truncated: false,
@@ -731,7 +785,7 @@ exit "$code"
         for json in [
             "\"configuration\"",
             "\"transitions\"",
-            "\"outputs\"",
+            "\"artifacts\"",
             "\"actions\"",
         ] {
             serde_json::from_str::<TargetRead>(json).unwrap();

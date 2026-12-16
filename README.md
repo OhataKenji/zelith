@@ -6,7 +6,7 @@
 
 <p align="center">A local-first Bazel GUI client.</p>
 
-<p align="center">Explore targets and dependencies, run builds and tests, and analyze build history.</p>
+<p align="center">See what a target builds, trace a file back to its source, and explore local build history.</p>
 
 <p align="center">
   <a href="https://github.com/OhataKenji/zelith/actions/workflows/ci.yml"><img src="https://github.com/OhataKenji/zelith/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -61,6 +61,30 @@ For large workspaces, set **Target patterns** to a smaller scope such as `//app/
 
 ## Features
 
+### Build plan
+
+Select a target to see how Bazel resolves its configuration, which actions produce its outputs, and what is available at runtime. Zelith reads the plan from local Bazel without running a build.
+
+The graph starts at the default outputs. Here it shows two of the nine actions loaded for `//rates:rate_server`. `CppCompile` turns `rate_server.cc` into `rate_server.o`. That object and three libraries feed `CppLink`.
+
+![The selected configuration, compile, link and default output of rate_server](docs/screenshots/build-flow.png)
+
+Click **+** on `libtariff.a`, then on `tariff.o`. The highlighted path shows how `tariff.cc` ends up in the executable. Click **−** on either file to close that branch. Other branches stay open.
+
+Click an action to see its command, inputs and outputs below the graph. Click a file to see its path and which actions produce or use it. Click the same node again to close its details. Open branches stay in place.
+
+Click **+** on `CppLink` to see which actions make its inputs and which actions use its output. **Partial inputs** means that some inputs were omitted from the loaded data.
+
+![The highlighted branch connects tariff.cc to rate_server through compilation, archiving and linking](docs/screenshots/target-actions.png)
+
+A default output can also be a source. Here `quote` is the launcher and `quote.py` is a source. Expand **Runfiles** to browse runtime files. Select `api/rates_pb2.py` to trace it to the proto file.
+
+![The Python launcher and main script appear as separate outputs](docs/screenshots/runfiles.png)
+
+Click the configuration name to edit build flags or copy the configuration hash. Expand **Direct deps** for attributes and transitions. Use **Find** to search by file or action. Press **Enter** to trace dependency inputs.
+
+The graph shows a few connections at a time. Select **Inputs & uses** to search the loaded inputs and consumers of an action. Click the action count to browse all loaded actions by name, owner or output. If a target has actions but no default outputs, select an action here to start the graph.
+
 ### Workspace
 
 Find your build output and test logs. Choose which packages Zelith scans. To record terminal builds too, copy the settings shown here into your `.bazelrc`.
@@ -71,11 +95,19 @@ Find your build output and test logs. Choose which packages Zelith scans. To rec
 
 In **Targets** and **History**, press `⌘B` / `Ctrl+B` or use the sidebar button next to the workspace name to toggle the list. Drag its right edge to resize it, or focus the edge and press the left or right arrow key.
 
-Browse packages or press `⌘K` / `Ctrl+K` to find a target. Build, test, or run it. In **Definition**, click the **?** next to an attribute name to show or hide its Bazel documentation. Open **Configured** for resolved outputs and dependencies. **Actions** shows each action's command, inputs, and outputs.
+Browse packages or press `⌘K` / `Ctrl+K` to find a target. Build, test, or run it. Open **Definition** for attributes, declared outputs and recent local runs. Click **?** next to an attribute to read its Bazel documentation. Switch back to **Build plan** to resume exploring the same branch.
 
 Counts show targets discovered within your workspace's target patterns, and each package lists its direct targets under its `//path:all` heading. A note explains that Bazel may build or test targets the list doesn't show. To run just one target, select its row instead.
 
-![The CcStrip action for //rates:rate_server shows its command, inputs, and output](docs/screenshots/target-actions.png)
+### Impact
+
+Open **Impact** to see which builds and tests your local edits could affect. Click a file in the graph to isolate it, or add a source file to explore a change before editing. To check a file from the build plan, click a workspace source in the graph and choose **Check change impact**.
+
+Select a target to highlight one shortest path from a file. Click a label below the map to open its definition. Choose **Tests** or **Build targets**, filter the list, and check the command before running it. The bars show up to 12 recent results for that exact command and target in this worktree. Click a bar to inspect the run.
+
+![A change to tariff.cc reaches the quote contract test through two build targets](docs/screenshots/impact.png)
+
+**Rescan** reads the current Git changes and requests a fresh graph from Bazel. The scan follows explicit dependencies inside your target patterns. A changed BUILD file includes its whole package within that scope. Results can include inactive configurations and miss deleted inputs, macro changes, implicit dependencies, or paths outside the scope. Review unmatched files separately.
 
 ### Modules
 
@@ -90,6 +122,8 @@ Use the visual query builder to write `query`, `cquery`, and `aquery` expression
 ![The Query editor shows the selected deps function, the generated Bazel command, and a graph of platform dependencies](docs/screenshots/query-graph.png)
 
 ### History
+
+Open **Targets** in a saved build and choose **Show reported files** to see each output group Bazel recorded. **Trace in current plan** opens the path under the current workspace and flags. The graph may have changed since that build. Some builds omit file information.
 
 Follow builds across worktrees. If you started a build in Zelith, you can stop it from any worktree. After a run, check its logs and test results. Use **Timing** to see what took time or **Compare** to see which flags changed between runs.
 

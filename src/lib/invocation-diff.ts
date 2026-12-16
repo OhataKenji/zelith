@@ -1,5 +1,5 @@
 import DiffMatchPatch from "diff-match-patch";
-import { summarizeRunners } from "./invocation.ts";
+import { elapsedMs, summarizeRunners } from "./invocation.ts";
 import type { InvocationDetail, InvocationRecord } from "./types.ts";
 import { quoteShellArgument } from "./invocation/options.ts";
 
@@ -27,12 +27,6 @@ type Format = (value: number) => string;
 const MISSING = "Not recorded";
 const NO_OPTIONS = "No options";
 const EMPTY = "—";
-
-function duration(record: InvocationRecord | undefined): number | undefined {
-  if (record?.startedAt === undefined || record.finishedAt === undefined) return undefined;
-  const elapsed = record.finishedAt - record.startedAt;
-  return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : undefined;
-}
 
 function sameValue(left: Value, right: Value): boolean {
   if (Array.isArray(left) && Array.isArray(right)) {
@@ -172,7 +166,13 @@ export function comparisonRows(
     (left !== null && testSummary(left) !== undefined) ||
     (right !== null && testSummary(right) !== undefined);
   return [
-    row("Duration", (invocation) => duration(invocation.record), left, right, formatDuration),
+    row(
+      "Duration",
+      (invocation) => elapsedMs(invocation.record) ?? undefined,
+      left,
+      right,
+      formatDuration,
+    ),
     row("Spawn cache hits", spawnCacheHits, left, right),
     row("Exit code", (invocation) => invocation.record.exitCode, left, right),
     ...(hasTests ? [row("Tests", testSummary, left, right)] : []),

@@ -27,7 +27,7 @@ const MAX_EXPR_LEN: usize = 100_000;
 
 /// Maximum size of the stdout preview sent to the frontend.
 const STDOUT_CAP: usize = 4 * 1024 * 1024;
-const AQUERY_JSON_CAP: usize = 32 * 1024 * 1024;
+pub(crate) const AQUERY_JSON_CAP: usize = 32 * 1024 * 1024;
 const MAX_FLAGS_LEN: usize = 16 * 1024;
 const MAX_FLAGS: usize = 128;
 

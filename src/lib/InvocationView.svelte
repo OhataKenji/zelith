@@ -21,11 +21,12 @@
   import { formatOptions, rerunPrompt } from "./invocation/options";
   import type { BazelCommand } from "./types";
 
-  let { view, reload, onstop, onrerun, onselecttarget, ontab, oncompare }: {
+  let { view, reload, onstop, onrerun, onselecttarget, onexplore, ontab, oncompare }: {
     view: SessionView;
     reload: () => void;
     onstop: (id: string) => void;
     onrerun?: (cmd: BazelCommand, pattern: string, flags: string, notice?: string) => void;
+    onexplore?: (label: string, file: string) => void;
     onselecttarget?: (label: string) => void;
     ontab?: (tab: InvocationTab) => void;
     oncompare?: (workspace: string, invocationId: string, targetId: string) => void;
@@ -152,6 +153,7 @@
                     invocationId={shown.id}
                     {canRerunTest}
                     {onselecttarget}
+                    {onexplore}
                     onreruntest={!execution && sameWorkspace && shown?.cmd === "test" && onrerun
                       ? (pattern) => triggerRerun("test", pattern)
                       : undefined}

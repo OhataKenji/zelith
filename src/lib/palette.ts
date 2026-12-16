@@ -47,6 +47,7 @@ interface PaletteCommand {
 const pageKeywords: Record<Page, string> = {
   workspace: "home bazel info",
   targets: "explorer packages tree",
+  impact: "changes git affected tests owners files",
   modules: "bzlmod dependencies",
   query: "expr bazel",
   history: "invocations logs runs",

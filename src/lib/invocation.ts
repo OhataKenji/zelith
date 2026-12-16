@@ -285,3 +285,25 @@ export function rerunArgs(
   if (targetError(record.pattern) !== null) return null;
   return { cmd: record.cmd, pattern: record.pattern };
 }
+
+/** Most recent completed runs, grouped by exact command and pattern in this worktree. */
+export function recentRuns(
+  records: InvocationRecord[],
+  workspace: string,
+): Map<string, InvocationRecord[]> {
+  const groups = new Map<string, InvocationRecord[]>();
+  for (const run of records.toSorted((a, b) => (b.startedAt ?? -1) - (a.startedAt ?? -1))) {
+    if (run.workspace !== workspace || !run.pattern || run.exitCode === undefined) continue;
+    const key = run.cmd + " " + run.pattern;
+    const group = groups.get(key);
+    if (!group) groups.set(key, [run]);
+    else if (group.length < 12) group.push(run);
+  }
+  return groups;
+}
+
+export function elapsedMs(run: InvocationRecord): number | null {
+  if (run.startedAt === undefined || run.finishedAt === undefined) return null;
+  const ms = run.finishedAt - run.startedAt;
+  return Number.isFinite(ms) && ms >= 0 ? ms : null;
+}

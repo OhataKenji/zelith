@@ -5,6 +5,7 @@
     ChartBar,
     ClockCounterClockwise,
     Folders,
+    GitBranch,
     HardDrives,
     MagnifyingGlass,
     Package,
@@ -17,6 +18,7 @@
     filterInvocations,
     historyEmptyMessage,
     matchesInvocationFilter,
+  recentRuns,
     rowStatus,
     type InvocationRow,
   } from "./lib/invocation";
@@ -38,6 +40,7 @@
   import InvocationView from "./lib/InvocationView.svelte";
   import InvocationFilters from "./lib/InvocationFilters.svelte";
   import AnalyticsView from "./lib/AnalyticsView.svelte";
+  import ImpactView from "./lib/ImpactView.svelte";
   import QueryView from "./lib/QueryView.svelte";
   import ModulesView from "./lib/ModulesView.svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
@@ -56,6 +59,7 @@
   const core = $derived(view.core);
   const snap = $derived(view.snapshot);
   const tree = $derived(snap ? buildTree(snap.targets) : null);
+  const byLabel = $derived(new Map(snap?.targets.map(target => [target.label, target])));
   const targetIndex = $derived(snap ? createIndex(snap.targets) : null);
   const selection = $derived(view.selection);
   const selectedTarget = $derived(selection?.kind === "target" ? selection.label : null);
@@ -65,6 +69,13 @@
     return node ? packageContents(node) : null;
   });
   const invocation = $derived(view.invocation);
+  const localRuns = $derived(recentRuns(view.invocations, st?.workspace ?? ""));
+
+  let impactView = $state<ReturnType<typeof ImpactView>>();
+  function inspectSource(path: string) {
+    impactView?.showSource(path);
+    selectPage("impact");
+  }
 
   let opening = $state(false);
   let switchError = $state<string | null>(null);
@@ -102,6 +113,7 @@
   const pageIcons = {
     workspace: HardDrives,
     targets: Folders,
+    impact: GitBranch,
     modules: Package,
     query: TreeStructure,
     history: ClockCounterClockwise,
@@ -121,6 +133,11 @@
 
   function startWithZelithFlags(cmd: BazelCommand, pattern: string) {
     session.start(cmd, pattern, zelithRunFlags(core?.besEndpoint ?? null));
+  }
+
+  function targetRunFlags() {
+    const base = zelithRunFlags(core?.besEndpoint ?? null);
+    return view.targetFlags ? base + " " + view.targetFlags : base;
   }
 
   function openRunDialog(
@@ -191,7 +208,7 @@
         openRunDialog(pkg.primaryCmd, pkg.pattern);
       }
     } else {
-      openRunDialog("build", selectedTarget ?? "//...");
+      openRunDialog("build", selectedTarget ?? "//...", selectedTarget ? targetRunFlags() : undefined);
     }
   }
 
@@ -477,18 +494,26 @@
                   {/if}
                   {#key `${selectedTarget}:${snap.meta.fetchedAt}`}
                     <TargetView
-                      index={snap}
+                      targets={byLabel}
                       detail={view.targetDetail}
-                      phaseData={view.targetPhase}
-                      phaseError={view.targetPhaseError}
-                      tab={view.targetTab}
+                      plan={view.plan}
+                      planError={view.planError}
+                      loading={view.readingPlan}
                       flags={view.targetFlags}
                       wsRoot={st.workspace}
                       canRun={canSend(view, selectedTarget)}
                       onselect={selectTarget}
-                      onrun={startWithZelithFlags}
-                      onopenflags={openRunDialog}
-                      ontab={session.setTargetTab}
+                      runs={localRuns}
+                      onhistory={(id) => {
+                        session.selectInvocation(id);
+                        session.setInvocationTab("Targets");
+                      }}
+                      onsource={inspectSource}
+                      initialFile={selection?.kind === "target" ? selection.file : undefined}
+                      ontrace={(path) => session.exploreBuild(selectedTarget, path)}
+                      onfind={session.findFileActions}
+                      onrun={(cmd, pattern) => session.start(cmd, pattern, targetRunFlags())}
+                      onopenflags={(cmd, pattern) => openRunDialog(cmd, pattern, targetRunFlags())}
                       onapply={session.applyTargetFlags}
                     />
                   {/key}
@@ -507,9 +532,10 @@
                 {#key pkg.pattern}
                   <PackageView
                     {pkg}
+                    overview={!selection && !pkg.targets.length ? snap.targets : undefined}
                     onfolder={(path) => session.select({ kind: "package", path })}
                     canRun={canSend(view, pkg.pattern)}
-                    onselect={selectTarget}
+                    onselect={session.exploreBuild}
                     onrun={startWithZelithFlags}
                     onopenflags={openRunDialog}
                   />
@@ -544,12 +570,18 @@
                 onstop={session.stop}
                 onrerun={openRunDialog}
                 onselecttarget={selectTarget}
+                onexplore={session.exploreBuild}
                 ontab={session.setInvocationTab}
                 oncompare={session.setCompareTarget}
               />
             {/key}
           {/if}
         {/if}
+        <div class="page-center" hidden={view.page !== "impact"}>
+          {#key JSON.stringify([st.workspace, st.scope.include])}
+            <ImpactView bind:this={impactView} runs={localRuns} {view} {session} onselect={selectTarget} />
+          {/key}
+        </div>
         <div class="page-center" hidden={view.page !== "query"}>
           {#key st.workspace}
             <QueryView

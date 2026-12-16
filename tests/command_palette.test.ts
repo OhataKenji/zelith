@@ -107,8 +107,9 @@ test("CommandPalette renders an accessible combobox listbox with grouped options
   assert.match(html, />Run Bazel…</);
   assert.match(html, />Ctrl\+Shift\+R</);
   const options = html.match(/role="option"/g) ?? [];
-  // Nine commands plus the single recent invocation.
-  assert.equal(options.length, 10);
+  assert.match(html, />Go to Impact</);
+  // Ten commands plus the single recent invocation.
+  assert.equal(options.length, 11);
   assert.match(html, /aria-selected="true"/);
 });
 

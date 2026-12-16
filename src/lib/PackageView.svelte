@@ -4,10 +4,11 @@
   import type { PackageContents } from "./model";
   import { isMacPlatform } from "./shortcuts";
   import { packageScopeNote } from "./target";
-  import type { BazelCommand } from "./types";
+  import type { BazelCommand, Target } from "./types";
 
   let {
     pkg,
+    overview,
     canRun = true,
     onfolder,
     onselect,
@@ -15,6 +16,7 @@
     onopenflags,
   }: {
     pkg: PackageContents;
+    overview?: Target[];
     canRun?: boolean;
     onfolder: (path: string) => void;
     onselect: (label: string) => void;
@@ -24,22 +26,28 @@
 
   const ROW_CAP = 500;
   const isMac = isMacPlatform();
-  const { targets, pattern, primaryCmd } = $derived(pkg);
+  const { pattern, primaryCmd } = $derived(pkg);
+  const targets = $derived(overview ?? pkg.targets);
 </script>
 
 <div class="row view-head">
   <div>
-    <h1 class="view-title mono">{pattern}</h1>
-    {#if targets.length > 0}
-      <div class="view-meta">
-        {targets.length} discovered {targets.length === 1 ? "target" : "targets"}
-      </div>
-      <p class="view-meta">{packageScopeNote(pattern)}</p>
+    {#if overview}
+      <h1 class="view-title">Targets</h1>
+      <p class="view-meta">Select a target to see its build plan.</p>
     {:else}
-      <p class="view-meta">No targets discovered directly at this path.</p>
+      <h1 class="view-title mono">{pattern}</h1>
+      {#if targets.length > 0}
+        <div class="view-meta">
+          {targets.length} discovered {targets.length === 1 ? "target" : "targets"}
+        </div>
+        <p class="view-meta">{packageScopeNote(pattern)}</p>
+      {:else}
+        <p class="view-meta">No targets discovered directly at this path.</p>
+      {/if}
     {/if}
   </div>
-  {#if targets.length > 0}
+  {#if targets.length > 0 && !overview}
     <ActionPair
       {primaryCmd}
       primaryLabel={primaryCmd === "test" ? "Test" : "Build"}
@@ -87,7 +95,7 @@
               type="button"
               class="table-link mono"
               onclick={() => onselect(target.label)}
-              >:{target.name}</button
+              >{overview ? target.label : ":" + target.name}</button
             >
           </td>
           <td class="mono dim">{target.ruleClass}</td>

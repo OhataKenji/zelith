@@ -12,7 +12,8 @@ import {
 import type { Page } from "../src/lib/pages.ts";
 import type {
   AppState,
-  ConfiguredTarget,
+  BuildArtifacts,
+  BuildPlan,
   InvocationDetail,
   InvocationHistory,
   InvocationRecord,
@@ -23,7 +24,6 @@ import type {
   TargetActions,
   TargetDetail,
   TargetIndex,
-  TargetPhaseData,
   TargetReadStep,
   WorkspaceState,
 } from "../src/lib/types.ts";
@@ -153,15 +153,20 @@ function targetDetail(label: string): TargetDetail {
   return { target, attributes: {}, outputs: [], status: "ok" };
 }
 
-const CONFIGURED: ConfiguredTarget = {
-  configuration: { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef" },
-  outputs: { paths: ["bazel-out/k8-fastbuild/bin/app/first"], truncated: false },
-  deps: [{ label: "//app:second", transition: null }],
-  depsTruncated: false,
-};
 const ACTIONS: TargetActions = { actions: [], truncated: false };
-const CONFIGURED_DATA: TargetPhaseData = { configured: CONFIGURED };
-const ACTIONS_DATA: TargetPhaseData = { actions: ACTIONS };
+const CONFIGURED = {
+  configuration: { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef" },
+  transitions: { deps: [{ label: "//app:second", transition: null }], depsTruncated: false },
+  artifacts: {
+    outputs: [["app/first.cc", true]],
+    outputCount: 1,
+    runfiles: [],
+    runfileCount: 0,
+    launcher: null,
+  },
+  warnings: [],
+  actions: ACTIONS,
+} satisfies BuildPlan;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -295,23 +300,11 @@ function lastRead(h: ReturnType<typeof harness>, step: TargetReadStep) {
   return request;
 }
 
-/** Resolve the pending Actions step and let the session publish it. */
-async function resolveActions(h: ReturnType<typeof harness>) {
-  lastRead(h, "actions").reply.resolve(ACTIONS);
-  await settle();
-}
-
-/** Walk the Configured tab's three staged steps to the committed aggregate. */
-async function resolveConfigured(h: ReturnType<typeof harness>) {
-  lastRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
-  await settle();
-  lastRead(h, "transitions").reply.resolve({
-    deps: CONFIGURED.deps,
-    depsTruncated: CONFIGURED.depsTruncated,
-  });
-  await settle();
-  lastRead(h, "outputs").reply.resolve(CONFIGURED.outputs);
-  await settle();
+async function resolvePlan(h: ReturnType<typeof harness>) {
+  for (const step of ["configuration", "transitions", "artifacts", "actions"] as const) {
+    lastRead(h, step).reply.resolve(CONFIGURED[step]);
+    await settle();
+  }
 }
 
 /** Apply flags; the phase reload's first read reaches the transport
@@ -544,7 +537,7 @@ test("navigation keeps an accepted start but drops its reply's routing", async (
   assert.equal(h.view.error, null);
 });
 
-test("tab navigation keeps an accepted start but drops its reply's routing", async () => {
+test("package navigation keeps an accepted start but drops its reply's routing", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -552,10 +545,8 @@ test("tab navigation keeps an accepted start but drops its reply's routing", asy
   await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  h.session.setTargetTab("configured");
-  await settle();
   h.session.start("build", "//app:first");
-  h.session.setTargetTab("definition");
+  h.session.select({ kind: "package", path: "app" });
   pendingRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
   await settle();
   assert.equal(requestCount(h, "start_invocation"), 1);
@@ -568,7 +559,6 @@ test("tab navigation keeps an accepted start but drops its reply's routing", asy
   pendingRequest(h, "start_invocation").reply.resolve({ id: "tab-inv", state: READY });
   await settle();
   assert.equal(h.view.page, "targets");
-  assert.equal(h.view.targetTab, "definition");
   assert.equal(h.view.selectedInvocationId, null);
   assert.equal(h.view.error, null);
 });
@@ -612,6 +602,7 @@ test("a reload's follow-up target read finishes before the queued start", async 
   h.session.select({ kind: "target", label: "//app:first" });
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
+  await resolvePlan(h);
   h.session.refresh();
   h.session.start("build", "//app:first");
   await loadSnapshot(h);
@@ -619,6 +610,7 @@ test("a reload's follow-up target read finishes before the queued start", async 
   assert.equal(requestCount(h, "start_invocation"), 0);
   lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
+  await resolvePlan(h);
   assert.equal(requestCount(h, "start_invocation"), 1);
 });
 
@@ -823,6 +815,7 @@ test("a start reply after reselecting targets does not navigate", async () => {
   h.session.select({ kind: "target", label: "//app:first" });
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
+  await resolvePlan(h);
   h.session.start("build", "//app:first");
   await settle();
   const start = pendingRequest(h, "start_invocation");
@@ -1802,9 +1795,8 @@ test("rapid target selection queues the newest target without concurrent detail 
   assert.equal(latest.args?.label, "//app:first");
   latest.reply.resolve(targetDetail("//app:first"));
   await settle();
-  // Definition is the default tab: the static detail alone is enough and no
-  // configured/actions read runs until its tab activates.
-  assert.equal(phaseRequests(h, "configured").length, 0);
+  // Only the latest target starts analysis.
+  assert.equal(phaseRequests(h, "configured").length, 1);
   assert.equal(phaseRequests(h, "actions").length, 0);
   assert.deepEqual(h.view.targetDetail, targetDetail("//app:first"));
   assert.equal(requestCount(h, "get_target_detail"), 2);
@@ -1830,92 +1822,71 @@ test("a package selection issues no target reads and drops the in-flight detail"
   assert.equal(phaseRequests(h, "actions").length, 0);
 });
 
-test("definition loads only static detail; each tab reads only its own phase", async () => {
+test("a single selection progressively resolves the configuration, dependencies, outputs and actions", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
   h.session.select({ kind: "target", label: "//app:first" });
-  await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  assert.equal(h.view.targetDetail?.target.label, "//app:first");
-  assert.equal(h.view.targetTab, "definition");
-  assert.equal(phaseRequests(h, "configured").length, 0);
-  assert.equal(phaseRequests(h, "actions").length, 0);
-
-  // The Configured tab stages its three reads, carrying the applied flags.
-  h.session.setTargetTab("configured");
-  await settle();
-  const configured = pendingRead(h, "configuration");
-  assert.equal(configured.args?.workspace, WS);
-  assert.equal(configured.args?.label, "//app:first");
-  assert.equal(configured.args?.flags, "");
-  await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
-  assert.equal(phaseRequests(h, "actions").length, 0);
-
-  // The Actions tab replaces the phase reader and issues its own read.
-  h.session.setTargetTab("actions");
-  await settle();
-  const actions = pendingRead(h, "actions");
-  assert.equal(actions.args?.label, "//app:first");
-  assert.equal(actions.args?.flags, "");
-  await resolveActions(h);
-  assert.deepEqual(h.view.targetPhase, ACTIONS_DATA);
-  assert.equal(phaseRequests(h, "configured").length, 3);
+  assert.equal(h.view.readingPlan, true);
+  for (const step of ["configuration", "transitions", "artifacts", "actions"] as const) {
+    const read = lastRead(h, step);
+    assert.deepEqual(read.args, { workspace: WS, label: "//app:first", step, flags: "" });
+    read.reply.resolve(CONFIGURED[step]);
+    await settle();
+    assert.deepEqual(h.view.plan?.[step], CONFIGURED[step]);
+  }
+  assert.deepEqual(h.view.plan, CONFIGURED);
+  assert.equal(h.view.readingPlan, false);
+  assert.equal(readRequests(h).length, 4);
+  assert.equal(requestCount(h, "run_query"), 0);
 });
 
-test("applyTargetFlags reloads the active phase, even for unchanged flags", async () => {
+test("applying flags replaces the whole plan but keeps the static definition", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
   h.session.select({ kind: "target", label: "//app:first" });
-  await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  h.session.setTargetTab("actions");
-  await settle();
-  await resolveActions(h);
-  assert.deepEqual(h.view.targetPhase, ACTIONS_DATA);
-
-  // Re-applying the same flags still reloads the active phase.
-  await applyFlags(h, "");
-  const reloaded = lastRead(h, "actions");
-  assert.equal(reloaded.args?.flags, "");
-  await resolveActions(h);
-
-  // New flags reach the next read; the configured reader is untouched until
-  // its tab activates.
-  await applyFlags(h, "--config=opt");
-  const flagged = lastRead(h, "actions");
-  assert.equal(flagged.args?.flags, "--config=opt");
-  await resolveActions(h);
-  assert.equal(h.view.targetFlags, "--config=opt");
-  assert.equal(phaseRequests(h, "configured").length, 0);
+  await resolvePlan(h);
+  for (const flags of ["", "--config=opt"]) {
+    await applyFlags(h, flags);
+    assert.equal(h.view.plan, null);
+    await resolvePlan(h);
+    assert.equal(h.view.targetFlags, flags);
+    assert.ok(
+      readRequests(h)
+        .slice(-4)
+        .every((call) => call.args?.flags === flags),
+    );
+  }
+  assert.equal(requestCount(h, "get_target_detail"), 1);
 });
 
-test("flags stored on Definition reach the phase read when its tab opens", async () => {
+test("transition and action failures preserve the resolved configuration and outputs", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
   h.session.select({ kind: "target", label: "//app:first" });
-  await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  // Applying flags on Definition issues no phase read by itself.
-  await applyFlags(h, "--config=opt");
-  assert.equal(h.view.targetFlags, "--config=opt");
-  assert.equal(phaseRequests(h, "configured").length, 0);
-  assert.equal(phaseRequests(h, "actions").length, 0);
-  h.session.setTargetTab("configured");
+  lastRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
   await settle();
-  const configured = pendingRead(h, "configuration");
-  assert.equal(configured.args?.flags, "--config=opt");
-  await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  lastRead(h, "transitions").reply.reject(new Error("edges missing"));
+  await settle();
+  lastRead(h, "artifacts").reply.resolve(CONFIGURED.artifacts);
+  await settle();
+  lastRead(h, "actions").reply.reject(new Error("actions missing"));
+  await settle();
+  assert.equal(h.view.plan?.warnings.length, 2);
+  assert.deepEqual(h.view.plan?.artifacts, CONFIGURED.artifacts);
+  assert.deepEqual(h.view.plan?.configuration, CONFIGURED.configuration);
+  assert.equal(h.view.readingPlan, false);
 });
 
-test("tab and flags survive refresh and reselection but reset on workspace switch", async () => {
+test("flags survive refresh and reselection but reset on workspace switch", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -1923,12 +1894,9 @@ test("tab and flags survive refresh and reselection but reset on workspace switc
   await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  h.session.setTargetTab("configured");
-  await settle();
-  await resolveConfigured(h);
+  await resolvePlan(h);
   await applyFlags(h, "--config=opt");
-  await resolveConfigured(h);
-  assert.equal(h.view.targetTab, "configured");
+  await resolvePlan(h);
   assert.equal(h.view.targetFlags, "--config=opt");
 
   // A refresh keeps the prefs; every reader refetches under them.
@@ -1940,8 +1908,7 @@ test("tab and flags survive refresh and reselection but reset on workspace switc
   await settle();
   const refetched = lastRead(h, "configuration");
   assert.equal(refetched.args?.flags, "--config=opt");
-  await resolveConfigured(h);
-  assert.equal(h.view.targetTab, "configured");
+  await resolvePlan(h);
   assert.equal(h.view.targetFlags, "--config=opt");
 
   // Reselecting the same target preserves prefs without new reads.
@@ -1951,7 +1918,6 @@ test("tab and flags survive refresh and reselection but reset on workspace switc
   await settle();
   assert.equal(requestCount(h, "get_target_detail"), details);
   assert.equal(phaseRequests(h, "configured").length, configuredReads);
-  assert.equal(h.view.targetTab, "configured");
   assert.equal(h.view.targetFlags, "--config=opt");
 
   // An actual workspace switch discards both.
@@ -1964,11 +1930,10 @@ test("tab and flags survive refresh and reselection but reset on workspace switc
     }),
   });
   await settle();
-  assert.equal(h.view.targetTab, "definition");
   assert.equal(h.view.targetFlags, "");
 });
 
-test("a stale phase reply after a tab or flag change is dropped", async () => {
+test("a stale plan after a flag change is dropped", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -1976,38 +1941,23 @@ test("a stale phase reply after a tab or flag change is dropped", async () => {
   await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  h.session.setTargetTab("configured");
-  await settle();
   const stale = pendingRead(h, "configuration");
   assert.equal(stale.args?.flags, "");
 
-  // Switching tabs orphans the in-flight read; its reply cannot land.
-  h.session.setTargetTab("actions");
   await applyFlags(h, "--config=opt");
   stale.reply.resolve(CONFIGURED.configuration);
   await settle();
-  // The stale configured reply never reached the shared phase slot; the
-  // actions read is still in flight.
-  assert.equal(h.view.targetPhase, null);
-  const actionsReq = lastRead(h, "actions");
-  assert.equal(actionsReq.args?.flags, "--config=opt");
-  await resolveActions(h);
-  assert.deepEqual(h.view.targetPhase, ACTIONS_DATA);
-
-  // Returning to Configured issues a fresh read under the applied flags.
-  h.session.setTargetTab("configured");
-  await settle();
-  const fresh = lastRead(h, "configuration");
-  assert.equal(fresh.args?.flags, "--config=opt");
-  await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  assert.equal(h.view.plan, null);
+  assert.equal(lastRead(h, "configuration").args?.flags, "--config=opt");
+  assert.equal(readRequests(h).length, 2);
+  await resolvePlan(h);
+  assert.deepEqual(h.view.plan, CONFIGURED);
 });
 
 test("reselecting a target resumes a phase read deferred on another page", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
-  h.session.setTargetTab("configured");
   await applyFlags(h, "--config=opt");
   h.session.select({ kind: "target", label: "//app:second" });
   await settle();
@@ -2027,8 +1977,8 @@ test("reselecting a target resumes a phase read deferred on another page", async
   const configured = pendingRead(h, "configuration");
   assert.equal(configured.args?.label, "//app:second");
   assert.equal(configured.args?.flags, "--config=opt");
-  await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  await resolvePlan(h);
+  assert.deepEqual(h.view.plan, CONFIGURED);
 });
 
 test("a failed detail read blocks phase reads; reselecting retries it", async () => {
@@ -2040,8 +1990,6 @@ test("a failed detail read blocks phase reads; reselecting retries it", async ()
   pendingRequest(h, "get_target_detail").reply.reject(new Error("detail failed"));
   await settle();
   assert.match(h.view.targetDetailError ?? "", /detail failed/);
-  h.session.setTargetTab("configured");
-  await settle();
   assert.equal(phaseRequests(h, "configured").length, 0);
   assert.equal(phaseRequests(h, "actions").length, 0);
   h.session.select({ kind: "target", label: "//app:first" });
@@ -2051,9 +1999,8 @@ test("a failed detail read blocks phase reads; reselecting retries it", async ()
   await settle();
   assert.equal(h.view.targetDetail?.target.label, "//app:first");
   assert.equal(h.view.targetDetailError, null);
-  // The tab preference survived the retry, so the configured read follows.
-  await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  await resolvePlan(h);
+  assert.deepEqual(h.view.plan, CONFIGURED);
 });
 
 test("configured steps carry flags and label and stop on reselection", async () => {
@@ -2063,8 +2010,6 @@ test("configured steps carry flags and label and stop on reselection", async () 
   h.session.select({ kind: "target", label: "//app:first" });
   await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
-  await settle();
-  h.session.setTargetTab("configured");
   await settle();
   // configuration -> transitions -> outputs, each under flags.
   pendingRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
@@ -2093,8 +2038,6 @@ test("leaving the targets page mid-read aborts before the next step and resumes"
   await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  h.session.setTargetTab("configured");
-  await settle();
   pendingRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
   await settle();
   const transitions = pendingRead(h, "transitions");
@@ -2102,13 +2045,13 @@ test("leaving the targets page mid-read aborts before the next step and resumes"
   h.session.showPage("query");
   transitions.reply.resolve({ deps: [], depsTruncated: false });
   await settle();
-  assert.equal(readRequests(h).filter((call) => call.args?.step === "outputs").length, 0);
-  assert.equal(h.view.targetPhase, null);
+  assert.equal(readRequests(h).filter((call) => call.args?.step === "artifacts").length, 0);
+  assert.equal(h.view.plan, null);
   // Returning restarts the phase read from the first step.
   h.session.showPage("targets");
   await settle();
-  await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  await resolvePlan(h);
+  assert.deepEqual(h.view.plan, CONFIGURED);
 });
 
 test("a managed flag fails the first read; reset recovers with default flags", async () => {
@@ -2119,10 +2062,8 @@ test("a managed flag fails the first read; reset recovers with default flags", a
   await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  h.session.setTargetTab("configured");
-  await settle();
-  await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  await resolvePlan(h);
+  assert.deepEqual(h.view.plan, CONFIGURED);
 
   // --output is managed by the query itself: the backend rejects the
   // applied flags before spawning Bazel, and the value still persists.
@@ -2133,8 +2074,8 @@ test("a managed flag fails the first read; reset recovers with default flags", a
   failed.reply.reject(new Error("build flags must not override query options"));
   await settle();
   assert.equal(h.view.targetFlags, "--output=files");
-  assert.equal(h.view.targetPhase, null);
-  assert.match(h.view.targetPhaseError ?? "", /override query options/);
+  assert.equal(h.view.plan, null);
+  assert.match(h.view.planError ?? "", /override query options/);
   // Only the configuration step ran under the bad flags; the staged
   // transitions and outputs reads were never issued.
   const flagged = readRequests(h).filter((call) => call.args?.flags === "--output=files");
@@ -2147,9 +2088,9 @@ test("a managed flag fails the first read; reset recovers with default flags", a
   await settle();
   const retry = lastRead(h, "configuration");
   assert.equal(retry.args?.flags, "");
-  await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
-  assert.equal(h.view.targetPhaseError, null);
+  await resolvePlan(h);
+  assert.deepEqual(h.view.plan, CONFIGURED);
+  assert.equal(h.view.planError, null);
 });
 
 test("history notifications coalesce and owned-state pushes do not refetch", async () => {
@@ -3092,4 +3033,189 @@ test("History auto-selection skips query rows and picks the first build/test/run
     { id: "b-1", workspace: WS, cmd: "build", pattern: "//:app", startedAt: 10, exitCode: 0 },
   ]);
   assert.equal(h.view.selectedInvocationId, "b-1");
+});
+
+test("Impact waits for discovery and a submitted build waits for the scan", async () => {
+  const h = harness();
+  await initReady(h);
+  h.session.loadImpact();
+  h.session.loadImpact();
+  h.session.start("build", "//app:first");
+  await settle();
+  assert.equal(requestCount(h, "get_impact"), 0);
+  await loadSnapshot(h);
+  assert.equal(requestCount(h, "get_impact"), 1);
+  assert.equal(requestCount(h, "start_invocation"), 0);
+  pendingRequest(h, "get_impact").reply.resolve({ changes: [], rules: [], warning: null });
+  await settle();
+  assert.equal(h.view.impact?.phase, "ready");
+  assert.equal(requestCount(h, "start_invocation"), 1);
+});
+
+test("a scope change drops the in-flight impact result", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.loadImpact();
+  await settle();
+  h.emit(
+    "app-state",
+    coreState({ revision: 2, workspaces: [wsEntry(WS, { scope: { include: ["//other/..."] } })] }),
+  );
+  pendingRequest(h, "get_impact").reply.resolve({ changes: ["old"], rules: [], warning: null });
+  await settle();
+  assert.equal(h.view.impact?.phase, "empty");
+});
+
+test("build flow carries the configuration into file queries and exact producer lookups", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.applyTargetFlags("--config=opt");
+  h.session.exploreBuild("//app:first", "app/first.cc");
+  await settle();
+  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+  lastRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
+  await settle();
+  lastRead(h, "transitions").reply.resolve(CONFIGURED.transitions);
+  await settle();
+  assert.equal(lastRead(h, "artifacts").args?.flags, "--config=opt");
+  lastRead(h, "artifacts").reply.resolve(CONFIGURED.artifacts);
+  await settle();
+  lastRead(h, "actions").reply.resolve(ACTIONS);
+  await settle();
+  assert.deepEqual(h.view.plan, CONFIGURED);
+  const path = "bazel-out/opt/bin/lib.a";
+  const lookup = h.session.findFileActions({ paths: [path] });
+  const call = pendingRequest(h, "run_query");
+  const req = call.args?.request as { expr: string; flags: string };
+  assert.equal(req.flags, "--config=opt");
+  assert.match(req.expr, /deps\(.*\/\/app:first/);
+  const exact = { outputs: [path] };
+  call.reply.resolve({ exitCode: 0, actions: { actions: [{ outputs: ["other/lib.a"] }, exact] } });
+  assert.deepEqual((await lookup).actions, [exact]);
+  const wider = h.session.findFileActions({ dependency: "//app:second" });
+  const scoped = lastPendingRequest(h, "run_query");
+  const args = scoped.args?.request as { expr: string; flags: string };
+  assert.equal(args.flags, "--config=opt");
+  assert.equal(args.expr, 'filter("^(@@?)?//app:second$", deps(//app:first, 1))');
+  scoped.reply.resolve({ exitCode: 0, actions: ACTIONS });
+  assert.deepEqual(await wider, ACTIONS);
+});
+
+test("leaving the target during artifact discovery cancels the pending action read", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.exploreBuild("//app:first");
+  await settle();
+  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+  lastRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
+  await settle();
+  lastRead(h, "transitions").reply.resolve(CONFIGURED.transitions);
+  await settle();
+  h.session.select({ kind: "package", path: "app" });
+  lastRead(h, "artifacts").reply.resolve({});
+  await settle();
+  assert.equal(h.view.plan, null);
+  assert.equal(phaseRequests(h, "actions").length, 0);
+});
+
+async function planWithOutputs(
+  outputs: BuildArtifacts["outputs"],
+  actions: Array<{ outputs: string[] }> = [],
+  truncated = false,
+) {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
+  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+  for (const step of ["configuration", "transitions"] as const) {
+    lastRead(h, step).reply.resolve(CONFIGURED[step]);
+    await settle();
+  }
+  lastRead(h, "artifacts").reply.resolve({
+    ...CONFIGURED.artifacts,
+    outputs,
+    outputCount: outputs.length,
+  });
+  await settle();
+  lastRead(h, "actions").reply.resolve({ actions, truncated });
+  await settle();
+  return h;
+}
+
+const defaultPath = "bazel-out/k8-fastbuild/bin/app/first";
+
+test("a complete target can forward a generated dependency alongside sources", async () => {
+  const second = defaultPath + "-data";
+  const h = await planWithOutputs([
+    ["app/first.cc", true],
+    [defaultPath, false],
+    [second, false],
+    [defaultPath, false],
+  ]);
+  const lookup = pendingRequest(h, "run_query");
+  const query = lookup.args?.request as { expr: string };
+  assert.equal(query.expr, `outputs("^(${defaultPath}|${second})$", deps(//app:first, 4))`);
+  const producer = { owner: "//app:second", outputs: [defaultPath, second] };
+  const otherConfig = { outputs: [defaultPath.replace("k8-fastbuild", "k8-opt")] };
+  lookup.reply.resolve({
+    exitCode: 0,
+    actions: { actions: [otherConfig, producer, { ...producer }], truncated: false },
+  });
+  await settle();
+  assert.deepEqual(h.view.plan?.actions, { actions: [producer], truncated: false });
+  assert.equal(requestCount(h, "run_query"), 1);
+});
+
+test("a known secondary output needs no extra read even when other actions were dropped", async () => {
+  const h = await planWithOutputs(
+    [[defaultPath, false]],
+    [{ outputs: ["primary", defaultPath] }],
+    true,
+  );
+  assert.equal(requestCount(h, "run_query"), 0);
+  assert.equal(h.view.readingPlan, false);
+});
+
+test("forwarded outputs use one batch and report the remaining paths as partial", async () => {
+  const paths = Array.from({ length: 25 }, (_, i) => defaultPath + i);
+  const h = await planWithOutputs(paths.map((path) => [path, false]));
+  const lookup = pendingRequest(h, "run_query");
+  const query = lookup.args?.request as { expr: string };
+  const batch = paths.slice(0, 24);
+  assert.equal(query.expr, `outputs("^(${batch.join("|")})$", deps(//app:first, 4))`);
+  const actions = batch.map((path) => ({ outputs: [path] }));
+  lookup.reply.resolve({ exitCode: 0, actions: { actions, truncated: false } });
+  await settle();
+  assert.equal(requestCount(h, "run_query"), 1);
+  assert.deepEqual(h.view.plan?.actions, { actions, truncated: true });
+});
+
+test("one bounded query recovers a missing default producer after the action limit", async () => {
+  const actions = Array.from({ length: 100 }, (_, i) => ({ outputs: [`bazel-out/opt/${i}.o`] }));
+  const known = actions[99];
+  const h = await planWithOutputs(
+    [
+      [known.outputs[0], false],
+      [defaultPath, false],
+    ],
+    actions,
+    true,
+  );
+  assert.equal(requestCount(h, "run_query"), 1);
+  const lookup = lastPendingRequest(h, "run_query");
+  const query = lookup.args?.request as { expr: string };
+  assert.equal(query.expr, `outputs("^(${defaultPath})$", deps(//app:first, 4))`);
+  const final = { outputs: [defaultPath], mnemonic: "Bundle" };
+  lookup.reply.resolve({ exitCode: 0, actions: { actions: [final], truncated: false } });
+  await settle();
+  assert.deepEqual(h.view.plan?.actions?.actions.slice(0, 2), [known, final]);
+  assert.equal(h.view.plan?.actions?.actions.length, 100);
+  assert.equal(h.view.plan?.actions?.truncated, true);
 });

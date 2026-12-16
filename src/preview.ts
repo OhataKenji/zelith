@@ -21,6 +21,7 @@ import type {
   WorkspaceInfo,
   WorkspaceState,
 } from "./lib/types";
+import type { Impact } from "./lib/impact.ts";
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
 import type { AnalyticsFilter } from "./lib/analytics";
 import { previewAnalytics } from "./preview/analytics.ts";
@@ -58,6 +59,21 @@ interface WorkspaceCapture {
 const WORKSPACE = "/demo/parcel-desk";
 const history: CapturedInvocation[] = JSON.parse(historyRaw);
 const capture: WorkspaceCapture = JSON.parse(workspaceRaw);
+// The preview has a saved log, but predates the BEP file-set projection.
+// Only show paths printed by the single-target build in that log.
+for (const { record, log, bep } of history) {
+  const target = bep.targets.findIndex((t) => t.label === record.pattern);
+  if (record.cmd !== "build" || target === -1) continue;
+  const files = (capture.outputs[record.pattern] ?? [])
+    .filter((path) =>
+      log
+        .split("\n")
+        .some((line) => line.trim() === path.replace(/^bazel-out\/[^/]+\/bin\//, "bazel-bin/")),
+    )
+    .map((path) => ({ path, bytes: 0 }));
+  if (files.length)
+    bep.outputGroups = [{ target, name: "build log", files, children: [], incomplete: false }];
+}
 const queries: QueryPreset[] = JSON.parse(queriesRaw);
 const NOW = Date.now();
 // History timestamps are shifted so the newest capture ends "now"; trace
@@ -476,6 +492,24 @@ export function installPreview(): void {
         warning: capture.modules.warning,
       };
     },
+    get_impact: (payload): Impact => {
+      wsEntry(payload?.workspace);
+      // Simulate edits against the real captured Parcel Desk dependencies.
+      return {
+        changes: ["api/rates.proto", "rates/tariff.cc"],
+        warning: null,
+        rules: capture.targets.map(({ label, ruleClass }) => ({
+          label,
+          ruleClass,
+          deps: capture.edges
+            .filter((e) => e.from === label && e.to.startsWith("//"))
+            .map((e) => e.to),
+          files: capture.files
+            .filter((f) => f.owner === label && f.role !== "out")
+            .map((f) => f.path),
+        })),
+      };
+    },
     get_workspace_info: (payload): WorkspaceInfo => {
       const entry = wsEntry(payload?.workspace);
       return {
@@ -521,9 +555,23 @@ export function installPreview(): void {
           truncated: matched.length > 100,
         };
       }
-      if (step === "outputs") {
-        const paths = capture.outputs[label] ?? [];
-        return { paths: paths.slice(0, 10), truncated: paths.length > 10 };
+      if (step === "artifacts") {
+        const outputs = capture.outputs[label] ?? [];
+        // The sample predates DefaultInfo capture. Its runfiles middleman
+        // lists the runtime inputs alongside two bookkeeping files.
+        const group = capture.actions.find((a) => a.owner === label && a.mnemonic === "Middleman");
+        const runfiles = (group?.inputs ?? []).filter(
+          (path) => !/\.runfiles\/MANIFEST$|\.repo_mapping$/.test(path),
+        );
+        const entry = (path: string) => [path, !path.startsWith("bazel-out/")];
+        return {
+          outputs: outputs.map(entry),
+          runfiles: runfiles.map(entry),
+          outputCount: outputs.length,
+          runfileCount: runfiles.length,
+          runfilesPartial: group?.inputsTruncated,
+          launcher: outputs.find((path) => runfiles.includes(path)) ?? null,
+        };
       }
       if (step === "configuration") {
         const configuration = ownerConfig(label);
@@ -532,7 +580,12 @@ export function installPreview(): void {
           : null;
       }
       if (step === "transitions") {
-        const deps = capture.transitions[label] ?? [];
+        const deps = (capture.transitions[label] ?? []).map((dep) => {
+          const edge = capture.edges.find((e) => e.from === label && e.to === dep.label);
+          const path = dep.label.slice(2).replace(":", "/").replace(/^\//, "");
+          const source = capture.files.find((f) => f.owner === label && f.path === path);
+          return { ...dep, attribute: edge?.attr ?? source?.role };
+        });
         return { deps: deps.slice(0, 200), depsTruncated: deps.length > 200 };
       }
       throw new Error("Unknown target read step");

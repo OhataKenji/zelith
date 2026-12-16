@@ -1009,6 +1009,33 @@ mod tests {
     async fn real_bazel_gui_records_terminal_and_query_commands() {
         let fixture = GuiBazelFixture::new().await;
         check_gui_run(&fixture, "build", "//:double").await;
+        let output = Command::new(&fixture.bazel)
+            .current_dir(&fixture.ws)
+            .args(["--batch", "--nosystem_rc", "--nohome_rc"])
+            .arg(format!(
+                "--output_user_root={}",
+                fixture.temp.0.join("bazel").display()
+            ))
+            .args([
+                "cquery",
+                "--bes_backend=",
+                "--output=starlark",
+                crate::configured::ARTIFACTS_EXPR,
+                "--",
+                r#"config("//:double", target)"#,
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let files = crate::configured::parse_artifacts(&output.stdout[..]).unwrap();
+        assert_eq!(files.output_count, 1);
+        assert!(files.outputs[0].0.ends_with("/double.py"));
+        assert_eq!(files.launcher.as_ref(), Some(&files.outputs[0].0));
+        assert!(!files.outputs[0].1);
         check_gui_run(&fixture, "test", "//:check").await;
         check_gui_run(&fixture, "run", "//:double").await;
         check_gui_query(&fixture, "query").await;
@@ -1149,8 +1176,29 @@ mod tests {
             "program exit must not replace build exit"
         );
         assert!(record.finished_at.is_some());
-        assert!(store::artifact(&fixture.data, &fixture.ws, id, "bep.binpb.zst").is_ok());
+        let bep = store::artifact(&fixture.data, &fixture.ws, id, "bep.binpb.zst").unwrap();
+        if cmd == "build" && pattern == "//:double" {
+            assert_build_files(bep, pattern);
+        }
         assert!(store::artifact(&fixture.data, &fixture.ws, id, "profile.json.gz").is_ok());
+    }
+
+    fn assert_build_files(bep: std::fs::File, pattern: &str) {
+        let length = bep.metadata().unwrap().len();
+        let parsed = crate::bep::parse_zstd(bep, length).bep;
+        assert!(
+            parsed
+                .output_groups
+                .iter()
+                .any(|g| g.name == "default" && parsed.targets[g.target].label == pattern)
+        );
+        assert!(
+            parsed
+                .file_sets
+                .iter()
+                .flat_map(|s| &s.files)
+                .any(|f| f.path.ends_with("/double.py") && f.bytes > 0)
+        );
     }
 
     /// One recorded query-family read over pipes: the command exits cleanly
