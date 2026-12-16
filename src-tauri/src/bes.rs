@@ -3,7 +3,7 @@
 use crate::protocol::bes as wire;
 use crate::state::{Core, ReceiverState};
 use crate::store;
-use crate::store::events::{AckRange, Receipt};
+use crate::store::events::{AckRange, Publication, Receipt};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -18,7 +18,7 @@ pub const ADDRESS: &str = "127.0.0.1:4718";
 /// Simultaneous BES streams the receiver admits; the 33rd is rejected.
 const MAX_STREAMS: usize = 32;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
-type InvocationsChanged = Arc<dyn Fn() + Send + Sync>;
+type InvocationsChanged = Arc<dyn Fn(Publication) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Receiver {
@@ -74,16 +74,14 @@ impl Stream {
             self.receipt = Some(Receipt::begin(data, stream).map_err(store_status)?);
         }
         let receipt = self.receipt.as_mut().expect("receipt was initialized");
-        let changed = match receipt.append(event) {
-            Ok(changed) => changed,
+        let published = match receipt.append(event) {
+            Ok(published) => published,
             Err(error) => {
                 self.save_partial();
                 return Err(store_status(error));
             }
         };
-        if changed {
-            (self.invocations_changed)();
-        }
+        self.notify(published);
         Ok(self)
     }
 
@@ -93,8 +91,8 @@ impl Stream {
         tokio::task::spawn_blocking(move || {
             span.in_scope(|| {
                 let receipt = self.receipt.take().expect("nonempty stream has a receipt");
-                let range = receipt.finish().map_err(store_status)?;
-                (self.invocations_changed)();
+                let (range, published) = receipt.finish().map_err(store_status)?;
+                self.notify(published);
                 Ok((self, range))
             })
         })
@@ -108,12 +106,17 @@ impl Stream {
     }
 
     #[tracing::instrument(target = "zelith::operations", name = "bes.save.partial", skip_all)]
-    fn save_partial(self) {
-        let _permit = self._permit;
-        if let Some(receipt) = self.receipt
-            && receipt.partial().is_ok()
+    fn save_partial(mut self) {
+        if let Some(receipt) = self.receipt.take()
+            && let Ok(published) = receipt.partial()
         {
-            (self.invocations_changed)();
+            self.notify(published);
+        }
+    }
+
+    fn notify(&self, published: Option<Publication>) {
+        if let Some(published) = published {
+            (self.invocations_changed)(published);
         }
     }
 }
@@ -291,7 +294,7 @@ pub async fn start(
     data: Result<PathBuf, String>,
     core: Arc<Core>,
     state_changed: impl Fn(),
-    invocations_changed: impl Fn() + Send + Sync + 'static,
+    invocations_changed: impl Fn(Publication) + Send + Sync + 'static,
 ) {
     let invocations_changed: InvocationsChanged = Arc::new(invocations_changed);
     if let Err(error) = serve_ready(data, &core, &state_changed, invocations_changed).await {
@@ -330,7 +333,7 @@ pub async fn serve(
     listener: tokio::net::TcpListener,
     data: PathBuf,
 ) -> Result<(), tonic::transport::Error> {
-    serve_with_invocations_changed(listener, data, Arc::new(|| {})).await
+    serve_with_invocations_changed(listener, data, Arc::new(|_| {})).await
 }
 
 async fn serve_with_invocations_changed(
@@ -390,16 +393,19 @@ mod tests {
 
     fn observed_receiver(fixture: &Fixture, seen: Arc<Mutex<Vec<Option<i32>>>>) -> Receiver {
         let data = fixture.data.clone();
-        let workspace = fixture.ws.clone();
-        let notify = Arc::new(move || {
+        let workspace = fixture.ws.canonicalize().unwrap();
+        let id = fixture.stream.invocation_id.clone();
+        let notify = Arc::new(move |publication: Publication| {
+            assert_eq!(publication.id, id);
             let invocations = store::list(&data, &workspace, &[]).unwrap();
-            seen.lock().unwrap().push(invocations[0].exit_code);
+            let row = invocations.iter().find(|row| row.id == id).unwrap();
+            seen.lock().unwrap().push(row.exit_code);
         });
         Receiver::new(fixture.data.clone(), notify)
     }
 
     fn silent_receiver(data: PathBuf) -> Receiver {
-        Receiver::new(data, Arc::new(|| {}))
+        Receiver::new(data, Arc::new(|_| {}))
     }
 
     #[tokio::test]
@@ -480,6 +486,48 @@ mod tests {
             .unwrap();
         stream.partial().await;
         assert_eq!(*seen.lock().unwrap(), vec![None, Some(0)]);
+    }
+
+    #[tokio::test]
+    async fn partial_publication_invalidates_history_even_when_summary_is_unchanged() {
+        let fixture = Fixture::new();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let receiver = observed_receiver(&fixture, seen.clone());
+        let stream = Stream {
+            receipt: None,
+            _permit: receiver.admit().unwrap(),
+            invocations_changed: receiver.invocations_changed.clone(),
+        };
+        let stream = stream
+            .append(fixture.data.clone(), fixture.ordered(1, fixture.started()))
+            .await
+            .unwrap();
+        stream.partial().await;
+        assert_eq!(*seen.lock().unwrap(), vec![None, None]);
+    }
+
+    #[tokio::test]
+    async fn completed_replay_acknowledges_without_invalidating_history() {
+        let fixture = Fixture::new();
+        fixture.complete();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let receiver = observed_receiver(&fixture, seen.clone());
+        let stream = Stream {
+            receipt: None,
+            _permit: receiver.admit().unwrap(),
+            invocations_changed: receiver.invocations_changed.clone(),
+        };
+        let stream = stream
+            .append(fixture.data.clone(), fixture.ordered(1, fixture.started()))
+            .await
+            .unwrap();
+        let stream = stream
+            .append(fixture.data.clone(), fixture.ordered(2, fixture.finished()))
+            .await
+            .unwrap();
+        let (_, range) = stream.finish().await.unwrap();
+        assert_eq!((range.first, range.last), (1, 2));
+        assert!(seen.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -603,7 +651,7 @@ mod tests {
             Err("app data unavailable".into()),
             core.clone(),
             || (),
-            || (),
+            |_| (),
         )
         .await;
         let state = core.state.lock().unwrap();

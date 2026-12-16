@@ -1,7 +1,7 @@
 ---- MODULE ReceiptFacts ----
 \* Two independently optional columns distinguish all-or-nothing save from
 \* accidentally publishing a prefix before discovering a contradiction.
-CONSTANT Fields, Values, Unknown
+CONSTANT Fields, Values, Unknown, Workspace
 VARIABLES stored, sealed, incoming, phase, result
 vars == <<stored, sealed, incoming, phase, result>>
 Facts == [Fields -> Values \cup {Unknown}]
@@ -15,11 +15,15 @@ Supersede == /\ phase = "record" /\ phase' = "stale"
              /\ UNCHANGED <<stored, sealed, incoming, result>>
 Disagrees == \E f \in Fields : stored[f] # Unknown /\ incoming[f] # Unknown
                               /\ stored[f] # incoming[f]
+\* Each Save represents one transaction, including a mid-stream or partial save.
 Save(last, ioOK) ==
     LET accept == ioOK /\ phase # "stale" /\ ~Disagrees
         write == accept /\ phase = "record"
+        owned == stored[Workspace] # Unknown \/ incoming[Workspace] # Unknown
     IN /\ phase # "idle" /\ phase' = "idle"
-       /\ result' = IF accept THEN "ok" ELSE "error"
+       /\ result' = CASE ~accept -> "error"
+                         [] write /\ owned -> "published"
+                         [] OTHER -> "ok"
        /\ stored' = IF write THEN [f \in Fields |-> IF stored[f] = Unknown
                                                     THEN incoming[f] ELSE stored[f]]
                     ELSE stored
@@ -28,11 +32,16 @@ Next == \/ \E facts \in Facts : Begin(facts)
         \/ Supersede \/ \E last, ioOK \in BOOLEAN : Save(last, ioOK)
 Spec == Init /\ [][Next]_vars
 TypeOK == /\ stored \in Facts /\ incoming \in Facts /\ sealed \in BOOLEAN
-          /\ phase \in {"idle","record","stale","replay"} /\ result \in {"none","ok","error"}
+          /\ phase \in {"idle","record","stale","replay"}
+          /\ result \in {"none","ok","published","error"}
 KnownFactsStay == [][\A f \in Fields : stored[f] # Unknown => stored'[f] = stored[f]]_vars
 AtomicReject == [][(phase # "idle" /\ result' = "error") => UNCHANGED <<stored, sealed>>]_vars
 ReplayIsReadOnly == [][sealed => UNCHANGED <<stored, sealed>>]_vars
 RejectConflict == [][(phase # "idle" /\ phase' = "idle" /\ Disagrees) => result' = "error"]_vars
-AcceptNewFacts == [][(phase = "record" /\ result' = "ok") =>
+AcceptNewFacts == [][(phase = "record" /\ result' \in {"ok","published"}) =>
                      (\A f \in Fields : incoming[f] # Unknown => stored'[f] = incoming[f])]_vars
+\* Check the returned publication against the row after the transaction.
+PublicationCorrect == [][(phase # "idle" /\ phase' = "idle") =>
+    ((result' = "published") <=>
+     (phase = "record" /\ result' # "error" /\ stored'[Workspace] # Unknown))]_vars
 ====

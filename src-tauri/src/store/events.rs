@@ -104,6 +104,12 @@ pub struct AckRange {
     pub last: i64,
 }
 
+/// A committed BES publication in the workspace that owns the saved row.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Publication {
+    pub id: String,
+}
+
 enum ReceiptSink {
     Replay,
     Recording {
@@ -167,8 +173,10 @@ impl Receipt {
         })
     }
 
-    /// Reports whether Started was committed to the history database.
-    pub fn append(&mut self, ordered: &bes::OrderedBuildEvent) -> Result<bool, StoreError> {
+    pub fn append(
+        &mut self,
+        ordered: &bes::OrderedBuildEvent,
+    ) -> Result<Option<Publication>, StoreError> {
         if ordered.stream_id.as_ref() != Some(&self.stream) || ordered.encoded_len() > FRAME_LIMIT {
             return Err(fail(ErrorKind::Conflict));
         }
@@ -182,16 +190,19 @@ impl Receipt {
             .event
             .as_ref()
             .ok_or_else(|| fail(ErrorKind::Invalid))?;
-        let changed = if let Some(any) = &wrapper.bazel_event {
+        let published = if let Some(any) = &wrapper.bazel_event {
             self.append_bazel_event(any)?
         } else {
-            false
+            None
         };
         self.range = Some(AckRange { first, last });
-        Ok(changed)
+        Ok(published)
     }
 
-    fn append_bazel_event(&mut self, any: &prost_types::Any) -> Result<bool, StoreError> {
+    fn append_bazel_event(
+        &mut self,
+        any: &prost_types::Any,
+    ) -> Result<Option<Publication>, StoreError> {
         if self.last_message {
             return Err(fail(ErrorKind::Conflict));
         }
@@ -235,13 +246,11 @@ impl Receipt {
                 .unwrap_or_else(|e| log::warn!("Could not copy invocation profile: {e}"));
             save_test_log(test_log, dir, test_logs_bytes);
         }
-        let changed = matches!(event.payload, Some(Payload::Started(_)))
+        let save_facts = matches!(event.payload, Some(Payload::Started(_)))
             || (!had_workspace && self.facts.workspace.is_some());
-        if changed {
-            self.save(false)?;
-        }
+        let published = if save_facts { self.save(false)? } else { None };
         self.last_message = event.last_message;
-        Ok(changed)
+        Ok(published)
     }
 
     #[allow(deprecated)]
@@ -333,7 +342,7 @@ impl Receipt {
     }
 
     #[tracing::instrument(target = "zelith::operations", name = "bes.save.database", skip(self))]
-    fn save(&self, complete: bool) -> Result<(), StoreError> {
+    fn save(&self, complete: bool) -> Result<Option<Publication>, StoreError> {
         struct StoredFacts {
             workspace: Option<Vec<u8>>,
             cmd: Option<String>,
@@ -404,11 +413,14 @@ impl Receipt {
         {
             return Err(fail(ErrorKind::Conflict));
         }
-        if let ReceiptSink::Recording { attempt, .. } = self.sink {
+        let visible = if let ReceiptSink::Recording { attempt, .. } = self.sink {
             self.save_attempt(&tx, &invocation_id, attempt, path.as_deref(), complete)?;
-        }
+            existing.workspace.is_some() || path.is_some()
+        } else {
+            false
+        };
         tx.commit()?;
-        Ok(())
+        Ok(visible.then_some(Publication { id: invocation_id }))
     }
 
     fn save_attempt(
@@ -442,12 +454,13 @@ impl Receipt {
         Ok(())
     }
 
-    pub fn finish(mut self) -> Result<AckRange, StoreError> {
+    pub fn finish(mut self) -> Result<(AckRange, Option<Publication>), StoreError> {
+        let range = self.range.take().ok_or_else(|| fail(ErrorKind::Invalid))?;
         self.finish_writer()?;
-        self.save(self.last_message)?;
-        self.range.ok_or_else(|| fail(ErrorKind::Invalid))
+        let published = self.save(self.last_message)?;
+        Ok((range, published))
     }
-    pub fn partial(mut self) -> Result<(), StoreError> {
+    pub fn partial(mut self) -> Result<Option<Publication>, StoreError> {
         self.finish_writer()?;
         self.save(false)
     }
@@ -874,7 +887,7 @@ mod tests {
         let mut receipt = receipt_with_result(&f);
         let event = profile_event(&f.root.join("missing.profile.gz"));
         receipt.append(&f.ordered(3, event)).unwrap();
-        let ack = receipt.finish().unwrap();
+        let (ack, _) = receipt.finish().unwrap();
         assert_eq!(ack.last, 3);
         assert_eq!(
             read_record(&f.data, &f.ws, &f.stream.invocation_id)
@@ -914,7 +927,7 @@ mod tests {
         receipt.append(&f.ordered(2, f.started())).unwrap();
         assert_eq!(list(&f.data, &f.ws, &[]).unwrap().len(), 1);
         receipt.append(&f.ordered(3, f.finished())).unwrap();
-        let ack = receipt.finish().unwrap();
+        let (ack, _) = receipt.finish().unwrap();
         assert_eq!((ack.first, ack.last), (1, 3));
         let record = read_record(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
         assert_eq!(
@@ -936,7 +949,7 @@ mod tests {
         let bytes = std::fs::read(&path).unwrap();
         let mut retry = Receipt::begin(&f.data, &f.stream).unwrap();
         retry.append(&f.ordered(2, f.finished())).unwrap();
-        let ack = retry.finish().unwrap();
+        let (ack, _) = retry.finish().unwrap();
         assert_eq!((ack.first, ack.last), (2, 2));
         assert_eq!(std::fs::read(path).unwrap(), bytes);
         assert!(!f.dir().join("attempt/2").exists());
@@ -980,7 +993,7 @@ mod tests {
         let mut retry = Receipt::begin(&f.data, &f.stream).unwrap();
         retry.append(&f.ordered(1, f.started())).unwrap();
         retry.append(&f.ordered(2, f.finished())).unwrap();
-        let ack = retry.finish().unwrap();
+        let (ack, _) = retry.finish().unwrap();
         assert_eq!((ack.first, ack.last), (1, 2));
         let complete = record();
         assert_eq!(
@@ -1008,7 +1021,7 @@ mod tests {
         let bytes = std::fs::read(&path).unwrap();
         let mut replay = Receipt::begin(&f.data, &f.stream).unwrap();
         replay.append(&f.ordered(2, f.finished())).unwrap();
-        let ack = replay.finish().unwrap();
+        let (ack, _) = replay.finish().unwrap();
         assert_eq!((ack.first, ack.last), (2, 2));
         assert_eq!(std::fs::read(path).unwrap(), bytes);
         assert!(!f.dir().join("attempt/3").exists());
@@ -1145,7 +1158,7 @@ mod tests {
         wrong.stream_id.as_mut().unwrap().build_id = "other".into();
         assert!(receipt.append(&wrong).is_err());
         receipt.append(&f.ordered(2, f.finished())).unwrap();
-        let ack = receipt.finish().unwrap();
+        let (ack, _) = receipt.finish().unwrap();
         assert_eq!((ack.first, ack.last), (1, 2));
         let mut retry = Receipt::begin(&f.data, &f.stream).unwrap();
         let mut started = f.started();
@@ -1244,7 +1257,7 @@ mod tests {
                 event: Some(bes::BuildEvent::default()),
             })
             .unwrap();
-        assert_eq!(receipt.finish().unwrap().last, 4);
+        assert_eq!(receipt.finish().unwrap().0.last, 4);
         let file = artifact(&f.data, &f.ws, &f.stream.invocation_id, "bep.binpb.zst").unwrap();
         let length = file.metadata().unwrap().len();
         assert!(length < crate::bep::DISPLAY_LIMIT as u64);
@@ -1325,10 +1338,39 @@ mod tests {
         let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
         receipt.append(&f.ordered(1, f.started())).unwrap();
         receipt.append(&f.ordered(2, f.finished())).unwrap();
-        let ack = receipt.finish().unwrap();
+        let (ack, _) = receipt.finish().unwrap();
         assert_eq!((ack.first, ack.last), (1, 2));
         assert!(read_record(&f.data, &f.ws, &f.stream.invocation_id).is_ok());
         assert_eq!(stored_repo_url(&f.data), None);
+    }
+
+    #[test]
+    fn ownerless_receipt_can_acknowledge_without_publication() {
+        let f = Fixture::new();
+        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
+        assert!(
+            receipt
+                .append(&f.ordered(1, f.finished()))
+                .unwrap()
+                .is_none()
+        );
+        let (ack, publication) = receipt.finish().unwrap();
+        assert_eq!((ack.first, ack.last), (1, 1));
+        assert!(publication.is_none());
+    }
+
+    #[test]
+    fn retry_can_publish_with_the_stored_owner_even_without_started() {
+        let f = Fixture::new();
+        let mut first = Receipt::begin(&f.data, &f.stream).unwrap();
+        first.append(&f.ordered(1, f.started())).unwrap();
+        first.partial().unwrap();
+
+        let mut retry = Receipt::begin(&f.data, &f.stream).unwrap();
+        retry.append(&f.ordered(1, f.finished())).unwrap();
+        let (_, publication) = retry.finish().unwrap();
+        let publication = publication.unwrap();
+        assert_eq!(publication.id, f.stream.invocation_id);
     }
 
     #[test]
