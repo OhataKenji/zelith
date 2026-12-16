@@ -72,7 +72,6 @@
           </button>
         {/if}
       </div>
-      <div class="view-meta">Explore resolved Bzlmod dependencies and their selected versions.</div>
     </header>
     {#if !bazelAvailable}
       <Notice tone="neutral">Bazel is unavailable. Install Bazel or Bazelisk to load modules.</Notice>
