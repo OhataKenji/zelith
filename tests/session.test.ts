@@ -186,6 +186,7 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
   let view = emptyView(page);
   const selections: Array<typeof view.selection> = [];
   const historyLoading: boolean[] = [];
+  const detailStatuses: Array<string | undefined> = [];
   let coreState = READY;
   let initialRequested = false;
   let stateReads = 0;
@@ -227,6 +228,7 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
       view = next;
       selections.push(next.selection);
       historyLoading.push(next.historyLoading);
+      detailStatuses.push(next.detail?.log.status);
     },
     page,
   );
@@ -235,6 +237,7 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
     session,
     selections,
     historyLoading,
+    detailStatuses,
     get view() {
       return view;
     },
@@ -2186,7 +2189,7 @@ test("history notifications coalesce and owned-state pushes do not refetch", asy
   assert.equal(requestCount(h, "refresh"), refreshes);
 });
 
-test("a history record change refreshes the saved detail; retries stay scoped", async () => {
+test("a matching saved publication refreshes detail independently of history; retries stay scoped", async () => {
   const h = harness();
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD]);
@@ -2195,10 +2198,7 @@ test("a history record change refreshes the saved detail; retries stay scoped", 
   pendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
   await settle();
   assert.equal(h.view.detail?.record.exitCode, 0);
-  // The selected record changes: the saved detail refetches, targets do not.
-  h.emit("invocations-changed", null);
-  await settle();
-  await loadHistory(h, [{ ...COMPLETED_RECORD, exitCode: 1 }]);
+  h.emit("invocations-changed", { id: RECORD.id });
   await settle();
   const detailRefresh = lastPendingRequest(h, "get_invocation");
   detailRefresh.reply.reject(new Error("detail refresh failed"));
@@ -2219,72 +2219,105 @@ test("a history record change refreshes the saved detail; retries stay scoped", 
   await settle();
 });
 
-test("an identical history row refreshes details as events arrive", async () => {
+test("saved publications match only the selected saved ID, even when history and log disagree", async () => {
   const h = harness();
   await initReady(h);
-  await loadHistory(h, [COMPLETED_RECORD]);
+  const siblingRow = { ...COMPLETED_RECORD, workspace: OTHER };
+  await loadHistory(h, [siblingRow]);
   h.session.selectInvocation(COMPLETED_RECORD.id);
   await settle();
-  const pendingDetail = { ...PENDING_DETAIL, record: COMPLETED_RECORD };
-  const partialDetail = { ...PARTIAL_DETAIL, record: COMPLETED_RECORD };
-  const completeDetail = { ...COMPLETED, record: COMPLETED_RECORD };
-  pendingRequest(h, "get_invocation").reply.resolve(pendingDetail);
+  pendingRequest(h, "get_invocation").reply.resolve({ ...PARTIAL_DETAIL, record: siblingRow });
   await settle();
-  assert.equal(h.view.detail?.log.status, "pending");
+  assert.equal(h.view.detail?.log.status, "incomplete");
 
-  // The receipt keeps flushing without touching the row — even though it
-  // already carries a result: pending, then incomplete, then ok.
-  for (const [detail, status] of [
-    [partialDetail, "incomplete"],
-    [completeDetail, "ok"],
-  ] as const) {
-    const reads = requestCount(h, "get_invocation");
-    h.emit("invocations-changed", null);
-    await settle();
-    await loadHistory(h, [COMPLETED_RECORD]);
-    await settle();
-    assert.equal(requestCount(h, "get_invocation"), reads + 1);
-    lastPendingRequest(h, "get_invocation").reply.resolve(detail);
-    await settle();
-    assert.equal(h.view.detail?.log.status, status);
+  for (const publication of [null, { id: "other" }]) {
+    h.emit("invocations-changed", publication);
+    await loadHistory(h, [{ ...siblingRow, exitCode: 1 }]);
+    assert.equal(requestCount(h, "get_invocation"), 1);
   }
 
-  // A settled ok detail does not refetch on the next identical row.
-  const settled = requestCount(h, "get_invocation");
-  h.emit("invocations-changed", null);
+  // Final publication changes the artifact, not History's record.
+  h.emit("invocations-changed", { id: RECORD.id });
+  assert.equal(requestCount(h, "get_invocation"), 2);
+  assert.equal(h.view.detail?.log.status, "incomplete");
+  lastPendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: siblingRow });
   await settle();
-  await loadHistory(h, [COMPLETED_RECORD]);
-  await settle();
-  assert.equal(requestCount(h, "get_invocation"), settled);
+  assert.equal(h.view.detail?.log.status, "ok");
 });
 
-test("a history note orphans an in-flight detail read for a recorded result", async () => {
+test("saved publications during a read queue one follow-up without showing the superseded reply", async () => {
   const h = harness();
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD]);
   h.session.selectInvocation(COMPLETED_RECORD.id);
   await settle();
-  // The first detail read is still in flight when the flush notification lands.
-  h.emit("invocations-changed", null);
+  const publication = { id: RECORD.id };
+  h.emit("invocations-changed", publication);
+  h.emit("invocations-changed", publication);
+  h.emit("invocations-changed", publication);
+  h.session.loadDetail();
   await settle();
-  await loadHistory(h, [COMPLETED_RECORD]);
+  assert.equal(requestCount(h, "get_invocation"), 1);
+
+  pendingRequest(h, "get_invocation").reply.reject(new Error("superseded"));
   await settle();
   assert.equal(requestCount(h, "get_invocation"), 2);
-
-  // The superseded read's late reply is discarded; the fresh read wins.
-  pendingRequest(h, "get_invocation").reply.resolve({
-    ...PENDING_DETAIL,
-    record: COMPLETED_RECORD,
-  });
-  await settle();
-  const landed = h.view.detail;
-  assert.equal(landed, null);
+  assert.equal(h.view.detail?.record.id, undefined);
+  assert.equal(h.view.detailError, null);
+  assert.equal(h.view.detailLoading, true);
   lastPendingRequest(h, "get_invocation").reply.resolve({
     ...PARTIAL_DETAIL,
     record: COMPLETED_RECORD,
   });
   await settle();
   assert.equal(h.view.detail?.log.status, "incomplete");
+  assert.equal(requestCount(h, "get_invocation"), 2);
+});
+
+test("a superseded success never replaces the cached detail, even for one frame", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  pendingRequest(h, "get_invocation").reply.resolve(PENDING_DETAIL);
+  await settle();
+
+  const publication = { id: RECORD.id };
+  h.emit("invocations-changed", publication);
+  const refresh = lastPendingRequest(h, "get_invocation");
+  h.emit("invocations-changed", publication);
+  refresh.reply.resolve(PARTIAL_DETAIL);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "pending");
+  assert.equal(requestCount(h, "get_invocation"), 3);
+
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+  assert.ok(!h.detailStatuses.includes("incomplete"));
+});
+
+test("reselecting the first saved row does not revive its retired read or queued refresh", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [COMPLETED_RECORD, OTHER_RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  const first = pendingRequest(h, "get_invocation");
+  h.emit("invocations-changed", { id: RECORD.id });
+  h.session.selectInvocation(OTHER_RECORD.id);
+  const other = lastPendingRequest(h, "get_invocation");
+  h.session.selectInvocation(RECORD.id);
+  assert.equal(requestCount(h, "get_invocation"), 3);
+
+  first.reply.resolve(PENDING_DETAIL);
+  other.reply.reject(new Error("retired read"));
+  await settle();
+  assert.equal(h.view.detail?.record.id, undefined);
+  assert.equal(h.view.detailError, null);
+  assert.equal(requestCount(h, "get_invocation"), 3);
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
 });
 
 test("a failed refresh retains the snapshot and selection and exposes the error", async () => {
@@ -2495,20 +2528,58 @@ test("a stop failure surfaces only while its invocation is displayed", async () 
   assert.match(h.view.error ?? "", /stop failed/);
 });
 
-test("returning to history reloads detail when the selected record changed off-page", async () => {
+test("returning to History recovers a missed save without a list change", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [COMPLETED_RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  pendingRequest(h, "get_invocation").reply.resolve({
+    ...PARTIAL_DETAIL,
+    record: COMPLETED_RECORD,
+  });
+  await settle();
+
+  h.session.showPage("analytics");
+  h.session.showPage("history");
+  h.session.showPage("history");
+  assert.equal(requestCount(h, "get_invocation"), 2);
+  assert.equal(h.view.detail?.log.status, "incomplete");
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+});
+
+test("reopening the same invocation during a read queues one fresh read", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [COMPLETED_RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  const first = pendingRequest(h, "get_invocation");
+  h.session.showPage("targets");
+  h.session.selectInvocation(RECORD.id);
+  assert.equal(requestCount(h, "get_invocation"), 1);
+  first.reply.resolve(PENDING_DETAIL);
+  await settle();
+  const interim = h.view;
+  assert.equal(interim.detail, null);
+  assert.equal(requestCount(h, "get_invocation"), 2);
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+});
+
+test("returning to History refreshes cached detail invalidated while off-page", async () => {
   const h = harness();
   await initReady(h);
   pendingRequest(h, "list_invocations").reply.resolve(history([RECORD]));
   await settle();
   h.session.selectInvocation(RECORD.id);
+  pendingRequest(h, "get_invocation").reply.resolve(PENDING_DETAIL);
   await settle();
-  pendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: RECORD });
-  await settle();
-  assert.equal(h.view.detail?.record.exitCode, undefined);
+  assert.equal(h.view.detail?.log.status, "pending");
 
   h.session.showPage("targets");
-  await settle();
-  h.emit("invocations-changed", { workspace: WS });
+  h.emit("invocations-changed", { id: RECORD.id });
   await settle();
   lastPendingRequest(h, "list_invocations").reply.resolve(history([COMPLETED_RECORD]));
   await settle();
@@ -2517,6 +2588,8 @@ test("returning to history reloads detail when the selected record changed off-p
   h.session.showPage("history");
   await settle();
   assert.equal(requestCount(h, "get_invocation"), 2);
+  assert.equal(h.view.detail?.log.status, "pending");
+  assert.equal(h.view.detailLoading, true);
   lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
   await settle();
   assert.equal(h.view.detail?.record.exitCode, 0);
@@ -2790,8 +2863,7 @@ test("history updates on the history page claim the first row once", async () =>
   assert.equal(h.view.selectedInvocationId, RECORD.id);
   assert.equal(requestCount(h, "get_invocation"), 1);
 
-  // A settled reader keeps the cached detail; only an in-flight or pending
-  // read would be orphaned by the identical row below.
+  // A list refresh alone does not invalidate the selected detail.
   pendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: RECORD });
   await settle();
 

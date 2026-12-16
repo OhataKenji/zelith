@@ -26,6 +26,20 @@ The session test “stopping a sibling build while opening Compare keeps late sa
 
 A chart-day click atomically chooses the longest visible invocation or clears the selection on an empty day. A successful launch carries a revisioned process snapshot. The session uses the newest snapshot from the reply or a push. Running immediately selects a live row or clears the selection if the process already exited. Returning to a failed saved detail through a chart click retries the read.
 
+## Saved detail freshness
+
+[SavedSelection](SavedSelection.tla) follows one saved invocation.
+Opening it, receiving its save notification or returning to History sets
+one pending bit. A visible reader clears the bit when it starts. If the
+bit is set again before the reply, the reader keeps the cache and reads
+again when visible. A different invocation's notice only refreshes the list.
+
+TLC 2.19 explored 28 states. Reads eventually succeed. The model tracks
+whether the cache and the in-flight snapshot are fresh and whether the
+last save went unnoticed. Only the checker uses these observations.
+After a missed final notification, the cache can stay stale until the
+next visit. Returning requests a read even if the list looks unchanged.
+
 ## Negative controls
 
 TLC 2.19 reported these violations when a single transition was changed in a temporary copy of each model.
@@ -36,7 +50,8 @@ TLC 2.19 reported these violations when a single transition was changed in a tem
 | Keep a previous lookup on a chart day with no matching rows                 | `HistorySelection.ChartSelection`     |
 | Reset a compatible filter when a launch reply precedes its row              | `HistorySelection.KeepLaunchFilter`   |
 | Select an exited launch unconditionally even after a newer process snapshot | `HistorySelection.RunningSelection`   |
-| Leave a failed detail unchanged on an explicit chart reopen                 | `SavedSelection.ReopenRetries`        |
+| Skip the refresh on returning to History after a missed save                | `SavedSelection.Consistent`           |
+| Start a saved detail read while History is hidden                           | `SavedSelection.Dispatch`             |
 | Admit a query while Analytics is hidden                                     | `Analytics.VisibleAdmission`          |
 | Open History with the pending input instead of the displayed chart's filter | `Analytics.DisplayedDrilldown`        |
 | Allow a retired snapshot request to publish                                 | `TargetSnapshot.RetiredCannotPublish` |
