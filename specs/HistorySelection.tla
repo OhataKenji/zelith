@@ -2,7 +2,7 @@
 \* session.ts calls nextHistorySelection in invocation.ts on a core push,
 \* history reply, page entry or filter edit. HistoryRow supplies two ordered
 \* projected rows, A before B; order stands for recent or longest-first.
-\* Chart membership represents the day/workspace/recorded result/pattern tuple.
+\* Day membership includes live rows started on that date.
 \* The six representative row kinds and their allowed memberships are also
 \* exercised against the production decision in history_selection.test.ts.
 Ids == {"A","B"}
@@ -23,7 +23,7 @@ Visible(r,m) == {i \in Ids :
     /\ CASE m.cmd = "core" -> r[i] # "query"
           [] m.cmd = "query" -> r[i] = "query"
           [] OTHER -> TRUE
-    /\ m.day => r[i] \in {"success","failure","query"}}
+    /\ m.day => r[i] \in {"success","failure","query","live"}}
 First(v) == IF "A" \in v THEN "A" ELSE IF "B" \in v THEN "B" ELSE None
 Pick(r,m,keep) ==
     LET v == Visible(r,m) IN

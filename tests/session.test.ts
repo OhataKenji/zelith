@@ -1,4 +1,5 @@
-import { afterEach, test } from "node:test";
+import { DEFAULT_FILTER } from "../src/lib/invocation.ts";
+import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import {
@@ -26,6 +27,9 @@ import type {
   TargetReadStep,
   WorkspaceState,
 } from "../src/lib/types.ts";
+
+// Keep the dated fixtures inside the default 30-day window.
+mock.method(Date, "now", () => 86400000);
 
 const WS = "/workspace";
 const OTHER = "/other";
@@ -2609,12 +2613,11 @@ test("an empty chart day clears a pinned lookup before opening History", async (
   h.session.selectInvocation(OFF_WINDOW_ID);
   await loadHistory(h, [COMPLETED_RECORD]);
   h.session.showPage("analytics");
-  const day = { date: "1999-01-01", workspace: null, outcome: null, pattern: null };
-  h.session.openHistoryDay({ ...h.view.historyFilter, day });
+  h.session.openHistoryDay("1999-01-01");
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, null);
   assert.equal(requestCount(h, "get_invocation"), 0);
-  h.session.setHistoryFilter({ ...h.view.historyFilter, day: null });
+  h.session.setInvocationFilter({ ...h.view.invocationFilter, start: null, end: null });
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
 });
 
@@ -2627,9 +2630,18 @@ test("a chart day selects the longest matching build even when a shorter one was
   await loadHistory(h, [short, long]);
   h.session.selectInvocation(short.id);
   h.session.showPage("analytics");
-  h.session.openHistoryDay({
-    ...h.view.historyFilter,
-    day: { date: "2026-11-01", workspace: WS, outcome: "ok", pattern: null },
+  h.session.setInvocationFilter({
+    ...DEFAULT_FILTER,
+    workspace: { path: WS, id: "ws" },
+    outcome: "ok",
+  });
+  h.session.openHistoryDay("2026-11-01");
+  assert.deepEqual(h.view.invocationFilter, {
+    ...DEFAULT_FILTER,
+    start: "2026-11-01",
+    end: "2026-11-01",
+    workspace: { id: "ws", path: WS },
+    outcome: "ok",
   });
   assert.equal(h.view.selectedInvocationId, long.id);
   assert.equal(lastPendingRequest(h, "get_invocation").args?.id, long.id);
@@ -2641,7 +2653,7 @@ test("a start reply displays its live row even before the state event arrives", 
     await initReady(h);
     await loadSnapshot(h);
     await loadHistory(h, []);
-    h.session.setHistoryFilter({ status, commands: "all", day: null });
+    h.session.setInvocationFilter({ ...DEFAULT_FILTER, status, cmd: "*" });
     h.session.start("build", "//app:first");
     await settle();
     pendingRequest(h, "start_invocation").reply.resolve({
@@ -2651,10 +2663,8 @@ test("a start reply displays its live row even before the state event arrives", 
     await settle();
     assert.equal(h.view.invocation?.execution?.id, "new");
     assert.deepEqual(
-      h.view.historyFilter,
-      status === "failed"
-        ? { status: "all", commands: "core", day: null }
-        : { status, commands: "all", day: null },
+      h.view.invocationFilter,
+      status === "failed" ? DEFAULT_FILTER : { ...DEFAULT_FILTER, status, cmd: "*" },
     );
     h.emit("app-state", coreState({ revision: 2, invocations: [owned("sibling", WS)] }));
     h.session.loadInvocations();
@@ -2671,7 +2681,7 @@ test("Running follows a remaining build after exit arrives before the launch rep
   await loadSnapshot(h);
   await loadHistory(h, []);
   h.session.showPage("history");
-  h.session.setHistoryFilter({ status: "running", commands: "all", day: null });
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, status: "running", cmd: "*" });
   h.session.start("build", "//app:first");
   await settle();
   const sibling = owned("other", WS);
@@ -2698,10 +2708,12 @@ test("opening the same saved build from Analytics retries failed detail", async 
   pendingRequest(h, "get_invocation").reply.reject(new Error("temporary"));
   await settle();
   h.session.showPage("analytics");
-  h.session.openHistoryDay({
-    ...h.view.historyFilter,
-    day: { date: "2026-11-01", workspace: WS, outcome: null, pattern: null },
+  h.session.setInvocationFilter({
+    ...DEFAULT_FILTER,
+    workspace: { path: WS, id: "ws" },
+    outcome: null,
   });
+  h.session.openHistoryDay("2026-11-01");
   assert.equal(requestCount(h, "get_invocation"), 2);
   assert.equal(h.view.detailError, null);
   lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
@@ -2738,11 +2750,11 @@ test("History selects a matching invocation when filters change and waits on an 
   h.session.showPage("history");
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
 
-  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "failed" });
+  h.session.setInvocationFilter({ ...h.view.invocationFilter, status: "failed" });
   assert.equal(h.view.selectedInvocationId, failed.id);
   assert.equal(h.view.invocation?.record.id, failed.id);
 
-  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "running" });
+  h.session.setInvocationFilter({ ...h.view.invocationFilter, status: "running" });
   assert.equal(h.view.selectedInvocationId, null);
   h.session.showPage("targets");
   h.session.showPage("history");
@@ -2757,7 +2769,7 @@ test("Running selects the remaining execution after the selected process exits",
   const first = owned(RECORD.id, WS);
   const second = owned("other-build", WS);
   h.emit("app-state", coreState({ revision: 2, invocations: [first, second] }));
-  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "running" });
+  h.session.setInvocationFilter({ ...h.view.invocationFilter, status: "running" });
   assert.equal(h.view.selectedInvocationId, first.id);
 
   h.emit("app-state", coreState({ revision: 3, invocations: [second] }));

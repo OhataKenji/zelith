@@ -1,5 +1,5 @@
 import type { AnalyticsFilter, DailyAnalytics } from "../lib/analytics.ts";
-import { isCoreCommand, recordedOutcome } from "../lib/invocation.ts";
+import { dateRange, matchesRecord, recordedOutcome } from "../lib/invocation.ts";
 import type { InvocationRecord } from "../lib/types.ts";
 
 type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt"> & {
@@ -48,12 +48,9 @@ function utcDay(value: string): number | null {
 }
 
 function resolveFilter(requested: Partial<AnalyticsFilter>, now: number) {
-  const from = new Date(now);
-  from.setDate(from.getDate() - 29);
   const filter: ResolvedFilter = {
     ...requested,
-    start: requested.start ?? dayString(from),
-    end: requested.end ?? dayString(new Date(now)),
+    ...dateRange({ start: requested.start ?? null, end: requested.end ?? null }, now),
   };
   const first = utcDay(filter.start);
   const last = utcDay(filter.end);
@@ -70,17 +67,6 @@ function resolveFilter(requested: Partial<AnalyticsFilter>, now: number) {
     throw new Error("invalid analytics filter");
   }
   return { filter, first, spanDays };
-}
-
-function matchesPeriod(inv: AnalyticsRecord, filter: ResolvedFilter): boolean {
-  const day = dayString(new Date(inv.startedAt));
-  return (
-    day >= filter.start &&
-    day <= filter.end &&
-    (filter.cmd == null ? isCoreCommand(inv.cmd) : filter.cmd === "*" || inv.cmd === filter.cmd) &&
-    (filter.outcome == null || recordedOutcome(inv.exitCode) === filter.outcome) &&
-    (filter.workspaceId == null || inv.workspace === filter.workspaceId)
-  );
 }
 
 function duration(inv: AnalyticsRecord): number | null {
@@ -212,7 +198,12 @@ export function previewAnalytics(
   if (filter.workspaceId != null && !workspaces.some((w) => w.id === filter.workspaceId)) {
     throw new Error("invalid analytics filter");
   }
-  const invocations = records.filter((inv) => matchesPeriod(inv, filter));
+  const ranking = { ...filter, pattern: null };
+  const invocations = records.filter(
+    (inv) =>
+      (filter.workspaceId == null || filter.workspaceId === inv.workspace) &&
+      matchesRecord(inv, ranking, filter),
+  );
   return {
     filter,
     today: dayString(new Date(now)),

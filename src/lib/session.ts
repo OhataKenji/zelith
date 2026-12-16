@@ -1,10 +1,11 @@
 import { COMMANDS } from "./commands.ts";
 import {
-  DEFAULT_HISTORY_FILTER,
+  DEFAULT_FILTER,
+  localDay,
   filterInvocations,
   nextHistorySelection,
-  matchesHistoryFilter,
-  type HistoryFilter,
+  matchesInvocationFilter,
+  type InvocationFilter,
   type InvocationRow,
   type InvocationTab,
 } from "./invocation.ts";
@@ -77,7 +78,7 @@ interface Workspace {
   modules: Modules;
   /** Active sub-tab in InvocationView; workspace-scoped, resets on workspace switch. */
   invocationTab: InvocationTab;
-  historyFilter: HistoryFilter;
+  invocationFilter: InvocationFilter;
   history: InvocationRecord[];
   historyError: string | null;
   historyRead: "idle" | "reading" | "queued";
@@ -300,7 +301,7 @@ function sessionView(state: SessionState) {
     workspaceInfoLoading: ws?.info.state.phase === "loading",
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
-    historyFilter: ws?.historyFilter ?? DEFAULT_HISTORY_FILTER,
+    invocationFilter: ws?.invocationFilter ?? DEFAULT_FILTER,
     snapshot: ws?.snapshot ?? null,
     snapshotLoading: ws !== null && ws.refresh !== null,
     snapshotError: ws?.snapshotError ?? null,
@@ -355,8 +356,8 @@ export interface Session {
   selectModule: (key: string | null) => void;
   explainModule: () => Promise<void> | undefined;
   selectInvocation: (id: string) => void;
-  setHistoryFilter: (filter: HistoryFilter) => void;
-  openHistoryDay: (filter: HistoryFilter) => void;
+  setInvocationFilter: (filter: InvocationFilter) => void;
+  openHistoryDay: (day: string) => void;
   setInvocationTab: (tab: InvocationTab) => void;
   setCompareTarget: (workspace: string, invocationId: string, targetId: string) => void;
   showPage: (page: Page) => void;
@@ -618,14 +619,20 @@ export function createSession(
     const rows = invocationRows(state);
     return setHistorySelection(
       ws,
-      nextHistorySelection(rows, ws.historyFilter, state.selectedInvocationId, keepLookup),
+      nextHistorySelection(rows, ws.invocationFilter, state.selectedInvocationId, keepLookup),
     );
   }
 
-  function openHistoryDay(filter: HistoryFilter) {
+  function openHistoryDay(day: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    ws.historyFilter = filter;
+    const filter: InvocationFilter = {
+      ...ws.invocationFilter,
+      start: day,
+      end: day,
+      status: "all",
+    };
+    ws.invocationFilter = filter;
     state.page = "history";
     state.startFeedback = null;
     setHistorySelection(ws, filterInvocations(invocationRows(state), filter)[0]?.record.id ?? null);
@@ -633,10 +640,10 @@ export function createSession(
     ensureSaved(true);
   }
 
-  function setHistoryFilter(filter: HistoryFilter) {
+  function setInvocationFilter(filter: InvocationFilter) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    ws.historyFilter = filter;
+    ws.invocationFilter = filter;
     reconcileHistorySelection(false);
     publish();
     ensureSaved();
@@ -810,7 +817,7 @@ export function createSession(
       targetFlags: "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       invocationTab: "All",
-      historyFilter: DEFAULT_HISTORY_FILTER,
+      invocationFilter: DEFAULT_FILTER,
       history: [],
       historyError: null,
       historyRead: "idle",
@@ -830,20 +837,26 @@ export function createSession(
     row: InvocationRow | undefined,
     launchedCommand?: BazelCommand,
   ) {
-    const filter = ws.historyFilter;
+    const filter = ws.invocationFilter;
     const matchesLaunch =
       launchedCommand !== undefined &&
-      filter.day === null &&
+      !filter.start &&
+      !filter.end &&
+      !filter.workspace &&
+      !filter.pattern &&
+      !filter.outcome &&
       filter.status !== "failed" &&
-      (typeof filter.commands !== "object" || filter.commands.exact === launchedCommand);
+      (!filter.cmd || filter.cmd === "*" || filter.cmd === launchedCommand);
     if (
-      (row && matchesHistoryFilter(row, filter)) ||
+      (row && matchesInvocationFilter(row, filter)) ||
       (matchesLaunch && (!row || filter.status === "running"))
     )
       return;
-    ws.historyFilter = launchedCommand
-      ? DEFAULT_HISTORY_FILTER
-      : { status: "all", commands: "all", day: null };
+    ws.invocationFilter = launchedCommand ? DEFAULT_FILTER : { ...DEFAULT_FILTER, cmd: "*" };
+    if (row && !matchesInvocationFilter(row, ws.invocationFilter)) {
+      const day = localDay(row.record.startedAt);
+      ws.invocationFilter = { ...ws.invocationFilter, start: day, end: day };
+    }
   }
 
   function openInvocation(id: string, launchedCommand?: BazelCommand) {
@@ -856,8 +869,8 @@ export function createSession(
     state.page = "history";
     state.startFeedback = null;
     const selected =
-      launchedCommand && ws.historyFilter.status === "running"
-        ? nextHistorySelection(rows, ws.historyFilter, id, false)
+      launchedCommand && ws.invocationFilter.status === "running"
+        ? nextHistorySelection(rows, ws.invocationFilter, id, false)
         : id;
     if (!setHistorySelection(ws, selected) && previousId !== selected) state.saved = savedReader();
     publish();
@@ -1172,7 +1185,7 @@ export function createSession(
     selectModule: (key: string | null): void => state.workspace?.modules.select(key),
     explainModule: (): Promise<void> | undefined => state.workspace?.modules.explain(),
     selectInvocation,
-    setHistoryFilter,
+    setInvocationFilter,
     openHistoryDay,
     setInvocationTab,
     setCompareTarget,

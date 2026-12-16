@@ -16,7 +16,7 @@
   import {
     filterInvocations,
     historyEmptyMessage,
-    matchesHistoryFilter,
+    matchesInvocationFilter,
     rowStatus,
     type InvocationRow,
   } from "./lib/invocation";
@@ -36,6 +36,7 @@
   import InvocationStatus from "./lib/InvocationStatus.svelte";
   import Notice from "./lib/Notice.svelte";
   import InvocationView from "./lib/InvocationView.svelte";
+  import InvocationFilters from "./lib/InvocationFilters.svelte";
   import AnalyticsView from "./lib/AnalyticsView.svelte";
   import QueryView from "./lib/QueryView.svelte";
   import ModulesView from "./lib/ModulesView.svelte";
@@ -67,7 +68,7 @@
 
   let opening = $state(false);
   let switchError = $state<string | null>(null);
-  const historyFilter = $derived(view.historyFilter);
+  const invocationFilter = $derived(view.invocationFilter);
 
   // One surface owns the overlay layer at a time: the workspace prompt, the
   // command palette, or the run dialog. `opening` stays independent.
@@ -107,15 +108,15 @@
     analytics: ChartBar,
   } satisfies Record<Page, typeof Folders>;
 
-  const filteredInvocations = $derived(filterInvocations(view.invocationRows, historyFilter));
-  const historyEmpty = $derived(historyEmptyMessage(historyFilter));
+  const filteredInvocations = $derived(filterInvocations(view.invocationRows, invocationFilter));
+  const historyEmpty = $derived(historyEmptyMessage(invocationFilter));
   // A selected id may still be waiting for its pinned record. Keep its lookup
   // state visible unless the day filter already has an empty result.
   const showHistorySelection = $derived(
     view.selectedInvocationId !== null &&
       (invocation
-        ? matchesHistoryFilter(invocation, historyFilter)
-        : historyFilter.day === null || filteredInvocations.length > 0),
+        ? matchesInvocationFilter(invocation, invocationFilter)
+        : (!invocationFilter.start && !invocationFilter.end) || filteredInvocations.length > 0),
   );
 
   function startWithZelithFlags(cmd: BazelCommand, pattern: string) {
@@ -413,72 +414,14 @@
               {/if}
             </div>
           {:else}
-            <div class="row wrap sidebar-head">
-              <span>Invocations</span>
-              {#if historyFilter.day}
-                <button
-                  type="button"
-                  class="day-chip"
-                  title="Clear date, workspace, result and target filters"
-                  aria-label={`Clear Analytics day and filters for ${historyFilter.day.date}`}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, day: null })}
-                  >{historyFilter.day.date} ×</button
-                >
-              {/if}
-            </div>
-            <div class="stack-spaced sidebar-filters">
-              {#if historyFilter.day?.workspace}
-                <div class="row tight breakable"><span class="dim">Workspace</span> {historyFilter.day.workspace}</div>
-              {/if}
-              {#if historyFilter.day?.outcome}
-                <div class="row tight breakable"><span class="dim">Result</span> {historyFilter.day.outcome}</div>
-              {/if}
-              {#if historyFilter.day?.pattern}
-                <div class="row tight breakable"><span class="dim">Target</span> {historyFilter.day.pattern}</div>
-              {/if}
-              {#if typeof historyFilter.commands === "object"}
-                <div class="row tight breakable"><span class="dim">Command</span> {historyFilter.commands.exact}</div>
-              {/if}
-              <div class="row tight">
-                <span class="dim">Cmd</span>
-                <div class="sub-switch" role="group" aria-label="Command filter">
-                  <button
-                    type="button"
-                    aria-pressed={historyFilter.commands === "core"}
-                    onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "core" })}
-                    >build/test/run</button
-                  >
-                  <button
-                    type="button"
-                    aria-pressed={historyFilter.commands === "all"}
-                    onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "all" })}
-                    >All</button
-                  >
-                </div>
-              </div>
-              <div class="row tight">
-                <span class="dim">Filter</span>
-                <div class="sub-switch" role="group" aria-label="Status filter">
-                  <button
-                    type="button"
-                    aria-pressed={historyFilter.status === "all"}
-                    onclick={() => session.setHistoryFilter({ ...historyFilter, status: "all" })}>All</button
-                  >
-                  <button
-                    type="button"
-                    aria-pressed={historyFilter.status === "failed"}
-                    onclick={() => session.setHistoryFilter({ ...historyFilter, status: "failed" })}
-                    >Failed</button
-                  >
-                  <button
-                    type="button"
-                    aria-pressed={historyFilter.status === "running"}
-                    onclick={() => session.setHistoryFilter({ ...historyFilter, status: "running" })}
-                    >Running</button
-                  >
-                </div>
-              </div>
-            </div>
+            {#key st.workspace}
+              <InvocationFilters
+                compact
+                workspace={st.workspace}
+                value={invocationFilter}
+                onchange={session.setInvocationFilter}
+              />
+            {/key}
             <div class="sidebar-body">
               <ul class="list">
                 {#each filteredInvocations as row (row.record.id)}
@@ -623,6 +566,8 @@
               workspace={st.workspace}
               active={view.page === "analytics"}
               invocations={view.invocations}
+              value={invocationFilter}
+              onchange={session.setInvocationFilter}
               onselectday={session.openHistoryDay}
             />
           {/key}

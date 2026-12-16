@@ -6,6 +6,10 @@ fetched data and calls IPC. Forms, Query, Analytics, comparison, and Console
 keep their state in their views.
 
 - Rust owns processes by workspace and invocation ID.
+- History and Analytics share the session’s invocation filter. History alone applies
+  process status. The Filters button counts changes including status and counts
+  the date range once. Selecting a specific status clears the recorded result
+  and vice versa. Reset filters restores all defaults.
 - History shows saved records and live executions across workspaces with the
   same Git origin. Console and Stop use the individual execution's owner.
   Without a BEP record, the owning workspace can show a bounded in-memory
