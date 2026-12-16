@@ -32,6 +32,7 @@ const INDEX: TargetIndex = {
 };
 const DETAIL: TargetDetail = {
   target: PARSER,
+  ruleDoc: null,
   attributes: {},
   outputs: [],
   status: "ok",
@@ -121,7 +122,7 @@ test("TargetView renders target details", async (t) => {
       detail: {
         ...DETAIL,
         attributes: {
-          deps: { labels: ["@@other+//:lib", "//tools:protoc"], files: [], doc: null },
+          deps: { labels: ["@@other+//:lib", "//tools:protoc"], files: [], type: null, doc: null },
         },
       },
     });
@@ -181,32 +182,46 @@ test("TargetView renders target details", async (t) => {
     const html = view({
       detail: {
         ...DETAIL,
+        ruleDoc: "Compiles <Java>.",
         attributes: {
           srcs: {
+            type: "label_list",
             labels: [],
             files: ["app/lib/Parser.java"],
             doc: "Use <filename>.\n  Keep indentation.",
           },
-          data: { labels: [], files: [], doc: "Runtime files." },
+          malloc: { labels: [], files: [], type: "label", doc: null },
+          data: { labels: [], files: [], type: null, doc: "Runtime files." },
         },
       },
     });
     assert.match(
       html,
-      /<dt>srcs\s*<button [^>]*aria-label="Documentation for srcs" aria-expanded="false" aria-controls="attribute-doc-srcs"/,
+      /aria-label="Documentation for java_library" aria-expanded="false" aria-controls="rule-doc"/,
+    );
+    assert.match(html, /id="rule-doc"[^>]* hidden="">Compiles &lt;Java>\.<\/div>/);
+    assert.match(
+      html,
+      /aria-label="Documentation for malloc" aria-expanded="false" aria-controls="attribute-type-malloc"/,
+    );
+    assert.match(html, /id="attribute-type-malloc" hidden="">label<\/small>/);
+    assert.doesNotMatch(html, /attribute-doc-malloc/);
+    assert.match(
+      html,
+      /<dt>srcs\s*<button [^>]*aria-label="Documentation for srcs" aria-expanded="false" aria-controls="attribute-type-srcs attribute-doc-srcs"/,
     );
     assert.match(
       html,
-      /Parser\.java.*?id="attribute-doc-srcs"[^>]* hidden="">Use &lt;filename>\.\n  Keep indentation\.<\/div>/s,
+      /id="attribute-type-srcs" hidden="">label_list<\/small>\s*<\/dt>.*?Parser\.java.*?id="attribute-doc-srcs"[^>]* hidden="">Use &lt;filename>\.\n  Keep indentation\.<\/div>/s,
     );
     assert.match(html, /id="attribute-doc-data"[^>]* hidden="">Runtime files\.<\/div>/);
     assert.doesNotMatch(html, /Documentation for (deps|outs)/);
-    assert.doesNotMatch(view(), /attribute-doc/);
+    assert.doesNotMatch(view(), /target-doc|doc-help/);
   });
 
   function renderDoc(doc: string) {
     return view({
-      detail: { ...DETAIL, attributes: { srcs: { labels: [], files: [], doc } } },
+      detail: { ...DETAIL, attributes: { srcs: { labels: [], files: [], type: null, doc } } },
     });
   }
 
@@ -508,9 +523,10 @@ test("TargetView renders target details", async (t) => {
     const MANY: TargetDetail = {
       ...DETAIL,
       attributes: {
-        attrdeps: { labels: deps.map((dep) => dep.label), files: [], doc: null },
+        attrdeps: { labels: deps.map((dep) => dep.label), files: [], type: null, doc: null },
         srcs: {
           labels: [],
+          type: null,
           doc: null,
           files: Array.from(
             { length: 18 },

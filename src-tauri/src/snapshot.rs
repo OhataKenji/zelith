@@ -5,6 +5,7 @@
 
 use crate::label;
 use crate::label::LabelParts;
+use crate::protocol::generated::stardoc_output::AttributeType;
 use crate::query_proto::ParsedQuery;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -33,6 +34,7 @@ pub struct Target {
 pub struct Attribute {
     pub labels: BTreeSet<String>,
     pub files: BTreeSet<String>,
+    pub r#type: Option<String>,
     pub doc: Option<String>,
 }
 
@@ -64,6 +66,7 @@ pub struct TargetIndex {
 #[serde(rename_all = "camelCase")]
 pub struct TargetDetail {
     pub target: Target,
+    pub rule_doc: Option<String>,
     pub attributes: BTreeMap<String, Attribute>,
     pub outputs: BTreeSet<String>,
     pub status: Status,
@@ -120,7 +123,7 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
     // target_query adds only source files to the selected rule. Bazel can
     // print its apparent name even when queried by canonical name.
     let single_external = query.rules.len() == 1 && label::is_external(label);
-    let mut rule = query.rules.into_iter().find(|rule| {
+    let rule = query.rules.into_iter().find(|rule| {
         let actual = label::normalize(&rule.label);
         actual == label
             || (single_external
@@ -128,31 +131,19 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
                 && actual.starts_with("@@") != label.starts_with("@@")
                 && label::split(&actual) == label::split(label))
     })?;
-    let sources: HashSet<String> = query
-        .source_files
-        .iter()
-        .map(|source| label::normalize(source))
-        .collect();
     let LabelParts { package, name } = label::split(label);
-    let mut attributes = BTreeMap::<String, Attribute>::new();
-    for (attr, raw) in rule.label_attrs {
-        let Some(to) = dep_label(&attr, &raw) else {
-            continue;
-        };
-        let row = attributes.entry(attr).or_default();
-        if sources.contains(&to) {
-            row.files.insert(source_path(to));
-        } else {
-            row.labels.insert(to);
+    let mut attributes = group_attributes(rule.label_attrs, &query.source_files);
+    let nonblank = |doc: String| (!doc.trim().is_empty()).then_some(doc);
+    for attr in rule.info.attribute {
+        if let Some(row) = attributes.get_mut(&attr.name) {
+            let kind = attr.r#type();
+            row.r#type =
+                (kind != AttributeType::Unknown).then(|| kind.as_str_name().to_ascii_lowercase());
+            row.doc = nonblank(attr.doc_string);
         }
     }
-    for name in ["srcs", "data", "deps"] {
-        attributes.entry(name.into()).or_default();
-    }
-    for (name, row) in &mut attributes {
-        row.doc = rule.attribute_docs.remove(name);
-    }
     Some(TargetDetail {
+        rule_doc: nonblank(rule.info.doc_string),
         target: Target {
             label: label.into(),
             pkg: package,
@@ -170,6 +161,32 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
             .collect(),
         status,
     })
+}
+
+fn group_attributes(
+    label_attrs: Vec<(String, String)>,
+    source_files: &[String],
+) -> BTreeMap<String, Attribute> {
+    let sources: HashSet<String> = source_files
+        .iter()
+        .map(|source| label::normalize(source))
+        .collect();
+    let mut attributes = BTreeMap::<String, Attribute>::new();
+    for (attr, raw) in label_attrs {
+        let Some(to) = dep_label(&attr, &raw) else {
+            continue;
+        };
+        let row = attributes.entry(attr).or_default();
+        if sources.contains(&to) {
+            row.files.insert(source_path(to));
+        } else {
+            row.labels.insert(to);
+        }
+    }
+    for name in ["srcs", "data", "deps"] {
+        attributes.entry(name.into()).or_default();
+    }
+    attributes
 }
 
 // External files have no workspace-relative path. Keep their repository visible.

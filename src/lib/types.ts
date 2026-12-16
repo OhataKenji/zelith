@@ -52,10 +52,14 @@ export interface TargetIndex {
   targets: Target[];
 }
 
-/** Relationships and rule attribute docs loaded only after selecting a target. */
+/** Relationships and rule documentation loaded only after selecting a target. */
 export interface TargetDetail {
   target: Target;
-  attributes: Record<string, { labels: string[]; files: string[]; doc: string | null }>;
+  ruleDoc: string | null;
+  attributes: Record<
+    string,
+    { labels: string[]; files: string[]; type: string | null; doc: string | null }
+  >;
   outputs: string[];
   status: "ok" | "partial";
 }

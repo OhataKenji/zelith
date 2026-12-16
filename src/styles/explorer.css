@@ -116,7 +116,7 @@
   padding: 10px 16px;
 }
 
-.attribute-help {
+.doc-help {
   width: 24px;
   height: 24px;
   padding: 0;
@@ -124,7 +124,7 @@
   vertical-align: middle;
 }
 
-.attribute-help[aria-expanded="true"] {
+.doc-help[aria-expanded="true"] {
   color: var(--primary);
   background: var(--accent);
 }
@@ -137,27 +137,40 @@
   border-bottom: 0;
 }
 
-.attribute-doc {
+.relations dt small {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.target-head > .target-doc {
+  flex-basis: 100%;
+}
+
+.target-doc {
+  background: var(--muted);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin-top: 4px;
   font: 12px/1.5 var(--font-sans);
 }
 
-.attribute-doc :is(p, pre, ul, ol) {
+.target-doc :is(p, pre, ul, ol) {
   margin: 0.4em 0;
 }
 
-.attribute-doc :is(ul, ol) {
+.target-doc :is(ul, ol) {
   padding-left: 1.5em;
   white-space: normal;
 }
 
-.attribute-doc ul {
+.target-doc ul {
   list-style: disc;
 }
 
-.attribute-doc pre {
+.target-doc pre {
   white-space: pre-wrap;
 }
 

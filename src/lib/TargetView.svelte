@@ -50,7 +50,7 @@
     ontab: (tab: TargetTab) => void;
     onapply: (flags: string) => void;
   } = $props();
-  const empty = { labels: [], files: [], doc: null };
+  const empty = { labels: [], files: [], type: null, doc: null };
   const attributes: TargetDetail["attributes"] = $derived({
     srcs: empty,
     data: empty,
@@ -165,6 +165,19 @@
   </div>
 {/snippet}
 
+{#snippet help(name: string, controls: string)}
+  <button
+    type="button"
+    class="button button-ghost doc-help"
+    aria-label={`Documentation for ${name}`}
+    aria-expanded={expanded.has(controls)}
+    aria-controls={controls}
+    onclick={() => toggle(controls)}
+  >
+    <Question size={14} />
+  </button>
+{/snippet}
+
 {#snippet flagsBar()}
   {#if flagsDraft === null}
     <div class="row flag-bar">
@@ -226,7 +239,9 @@
     <div>
       <h1>{target.label}</h1>
       <div class="row wrap target-head-meta">
-        <span class="rule-class">{target.ruleClass}</span>
+        <span class="rule-class">{target.ruleClass}{#if detail.ruleDoc}
+            {@render help(target.ruleClass, "rule-doc")}
+          {/if}</span>
         {#if target.location}
           <span class="source-location" title={target.location.file}>
             {location(target.location.file, target.location.line)}
@@ -243,6 +258,9 @@
         {onrun}
         {onopenflags}
       />
+    {/if}
+    {#if detail.ruleDoc}
+      <div id="rule-doc" class="target-doc dim" hidden={!expanded.has("rule-doc")}>{detail.ruleDoc}</div>
     {/if}
   </header>
   <div class="tabs" role="tablist" aria-label="Target views">
@@ -270,19 +288,14 @@
       <h2 class="caption attributes-head">Attributes</h2>
       <dl class="properties mono card relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
+          {@const typeId = attr.type && `attribute-type-${name}`}
           {@const doc = attr.doc ? attributeDoc(attr.doc) : []}
-          {@const docId = `attribute-doc-${name}`}
-          <dt>{name}{#if doc.length}
-              <button
-                type="button"
-                class="button button-ghost attribute-help"
-                aria-label={`Documentation for ${name}`}
-                aria-expanded={expanded.has(docId)}
-                aria-controls={docId}
-                onclick={() => toggle(docId)}
-              >
-                <Question size={14} />
-              </button>
+          {@const docId = doc.length > 0 && `attribute-doc-${name}`}
+          {@const controls = [typeId, docId].filter(Boolean).join(" ")}
+          <dt>{name}{#if controls}
+              {@render help(name, controls)}
+            {/if}{#if typeId}
+              <small id={typeId} hidden={!expanded.has(controls)}>{attr.type}</small>
             {/if}</dt>
           <dd>
             {#if attr.labels.length}
@@ -293,8 +306,8 @@
             {:else if !attr.labels.length}
               <span class="dim">None</span>
             {/if}
-            {#if doc.length}
-              <div id={docId} class="attribute-doc dim" hidden={!expanded.has(docId)}>{@render documentation(doc)}</div>
+            {#if docId}
+              <div id={docId} class="target-doc dim" hidden={!expanded.has(controls)}>{@render documentation(doc)}</div>
             {/if}
           </dd>
         {/each}
