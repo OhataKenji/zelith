@@ -30,22 +30,40 @@ function decode(text: string) {
   return text.replace(/&(lt|gt|amp|quot|apos|#39|nbsp);/g, (_, name: string) => entities[name]!);
 }
 
+// In HTML code and hidden elements, only HTML can close the current element.
+const html = /<!--.*?(?:-->|(?![\s\S]))|<(?<closing>\/?)(?<name>[a-z][\w-]*)(?:\s[^<>]*)?\/?>/gis;
+const fence = /^[ \t]*(?<fence>`{3,}|~{3,})(?![`~])[^\n]*\n(?<block>.*?)^[ \t]*\k<fence>[ \t]*\r?$/;
+// A code span may wrap, but must not swallow the next paragraph or list item.
+const inline =
+  /(?<!`)(?<ticks>`{1,2})(?!`)(?<code>(?:[^`\n]|\n(?![ \t]*(?:$|[-+*]\s|\d+[.)]\s)))+)\k<ticks>(?!`)/;
+const item = /(?:^|\r?\n)(?:[ \t]*\r?\n)?[ \t]*(?<bullet>[-+*]|\d+[.)])[ \t]+(?=\S)/;
+const boundary = /(?<end>\r?\n[ \t]*\r?\n|\r?\n(?=:::|<(?:p|ul|ol|pre)\b))/;
+// Keep Bazel globs and names like __pkg__ literal. Skip code when finding the closing mark.
+const emphasis =
+  /(?<![\w*_])(?<mark>\*{1,3}|_)(?![\s*_/.])(?<label>(?:[^`\n]|`[^`\n]+`)+?)(?<!\s)\k<mark>(?![\w*_])/;
+const tokens = new RegExp(
+  [html, fence, inline, item, emphasis, boundary].map((r) => r.source).join("|"),
+  "gims",
+);
+
 export function attributeDoc(source: string): DocNode[] {
+  return parse(source, 32);
+}
+
+function parse(source: string, depth: number): DocNode[] {
   const body: DocNode[] = [];
   const stack: Element[] = [];
   let hidden = "";
   let offset = 0;
+  let list: "ul" | "ol" | undefined;
+
+  function push(node: DocNode) {
+    (stack.at(-1)?.children ?? body).push(node);
+  }
 
   function append(text: string) {
     if (!text || hidden) return;
-    const value = decode(text);
-    (stack.at(-1)?.children ?? body).push(value);
-  }
-
-  function inlineCode(raw: string, code: string) {
-    if (stack.some(({ tag }) => tag === "code" || tag === "pre")) return append(raw);
-    const value = decode(code);
-    (stack.at(-1)?.children ?? body).push({ tag: "code", children: [value] });
+    push(decode(text));
   }
 
   function close(tag: Element["tag"]) {
@@ -56,18 +74,15 @@ export function attributeDoc(source: string): DocNode[] {
     if (stack[index]?.tag === tag) stack.length = index;
   }
 
-  function format(raw: string, key: string, closing: string) {
-    const tag = tags.find((candidate) => candidate === key);
-    if (!tag) return append(raw);
+  function open(tag: Element["tag"], selfClosing = false) {
     const block = ["p", "ul", "ol", "li", "pre"].includes(tag);
-    if (closing) return close(tag);
     if (block) close("p");
     if (tag === "li") close("li");
     // Bound recursion in the rendering snippet for deeply nested input.
-    if (stack.length >= 32) return;
+    if (stack.length >= depth) return;
     const element: Element = { tag, children: [] };
-    (stack.at(-1)?.children ?? body).push(element);
-    if (!raw.endsWith("/>")) stack.push(element);
+    push(element);
+    if (!selfClosing) stack.push(element);
   }
 
   function skip(raw: string, key: string, closing: string) {
@@ -81,25 +96,66 @@ export function attributeDoc(source: string): DocNode[] {
     return true;
   }
 
-  function consume([raw, closing, name, code]: RegExpMatchArray) {
-    if (raw.startsWith("<!--")) return;
-    const key = name?.toLowerCase();
-    if (skip(raw, key, closing)) return;
-    if (code !== undefined) return inlineCode(raw, code);
-    if (key === "br") {
-      if (closing) return;
-      (stack.at(-1)?.children ?? body).push({ tag: "br" });
-      return;
-    }
-    format(raw, key, closing);
+  function endList() {
+    if (list) close(list);
+    list = undefined;
   }
 
-  // Recognize a small documentation syntax. Never reparse decoded text as markup.
-  const tokens = /<!--.*?(?:-->|$)|<([/]?)([a-z][\w-]*)(?:\s[^<>]*)?\/?>|`([^`\n]+)`/gis;
-  for (const match of source.matchAll(tokens)) {
+  function htmlTag(raw: string, key: string, closing: string) {
+    if (skip(raw, key, closing)) return;
+    if (key === "br") {
+      if (!closing) push({ tag: "br" });
+      return;
+    }
+    const tag = tags.find((candidate) => candidate === key);
+    if (!tag) return append(raw);
+    if (closing) return close(tag);
+    open(tag, raw.endsWith("/>"));
+  }
+
+  function listItem(bullet: string) {
+    const tag = /^\d/.test(bullet) ? "ol" : "ul";
+    if (list !== tag) {
+      endList();
+      open(tag);
+      list = tag;
+    }
+    open("li");
+  }
+
+  function markdown(raw: string, groups: Record<string, string>) {
+    const { code, block, bullet, end, mark, label } = groups;
+    if (bullet) return listItem(bullet);
+    if (end) {
+      endList();
+      return append(raw);
+    }
+    if (block !== undefined) {
+      endList();
+      close("p");
+      return push({ tag: "pre", children: [{ tag: "code", children: [block] }] });
+    }
+    if (code !== undefined) {
+      return push({ tag: "code", children: [decode(code.replace(/\r?\n/g, " "))] });
+    }
+    const remaining = depth - stack.length - (mark.length === 3 ? 2 : 1);
+    if (remaining < 0) return append(raw);
+    const children = parse(label, remaining);
+    if (mark.length === 3) return push({ tag: "strong", children: [{ tag: "em", children }] });
+    push({ tag: mark.length === 2 ? "strong" : "em", children });
+  }
+
+  while (offset < source.length) {
+    const literal = hidden || stack.some(({ tag }) => tag === "code" || tag === "pre");
+    const lexer = literal ? html : tokens;
+    lexer.lastIndex = offset;
+    const match = lexer.exec(source);
+    if (!match) break;
     append(source.slice(offset, match.index));
-    consume(match);
-    offset = match.index + match[0].length;
+    offset = lexer.lastIndex;
+    const { name, closing } = match.groups!;
+    if (name) htmlTag(match[0], name.toLowerCase(), closing);
+    else if (!match[0].startsWith("<!--")) markdown(match[0], match.groups!);
   }
   append(source.slice(offset));
   return body;

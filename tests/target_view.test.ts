@@ -210,6 +210,47 @@ test("TargetView renders target details", async (t) => {
     });
   }
 
+  await t.test("keeps multiline inline code separate from the next option", () => {
+    const doc = renderDoc("Use `pip install\n**pkg**` with `index_url`.");
+    assert.match(doc, /Use <code>pip install\s+\*\*pkg\*\*<\/code> with <code>index_url<\/code>\./);
+  });
+
+  await t.test("keeps markup and indentation literal inside fenced code", () => {
+    const doc = renderDoc("```\n<b>example</b>\n  - **bold** `value`\n```");
+    assert.match(
+      doc,
+      /<pre><code>\n?&lt;b>example&lt;\/b>\n  - \*\*bold\*\* `value`\n?<\/code><\/pre>/,
+    );
+  });
+
+  await t.test("formats Markdown list items without activating links", () => {
+    const doc = renderDoc("- **Build**\n- *Test*\n\n1. `run`\n2. [Docs](https://example.org)");
+    assert.match(
+      doc,
+      /<ul>\s*<li><strong>Build<\/strong><\/li>\s*<li><em>Test<\/em><\/li>\s*<\/ul>/,
+    );
+    assert.match(doc, /<ol>\s*<li><code>run<\/code><\/li>\s*<li>[^<]*Docs[^<]*<\/li>\s*<\/ol>/);
+    assert.doesNotMatch(doc, /<a\b/);
+  });
+
+  await t.test("keeps Bazel names and globs literal next to emphasis", () => {
+    const doc = renderDoc(
+      "**/*.java and **/*.cs :__pkg__ __init__.py **Use `** <b>sample</b>` now**",
+    );
+    assert.ok(
+      doc.includes(
+        "**/*.java and **/*.cs :__pkg__ __init__.py <strong>Use <code>** &lt;b>sample&lt;/b></code> now</strong>",
+      ),
+    );
+  });
+
+  await t.test("resumes Markdown after HTML code and hidden content", () => {
+    const doc = renderDoc("<pre>**one</pre> then **two**<script>`</script>Visible `index_url`");
+    assert.ok(
+      doc.includes("<pre>**one</pre> then <strong>two</strong>Visible <code>index_url</code>"),
+    );
+  });
+
   await t.test("renders nested formatting and keeps placeholders literal", () => {
     const doc = renderDoc(
       '<ul><li><a href="url"><b>Keep</b></a> <File-Name> and </File-Name>.</li></ul><pre>a\n  b</pre>',
