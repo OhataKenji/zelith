@@ -30,7 +30,7 @@ function treeFixture(): Target[] {
 test("package tree sorts directories and targets and counts subtree totals", () => {
   const { root: tree, byPath } = buildTree(treeFixture());
   assert.equal(tree.count, 6);
-  assert.equal(byPath.get(""), tree);
+  assert.equal(byPath.has(""), false);
   assert.deepEqual(
     tree.dirs.map((d) => d.path),
     ["app", "zeta"],

@@ -617,7 +617,7 @@ test("PackageView lists direct package targets and hides actions for grouping fo
   }
 
   // The view renders the same projection AppView builds from a tree node.
-  function output(targets: readonly Target[], pkg = ""): string {
+  function output(targets: readonly Target[], pkg: string): string {
     const node = buildTree(targets).byPath.get(pkg);
     assert.ok(node, `no package node for //${pkg}`);
     return render(PackageView, {
@@ -639,15 +639,9 @@ test("PackageView lists direct package targets and hides actions for grouping fo
     indexedTarget("//:root"),
   ];
 
-  await t.test("the root lists only its direct targets", () => {
-    const html = output(MIXED);
-    assert.match(html, /<h1[^>]*>\/\/:all<\/h1>/);
-    assert.match(html, />\s*1 discovered target\s*</);
-    assert.ok(html.includes(">:root</button>"));
-    assert.doesNotMatch(html, />:all_tests</);
-    assert.doesNotMatch(html, />:deep</);
-    assert.doesNotMatch(html, /sub-switch/);
-    assert.doesNotMatch(html, /aria-pressed/);
+  await t.test("a library package offers Build", () => {
+    const html = output(MIXED, "app/lib");
+    assert.ok(html.includes(">:deep</button>"));
     assert.match(html, />Build<\/button>/);
   });
 
