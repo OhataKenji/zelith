@@ -7,11 +7,11 @@
 //! Corrupt bytes are an error; a `--keep_going` partial result is intact
 //! protobuf and parses normally.
 
+use crate::protocol::generated::stardoc_output::RuleInfo;
 use crate::protocol::query as proto;
 use crate::protocol::query::attribute::Discriminator as AttributeType;
 use crate::protocol::query::target::Discriminator as TargetType;
 use prost::Message;
-use std::collections::BTreeMap;
 use std::io::Read;
 
 /// One `Rule` message as decoded from the query stream.
@@ -28,7 +28,7 @@ pub struct RawRule {
     pub label_attrs: Vec<(String, String)>,
     /// `rule_output` values: declared outputs of the rule.
     pub outputs: Vec<String>,
-    pub attribute_docs: BTreeMap<String, String>,
+    pub info: RuleInfo,
 }
 
 #[derive(Debug, Default)]
@@ -97,19 +97,13 @@ fn parse_rule(rule: proto::Rule) -> Result<RawRule, String> {
     for attr in rule.attribute {
         append_labels(attr, &mut label_attrs)?;
     }
-    let info = rule.rule_class_info.unwrap_or_default();
     Ok(RawRule {
         label: rule.name,
         rule_class: rule.rule_class,
         location: rule.location.as_deref().and_then(parse_location),
         label_attrs,
         outputs: rule.rule_output,
-        attribute_docs: info
-            .attribute
-            .into_iter()
-            .filter(|attr| !attr.doc_string.trim().is_empty())
-            .map(|attr| (attr.name, attr.doc_string))
-            .collect(),
+        info: rule.rule_class_info.unwrap_or_default(),
     })
 }
 
@@ -193,11 +187,12 @@ mod tests {
 
     #[test]
     fn keeps_nonblank_attribute_docs_verbatim_on_the_selected_rule() {
-        use crate::protocol::generated::stardoc_output::{AttributeInfo, RuleInfo};
+        use crate::protocol::generated::stardoc_output::{AttributeInfo, AttributeType as DocType};
 
         let mut selected = rule("//app:chosen");
         let text = "Use <filename>.\n  Keep this line.";
         selected.rule_class_info = Some(RuleInfo {
+            doc_string: text.into(),
             attribute: [
                 ("srcs", text),
                 ("deps", "  "),
@@ -208,6 +203,11 @@ mod tests {
             .map(|(name, doc)| AttributeInfo {
                 name: name.into(),
                 doc_string: doc.into(),
+                r#type: match name {
+                    "deps" => DocType::LabelList as i32,
+                    "srcs" => 999,
+                    _ => 0,
+                },
                 ..Default::default()
             })
             .collect(),
@@ -217,6 +217,12 @@ mod tests {
         let detail =
             crate::snapshot::select_detail(query, crate::snapshot::Status::Ok, "//app:chosen")
                 .unwrap();
+        assert_eq!(detail.rule_doc.as_deref(), Some(text));
+        assert_eq!(
+            detail.attributes["deps"].r#type.as_deref(),
+            Some("label_list")
+        );
+        assert!(detail.attributes["srcs"].r#type.is_none());
         assert_eq!(detail.attributes["srcs"].doc.as_deref(), Some(text));
         assert!(detail.attributes["deps"].doc.is_none());
         assert_eq!(detail.attributes.len(), 3);

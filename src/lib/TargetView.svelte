@@ -48,7 +48,7 @@
     ontab: (tab: TargetTab) => void;
     onapply: (flags: string) => void;
   } = $props();
-  const empty = { labels: [], files: [], doc: null };
+  const empty = { labels: [], files: [], type: null, doc: null };
   const attributes: TargetDetail["attributes"] = $derived({
     srcs: empty,
     data: empty,
@@ -152,6 +152,19 @@
   </div>
 {/snippet}
 
+{#snippet help(name: string, docId: string)}
+  <button
+    type="button"
+    class="button button-ghost doc-help"
+    aria-label={`Documentation for ${name}`}
+    aria-expanded={expanded.has(docId)}
+    aria-controls={docId}
+    onclick={() => toggle(docId)}
+  >
+    <Question size={14} />
+  </button>
+{/snippet}
+
 {#snippet flagsBar()}
   {#if flagsDraft === null}
     <div class="row flag-bar">
@@ -213,7 +226,9 @@
     <div>
       <h1>{target.label}</h1>
       <div class="row wrap target-head-meta">
-        <span class="rule-class">{target.ruleClass}</span>
+        <span class="rule-class">{target.ruleClass}{#if detail.ruleDoc}
+            {@render help(target.ruleClass, "rule-doc")}
+          {/if}</span>
         {#if target.location}
           <span class="source-location" title={target.location.file}>
             {location(target.location.file, target.location.line)}
@@ -230,6 +245,9 @@
         {onrun}
         {onopenflags}
       />
+    {/if}
+    {#if detail.ruleDoc}
+      <div id="rule-doc" class="target-doc dim" hidden={!expanded.has("rule-doc")}>{detail.ruleDoc}</div>
     {/if}
   </header>
   <div class="tabs" role="tablist" aria-label="Target views">
@@ -260,17 +278,8 @@
           {@const doc = attr.doc}
           {@const docId = `attribute-doc-${name}`}
           <dt>{name}{#if doc}
-              <button
-                type="button"
-                class="button button-ghost attribute-help"
-                aria-label={`Documentation for ${name}`}
-                aria-expanded={expanded.has(docId)}
-                aria-controls={docId}
-                onclick={() => toggle(docId)}
-              >
-                <Question size={14} />
-              </button>
-            {/if}</dt>
+              {@render help(name, docId)}
+            {/if}{#if attr.type}<small>{attr.type}</small>{/if}</dt>
           <dd>
             {#if attr.labels.length}
               {@render labels(attr.labels, `${name}-labels`, target.pkg)}
@@ -281,7 +290,7 @@
               <span class="dim">None</span>
             {/if}
             {#if doc}
-              <div id={docId} class="attribute-doc dim" hidden={!expanded.has(docId)}>{doc}</div>
+              <div id={docId} class="target-doc dim" hidden={!expanded.has(docId)}>{doc}</div>
             {/if}
           </dd>
         {/each}

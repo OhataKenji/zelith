@@ -491,7 +491,8 @@ export function installPreview(): void {
       const selected = capture.targets.find((item) => item.label === label);
       if (!selected) throw new Error("Target not found");
       const attributes: TargetDetail["attributes"] = Object.create(null);
-      const row = (name: string) => (attributes[name] ??= { labels: [], files: [], doc: null });
+      const row = (name: string) =>
+        (attributes[name] ??= { labels: [], files: [], type: null, doc: null });
       for (const { attr, to } of capture.edges.filter((edge) => edge.from === label)) {
         row(attr).labels.push(to);
       }
@@ -500,12 +501,17 @@ export function installPreview(): void {
         if (role === "out") outputs.push(path);
         else row(role).files.push(path);
       }
+      let ruleDoc = null;
       if (selected.ruleClass === "py_library") {
+        ruleDoc = "Groups Python sources and dependencies for use by other Python targets.";
+        ["srcs", "data", "deps"].forEach((name) => {
+          row(name).type = "label_list";
+        });
         row("srcs").doc = "Python source files that make up this library.";
         row("data").doc = "Files available to the library at runtime.";
         row("deps").doc = "Libraries imported by these Python sources.";
       }
-      return { target: structuredClone(selected), attributes, outputs, status: "ok" };
+      return { target: structuredClone(selected), ruleDoc, attributes, outputs, status: "ok" };
     },
     read_target: (payload) => {
       wsEntry(payload?.workspace);

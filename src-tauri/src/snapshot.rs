@@ -5,6 +5,7 @@
 
 use crate::label;
 use crate::label::LabelParts;
+use crate::protocol::generated::stardoc_output::AttributeType;
 use crate::query_proto::ParsedQuery;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -33,6 +34,7 @@ pub struct Target {
 pub struct Attribute {
     pub labels: BTreeSet<String>,
     pub files: BTreeSet<String>,
+    pub r#type: Option<String>,
     pub doc: Option<String>,
 }
 
@@ -64,6 +66,7 @@ pub struct TargetIndex {
 #[serde(rename_all = "camelCase")]
 pub struct TargetDetail {
     pub target: Target,
+    pub rule_doc: Option<String>,
     pub attributes: BTreeMap<String, Attribute>,
     pub outputs: BTreeSet<String>,
     pub status: Status,
@@ -117,7 +120,7 @@ pub fn build_index(mut targets: Vec<Target>, status: Status) -> TargetIndex {
 #[tracing::instrument(target = "zelith::operations", name = "snapshot.build", skip_all)]
 #[must_use]
 pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<TargetDetail> {
-    let mut rule = query
+    let rule = query
         .rules
         .into_iter()
         .find(|rule| label::normalize(&rule.label) == label)?;
@@ -142,10 +145,17 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
     for name in ["srcs", "data", "deps"] {
         attributes.entry(name.into()).or_default();
     }
-    for (name, row) in &mut attributes {
-        row.doc = rule.attribute_docs.remove(name);
+    let nonblank = |doc: String| (!doc.trim().is_empty()).then_some(doc);
+    for attr in rule.info.attribute {
+        if let Some(row) = attributes.get_mut(&attr.name) {
+            let kind = attr.r#type();
+            row.r#type =
+                (kind != AttributeType::Unknown).then(|| kind.as_str_name().to_ascii_lowercase());
+            row.doc = nonblank(attr.doc_string);
+        }
     }
     Some(TargetDetail {
+        rule_doc: nonblank(rule.info.doc_string),
         target: Target {
             label: label.into(),
             pkg: package,

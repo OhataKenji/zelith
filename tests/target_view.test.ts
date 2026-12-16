@@ -32,6 +32,7 @@ const INDEX: TargetIndex = {
 };
 const DETAIL: TargetDetail = {
   target: PARSER,
+  ruleDoc: null,
   attributes: {},
   outputs: [],
   status: "ok",
@@ -168,16 +169,25 @@ test("TargetView renders target details", async (t) => {
     const html = view({
       detail: {
         ...DETAIL,
+        ruleDoc: "Compiles <Java>.",
         attributes: {
           srcs: {
+            type: "label_list",
             labels: [],
             files: ["app/lib/Parser.java"],
             doc: "Use <filename>.\n  Keep indentation.",
           },
-          data: { labels: [], files: [], doc: "Runtime files." },
+          deps: { labels: [], files: [], type: "label_list", doc: null },
+          data: { labels: [], files: [], type: null, doc: "Runtime files." },
         },
       },
     });
+    assert.match(
+      html,
+      /aria-label="Documentation for java_library" aria-expanded="false" aria-controls="rule-doc"/,
+    );
+    assert.match(html, /id="rule-doc"[^>]* hidden="">Compiles &lt;Java>\.<\/div>/);
+    assert.match(html, /<dt>deps<small>label_list<\/small><\/dt>/);
     assert.match(
       html,
       /<dt>srcs\s*<button [^>]*aria-label="Documentation for srcs" aria-expanded="false" aria-controls="attribute-doc-srcs"/,
@@ -188,7 +198,7 @@ test("TargetView renders target details", async (t) => {
     );
     assert.match(html, /id="attribute-doc-data"[^>]* hidden="">Runtime files\.<\/div>/);
     assert.doesNotMatch(html, /Documentation for (deps|outs)/);
-    assert.doesNotMatch(view(), /attribute-doc/);
+    assert.doesNotMatch(view(), /target-doc|doc-help/);
   });
 
   await t.test("the shared flags bar shows Default or the applied flags", () => {
@@ -400,9 +410,10 @@ test("TargetView renders target details", async (t) => {
     const MANY: TargetDetail = {
       ...DETAIL,
       attributes: {
-        attrdeps: { labels: deps.map((dep) => dep.label), files: [], doc: null },
+        attrdeps: { labels: deps.map((dep) => dep.label), files: [], type: null, doc: null },
         srcs: {
           labels: [],
+          type: null,
           doc: null,
           files: Array.from(
             { length: 18 },
