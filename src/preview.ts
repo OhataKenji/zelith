@@ -491,8 +491,15 @@ export function installPreview(): void {
       const selected = capture.targets.find((item) => item.label === label);
       if (!selected) throw new Error("Target not found");
       const attributes: TargetDetail["attributes"] = Object.create(null);
+      const types = new Map([
+        ["srcs", "label_list"],
+        ["data", "label_list"],
+        ["deps", "label_list"],
+        ["malloc", "label"],
+        ["link_extra_lib", "label"],
+      ]);
       const row = (name: string) =>
-        (attributes[name] ??= { labels: [], files: [], type: null, doc: null });
+        (attributes[name] ??= { labels: [], files: [], type: types.get(name) ?? null, doc: null });
       for (const { attr, to } of capture.edges.filter((edge) => edge.from === label)) {
         row(attr).labels.push(to);
       }
@@ -504,9 +511,6 @@ export function installPreview(): void {
       let ruleDoc = null;
       if (selected.ruleClass === "py_library") {
         ruleDoc = "Groups Python sources and dependencies for use by other Python targets.";
-        ["srcs", "data", "deps"].forEach((name) => {
-          row(name).type = "label_list";
-        });
         row("srcs").doc = "Python source files that make up this library.";
         row("data").doc = "Files available to the library at runtime.";
         row("deps").doc = "Libraries imported by these Python sources.";

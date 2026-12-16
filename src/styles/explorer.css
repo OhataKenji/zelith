@@ -137,9 +137,9 @@
   border-bottom: 0;
 }
 
-.relations dt small {
+.target-doc code {
   display: block;
-  font-size: 11px;
+  font-family: var(--mono);
 }
 
 .target-head > .target-doc {

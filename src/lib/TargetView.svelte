@@ -275,11 +275,11 @@
       <h2 class="caption attributes-head">Attributes</h2>
       <dl class="properties mono card relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
-          {@const doc = attr.doc}
+          {@const hasHelp = attr.type || attr.doc}
           {@const docId = `attribute-doc-${name}`}
-          <dt>{name}{#if doc}
+          <dt>{name}{#if hasHelp}
               {@render help(name, docId)}
-            {/if}{#if attr.type}<small>{attr.type}</small>{/if}</dt>
+            {/if}</dt>
           <dd>
             {#if attr.labels.length}
               {@render labels(attr.labels, `${name}-labels`, target.pkg)}
@@ -289,8 +289,10 @@
             {:else if !attr.labels.length}
               <span class="dim">None</span>
             {/if}
-            {#if doc}
-              <div id={docId} class="target-doc dim" hidden={!expanded.has(docId)}>{doc}</div>
+            {#if hasHelp}
+              <div id={docId} class="target-doc dim" hidden={!expanded.has(docId)}>
+                {#if attr.type}<code>Type: {attr.type}</code>{/if}{attr.doc ?? ""}
+              </div>
             {/if}
           </dd>
         {/each}
