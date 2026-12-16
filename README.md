@@ -46,10 +46,6 @@ Choose a package from [GitHub Releases](https://github.com/OhataKenji/zelith/rel
 - macOS (Apple Silicon): DMG
 - Linux (x86_64 or ARM64): AppImage or `.deb`
 
-#### Option 3: Build from source
-
-Follow the [Development guide](docs/development.md#getting-started).
-
 ### Step 2: Open a workspace
 
 **Requires:** Bazelisk or Bazel on your `PATH`.
