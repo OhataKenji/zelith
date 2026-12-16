@@ -131,27 +131,8 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
                 && actual.starts_with("@@") != label.starts_with("@@")
                 && label::split(&actual) == label::split(label))
     })?;
-    let sources: HashSet<String> = query
-        .source_files
-        .iter()
-        .map(|source| label::normalize(source))
-        .collect();
     let LabelParts { package, name } = label::split(label);
-    let mut attributes = BTreeMap::<String, Attribute>::new();
-    for (attr, raw) in rule.label_attrs {
-        let Some(to) = dep_label(&attr, &raw) else {
-            continue;
-        };
-        let row = attributes.entry(attr).or_default();
-        if sources.contains(&to) {
-            row.files.insert(source_path(to));
-        } else {
-            row.labels.insert(to);
-        }
-    }
-    for name in ["srcs", "data", "deps"] {
-        attributes.entry(name.into()).or_default();
-    }
+    let mut attributes = group_attributes(rule.label_attrs, &query.source_files);
     let nonblank = |doc: String| (!doc.trim().is_empty()).then_some(doc);
     for attr in rule.info.attribute {
         if let Some(row) = attributes.get_mut(&attr.name) {
@@ -180,6 +161,32 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
             .collect(),
         status,
     })
+}
+
+fn group_attributes(
+    label_attrs: Vec<(String, String)>,
+    source_files: &[String],
+) -> BTreeMap<String, Attribute> {
+    let sources: HashSet<String> = source_files
+        .iter()
+        .map(|source| label::normalize(source))
+        .collect();
+    let mut attributes = BTreeMap::<String, Attribute>::new();
+    for (attr, raw) in label_attrs {
+        let Some(to) = dep_label(&attr, &raw) else {
+            continue;
+        };
+        let row = attributes.entry(attr).or_default();
+        if sources.contains(&to) {
+            row.files.insert(source_path(to));
+        } else {
+            row.labels.insert(to);
+        }
+    }
+    for name in ["srcs", "data", "deps"] {
+        attributes.entry(name.into()).or_default();
+    }
+    attributes
 }
 
 // External files have no workspace-relative path. Keep their repository visible.
