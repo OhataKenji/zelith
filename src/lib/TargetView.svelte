@@ -235,7 +235,7 @@
         {#if target.location}
           {@const file = absolutePath(target.location.file)}
           <CopyButton
-            class="source-location"
+            class="plain source-location"
             text={file}
             label={`Copy absolute path ${file}`}
             caption={`${displayPath(file, root)}:${target.location.line}`}
