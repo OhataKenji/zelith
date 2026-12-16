@@ -1,51 +1,61 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import { CaretDown, CaretUp, Question } from "phosphor-svelte";
+  import { CaretDown, CaretUp, Question, TreeStructure, SlidersHorizontal, ArrowRight } from "phosphor-svelte";
   import type {
     BazelCommand,
+    InvocationRecord,
+    TargetActions,
     TargetDetail,
-    TargetIndex,
-    TargetPhaseData,
-    TargetTab,
+    Target,
+    BuildPlan,
   } from "./types";
-  import {
-    displayLabel,
-    displayPath,
-    isTestRule,
-    shortOutputPath,
-  } from "./model";
+  import { displayLabel, displayPath, isTestRule } from "./model";
+  import type { ActionLookup } from "./query";
   import { tabKeydown } from "./tabs";
+  import BuildFlow from "./BuildFlow.svelte";
+  import RunHistory from "./RunHistory.svelte";
   import ActionPair from "./ActionPair.svelte";
-  import ActionsSection from "./TargetActions.svelte";
+  import Notice from "./Notice.svelte";
   import CopyButton from "./CopyButton.svelte";
 
   let {
-    index,
+    targets,
     detail,
-    phaseData,
-    phaseError,
-    tab,
+    plan,
+    planError,
+    loading,
     flags,
     wsRoot,
     canRun = true,
     onselect,
+    onsource,
+    initialFile,
+    ontrace,
+    onfind,
+    runs,
+    onhistory,
     onrun,
     onopenflags,
-    ontab,
     onapply,
   }: {
-    index: TargetIndex;
+    targets: Map<string, Target>;
     detail: TargetDetail;
-    phaseData: TargetPhaseData | null;
-    phaseError: string | null;
-    tab: TargetTab;
+    plan: BuildPlan | null;
+    planError: string | null;
+    loading: boolean;
     flags: string;
     wsRoot: string;
     canRun?: boolean;
     onselect: (label: string) => void;
+    onsource: (path: string) => void;
+    initialFile?: string;
+    ontrace: (path: string) => void;
+    onfind: (lookup: ActionLookup) => Promise<TargetActions>;
+    runs: Map<string, InvocationRecord[]>;
+    onhistory: (id: string) => void;
     onrun?: (cmd: BazelCommand, pattern: string) => void;
     onopenflags?: (cmd: BazelCommand, pattern: string) => void;
-    ontab: (tab: TargetTab) => void;
     onapply: (flags: string) => void;
   } = $props();
   const empty = { labels: [], files: [], doc: null };
@@ -55,27 +65,17 @@
     deps: empty,
     ...detail.attributes,
   });
-  const configured = $derived(
-    phaseData && "configured" in phaseData ? phaseData.configured : null,
-  );
-  const actions = $derived(
-    phaseData && "actions" in phaseData ? phaseData.actions : null,
-  );
-  const customFlags = $derived(flags.trim() !== "");
   const tabs = [
-    { id: "definition" as const, label: "Definition" },
-    { id: "configured" as const, label: "Configured" },
-    { id: "actions" as const, label: "Actions" },
+    { id: "plan", label: "Build plan" },
+    { id: "definition", label: "Definition" },
   ];
+  let tab = $state("plan");
   const target = $derived(detail.target);
   const primary = $derived.by((): { cmd: BazelCommand; label: string } => {
     if (isTestRule(target.ruleClass)) return { cmd: "test", label: "Test" };
     if (target.ruleClass.endsWith("_binary")) return { cmd: "run", label: "Run" };
     return { cmd: "build", label: "Build" };
   });
-  const targets = $derived(
-    new Map(index.targets.map((target) => [target.label, target])),
-  );
   const expanded = new SvelteSet<string>();
   function toggle(id: string) {
     if (expanded.has(id)) expanded.delete(id);
@@ -134,9 +134,13 @@
 {#snippet files(values: string[], group: string, pkg: string)}
   <div class="chips">
     {#each expanded.has(group) ? values : values.slice(0, 16) as path (path)}
-      <span class="chip" title={path}
-        >{displayPath(path, pkg)}</span
-      >
+      {#if group === "outs"}
+        <span class="chip" title={path}>{displayPath(path, pkg)}</span>
+      {:else}
+        <button class="chip" title={"Trace " + path + " in action graph"} onclick={() => {tab = "plan"; ontrace(path);}}>
+          {displayPath(path, pkg)} <TreeStructure size={13} />
+        </button>
+      {/if}
     {/each}
     {#if values.length > 16}
       <button
@@ -152,36 +156,40 @@
   </div>
 {/snippet}
 
-{#snippet flagsBar()}
+{#snippet flagsBar(deps?: Snippet)}
   {#if flagsDraft === null}
-    <div class="row flag-bar">
-      <span class="truncate mono">
-        <span class="dim">Config:</span>
-        {#if customFlags}
-          <span class="flag-flags" title={flags}>{flags}</span>
+    <div class="row wrap plan-row">
+      <h2 class="caption">Configuration</h2>
+      <button class="plain row edit-flags" title="Edit build flags" onclick={() => flagsDraft = flags}>
+        {#if flags}
+          <span class="mono truncate">{flags}</span>
+          <ArrowRight size={13}/>
+        {/if}
+        {#if plan}
+          <span class="mono truncate resolved">{plan.configuration?.mnemonic ?? "No configuration"}</span>
+        {:else if !planError}
+          <span role="status">Resolving configuration…</span>
         {:else}
-          <span class="dim">Default</span>
+          <span>Build flags</span>
         {/if}
-      </span>
-      <span class="row dense no-shrink">
-        <button
-          type="button"
-          class="button button-ghost flag-button"
-          onclick={() => (flagsDraft = flags)}
-          > {customFlags ? "Edit" : "+ Flags"}</button
-        >
-        {#if customFlags}
-          <button
-            type="button"
-            class="button button-ghost flag-button"
-            aria-label="Reset flags"
-            title="Reset to Default"
-            onclick={() => onapply("")}>✕</button
-          >
-        {/if}
-      </span>
+        <SlidersHorizontal size={14}/>
+      </button>
+      {@render deps?.()}
     </div>
   {:else}
+    <div class="row wrap plan-row">
+      <h2 class="caption">Configuration</h2>
+      {#if plan?.configuration}
+        <span class="mono resolved">{plan.configuration.mnemonic}</span>
+        <span class="row mono dense" title={plan.configuration.checksum}>
+          {plan.configuration.checksum.slice(0, 10)}
+          <CopyButton text={plan.configuration.checksum} label="Copy configuration hash" />
+        </span>
+      {/if}
+      {#if flags}
+        <button class="plain table-link push" onclick={() => { flagsDraft = null; onapply(""); }}>Reset flags</button>
+      {/if}
+    </div>
     <form class="row wrap flag-bar flag-bar-edit" onsubmit={applyFlags}>
       <input
         class="input mono"
@@ -209,171 +217,96 @@
   {/if}
 {/snippet}
 
-  <header class="row wrap target-head">
-    <div>
-      <h1>{target.label}</h1>
-      <div class="row wrap target-head-meta">
-        <span class="rule-class">{target.ruleClass}</span>
-        {#if target.location}
-          <span class="source-location" title={target.location.file}>
-            {location(target.location.file, target.location.line)}
-          </span>
-        {/if}
-      </div>
-    </div>
-    {#if onrun && onopenflags}
-      <ActionPair
-        primaryCmd={primary.cmd}
-        primaryLabel={primary.label}
-        target={target.label}
-        disabled={!canRun}
-        {onrun}
-        {onopenflags}
-      />
-    {/if}
-  </header>
-  <div class="tabs" role="tablist" aria-label="Target views">
-    {#each tabs as t}
-      <button
-        type="button"
-        role="tab"
-        id="target-tab-{t.id}"
-        aria-selected={tab === t.id}
-        aria-controls={tab === t.id ? `target-panel-${t.id}` : undefined}
-        tabindex={tab === t.id ? 0 : -1}
-        onclick={() => ontab(t.id)}
-        onkeydown={tabKeydown}>{t.label}{#if t.id === "actions" && actions}<span
-            class="dim"
-            > ({actions.actions.length}{actions.truncated ? "+" : ""})</span
-          >{/if}{#if customFlags && t.id !== "definition"}<span
-            class="tab-flag"
-            aria-hidden="true">•</span
-          >{/if}</button
-      >
-    {/each}
-  </div>
-  <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
-    {#if tab === "definition"}
-      <h2 class="caption attributes-head">Attributes</h2>
-      <dl class="properties mono card relations">
-        {#each Object.entries(attributes) as [name, attr] (name)}
-          {@const doc = attr.doc}
-          {@const docId = `attribute-doc-${name}`}
-          <dt>{name}{#if doc}
-              <button
-                type="button"
-                class="button button-ghost attribute-help"
-                aria-label={`Documentation for ${name}`}
-                aria-expanded={expanded.has(docId)}
-                aria-controls={docId}
-                onclick={() => toggle(docId)}
-              >
-                <Question size={14} />
-              </button>
-            {/if}</dt>
-          <dd>
-            {#if attr.labels.length}
-              {@render labels(attr.labels, `${name}-labels`, target.pkg)}
-            {/if}
-            {#if attr.files.length}
-              {@render files(attr.files, `${name}-files`, target.pkg)}
-            {:else if !attr.labels.length}
-              <span class="dim">None</span>
-            {/if}
-            {#if doc}
-              <div id={docId} class="attribute-doc dim" hidden={!expanded.has(docId)}>{doc}</div>
-            {/if}
-          </dd>
-        {/each}
-        <dt>outs</dt>
-        <dd>
-          {@render files(detail.outputs, "outs", target.pkg)}
-        </dd>
-      </dl>
-    {:else}
-      {@render flagsBar()}
-      {#if tab === "configured"}
-        {#if phaseError}
-          <p class="dim">Could not load configuration: {phaseError}</p>
-        {:else if configured === null}
-          <p class="dim">Loading configuration…</p>
-        {:else}
-          <section class="configured-section">
-            <h2 class="eyebrow">Config</h2>
-            {#if configured.configuration}
-              <div class="row wrap mono configured-config">
-                <CopyButton
-                  text={configured.configuration.checksum}
-                  label={`Copy configuration hash ${configured.configuration.checksum}`}
-                />
-                <span>{configured.configuration.mnemonic}</span>
-                <span class="dim">·</span>
-                <span title={configured.configuration.checksum}
-                  >{configured.configuration.checksum.slice(0, 12)}</span
-                >
-              </div>
-            {:else}
-              <p class="dim">No configuration</p>
-            {/if}
-          </section>
-          <section class="configured-section">
-            <h2 class="eyebrow">
-              Resolved Outputs ({configured.outputs.paths.length}{configured.outputs.truncated
-                ? "+"
-                : ""})
-            </h2>
-            {#if configured.outputs.paths.length === 0}
-              <p class="dim">None</p>
-            {:else}
-              <div class="stack dense">
-                {#each configured.outputs.paths as path}
-                  <div class="row text-xs">
-                    <CopyButton text={path} label={`Copy output path ${path}`} />
-                    <span class="truncate dim mono" title={path}
-                      >{shortOutputPath(path)}</span
-                    >
-                  </div>
-                {/each}
-              </div>
-            {/if}
-          </section>
-          <section class="configured-section">
-            <h2 class="eyebrow">
-              Direct deps &amp; transitions ({configured.deps.length}{configured.depsTruncated
-                ? "+"
-                : ""})
-            </h2>
-            {#if configured.deps.length === 0}
-              <p class="dim">None</p>
-            {:else}
-              <div class="stack dense">
-                {#each configured.deps as dep}
-                  <div class="row text-xs">
-                    {#if targets.has(dep.label)}
-                      <button
-                        type="button"
-                        class="plain link truncate"
-                        title={dep.label}
-                        onclick={() => onselect(dep.label)}>{dep.label}</button
-                      >
-                    {:else}
-                      <span class="truncate dim mono" title={dep.label}
-                        >{dep.label}</span
-                      >
-                    {/if}
-                    {#if dep.transition}
-                      <span class="truncate badge dep-transition" title={dep.transition}
-                        >{dep.transition}</span
-                      >
-                    {/if}
-                  </div>
-                {/each}
-              </div>
-            {/if}
-          </section>
-        {/if}
-      {:else}
-        <ActionsSection actions={actions} error={phaseError} showHeading={false} />
+<header class="row wrap target-head">
+  <div>
+    <h1>{target.label}</h1>
+    <div class="row wrap target-head-meta">
+      <span class="rule-class">{target.ruleClass}</span>
+      {#if target.location}
+        <button class="plain source-location" title={target.location.file}
+          onclick={() => tab = "definition"}>
+          {location(target.location.file, target.location.line)}
+        </button>
       {/if}
-    {/if}
+    </div>
   </div>
+  {#if onrun && onopenflags}
+    <ActionPair
+      primaryCmd={primary.cmd}
+      primaryLabel={primary.label}
+      target={target.label}
+      disabled={!canRun}
+      {onrun}
+      {onopenflags}
+    />
+  {/if}
+</header>
+<div class="tabs" role="tablist" aria-label="Target views">
+  {#each tabs as { id, label }}
+    <button role="tab" id="target-tab-{id}" aria-selected={tab === id}
+      aria-controls="target-panel-{id}" tabindex={tab === id ? 0 : -1}
+      onclick={() => tab = id} onkeydown={tabKeydown}>{label}</button>
+  {/each}
+</div>
+<div id="target-panel-definition" role="tabpanel" aria-labelledby="target-tab-definition"
+  hidden={tab !== "definition"}>
+  {#each ["build", "test", "run"] as cmd}
+    {@const history = runs?.get(cmd + " " + target.label)}
+    {#if history}
+      <div class="row wrap attributes-head">
+        <h2 class="caption">Recent local {cmd} commands</h2>
+        <RunHistory runs={history} onopen={onhistory} />
+      </div>
+    {/if}
+  {/each}
+  <h2 class="caption attributes-head">Attributes</h2>
+  <dl class="properties mono card relations">
+    {#each Object.entries(attributes) as [name, attr] (name)}
+      {@const doc = attr.doc}
+      {@const docId = `attribute-doc-${name}`}
+      <dt>{name}{#if doc}
+          <button
+            type="button"
+            class="button button-ghost attribute-help"
+            aria-label={`Documentation for ${name}`}
+            aria-expanded={expanded.has(docId)}
+            aria-controls={docId}
+            onclick={() => toggle(docId)}
+          >
+            <Question size={14} />
+          </button>
+        {/if}</dt>
+      <dd>
+        {#if attr.labels.length}
+          {@render labels(attr.labels, `${name}-labels`, target.pkg)}
+        {/if}
+        {#if attr.files.length}
+          {@render files(attr.files, `${name}-files`, target.pkg)}
+        {:else if !attr.labels.length}
+          <span class="dim">None</span>
+        {/if}
+        {#if doc}
+          <div id={docId} class="attribute-doc dim" hidden={!expanded.has(docId)}>{doc}</div>
+        {/if}
+      </dd>
+    {/each}
+    <dt>outs</dt>
+    <dd>
+      {@render files(detail.outputs, "outs", target.pkg)}
+    </dd>
+  </dl>
+</div>
+<div id="target-panel-plan" role="tabpanel" aria-labelledby="target-tab-plan" hidden={tab !== "plan"}>
+  {#if !plan || planError}{@render flagsBar()}{/if}
+  {#if planError}
+    <Notice tone="error" onaction={() => onapply(flags)}>{planError}</Notice>
+  {:else if plan}
+    {#each plan.warnings as warning}
+      <Notice tone="warning" onaction={() => onapply(flags)}>{warning}</Notice>
+    {/each}
+    {#key initialFile}
+      <BuildFlow {flagsBar} {plan} {loading} {detail} {initialFile} {onfind} {onsource}
+        {onselect} {targets} />
+    {/key}
+  {/if}
+</div>

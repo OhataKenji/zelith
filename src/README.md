@@ -34,19 +34,38 @@ keep their state in their views.
   to child folders and show their subtree counts.
   Run, Query, and the command palette share the target search index derived
   once per snapshot.
-- Target reads have two lifetimes: static detail once per selection, then one
-  phase reader for the active target detail tab (configured or actions) under the
-  workspace's applied build flags; Definition issues no phase read. The UI
-  stages the Configured tab's three `read_target` steps — configuration,
-  transitions, outputs — each a `config(label, target)` cquery scoped to the
-  selected target's own configuration, so a tab, flag, or
-  selection change can stop between them; each step is one Bazel process and
-  `--noblock_for_lock` applies per process, never across them. Applied
-  flags persist verbatim; `read_target` rejects malformed or reserved
-  flags before spawning Bazel and the diagnostic surfaces as the phase
-  error. Tab and flag changes replace the phase reader, so
-  stale replies cannot land. Other workspaces do not wait. History notifications
-  coalesce into one follow-up.
+- Each target selection reads its static definition once, then stages
+  configuration, transitions, artifacts and actions using the same build flags.
+  Changes to flags invalidate the plan. Leaving Targets stops the next step.
+  Each `read_target` call runs one Bazel process with its own lock.
+- Definition and Build plan share the same target selection. Switching tabs
+  keeps the graph mounted. The initial graph starts at default outputs and
+  joins actions by full execution path. Missing default producers trigger
+  at most one extra lookup, including outputs forwarded by filegroups.
+- Clicking a node opens its details without a lookup.
+  Expanding a generated file reveals only its own producer. Hover and
+  keyboard focus trace its branch. A minus sign collapses that branch.
+  Rebuilding from the remaining visible anchors drops unreachable children.
+- Expanding an action adds its producers and known consumers. It can
+  request one batch of up to 24 missing workspace inputs at dependency depth
+  four. Further batches require another click. The view retains at most 100
+  extra actions. The graph draws up to 16 nodes initially and 48 after
+  expansion. Width only affects layout. Inputs & uses filters the loaded
+  connections, including those outside the drawing.
+- Direct dependency selections restrict aquery to that label at depth one.
+  Typing filters the loaded plan. Pressing Enter follows up to three batches
+  of 24 exact input paths at dependency depth four.
+- History expands named file sets for the selected BEP output group using
+  the matching target result index. Tracing a reported file opens the current plan.
+- Use `?preview&view=build` or `?preview&view=runfiles` for the browser examples.
+  Search for `rates.proto` and press Enter to compare the C++ and Python targets.
+  Preview runfiles come from captured middleman inputs, which can be partial.
+- Impact loads Git status and the scoped Bazel graph on first visit or Rescan.
+  The session waits for pending discovery and drops the graph on workspace or
+  scope changes. The view keeps file selection, graph focus, and command filters
+  across page visits. File selection only traverses the in-memory graph.
+  Use `?preview&view=impact` on the dev server for two sample edits against
+  the Parcel Desk capture.
 - Saved detail follows the selected saved invocation ID, not the history list
   or log status. A publication for that ID invalidates the
   detail; notices during a read coalesce into one follow-up. Off-page updates

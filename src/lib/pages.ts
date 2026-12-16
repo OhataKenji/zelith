@@ -6,6 +6,7 @@ export const pages = [
   { id: "query", label: "Query" },
   { id: "history", label: "History" },
   { id: "analytics", label: "Analytics" },
+  { id: "impact", label: "Impact" },
 ] as const;
 
 export type Page = (typeof pages)[number]["id"];

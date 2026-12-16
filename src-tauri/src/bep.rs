@@ -84,10 +84,56 @@ impl CacheMetrics {
     }
 }
 
+/// Only execution paths and sizes cross IPC. Never open or forward BEP
+/// file URIs, symlink destinations or inline content.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct ReportedFile {
+    pub path: String,
+    pub bytes: i64,
+}
+
+fn reported_files(files: Vec<crate::protocol::bep::File>) -> Vec<ReportedFile> {
+    files
+        .into_iter()
+        .filter(|file| !file.name.is_empty())
+        .map(|file| {
+            let mut parts = file.path_prefix;
+            parts.push(file.name);
+            ReportedFile {
+                path: parts.join("/"),
+                bytes: file.length,
+            }
+        })
+        .collect()
+}
+
+/// Keep references shared. Expanding them for every target could turn
+/// a small set of events into a quadratic display model.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct FileSet {
+    pub id: String,
+    pub files: Vec<ReportedFile>,
+    pub children: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct OutputGroup {
+    /// Index in Bep.targets, identifying the exact configuration and aspect.
+    pub target: usize,
+    pub name: String,
+    pub incomplete: bool,
+    pub files: Vec<ReportedFile>,
+    pub children: Vec<String>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bep {
     pub targets: Vec<TargetResult>,
+    #[serde(default)]
+    pub file_sets: Vec<FileSet>,
+    #[serde(default)]
+    pub output_groups: Vec<OutputGroup>,
     pub tests: Vec<TestSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<BuildOptions>,
@@ -381,9 +427,11 @@ fn merge_bounded(bep: &mut Bep, delta: Bep, size: &mut usize) {
     }
     // Push within the budget; the separator byte travels with every entry
     // after the first. `false` marks the merge truncated.
-    fn push<T: Serialize>(list: &mut Vec<T>, value: T, size: &mut usize) -> bool {
-        let fits = room(size, 0, json_size(&value) + usize::from(!list.is_empty()));
+    fn push<T: Serialize>(list: &mut Vec<T>, value: T, size: &mut usize, limit: usize) -> bool {
+        let bytes = json_size(&value) + usize::from(!list.is_empty());
+        let fits = size.saturating_add(bytes) <= limit;
         if fits {
+            *size += bytes;
             list.push(value);
         }
         fits
@@ -406,11 +454,38 @@ fn merge_bounded(bep: &mut Bep, delta: Bep, size: &mut usize) {
         }
         fits
     }
-    for value in delta.targets {
-        bep.truncated |= !push(&mut bep.targets, value, size);
+    fn merge_results(
+        bep: &mut Bep,
+        size: &mut usize,
+        targets: Vec<TargetResult>,
+        sets: Vec<FileSet>,
+        groups: Vec<OutputGroup>,
+    ) {
+        // Reserve at least half the budget for results, tests and metadata.
+        for value in sets {
+            bep.truncated |= !push(&mut bep.file_sets, value, size, DISPLAY_LIMIT / 2);
+        }
+        let target = bep.targets.len();
+        for value in targets {
+            bep.truncated |= !push(&mut bep.targets, value, size, DISPLAY_LIMIT);
+        }
+        if bep.targets.len() == target {
+            return;
+        }
+        for mut group in groups {
+            group.target = target;
+            bep.truncated |= !push(&mut bep.output_groups, group, size, DISPLAY_LIMIT / 2);
+        }
     }
+    merge_results(
+        bep,
+        size,
+        delta.targets,
+        delta.file_sets,
+        delta.output_groups,
+    );
     for value in delta.tests {
-        bep.truncated |= !push(&mut bep.tests, value, size);
+        bep.truncated |= !push(&mut bep.tests, value, size, DISPLAY_LIMIT);
     }
     bep.truncated |= !replace(&mut bep.options, delta.options, 11, size);
     bep.truncated |= !replace(
@@ -600,7 +675,23 @@ fn project(event: BuildEvent, bep: &mut Bep) {
         return;
     };
     match (id, event.payload) {
+        (Id::NamedSet(id), Some(Payload::NamedSetOfFiles(set))) => {
+            bep.file_sets.push(FileSet {
+                id: id.id,
+                files: reported_files(set.files),
+                children: set.file_sets.into_iter().map(|child| child.id).collect(),
+            });
+        }
         (Id::TargetCompleted(id), Some(Payload::Completed(result))) => {
+            for group in result.output_group {
+                bep.output_groups.push(OutputGroup {
+                    target: bep.targets.len(),
+                    name: group.name,
+                    incomplete: group.incomplete,
+                    files: reported_files(group.inline_files),
+                    children: group.file_sets.into_iter().map(|set| set.id).collect(),
+                });
+            }
             bep.targets.push(TargetResult {
                 label: id.label,
                 ok: result.success,
@@ -672,6 +763,56 @@ mod tests {
             })),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn reported_files_keep_group_identity_and_ignore_file_payloads() {
+        use crate::protocol::bep::build_event_id::NamedSetOfFilesId;
+        use crate::protocol::bep::{File, NamedSetOfFiles, file};
+
+        let id = NamedSetOfFilesId { id: "42".into() };
+        let file = File {
+            path_prefix: vec!["bazel-out".into(), "opt".into(), "bin".into()],
+            name: "app/tool".into(),
+            length: 36,
+            file: Some(file::File::Uri("file:///private/ignored".into())),
+            ..Default::default()
+        };
+        let set = BuildEvent {
+            id: Some(BuildEventId {
+                id: Some(Id::NamedSet(id.clone())),
+            }),
+            payload: Some(Payload::NamedSetOfFiles(NamedSetOfFiles {
+                files: vec![file.clone()],
+                file_sets: Vec::new(),
+            })),
+            ..Default::default()
+        };
+        let mut second = completed("//app:tool", "", "opt", true);
+        let Some(Payload::Completed(result)) = &mut second.payload else {
+            unreachable!()
+        };
+        result.output_group.push(crate::protocol::bep::OutputGroup {
+            name: "default".into(),
+            incomplete: true,
+            inline_files: vec![file],
+            file_sets: vec![id],
+        });
+        let bytes = [
+            event(completed("//app:tool", "", "dbg", true)),
+            event(second),
+            event(set),
+        ]
+        .concat();
+        let parsed = parse(&bytes[..]);
+        let group = &parsed.output_groups[0];
+        assert_eq!(group.target, 1);
+        assert!(group.incomplete);
+        assert_eq!(group.children, ["42"]);
+        assert_eq!(parsed.file_sets[0].files, group.files);
+        assert_eq!(group.files[0].path, "bazel-out/opt/bin/app/tool");
+        assert_eq!(group.files[0].bytes, 36);
+        assert!(!serde_json::to_string(&parsed).unwrap().contains("private"));
     }
 
     fn completed(label: &str, aspect: &str, configuration: &str, success: bool) -> BuildEvent {

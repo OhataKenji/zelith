@@ -1,13 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type {
-  ConfiguredTarget,
+  BuildPlan,
   Target,
   TargetAction,
   TargetDetail,
   TargetIndex,
-  TargetPhaseData,
-  TargetTab,
 } from "../src/lib/types.ts";
 import { buildTree, packageContents, splitLabel } from "../src/lib/model.ts";
 import { createSvelteHarness } from "./svelte.ts";
@@ -36,21 +34,31 @@ const DETAIL: TargetDetail = {
   outputs: [],
   status: "ok",
 };
-const CONFIGURED: ConfiguredTarget = {
+const output = "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar";
+const CONFIGURED: BuildPlan = {
   configuration: { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef0123" },
-  outputs: {
-    paths: [
-      "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
-      "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
+  transitions: {
+    deps: [
+      { label: "//app/lib:helper", attribute: "deps", transition: null },
+      { label: "//tools:protoc", attribute: "tools", transition: "exec" },
+    ],
+    depsTruncated: false,
+  },
+  artifacts: {
+    outputs: [[output, false]],
+    runfiles: [["app/data.json", true]],
+    outputCount: 1,
+    runfileCount: 1,
+    launcher: null,
+  },
+  actions: {
+    actions: [
+      makeAction({ inputs: ["app/Parser.java"] }),
+      makeAction({ output: "aux.jar", mnemonic: "SourceJar" }),
     ],
     truncated: false,
   },
-  deps: [
-    { label: "//app/lib:helper", transition: null },
-    { label: "//tools:protoc", transition: "exec" },
-    { label: "@bazel_tools//tools/cpp:toolchain", transition: null },
-  ],
-  depsTruncated: false,
+  warnings: [],
 };
 
 function makeAction(overrides: Partial<TargetAction> = {}): TargetAction {
@@ -75,10 +83,10 @@ test("TargetView renders target details", async (t) => {
   const { default: TargetView } = await load("/src/lib/TargetView.svelte");
 
   interface ViewOptions {
-    phaseData?: TargetPhaseData | null;
-    phaseError?: string | null;
-    tab?: TargetTab;
+    plan?: BuildPlan;
+    planError?: string;
     flags?: string;
+    history?: boolean;
     target?: Target;
     index?: TargetIndex;
     detail?: TargetDetail;
@@ -87,68 +95,168 @@ test("TargetView renders target details", async (t) => {
   function view(options: ViewOptions = {}): string {
     return render(TargetView, {
       props: {
-        index: options.index ?? INDEX,
+        targets: new Map((options.index ?? INDEX).targets.map((t) => [t.label, t])),
         detail: options.detail ?? { ...DETAIL, target: options.target ?? PARSER },
-        phaseData: options.phaseData ?? null,
-        phaseError: options.phaseError ?? null,
-        tab: options.tab ?? "definition",
+        plan: options.plan ?? null,
+        planError: options.planError ?? null,
+        loading: false,
         flags: options.flags ?? "",
+        runs: options.history
+          ? new Map([["build " + PARSER.label, [{ id: "last", exitCode: 0 }]]])
+          : new Map(),
         wsRoot: "/ws",
         onselect: () => {},
         onrun: () => {},
         onopenflags: () => {},
-        ontab: () => {},
         onapply: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
 
-  function actionSummaries(html: string): string[][] {
-    return Array.from(
-      html.matchAll(/<summary class="[^"]*\baction-summary\b[^"]*">([\s\S]*?)<\/summary>/g),
-      ([, summary]) =>
-        Array.from(
-          summary.matchAll(
-            /<span class="[^"]*\baction-(?:mnemonic|output)\b[^"]*"[^>]*>([\s\S]*?)<\/span>/g,
-          ),
-          ([, text]) => text.replace(/<[^>]*>/g, "").trim(),
-        ),
+  await t.test(
+    "one surface connects the configured target to its actions and default outputs",
+    () => {
+      const html = view({ plan: CONFIGURED });
+      assert.equal((html.match(/role="tab"/g) ?? []).length, 2);
+      assert.match(html, /aria-selected="true"[^>]*>Build plan</);
+      assert.match(html, /aria-selected="false"[^>]*>Definition</);
+      assert.match(html, /1 of 2 loaded actions/);
+      for (const part of [
+        "Edit build flags",
+        "k8-fastbuild",
+        "Direct deps",
+        "Action graph",
+        "Parser.java",
+        "Javac",
+        "libparser.jar",
+        "Default outputs",
+        "Runfiles",
+        "Java archive",
+        "Browse loaded actions",
+      ]) {
+        assert.ok(html.includes(part), part);
+      }
+      assert.match(html, /aria-label="libparser.jar · Default output · Show details"/);
+      assert.ok(html.indexOf("k8-fastbuild") < html.indexOf("Javac"));
+      assert.ok(html.indexOf("Parser.java") < html.indexOf("Javac"));
+      assert.ok(html.indexOf("Default outputs") < html.indexOf("Action graph"));
+      assert.ok(html.indexOf(">Javac<") < html.lastIndexOf(">libparser.jar<"));
+      assert.doesNotMatch(html, /data.json|SourceJar|Other actions/);
+    },
+  );
+
+  await t.test("the initial plan leaves history and inspection controls out of the graph", () => {
+    const html = view({ plan: CONFIGURED, history: true });
+    assert.match(html, /Recent local build commands/);
+    const plan = html.slice(html.indexOf('id="target-panel-plan"'));
+    assert.doesNotMatch(
+      plan,
+      /Recent local|Last build|Default flags|0123456789|Copy configuration hash/,
     );
-  }
+    assert.doesNotMatch(plan, /class="row wrap context|Click −|Select a file or action/);
+    assert.match(plan, /Find a file or action/);
+    assert.match(view({ plan: CONFIGURED, flags: "--config=opt" }), /--config=opt/);
+  });
 
-  await t.test("three tabs render; the tab prop selects the panel", () => {
-    const html = view();
-    for (const label of ["Definition", "Configured", "Actions"]) {
-      assert.match(html, new RegExp(`role="tab"[^>]*>${label}`));
-    }
-    assert.match(html, /id="target-tab-definition"[^>]*aria-selected="true"/);
-    assert.match(html, /id="target-tab-configured"[^>]*aria-selected="false"/);
-    assert.match(html, /id="target-tab-actions"[^>]*aria-selected="false"/);
-    assert.match(html, />Attributes</);
-    assert.doesNotMatch(html, /class="[^"]*\baction-summary\b[^"]*"/);
-    assert.doesNotMatch(html, /configured-section/);
-
-    const configured = view({ tab: "configured" });
-    assert.match(configured, /id="target-tab-configured"[^>]*aria-selected="true"/);
-    assert.match(configured, /Loading configuration…/);
-
-    const actions = view({
-      tab: "actions",
-      phaseData: { actions: { actions: [], truncated: false } },
+  await t.test("the plan omits empty dependency and runfile controls", () => {
+    const html = view({
+      plan: {
+        ...CONFIGURED,
+        transitions: { deps: [], depsTruncated: false },
+        artifacts: { ...CONFIGURED.artifacts!, runfiles: [], runfileCount: 0 },
+      },
     });
-    assert.match(actions, /id="target-tab-actions"[^>]*aria-selected="true"/);
-    assert.match(actions, />None</);
-    assert.doesNotMatch(actions, />Attributes</);
+    assert.doesNotMatch(html, /Direct deps|Runfiles/);
+    assert.match(html, /libparser.jar/);
   });
 
-  await t.test("flag indicators mark the expensive tabs only when flags apply", () => {
-    const plain = view({ tab: "configured" });
-    assert.equal((plain.match(/tab-flag/g) ?? []).length, 0);
-    const flagged = view({ tab: "configured", flags: "--config=opt" });
-    assert.equal((flagged.match(/tab-flag/g) ?? []).length, 2);
+  await t.test("missing input records are identified even when none fit in the response", () => {
+    const html = view({
+      plan: {
+        ...CONFIGURED,
+        actions: { actions: [makeAction({ inputsTruncated: true })], truncated: false },
+      },
+    });
+    assert.match(html, /Partial inputs/);
+    assert.doesNotMatch(html, /0 inputs/);
   });
 
-  await t.test("definition keeps attributes and declared outs without phase reads", () => {
+  await t.test("a broad fan-in keeps a graph with an explicit connection list", () => {
+    const deps = Array.from({ length: 99 }, (_, i) =>
+      makeAction({ output: `bazel-out/opt/${i}.o`, inputs: [`src/${i}.cc`] }),
+    );
+    const link = makeAction({ mnemonic: "CppLink", inputs: deps.map((a) => a.output) });
+    const html = view({
+      plan: { ...CONFIGURED, actions: { actions: [...deps, link], truncated: false } },
+    });
+    assert.match(html, /class="canvas/);
+    assert.match(html, /5 of 100 loaded actions/);
+    assert.match(html, /4 of 99 inputs shown/);
+    assert.match(html, /Inputs &amp; uses/);
+    assert.doesNotMatch(html, />Back<|Reset graph|class="ledger/);
+  });
+
+  await t.test("node details and branch expansion have independent buttons", () => {
+    const link = makeAction({ mnemonic: "CppLink", inputs: ["bazel-out/app/lib.a", "main.cc"] });
+    const html = view({ plan: { ...CONFIGURED, actions: { actions: [link], truncated: false } } });
+    const buttons = html.match(/<button [^>]*aria-expanded="false"[^>]*>/g) ?? [];
+    const labels = (name: string) =>
+      buttons
+        .map((tag) => tag.match(/aria-label="([^"]+)"/)?.[1])
+        .filter((label) => label?.startsWith(name + " · "))
+        .map((label) => label?.split(" · ").at(-1));
+    assert.deepEqual(labels("lib.a"), ["Show details", "Show producer"]);
+    assert.deepEqual(labels("CppLink"), ["Show details", "Show connections"]);
+    assert.deepEqual(labels("main.cc"), ["Show details"]);
+    assert.doesNotMatch(html, /aria-label="Node details"/);
+    assert.doesNotMatch(html, />Back<|Reset graph|Collapse all/);
+  });
+
+  await t.test("targets without graph roots explain why and offer the available actions", () => {
+    const artifacts = {
+      outputs: [],
+      outputCount: 0,
+      runfileCount: 0,
+      runfiles: [],
+      launcher: null,
+    };
+    const html = view({ plan: { ...CONFIGURED, artifacts } });
+    assert.match(html, /No default outputs reported/);
+    assert.match(html, />Browse loaded actions</);
+    const source = view({
+      plan: {
+        ...CONFIGURED,
+        artifacts: { ...artifacts, outputs: [["config.json", true]], outputCount: 1 },
+      },
+    });
+    assert.match(source, /Source files have no generating action/);
+  });
+
+  await t.test(
+    "configuration progress, flags, partial plans and errors stay with the target",
+    () => {
+      assert.match(view(), /Resolving configuration/);
+      assert.match(view({ flags: "--config=opt" }), /--config=opt/);
+      assert.match(view({ planError: "bad flag" }), /bad flag/);
+      const partial = view({
+        plan: {
+          ...CONFIGURED,
+          configuration: null,
+          actions: undefined,
+          warnings: ["missing actions"],
+        },
+      });
+      assert.match(partial, /No configuration/);
+      assert.match(partial, /missing actions/);
+      assert.match(partial, /libparser.jar/);
+      assert.match(
+        view({ plan: { ...CONFIGURED, actions: { actions: [], truncated: true } } }),
+        /Only part of the action graph/,
+      );
+    },
+  );
+
+  await t.test("definition retains attributes and declared outs during analysis", () => {
     const html = view();
     assert.match(html, />Attributes</);
     assert.match(html, />outs</);
@@ -191,179 +299,6 @@ test("TargetView renders target details", async (t) => {
     assert.doesNotMatch(view(), /attribute-doc/);
   });
 
-  await t.test("the shared flags bar shows Default or the applied flags", () => {
-    const plain = view({ tab: "actions" });
-    assert.match(plain, /Config:/);
-    assert.match(plain, />Default</);
-    assert.match(plain, /\+ Flags/);
-    assert.doesNotMatch(plain, /flag-warning/);
-
-    const custom = view({ tab: "actions", flags: "--config=opt --cpu=k8" });
-    assert.ok(custom.includes("--config=opt --cpu=k8"));
-    assert.match(custom, /title="--config=opt --cpu=k8"/);
-    assert.match(custom, />Edit</);
-    assert.match(custom, /aria-label="Reset flags"/);
-    // The collapsed bar never materializes the editor or its warning.
-    assert.doesNotMatch(custom, /flag-bar-edit/);
-    assert.doesNotMatch(custom, /flag-warning/);
-  });
-
-  await t.test("configured shows mnemonic, hash, outputs, and deps", () => {
-    const html = view({ tab: "configured", phaseData: { configured: CONFIGURED } });
-    assert.match(html, /k8-fastbuild/);
-    assert.ok(html.includes("0123456789ab"));
-    assert.match(html, /title="Copy configuration hash 0123456789abcdef0123"/);
-    assert.match(html, /aria-label="Copy configuration hash 0123456789abcdef0123"/);
-    assert.match(html, /Resolved Outputs \(2\)/);
-    assert.match(html, /Direct deps &amp; transitions \(3\)/);
-    // Outputs display the short path; the full path stays the title.
-    assert.ok(html.includes('title="bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"'));
-    assert.ok(html.includes(">app/lib/libparser.jar</span>"));
-    // Each output gets an icon button named by its full path.
-    assert.ok(
-      html.includes(
-        'aria-label="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"',
-      ),
-    );
-    assert.ok(
-      html.includes(
-        'aria-label="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar"',
-      ),
-    );
-    // Indexed deps navigate; external deps stay readable text.
-    assert.match(
-      html,
-      /<button[^>]*title="\/\/app\/lib:helper"[^>]*>\/\/app\/lib:helper<\/button>/,
-    );
-    assert.match(
-      html,
-      /<span[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"[^>]*>@bazel_tools\/\/tools\/cpp:toolchain<\/span>/,
-    );
-    assert.match(html, /<span[^>]* title="exec">exec<\/span>/);
-  });
-
-  await t.test("configured loading, error, and empty states", () => {
-    assert.match(view({ tab: "configured" }), /Loading configuration…/);
-    assert.match(
-      view({ tab: "configured", phaseError: "cquery failed" }),
-      /Could not load configuration: cquery failed/,
-    );
-    const empty = view({
-      tab: "configured",
-      phaseData: {
-        configured: {
-          configuration: null,
-          outputs: { paths: [], truncated: false },
-          deps: [],
-          depsTruncated: false,
-        },
-      },
-    });
-    assert.match(empty, /No configuration/);
-    assert.match(empty, /Resolved Outputs \(0\)/);
-    assert.match(empty, />None</);
-  });
-
-  await t.test("action summaries pair mnemonic with the short output path", () => {
-    const html = view({
-      tab: "actions",
-      phaseData: {
-        actions: {
-          actions: [
-            makeAction({
-              output: "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
-              mnemonic: "Javac",
-            }),
-            makeAction({
-              output: "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
-              mnemonic: "SourceJar",
-              owner: "//tools:gen",
-            }),
-          ],
-          truncated: false,
-        },
-      },
-    });
-    assert.deepEqual(actionSummaries(html), [
-      ["Javac", "app/lib/libparser.jar"],
-      ["SourceJar", "app/lib/libparser-src.jar"],
-    ]);
-    // The full path stays available as the title.
-    assert.ok(html.includes('title="bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"'));
-    // Closed rows do not materialize command details or input paths.
-    assert.equal((html.match(/<details class="action-item"/g) ?? []).length, 2);
-    assert.doesNotMatch(html, /class="[^"]*\baction-details\b[^"]*"/);
-    assert.doesNotMatch(html, /<details[^>]*\bopen\b/);
-  });
-
-  await t.test("exec badge and extra-output count survive long paths", () => {
-    const long = `bazel-out/k8-fastbuild/bin/app/lib/${"x".repeat(80)}.jar`;
-    const html = view({
-      tab: "actions",
-      phaseData: {
-        actions: {
-          actions: [
-            makeAction({
-              output: long,
-              outputs: [long, `${long}.src`, `${long}.tests`],
-              configuration: {
-                mnemonic: "Javac",
-                platformName: "@local_config_platform//:host",
-                checksum: "abc123",
-                isTool: true,
-              },
-            }),
-          ],
-          truncated: false,
-        },
-      },
-    });
-    assert.match(html, /<span class="badge action-exec" title="Tool configuration">exec<\/span>/);
-    assert.match(html, /\+2<\/span>/);
-    assert.match(html, /2 additional outputs/);
-  });
-
-  await t.test("actions loading, empty, and error states", () => {
-    assert.match(view({ tab: "actions" }), /Loading actions…/);
-    assert.match(
-      view({ tab: "actions", phaseData: { actions: { actions: [], truncated: false } } }),
-      />None</,
-    );
-    assert.match(
-      view({ tab: "actions", phaseError: "aquery failed" }),
-      /Could not load actions: aquery failed/,
-    );
-  });
-
-  await t.test(
-    "one hundred rows plus a message when truncated, none at exactly one hundred",
-    () => {
-      const rows = Array.from({ length: 100 }, (_, i) =>
-        makeAction({
-          output: `bazel-out/k8-fastbuild/bin/app/lib/out${i}`,
-          outputs: [`bazel-out/k8-fastbuild/bin/app/lib/out${i}`],
-        }),
-      );
-      const truncated = view({
-        tab: "actions",
-        phaseData: { actions: { actions: rows, truncated: true } },
-      });
-      assert.equal(actionSummaries(truncated).length, 100);
-      assert.match(truncated, /Showing first 100 actions; more actions not shown\./);
-      // The loaded count shows on the tab itself.
-      assert.ok(truncated.includes("Actions"));
-      assert.match(truncated, /\(100\+\)<\/span>/);
-
-      const exact = view({
-        tab: "actions",
-        phaseData: { actions: { actions: rows, truncated: false } },
-      });
-      assert.equal(actionSummaries(exact).length, 100);
-      assert.doesNotMatch(exact, /Showing first 100 actions/);
-      assert.match(exact, /\(100\)<\/span>/);
-    },
-  );
-
   await t.test("header shows the label, rule class, and relative source location", () => {
     const html = view({
       target: {
@@ -384,7 +319,7 @@ test("TargetView renders target details", async (t) => {
   });
 
   await t.test("attributes render without the label filter and keep Show more", () => {
-    const html = view({ phaseData: { actions: { actions: [], truncated: false } } });
+    const html = view({ plan: CONFIGURED });
     assert.ok(!html.includes("relation-filter"));
     assert.ok(!html.includes("Filter labels"));
     assert.ok(!html.includes("No matching"));
@@ -413,15 +348,13 @@ test("TargetView renders target details", async (t) => {
     };
     const manyHtml = render(TargetView, {
       props: {
-        index: { ...INDEX, targets: [...INDEX.targets, ...deps] },
+        targets: new Map([...INDEX.targets, ...deps].map((t) => [t.label, t])),
         detail: MANY,
-        phaseData: { actions: { actions: [], truncated: false } },
-        phaseError: null,
-        tab: "definition",
+        plan: null,
+        planError: null,
         flags: "",
         wsRoot: "/ws",
         onselect: () => {},
-        ontab: () => {},
         onapply: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
@@ -440,7 +373,7 @@ test("TargetView renders target details", async (t) => {
     assert.match(depsDd, /aria-expanded="false"/);
 
     const srcsDd = ddFor("srcs");
-    assert.equal((srcsDd.match(/<span class="chip"/g) ?? []).length, 16);
+    assert.equal((srcsDd.match(/<button class="chip" title="Trace /g) ?? []).length, 16);
     assert.match(srcsDd, /\+2 more/);
     assert.match(srcsDd, /aria-expanded="false"/);
 

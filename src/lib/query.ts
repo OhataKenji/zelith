@@ -980,6 +980,24 @@ function ownerScope(owner: string): string {
   return quoteWord(owner);
 }
 
+export type ActionLookup = { paths: string[] } | { dependency: string };
+export const producerBatch = 24;
+
+/** Never serialize a target's entire transitive action graph. */
+export function fileQuery(owner: string, lookup: ActionLookup): string {
+  const scope = ownerScope(owner);
+  if (scope === "//...") throw new Error("Cannot scope this lookup to the target");
+  if ("dependency" in lookup) {
+    const dep = lookup.dependency;
+    if (!dep.startsWith("//") || ownerScope(dep) === "//...") throw new Error("Invalid dependency");
+    return `filter("^(@@?)?${escapeQueryRegex(dep)}$", deps(${scope}, 1))`;
+  }
+  if (!lookup.paths.length || lookup.paths.length > producerBatch)
+    throw new Error("Invalid producer batch");
+  const paths = lookup.paths.map(escapeQueryRegex).join("|");
+  return `outputs("^(${paths})$", deps(${scope}, 4))`;
+}
+
 export function producerQuery(path: string, owner: string): string {
   return `outputs("^${escapeQueryRegex(path)}$", deps(${ownerScope(owner)}))`;
 }

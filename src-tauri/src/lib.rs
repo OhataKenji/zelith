@@ -5,6 +5,7 @@ mod bes;
 mod configured;
 mod console;
 mod detail;
+mod impact;
 mod ingest;
 mod label;
 mod modules;
@@ -204,6 +205,28 @@ fn open_workspace(
         workspace: ws.to_string_lossy().into_owned(),
         state: core.dto(),
     })
+}
+
+/// Read the working tree and one loading graph for the registered scope.
+#[tauri::command]
+async fn get_impact(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+) -> Result<impact::Impact, String> {
+    let core = core.inner().clone();
+    let scope = core
+        .state
+        .lock()
+        .expect("application state lock poisoned")
+        .workspaces
+        .get(Path::new(&workspace))
+        .ok_or("workspace is not open")?
+        .scope
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || ingest::impact(&app, &core, &workspace, scope))
+        .await
+        .map_err(|_| "impact worker failed".to_string())?
 }
 
 /// Manual refresh: run the target-list query for `workspace` under `scope`
@@ -671,6 +694,7 @@ pub fn run() {
             start_invocation,
             stop_invocation,
             run_query,
+            get_impact,
             list_invocations,
             get_analytics,
             get_invocation,

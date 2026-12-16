@@ -5,11 +5,13 @@
   import AppView from "./AppView.svelte";
   import { createSession, emptyView } from "./lib/session";
 
+  let { preview = false }: { preview?: boolean } = $props();
   const requestedPage = typeof location === "undefined"
     ? null
     : new URLSearchParams(location.search).get("view");
   const initialPage =
     requestedPage === "targets" ||
+    requestedPage === "impact" ||
     requestedPage === "analytics" ||
     requestedPage === "query" ||
     requestedPage === "modules"
@@ -27,6 +29,14 @@
     },
     initialPage,
   );
+  let openedSample = false;
+  $effect(() => {
+    if (preview && !openedSample && view.snapshot) {
+      openedSample = true;
+      if (requestedPage === "build") session.exploreBuild("//rates:rate_server");
+      if (requestedPage === "runfiles") session.exploreBuild("//dispatch:quote");
+    }
+  });
   onMount(() => {
     void session.init();
     return () => session.dispose();

@@ -1,3 +1,4 @@
+import type { Impact } from "./impact.ts";
 import { COMMANDS } from "./commands.ts";
 import {
   DEFAULT_FILTER,
@@ -11,6 +12,14 @@ import {
 } from "./invocation.ts";
 import { createModules, type Modules } from "./modules.ts";
 import type { Page } from "./pages.ts";
+import {
+  DEFAULT_FLAGS,
+  fileQuery,
+  type ActionLookup,
+  producerBatch,
+  queryInputs,
+  type QueryOutput,
+} from "./query.ts";
 import { targetError } from "./target.ts";
 import type {
   AppState,
@@ -22,17 +31,16 @@ import type {
   OpenWorkspaceResult,
   OwnedInvocation,
   ProcessDiagnostic,
+  BuildArtifacts,
   ConfigSummary,
-  ConfiguredTarget,
+  BuildPlan,
+  TargetTransitions,
   TargetActions,
   TargetDetail,
   TargetIndex,
   TargetLoad,
-  TargetOutputs,
-  TargetPhaseData,
   TargetReadStep,
   TargetScope,
-  TargetTab,
   WorkspaceInfo,
   WorkspaceState,
 } from "./types.ts";
@@ -59,25 +67,20 @@ interface SavedReader extends Reader<InvocationDetail> {
 
 interface TargetSelection {
   selection: ExplorerSelection;
-  /** Static detail: fetched once per selection, independent of tab/flags. */
   detail: Reader<TargetDetail>;
-  /** The active non-Definition phase's tagged result; replaced whenever its
-   * tab (re)activates or the applied flags change. */
-  phase: Reader<TargetPhaseData>;
+  plan: Reader<BuildPlan>;
 }
 
 interface Workspace {
   path: string;
   info: Reader<WorkspaceInfo>;
+  impact: Reader<Impact>;
   snapshot: TargetIndex | null;
   snapshotError: string | null;
   refresh: object | null;
   target: TargetSelection;
   targetBusy: boolean;
-  /** Inspector tab for the selected target; workspace-scoped so it survives
-   * refresh and reselection but resets on an actual workspace switch. */
-  targetTab: TargetTab;
-  /** Applied build flags for the configured/actions reads; "" is default. */
+  /** Shared by configuration, actions and commands on this target. */
   targetFlags: string;
   modules: Modules;
   /** Active sub-tab in InvocationView; workspace-scoped, resets on workspace switch. */
@@ -150,7 +153,7 @@ function targetSelection(selection: ExplorerSelection = null): TargetSelection {
   return {
     selection,
     detail: reader(),
-    phase: reader(),
+    plan: reader(),
   };
 }
 
@@ -304,6 +307,7 @@ function sessionView(state: SessionState) {
     invocation: state.page === "history" ? (selected ?? null) : null,
     core,
     state: wsEntry(core, ws?.path ?? null),
+    impact: ws?.impact.state ?? null,
     workspaceInfo: ws?.info.state.value ?? null,
     workspaceInfoLoading: ws?.info.state.phase === "loading",
     workspaceInfoError: readError(ws?.info.state),
@@ -315,10 +319,10 @@ function sessionView(state: SessionState) {
     selection: target?.selection ?? null,
     targetDetail: target?.detail.state.value ?? null,
     targetDetailError: readError(target?.detail.state),
-    targetTab: ws?.targetTab ?? "definition",
     targetFlags: ws?.targetFlags ?? "",
-    targetPhase: target?.phase.state.value ?? null,
-    targetPhaseError: readError(target?.phase.state),
+    plan: state.page === "targets" ? (target?.plan.state.value ?? null) : null,
+    readingPlan: target?.plan.state.phase === "loading",
+    planError: readError(target?.plan.state),
     modules: ws?.modules.state ?? null,
     invocationTab: ws?.invocationTab ?? "All",
     compareTargetId:
@@ -371,7 +375,9 @@ export interface Session {
   loadDetail: () => void;
   loadInvocations: () => void;
   select: (selection: ExplorerSelection) => void;
-  setTargetTab: (tab: TargetTab) => void;
+  loadImpact: () => void;
+  exploreBuild: (label: string, file?: string) => void;
+  findFileActions: (lookup: ActionLookup) => Promise<TargetActions>;
   applyTargetFlags: (flags: string) => void;
 }
 
@@ -441,47 +447,74 @@ export function createSession(
     return current() && next.phase === "ready";
   }
 
-  /** The active non-Definition phase read; a no-op on Definition or away.
-   * Configured stages its three `read_target` steps so a stale context
-   * stops between them; leaving the targets page aborts without recording
-   * an error and the next visit restarts the read. */
-  async function readPhase(
+  /** A target can forward a dependency's files or list its own final link
+   * beyond the action limit. Recover missing producers in one bounded read. */
+  async function includeOutputs(plan: BuildPlan): Promise<BuildPlan> {
+    if (!plan.actions || !plan.artifacts) return plan;
+    const missing = new Set(
+      plan.artifacts.outputs.flatMap(([path, source]) => (source ? [] : [path])),
+    );
+    const producers: TargetActions["actions"] = [];
+    function collect(actions: TargetActions["actions"]) {
+      for (const action of actions) {
+        if (!action.outputs.some((path) => missing.has(path))) continue;
+        producers.push(action);
+        action.outputs.forEach((path) => missing.delete(path));
+      }
+    }
+    collect(plan.actions.actions);
+    if (!missing.size) return plan;
+    try {
+      const result = await findFileActions({ paths: [...missing].slice(0, producerBatch) });
+      collect(result.actions);
+      // Keep existing default producers when making room for recovered ones.
+      const ordered = [...new Set([...producers, ...plan.actions.actions])];
+      const actions = ordered.slice(0, 100);
+      const truncated =
+        plan.actions.truncated ||
+        result.truncated ||
+        missing.size > 0 ||
+        actions.length < ordered.length;
+      return { ...plan, actions: { actions, truncated } };
+    } catch (error) {
+      return { ...plan, warnings: [...plan.warnings, String(error)] };
+    }
+  }
+
+  /** One configuration, one set of flags. Publish each completed read so
+   * slow actions never block inspection of the configured target. */
+  async function readPlan(
     ws: Workspace,
     target: TargetSelection,
     args: { workspace: string; label: string },
     current: () => boolean,
   ) {
-    const phase = ws.targetTab;
-    if (state.page !== "targets" || phase === "definition") return;
-    const slot = target.phase;
+    const slot = target.plan;
     if (slot.state.phase !== "empty") return;
     const active = () => current() && state.page === "targets";
     const flags = ws.targetFlags;
-    const load = <T>(step: TargetReadStep) => {
-      if (!active()) throw new Error("Target selection changed");
-      return transport.invoke<T>(COMMANDS.readTarget, { ...args, flags, step });
-    };
-    await read(
-      slot,
-      async (): Promise<TargetPhaseData> => {
-        if (phase === "actions") {
-          return { actions: await load<TargetActions>("actions") };
+    const load = <T>(step: TargetReadStep) =>
+      transport.invoke<T>(COMMANDS.readTarget, { ...args, flags, step });
+    async function assemble(): Promise<BuildPlan> {
+      const configuration = await load<ConfigSummary | null>("configuration");
+      let plan: BuildPlan = { configuration, warnings: [] };
+      for (const step of ["transitions", "artifacts", "actions"] as const) {
+        if (!active()) break;
+        slot.state = { phase: "loading", value: plan };
+        publish();
+        try {
+          const result = await load<TargetTransitions | BuildArtifacts | TargetActions>(step);
+          plan = { ...plan, [step]: result };
+        } catch (error) {
+          plan = { ...plan, warnings: [...plan.warnings, `Could not read ${step}. ${error}`] };
         }
-        const configuration = await load<ConfigSummary | null>("configuration");
-        const edges = await load<Pick<ConfiguredTarget, "deps" | "depsTruncated">>("transitions");
-        const outputs = await load<TargetOutputs>("outputs");
-        return { configured: { configuration, outputs, ...edges } };
-      },
-      active,
-    );
+      }
+      return active() ? includeOutputs(plan) : plan;
+    }
+    await read(slot, assemble, active);
   }
 
-  /**
-   * The selected target's reads: static detail once per selection, then only
-   * the active non-Definition phase while the targets page is showing. Tab
-   * and flag changes replace `ws.target`, so every awaited step re-checks
-   * that its reader is still current before scheduling another read.
-   */
+  /** Only the latest selection may schedule a subsequent read. */
   function loadTarget() {
     const ws = state.workspace;
     const target = ws?.target;
@@ -525,7 +558,7 @@ export function createSession(
         );
         if (!loaded) return;
       }
-      await readPhase(ws, target, args, current);
+      await readPlan(ws, target, args, current);
     } finally {
       ws.targetBusy = false;
       if (!disposed && state.workspace === ws && ws.target !== target) loadTarget();
@@ -603,6 +636,7 @@ export function createSession(
     // A different workspace entry or scope discards the target context; the
     // next refresh belongs to the new scope.
     ws.refresh = null;
+    ws.impact = reader();
     acceptSnapshot(ws, null);
     if (after !== null) refreshSnapshot();
   }
@@ -763,18 +797,39 @@ export function createSession(
     );
   }
 
+  function loadImpact() {
+    const ws = state.workspace;
+    if (!ws || !discoveryReady(state.core) || ws.impact.state.phase === "loading") return;
+    const slot = reader<Impact>();
+    ws.impact = slot;
+    const current = () => !disposed && state.workspace === ws && ws.impact === slot;
+    const pending = discovery.get(ws.path);
+    trackDiscovery(
+      ws.path,
+      read(
+        slot,
+        async () => {
+          await pending;
+          if (!current()) throw new Error("Workspace changed");
+          return transport.invoke<Impact>(COMMANDS.getImpact, { workspace: ws.path });
+        },
+        current,
+      ),
+    );
+  }
+
   function selectWorkspace(path: string) {
     if (disposed || state.workspace?.path === path) return;
     state.workspace?.modules.dispose();
     state.workspace = {
       path,
       info: reader(),
+      impact: reader(),
       snapshot: null,
       snapshotError: null,
       refresh: null,
       target: targetSelection(),
       targetBusy: false,
-      targetTab: "definition",
       targetFlags: "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       invocationTab: "All",
@@ -894,36 +949,18 @@ export function createSession(
       if (page === "history") ensureSaved();
     }
     if (page === "workspace") maybeLoadWorkspaceInfo();
-    // Returning to Targets kicks any phase read deferred while away.
+    // Returning to Targets resumes any plan read deferred while away.
     if (page === "targets") loadTarget();
   }
 
-  /** Replaces the phase reader; loadTarget reloads only the active one. */
-  function reloadTargetPhase(ws: Workspace) {
-    ws.target = { ...ws.target, phase: reader() };
-    publish();
-    loadTarget();
-  }
-
-  /** Switches the inspector tab; phase readers restart, detail is kept. */
-  function setTargetTab(tab: TargetTab) {
-    if (disposed) return;
-    const ws = state.workspace;
-    if (!ws || ws.targetTab === tab) return;
-    state.startFeedback = null;
-    ws.targetTab = tab;
-    reloadTargetPhase(ws);
-  }
-
-  /** Applies build flags; the active non-Definition phase reloads, even
-   * for unchanged flags. Definition keeps its static read. Malformed or
-   * reserved flags are rejected by the backend before any Bazel process
-   * spawns and surface as the phase error. */
+  /** Reapply even unchanged flags to retry a failed read. */
   function applyTargetFlags(flags: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
     ws.targetFlags = flags;
-    reloadTargetPhase(ws);
+    ws.target = { ...ws.target, plan: reader() };
+    publish();
+    loadTarget();
   }
 
   function select(selection: ExplorerSelection) {
@@ -950,6 +987,46 @@ export function createSession(
     }
     publish();
     loadTarget();
+  }
+
+  function exploreBuild(label: string, file?: string) {
+    const ws = state.workspace;
+    if (disposed || !ws) return;
+    if (state.page === "history") ws.target = { ...ws.target, plan: reader() };
+    select({ kind: "target", label, file });
+  }
+
+  function activePlan() {
+    const ws = state.workspace;
+    const selection = ws?.target.selection;
+    if (!ws || disposed || selection?.kind !== "target" || state.page !== "targets") {
+      throw new Error("Build plan closed");
+    }
+    return { workspace: ws.path, label: selection.label, flags: ws.targetFlags };
+  }
+
+  /** File expansion requests one producer. An explicit search includes local dependencies. */
+  async function findFileActions(lookup: ActionLookup): Promise<TargetActions> {
+    const { workspace, label, flags } = activePlan();
+    const expr = fileQuery(label, lookup);
+    const inputs = queryInputs("aquery", expr, "jsonproto", {
+      ...DEFAULT_FLAGS,
+      flags,
+    });
+    const operation = transport.invoke<QueryOutput>(COMMANDS.runQuery, {
+      request: { workspace, ...inputs },
+    });
+    trackDiscovery(workspace, operation);
+    const result = await operation;
+    if (result.exitCode !== 0) throw new Error(result.stderrTail || "Could not read actions");
+    if (result.truncated) throw new Error("The action graph exceeded the query size limit.");
+    if (!result.actions) throw new Error("Bazel returned no action graph.");
+    const actions = result.actions.actions.filter((a) =>
+      "dependency" in lookup
+        ? a.owner === lookup.dependency
+        : a.outputs.some((p) => lookup.paths.includes(p)),
+    );
+    return { actions, truncated: result.actions.truncated };
   }
 
   function restorableWorkspace(snapshot: AppState): string | null {
@@ -1152,6 +1229,7 @@ export function createSession(
     stop: (id: string): void => void stop(id),
     openWorkspace,
     loadWorkspaceInfo,
+    loadImpact,
     refresh: refreshSnapshot,
     loadModules: (): Promise<void> | undefined => state.workspace?.modules.load(),
     selectModule: (key: string | null): void => state.workspace?.modules.select(key),
@@ -1165,7 +1243,8 @@ export function createSession(
     loadDetail: readSavedDetail,
     loadInvocations: requestHistory,
     select,
-    setTargetTab,
+    exploreBuild,
+    findFileActions,
     applyTargetFlags,
   };
 }

@@ -1,4 +1,4 @@
-//! Configured-target Bazel reads for the inspector's Configured tab.
+//! Configured-target Bazel reads for the selected build plan.
 //!
 //! `config("label", target)` names the target's own configuration under the
 //! applied build flags; the same expression feeds the jsonproto summary,
@@ -10,10 +10,7 @@
 use serde::{Deserialize, Serialize};
 use std::io::BufRead;
 
-/// Output paths shown on the target page before the "…" marker.
-const MAX_OUTPUT_PATHS: usize = 10;
-
-/// Dependency edges kept for the Configured tab; larger results set
+/// Direct edges retained for the selected configuration; larger results set
 /// `depsTruncated`.
 const MAX_CONFIGURED_DEPS: usize = 200;
 
@@ -35,16 +32,35 @@ pub struct ConfigSummary {
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfiguredDep {
+    pub attribute: String,
+    pub destination: Option<String>,
     pub label: String,
     pub transition: Option<String>,
 }
 
-/// `--output=files` result for the configured target.
-#[derive(Serialize)]
+/// Ordered default outputs and runtime files as (exec path, is source).
+/// Limit both lists in Bazel, before they cross the process boundary.
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TargetOutputs {
-    pub paths: Vec<String>,
-    pub truncated: bool,
+pub struct BuildArtifacts {
+    pub outputs: Vec<(String, bool)>,
+    pub runfiles: Vec<(String, bool)>,
+    pub output_count: usize,
+    pub runfile_count: usize,
+    pub launcher: Option<String>,
+}
+
+pub const ARTIFACTS_EXPR: &str = concat!(
+    "--starlark:expr=json.encode({",
+    r#""outputs":[[f.path,f.is_source] for f in target.files.to_list()[:500]],"#,
+    r#""runfiles":[[f.path,f.is_source] for f in providers(target)["DefaultInfo"].default_runfiles.files.to_list()[:500]],"#,
+    r#""outputCount":len(target.files.to_list()),"#,
+    r#""runfileCount":len(providers(target)["DefaultInfo"].default_runfiles.files.to_list()),"#,
+    r#""launcher":getattr(providers(target)["DefaultInfo"].files_to_run.executable,"path",None)})"#,
+);
+
+pub(crate) fn parse_artifacts(input: impl BufRead) -> Result<BuildArtifacts, String> {
+    serde_json::from_reader(input).map_err(|e| format!("could not read cquery files: {e}"))
 }
 
 /// The target's dependency edges, parsed from `cquery
@@ -54,27 +70,6 @@ pub struct TargetOutputs {
 pub struct TargetTransitions {
     pub deps: Vec<ConfiguredDep>,
     pub deps_truncated: bool,
-}
-
-/// `--output=files` prints one workspace-relative output path per line. Only
-/// the first [`MAX_OUTPUT_PATHS`] are kept so filegroup-scale results stay
-/// cheap; the rest are reported through `truncated`.
-pub(crate) fn parse_output_paths(input: impl BufRead) -> Result<TargetOutputs, String> {
-    let mut paths = Vec::new();
-    let mut truncated = false;
-    for line in input.lines() {
-        let line = line.map_err(|_| "could not read cquery output".to_string())?;
-        let path = line.trim();
-        if path.is_empty() {
-            continue;
-        }
-        if paths.len() < MAX_OUTPUT_PATHS {
-            paths.push(path.to_string());
-        } else {
-            truncated = true;
-        }
-    }
-    Ok(TargetOutputs { paths, truncated })
 }
 
 /// Parse the lite transitions report for the single `config()` result:
@@ -143,8 +138,9 @@ fn is_transitions_header(line: &str) -> bool {
 /// keep the parent's configuration; `exec` and `(exec + ...)` badge as
 /// `exec`; every other name stays whole.
 fn parse_transition_row(line: &str) -> Option<ConfiguredDep> {
-    let (head, _) = line.rsplit_once("->")?;
-    let (_, rest) = head.trim_end().split_once('#')?;
+    let (head, destination) = line.rsplit_once("->")?;
+    let destination = destination.trim();
+    let (attribute, rest) = head.trim().split_once('#')?;
     let (label, name) = split_label_transition(rest)?;
     let label = label.trim();
     if label.is_empty() {
@@ -157,6 +153,8 @@ fn parse_transition_row(line: &str) -> Option<ConfiguredDep> {
         name => Some(name.to_string()),
     };
     Some(ConfiguredDep {
+        attribute: attribute.to_string(),
+        destination: (!destination.is_empty()).then(|| destination.to_string()),
         label: crate::label::normalize(label),
         transition,
     })
@@ -218,6 +216,15 @@ pub(crate) fn parse_configuration(input: impl BufRead) -> Result<Option<ConfigSu
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn artifacts_parse_source_identity_counts_and_optional_launcher() {
+        let json = r#"{"outputs":[["data.json",true]],"outputCount":1,"runfiles":[],"runfileCount":0,"launcher":null}"#;
+        let response = super::parse_artifacts(json.as_bytes()).unwrap();
+        assert_eq!(response.outputs, [("data.json".to_string(), true)]);
+        assert!(response.launcher.is_none());
+        assert!(super::parse_artifacts(format!("{json}\n{json}").as_bytes()).is_err());
+    }
+
     use super::*;
 
     /// One `config(label, target)` lite-transitions section in the shape
@@ -239,28 +246,12 @@ NoTransition -> //app:chosen (9e6b91e)
     }
 
     #[test]
-    fn output_paths_skip_blank_lines_and_cap_the_list() {
-        let mut input = String::new();
-        for i in 0..MAX_OUTPUT_PATHS + 3 {
-            input.push_str(&format!("bazel-out/k8/bin/app/out{i}\n"));
-        }
-        input.push_str("\n  bazel-out/k8/bin/app/last \n");
-        let outputs = parse_output_paths(std::io::Cursor::new(input)).unwrap();
-        assert_eq!(outputs.paths.len(), MAX_OUTPUT_PATHS);
-        assert_eq!(outputs.paths[0], "bazel-out/k8/bin/app/out0");
-        assert!(outputs.truncated);
-
-        let outputs = parse_output_paths(std::io::Cursor::new(
-            "bazel-out/k8/bin/app/server\n\nbazel-out/k8/bin/app/lib.a\n",
-        ))
-        .unwrap();
-        assert_eq!(outputs.paths.len(), 2);
-        assert!(!outputs.truncated);
-    }
-
-    #[test]
     fn transitions_parse_the_single_root_section() {
         let parsed = parse_transitions(ROOT_TRANSITIONS.as_bytes()).unwrap();
+        assert_eq!(parsed.deps[0].attribute, "srcs");
+        assert_eq!(parsed.deps[0].destination, None);
+        assert_eq!(parsed.deps[1].attribute, "tools");
+        assert_eq!(parsed.deps[1].destination.as_deref(), Some("f50cc19"));
         assert!(!parsed.deps_truncated);
         assert_eq!(
             dep_pairs(&parsed),

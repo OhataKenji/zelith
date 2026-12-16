@@ -1,7 +1,9 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { COMMANDS } from "../commands";
-  import type { Bep, Section, TargetIndex } from "../types";
+  import CopyButton from "../CopyButton.svelte";
+  import { reportedFiles } from "../reported-files";
+  import type { Bep, OutputGroup, Section, TargetIndex } from "../types";
   import { sectionData, sectionMessage, sectionNoticeTone } from "../invocation";
   import LogPanel from "./LogPanel.svelte";
   import Notice from "../Notice.svelte";
@@ -13,6 +15,7 @@
     invocationId = "",
     canRerunTest,
     onselecttarget,
+    onexplore,
     onreruntest,
   }: {
     section: Section<Bep> | undefined;
@@ -20,10 +23,24 @@
     workspace?: string;
     invocationId?: string;
     canRerunTest?: (pattern: string) => boolean;
+    onexplore?: (label: string, file: string) => void;
     onselecttarget?: (label: string) => void;
     onreruntest?: (pattern: string) => void;
   } = $props();
   const bep = $derived(sectionData(section));
+  const sets = $derived(new Map(bep?.fileSets?.map(set => [set.id,set])));
+  const groups = $derived.by(() => {
+    const byTarget = new Map<number, OutputGroup[]>();
+    for (const group of bep?.outputGroups ?? []) {
+      const existing = byTarget.get(group.target);
+      if (existing) existing.push(group);
+      else byTarget.set(group.target,[group]);
+    }
+    return byTarget;
+  });
+  let selected = $state.raw<OutputGroup | null>(null);
+  const reported = $derived(selected && reportedFiles(selected,sets));
+  let limit = $state(50);
   const labels = $derived(new Set((index?.targets ?? []).map((t) => t.label)));
   const stripMainRepo = (label: string) => (label.startsWith("@@//") ? label.slice(2) : label);
   const canReadLog = $derived(Boolean(workspace && invocationId));
@@ -59,13 +76,40 @@
 {#if bep}
   {#if bep.targets.length}
     <ul class="result-list">
-      {#each bep.targets as target}
+      {#each bep.targets as target, i}
         <li>
           <span class:success={target.ok} class:failed={!target.ok}>{target.ok ? "✓" : "✗"}</span>
           <div class="grow wrap result-identity">
             {@render targetLabel(target.label)}
             {#if target.aspect}<div class="label result-context">Aspect: <code>{target.aspect}</code></div>{/if}
             {#if target.configuration}<div class="label result-context">Configuration: <code>{target.configuration}</code></div>{/if}
+            {#each groups.get(i) ?? [] as group}
+              <div class="result-context">
+                <button class="table-link" aria-expanded={selected === group} onclick={() => {
+                  limit = 50;
+                  selected = selected === group ? null : group;
+                }}>{selected === group ? "Hide" : "Show"} reported files · {group.name}</button>
+                {#if selected === group && reported}
+                  {@const label = stripMainRepo(target.label)}
+                  {#if reported.incomplete}<p class="dim">This file list is incomplete.</p>{/if}
+                  {#each reported.files.slice(0,limit) as file}
+                    <div class="row wrap">
+                      <code class="breakable">{file.path}</code>
+                      {#if file.bytes > 0}<span class="label">{file.bytes.toLocaleString()} B</span>{/if}
+                      <CopyButton text={file.path} label="Copy reported path" />
+                      {#if onexplore && labels.has(label) && !target.aspect}
+                        <button class="table-link" onclick={() => onexplore?.(label,file.path)}>Trace in current plan</button>
+                      {/if}
+                    </div>
+                  {:else}
+                    <p class="dim">No paths recorded in this group.</p>
+                  {/each}
+                  {#if reported.files.length > limit}
+                    <button class="table-link" onclick={() => limit += 50}>Show more</button>
+                  {/if}
+                {/if}
+              </div>
+            {/each}
           </div>
           <span class="no-shrink label">{target.ok ? "Completed" : "Failed"}</span>
         </li>

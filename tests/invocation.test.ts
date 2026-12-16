@@ -10,6 +10,7 @@ import {
   isCoreCommand,
   localDay,
   matchesInvocationFilter,
+  recentRuns,
   sectionData,
   sectionMessage,
   sectionNoticeTone,
@@ -289,4 +290,23 @@ test("localDay formats local YYYY-MM-DD calendar dates and rejects missing times
   assert.equal(localDay(undefined), null);
   assert.equal(localDay(Number.NaN), null);
   assert.equal(localDay(new Date(2026, 2, 5, 23, 59, 59).getTime()), "2026-03-05");
+});
+
+test("last run matches the exact local command and ignores in-progress and unrelated invocations", () => {
+  const run = { workspace: "/ws", cmd: "test", pattern: "//:test", startedAt: 10, exitCode: 0 };
+  const runs = recentRuns(
+    [
+      { ...run, id: "new", exitCode: 1 },
+      { ...run, id: "old", startedAt: 5 },
+      { ...run, id: "other", workspace: "/other", startedAt: 12 },
+      { ...run, id: "live", exitCode: undefined, startedAt: 14 },
+      { ...run, id: "build", cmd: "build", startedAt: 15 },
+    ],
+    "/ws",
+  );
+  assert.deepEqual(
+    runs.get("test //:test")?.map((r) => r.id),
+    ["new", "old"],
+  );
+  assert.equal(runs.get("build //:test")?.[0]?.id, "build");
 });
