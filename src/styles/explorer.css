@@ -100,7 +100,14 @@
 }
 
 .source-location {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font: 12px var(--mono);
+}
+
+.source-location:hover {
+  color: var(--primary);
 }
 
 .attributes-head {

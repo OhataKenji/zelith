@@ -177,6 +177,23 @@ test("TargetView renders target details", async (t) => {
     assert.ok(withOuts.includes("libparser.jar"));
   });
 
+  await t.test("Definition copies absolute source paths and keeps external labels as text", () => {
+    const html = view({
+      detail: {
+        ...DETAIL,
+        attributes: {
+          srcs: { labels: [], files: ["app/lib/Parser.java", "@other//:a.txt"], doc: null },
+          data: { labels: [], files: ["assets/test data.txt"], doc: null },
+        },
+      },
+    });
+    assert.ok(html.includes('aria-label="Copy absolute path /ws/app/lib/Parser.java"'));
+    assert.ok(html.includes(">Parser.java</span>"));
+    assert.ok(html.includes('aria-label="Copy absolute path /ws/assets/test data.txt"'));
+    assert.ok(html.includes('<span class="chip" title="@other//:a.txt">'));
+    assert.ok(!html.includes("/ws/@other"));
+  });
+
   await t.test("Definition links each help button to its collapsed documentation", () => {
     const html = view({
       detail: {
@@ -483,6 +500,7 @@ test("TargetView renders target details", async (t) => {
     assert.ok(html.includes(PARSER.ruleClass));
     assert.match(html, />\s*app\/lib\/BUILD\.bazel:14\s*</);
 
+    assert.ok(html.includes('aria-label="Copy absolute path /ws/app/lib/BUILD.bazel"'));
     assert.ok(!view().includes("BUILD.bazel"));
   });
 
@@ -548,7 +566,7 @@ test("TargetView renders target details", async (t) => {
     assert.match(depsDd, /aria-expanded="false"/);
 
     const srcsDd = ddFor("srcs");
-    assert.equal((srcsDd.match(/<span class="chip"/g) ?? []).length, 16);
+    assert.equal((srcsDd.match(/<button [^>]*class="chip"/g) ?? []).length, 16);
     assert.match(srcsDd, /\+2 more/);
     assert.match(srcsDd, /aria-expanded="false"/);
 

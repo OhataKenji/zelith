@@ -87,8 +87,9 @@
   // a string is the in-progress edit. Apply only fires from Enter or the
   // button; nothing runs on draft changes or blur.
   let flagsDraft = $state<string | null>(null);
-  function location(file: string, line: number) {
-    return `${file.startsWith(wsRoot + "/") ? file.slice(wsRoot.length + 1) : file}:${line}`;
+  const root = $derived(wsRoot.replace(/\/$/u, ""));
+  function absolutePath(path: string) {
+    return path.startsWith("/") ? path : `${root}/${path}`;
   }
   function applyFlags(event: SubmitEvent) {
     event.preventDefault();
@@ -144,12 +145,16 @@
   </div>
 {/snippet}
 
-{#snippet files(values: string[], group: string, pkg: string)}
+{#snippet files(values: string[], group: string, source: boolean)}
   <div class="chips">
     {#each expanded.has(group) ? values : values.slice(0, 16) as path (path)}
-      <span class="chip" title={path}
-        >{displayPath(path, pkg)}</span
-      >
+      {@const caption = displayPath(path, target.pkg)}
+      {#if source && !isExternalTarget(path)}
+        {@const file = absolutePath(path)}
+        <CopyButton class="chip" text={file} label={`Copy absolute path ${file}`} {caption} />
+      {:else}
+        <span class="chip" title={path}>{caption}</span>
+      {/if}
     {/each}
     {#if values.length > 16}
       <button
@@ -228,9 +233,13 @@
       <div class="row wrap target-head-meta">
         <span class="rule-class">{target.ruleClass}</span>
         {#if target.location}
-          <span class="source-location" title={target.location.file}>
-            {location(target.location.file, target.location.line)}
-          </span>
+          {@const file = absolutePath(target.location.file)}
+          <CopyButton
+            class="source-location"
+            text={file}
+            label={`Copy absolute path ${file}`}
+            caption={`${displayPath(file, root)}:${target.location.line}`}
+          />
         {/if}
       </div>
     </div>
@@ -289,7 +298,7 @@
               {@render labels(attr.labels, `${name}-labels`, target.pkg)}
             {/if}
             {#if attr.files.length}
-              {@render files(attr.files, `${name}-files`, target.pkg)}
+              {@render files(attr.files, `${name}-files`, true)}
             {:else if !attr.labels.length}
               <span class="dim">None</span>
             {/if}
@@ -300,7 +309,7 @@
         {/each}
         <dt>outs</dt>
         <dd>
-          {@render files(detail.outputs, "outs", target.pkg)}
+          {@render files(detail.outputs, "outs", false)}
         </dd>
       </dl>
     {:else}

@@ -7,10 +7,14 @@
     text,
     label,
     disabled = false,
+    caption,
+    class: className = "button button-ghost icon-button",
   }: {
     text: string;
     label: string;
     disabled?: boolean;
+    caption?: string;
+    class?: string;
   } = $props();
 
   let feedback = $state<ClipboardFeedback | null>(null);
@@ -32,12 +36,13 @@
 
 <button
   type="button"
-  class="button button-ghost icon-button"
+  class={className}
   aria-label={label}
   title={message || label}
   {disabled}
   onclick={() => clipboard.copy(text)}
 >
+  {#if caption}<span>{caption}</span>{/if}
   {#if !result}
     <Copy size={14} />
   {:else if result.ok}
