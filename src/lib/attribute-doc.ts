@@ -55,7 +55,7 @@ function parse(source: string, depth: number): DocNode[] {
   const stack: Element[] = [];
   let hidden = "";
   let offset = 0;
-  let list: "ul" | "ol" | undefined;
+  let markdownList: "ul" | "ol" | undefined;
 
   function push(node: DocNode) {
     (stack.at(-1)?.children ?? body).push(node);
@@ -75,8 +75,7 @@ function parse(source: string, depth: number): DocNode[] {
   }
 
   function open(tag: Element["tag"], selfClosing = false) {
-    const block = ["p", "ul", "ol", "li", "pre"].includes(tag);
-    if (block) close("p");
+    if (["p", "ul", "ol", "li", "pre"].includes(tag)) close("p");
     if (tag === "li") close("li");
     // Bound recursion in the rendering snippet for deeply nested input.
     if (stack.length >= depth) return;
@@ -96,11 +95,6 @@ function parse(source: string, depth: number): DocNode[] {
     return true;
   }
 
-  function endList() {
-    if (list) close(list);
-    list = undefined;
-  }
-
   function htmlTag(raw: string, key: string, closing: string) {
     if (skip(raw, key, closing)) return;
     if (key === "br") {
@@ -113,36 +107,38 @@ function parse(source: string, depth: number): DocNode[] {
     open(tag, raw.endsWith("/>"));
   }
 
-  function listItem(bullet: string) {
-    const tag = /^\d/.test(bullet) ? "ol" : "ul";
-    if (list !== tag) {
-      endList();
-      open(tag);
-      list = tag;
-    }
-    open("li");
+  function setList(next?: "ul" | "ol") {
+    if (markdownList === next) return;
+    if (markdownList) close(markdownList);
+    if (next) open(next);
+    markdownList = next;
+  }
+
+  function emphasize(raw: string, mark: string, label: string) {
+    const both = mark === "***";
+    const remaining = depth - stack.length - (both ? 2 : 1);
+    if (remaining < 0) return append(raw);
+    const children = parse(label, remaining);
+    if (both) return push({ tag: "strong", children: [{ tag: "em", children }] });
+    push({ tag: mark.length === 2 ? "strong" : "em", children });
   }
 
   function markdown(raw: string, groups: Record<string, string>) {
     const { code, block, bullet, end, mark, label } = groups;
-    if (bullet) return listItem(bullet);
-    if (end) {
-      endList();
-      return append(raw);
-    }
-    if (block !== undefined) {
-      endList();
-      close("p");
-      return push({ tag: "pre", children: [{ tag: "code", children: [block] }] });
-    }
+    if (mark) return emphasize(raw, mark, label);
     if (code !== undefined) {
       return push({ tag: "code", children: [decode(code.replace(/\r?\n/g, " "))] });
     }
-    const remaining = depth - stack.length - (mark.length === 3 ? 2 : 1);
-    if (remaining < 0) return append(raw);
-    const children = parse(label, remaining);
-    if (mark.length === 3) return push({ tag: "strong", children: [{ tag: "em", children }] });
-    push({ tag: mark.length === 2 ? "strong" : "em", children });
+    if (bullet) {
+      setList(/^\d/.test(bullet) ? "ol" : "ul");
+      return open("li");
+    }
+
+    // A blank line or fenced block ends the current Markdown list.
+    setList();
+    if (end) return append(raw);
+    close("p");
+    push({ tag: "pre", children: [{ tag: "code", children: [block] }] });
   }
 
   while (offset < source.length) {
