@@ -192,8 +192,8 @@ importers:
         specifier: 2.9.0
         version: 2.9.0
       '@viz-js/viz':
-        specifier: 3.31.0
-        version: 3.31.0
+        specifier: 3.32.0
+        version: 3.32.0
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -938,8 +938,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@viz-js/viz@3.31.0':
-    resolution: {integrity: sha512-r7zlQdRvcwvIpjHGgs+KNWHeE/P5/Dq7k8ZAKaMCbZqomxCBJV78gVuQYaHzFVca+kB0mX0fMW9UFevCOBG50A==}
+  '@viz-js/viz@3.32.0':
+    resolution: {integrity: sha512-4x3oFIx35qrAi96E1/Z9+4oUEa5aUYvKrQALlRHVx7f7RxPtkOCEyI3XP/DfgPn1wDlvkgUDAb8PJHurDI2Dtw==}
 
   '@xterm/addon-fit@0.11.0':
     resolution: {integrity: sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g==}
@@ -2026,7 +2026,7 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@viz-js/viz@3.31.0': {}
+  '@viz-js/viz@3.32.0': {}
 
   '@xterm/addon-fit@0.11.0': {}
 
