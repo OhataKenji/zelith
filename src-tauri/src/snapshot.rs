@@ -120,10 +120,17 @@ pub fn build_index(mut targets: Vec<Target>, status: Status) -> TargetIndex {
 #[tracing::instrument(target = "zelith::operations", name = "snapshot.build", skip_all)]
 #[must_use]
 pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<TargetDetail> {
-    let rule = query
-        .rules
-        .into_iter()
-        .find(|rule| label::normalize(&rule.label) == label)?;
+    // target_query adds only source files to the selected rule. Bazel can
+    // print its apparent name even when queried by canonical name.
+    let single_external = query.rules.len() == 1 && label::is_external(label);
+    let rule = query.rules.into_iter().find(|rule| {
+        let actual = label::normalize(&rule.label);
+        actual == label
+            || (single_external
+                && label::is_external(&actual)
+                && actual.starts_with("@@") != label.starts_with("@@")
+                && label::split(&actual) == label::split(label))
+    })?;
     let sources: HashSet<String> = query
         .source_files
         .iter()
@@ -136,10 +143,10 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
             continue;
         };
         let row = attributes.entry(attr).or_default();
-        if label::is_external(&to) || !sources.contains(&to) {
-            row.labels.insert(to);
+        if sources.contains(&to) {
+            row.files.insert(source_path(to));
         } else {
-            row.files.insert(label::label_to_path(&to));
+            row.labels.insert(to);
         }
     }
     for name in ["srcs", "data", "deps"] {
@@ -173,6 +180,15 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
             .collect(),
         status,
     })
+}
+
+// External files have no workspace-relative path. Keep their repository visible.
+fn source_path(label: String) -> String {
+    if label::is_external(&label) {
+        label
+    } else {
+        label::label_to_path(&label)
+    }
 }
 
 fn fetched_at() -> u64 {
@@ -347,6 +363,26 @@ mod tests {
         for path in ["conditions/input.txt", "tools/conditions/input.txt"] {
             assert!(srcs.files.contains(path));
         }
+    }
+
+    #[test]
+    fn external_detail_keeps_selected_label_and_distinguishes_source_files() {
+        let query = ParsedQuery {
+            rules: vec![rule(
+                "@other//:lib",
+                &[("srcs", "@other//:a.txt"), ("deps", "@other//:dep")],
+                &[],
+            )],
+            source_files: vec!["@other//:a.txt".into()],
+        };
+        let snap = detail(query, "@@other+//:lib");
+        assert_eq!(snap.target.label, "@@other+//:lib");
+        assert_eq!(
+            snap.attributes["srcs"].files,
+            BTreeSet::from(["@other//:a.txt".into()])
+        );
+        assert!(snap.attributes["srcs"].labels.is_empty());
+        assert!(snap.attributes["deps"].labels.contains("@other//:dep"));
     }
 
     #[test]

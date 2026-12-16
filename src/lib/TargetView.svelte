@@ -14,6 +14,8 @@
     isTestRule,
     shortOutputPath,
   } from "./model";
+  import { isExternalTarget } from "./target";
+  import { attributeDoc, type DocNode } from "./attribute-doc";
   import { tabKeydown } from "./tabs";
   import ActionPair from "./ActionPair.svelte";
   import ActionsSection from "./TargetActions.svelte";
@@ -104,15 +106,26 @@
   }
 </script>
 
+{#snippet documentation(nodes: DocNode[])}
+  {#each nodes as node}
+    {#if typeof node === "string"}
+      {node}
+    {:else if node.tag === "br"}
+      <br />
+    {:else}
+      <svelte:element this={node.tag}>{@render documentation(node.children)}</svelte:element>
+    {/if}
+  {/each}
+{/snippet}
+
 {#snippet labels(values: string[], id: string, pkg: string)}
   <div class="chips">
     {#each expanded.has(id) ? values : values.slice(0, 12) as value (value)}
       {@const target = targets.get(value)}
-      {#if target}
+      {#if target || isExternalTarget(value)}
         <button class="chip" title={value} onclick={() => onselect(value)}>
-          <span>{displayLabel(value, pkg)}</span><small
-            >{target.ruleClass}</small
-          >
+          <span>{displayLabel(value, pkg)}</span>
+          {#if target}<small>{target.ruleClass}</small>{/if}
         </button>
       {:else}<span class="chip" title={value}>{displayLabel(value, pkg)}</span
         >{/if}
@@ -276,7 +289,8 @@
       <dl class="properties mono card relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
           {@const typeId = attr.type && `attribute-type-${name}`}
-          {@const docId = attr.doc && `attribute-doc-${name}`}
+          {@const doc = attr.doc ? attributeDoc(attr.doc) : []}
+          {@const docId = doc.length > 0 && `attribute-doc-${name}`}
           {@const controls = [typeId, docId].filter(Boolean).join(" ")}
           <dt>{name}{#if controls}
               {@render help(name, controls)}
@@ -293,7 +307,7 @@
               <span class="dim">None</span>
             {/if}
             {#if docId}
-              <div id={docId} class="target-doc dim" hidden={!expanded.has(controls)}>{attr.doc}</div>
+              <div id={docId} class="target-doc dim" hidden={!expanded.has(controls)}>{@render documentation(doc)}</div>
             {/if}
           </dd>
         {/each}
@@ -361,7 +375,7 @@
               <div class="stack dense">
                 {#each configured.deps as dep}
                   <div class="row text-xs">
-                    {#if targets.has(dep.label)}
+                    {#if targets.has(dep.label) || isExternalTarget(dep.label)}
                       <button
                         type="button"
                         class="plain link truncate"

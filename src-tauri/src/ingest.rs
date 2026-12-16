@@ -84,8 +84,7 @@ fn target_load(outcome: Outcome<Vec<Target>>) -> TargetLoad {
     TargetLoad { snapshot, error }
 }
 
-/// Query the selected target in `ws`. The label's format is validated here;
-/// membership in the current target list is the caller's check.
+/// Query the selected target in `ws`. External rules need not be in the workspace index.
 #[tracing::instrument(target = "zelith::operations", name = "target.detail", skip_all)]
 pub fn target_detail(
     app: AppHandle,
@@ -105,8 +104,7 @@ pub fn target_detail(
         Outcome::Partial(query, _) => (query, Status::Partial),
         Outcome::Failed(error) => return Err(error.summary),
     };
-    snapshot::select_detail(query, status, label)
-        .ok_or_else(|| "target not found in the current Scope".to_string())
+    snapshot::select_detail(query, status, label).ok_or_else(|| "target rule not found".to_string())
 }
 
 /// Which single inspector read a `read_target` call performs. Each variant

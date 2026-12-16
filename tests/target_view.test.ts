@@ -117,6 +117,19 @@ test("TargetView renders target details", async (t) => {
     );
   }
 
+  await t.test("Definition links external dependencies without an indexed rule class", () => {
+    const html = view({
+      detail: {
+        ...DETAIL,
+        attributes: {
+          deps: { labels: ["@@other+//:lib", "//tools:protoc"], files: [], type: null, doc: null },
+        },
+      },
+    });
+    assert.match(html, /<button[^>]*title="@@other\+\/\/:lib"/);
+    assert.match(html, /<span[^>]*title="\/\/tools:protoc"/);
+  });
+
   await t.test("three tabs render; the tab prop selects the panel", () => {
     const html = view();
     for (const label of ["Definition", "Configured", "Actions"]) {
@@ -165,7 +178,7 @@ test("TargetView renders target details", async (t) => {
     assert.ok(withOuts.includes("libparser.jar"));
   });
 
-  await t.test("Definition links each help button to its collapsed plain text", () => {
+  await t.test("Definition links each help button to its collapsed documentation", () => {
     const html = view({
       detail: {
         ...DETAIL,
@@ -204,6 +217,101 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /id="attribute-doc-data"[^>]* hidden="">Runtime files\.<\/div>/);
     assert.doesNotMatch(html, /Documentation for (deps|outs)/);
     assert.doesNotMatch(view(), /target-doc|doc-help/);
+  });
+
+  function renderDoc(doc: string) {
+    return view({
+      detail: { ...DETAIL, attributes: { srcs: { labels: [], files: [], type: null, doc } } },
+    });
+  }
+
+  await t.test("keeps multiline inline code separate from the next option", () => {
+    const doc = renderDoc("Use `pip install\n**pkg**` with `index_url`.");
+    assert.match(doc, /Use <code>pip install\s+\*\*pkg\*\*<\/code> with <code>index_url<\/code>\./);
+  });
+
+  await t.test("keeps markup and indentation literal inside fenced code", () => {
+    const doc = renderDoc("```\n<b>example</b>\n  - **bold** `value`\n```");
+    assert.match(
+      doc,
+      /<pre><code>\n?&lt;b>example&lt;\/b>\n  - \*\*bold\*\* `value`\n?<\/code><\/pre>/,
+    );
+  });
+
+  await t.test("formats Markdown list items without activating links", () => {
+    const doc = renderDoc("- **Build**\n- *Test*\n\n1. `run`\n2. [Docs](https://example.org)");
+    assert.match(
+      doc,
+      /<ul>\s*<li><strong>Build<\/strong><\/li>\s*<li><em>Test<\/em><\/li>\s*<\/ul>/,
+    );
+    assert.match(doc, /<ol>\s*<li><code>run<\/code><\/li>\s*<li>[^<]*Docs[^<]*<\/li>\s*<\/ol>/);
+    assert.doesNotMatch(doc, /<a\b/);
+  });
+
+  await t.test("keeps Bazel names and globs literal next to emphasis", () => {
+    const doc = renderDoc(
+      "**/*.java and **/*.cs :__pkg__ __init__.py **Use `** <b>sample</b>` now**",
+    );
+    assert.ok(
+      doc.includes(
+        "**/*.java and **/*.cs :__pkg__ __init__.py <strong>Use <code>** &lt;b>sample&lt;/b></code> now</strong>",
+      ),
+    );
+  });
+
+  await t.test("resumes Markdown after HTML code and hidden content", () => {
+    const doc = renderDoc("<pre>**one</pre> then **two**<script>`</script>Visible `index_url`");
+    assert.ok(
+      doc.includes("<pre>**one</pre> then <strong>two</strong>Visible <code>index_url</code>"),
+    );
+  });
+
+  await t.test("renders nested formatting and keeps placeholders literal", () => {
+    const doc = renderDoc(
+      '<ul><li><a href="url"><b>Keep</b></a> <File-Name> and </File-Name>.</li></ul><pre>a\n  b</pre>',
+    );
+    assert.ok(
+      doc.includes(
+        "<ul><li><b>Keep</b> &lt;File-Name> and &lt;/File-Name>.</li></ul><pre>a\n  b</pre>",
+      ),
+    );
+  });
+
+  await t.test("closes omitted paragraphs and unfinished inline formatting", () => {
+    const doc = renderDoc("<p>First<p>Second<p><code>x</p><p>y<ul><li>z</ul>After");
+    assert.ok(
+      doc.includes(
+        "<p>First</p><p>Second</p><p><code>x</code></p><p>y</p><ul><li>z</li></ul>After",
+      ),
+    );
+  });
+
+  await t.test("closes list items within their own list", () => {
+    const doc = renderDoc("<ul><li>A<li>B<ol><li>C<li>D</ol>E</ul>After");
+    assert.ok(doc.includes("<ul><li>A</li><li>B<ol><li>C</li><li>D</li></ol>E</li></ul>After"));
+  });
+
+  await t.test("excludes comments and stray closing breaks from documentation", () => {
+    assert.ok(renderDoc("A<!-- <p>\nignored -->B</br>C").includes(">ABC</div>"));
+  });
+
+  await t.test("only emits supported elements without attributes", () => {
+    const doc = renderDoc(
+      '<strong onclick="bad()" data-a="1" aria-label="bad">First.</strong> ' +
+        '<script>bad()</script><img src="url"><iframe src="url"></iframe>' +
+        '<code style="color:red" id="bad">Next</code>',
+    );
+    assert.ok(doc.includes("<strong>First.</strong> <code>Next</code>"));
+    assert.doesNotMatch(doc, /bad\(\)|<script|<img|<iframe/);
+  });
+
+  await t.test("keeps decoded markup and inline code inert", () => {
+    const example = renderDoc("Use `--<lang>_out`<br/>2<sup>3</sup> &lt;img&gt;");
+    assert.match(example, /Use <code>--&lt;lang>_out<\/code><br\s*\/?>2<sup>3<\/sup> &lt;img>/);
+    const doc = renderDoc("&lt;img src=x&gt; `<script>code</script>`<custom onclick=bad>");
+    assert.doesNotMatch(doc, /<img|<script|<custom/);
+    assert.ok(doc.includes("<code>&lt;script>code&lt;/script></code>"));
+    assert.ok(renderDoc("<b>".repeat(10000) + "end").includes("end"));
   });
 
   await t.test("the shared flags bar shows Default or the applied flags", () => {
@@ -245,14 +353,14 @@ test("TargetView renders target details", async (t) => {
         'aria-label="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar"',
       ),
     );
-    // Indexed deps navigate; external deps stay readable text.
+    assert.match(html, /<span[^>]*title="\/\/tools:protoc"/);
     assert.match(
       html,
       /<button[^>]*title="\/\/app\/lib:helper"[^>]*>\/\/app\/lib:helper<\/button>/,
     );
     assert.match(
       html,
-      /<span[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"[^>]*>@bazel_tools\/\/tools\/cpp:toolchain<\/span>/,
+      /<button[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"[^>]*>@bazel_tools\/\/tools\/cpp:toolchain<\/button>/,
     );
     assert.match(html, /<span[^>]* title="exec">exec<\/span>/);
   });
