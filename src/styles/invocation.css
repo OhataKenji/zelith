@@ -216,10 +216,6 @@
   background: var(--muted);
 }
 
-.result-action-slot {
-  min-width: 72px;
-}
-
 .result-action {
   font-size: 11px;
   height: 24px;

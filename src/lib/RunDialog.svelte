@@ -60,7 +60,7 @@
     if (e.target === dialog) dialog.close();
   }}
 >
-  <div class="split modal-head">
+  <div class="row modal-head">
     <span>Run Bazel</span>
     <button
       type="button"
@@ -105,7 +105,7 @@
       bind:value={flags}
     />
     <pre class="code-block code-box">{preview}</pre>
-    <div class="end-row">
+    <div class="row">
       <button type="button" class="button" onclick={() => dialog.close()}>Cancel</button>
       <button type="submit" class="button button-primary" disabled={!submittable}>Execute</button>
     </div>

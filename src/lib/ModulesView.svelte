@@ -55,7 +55,7 @@
 
 <main class="content">
   <div class="page-center">
-    <header class="split view-head">
+    <header class="row view-head">
       <div>
         <h1 class="view-title">Modules</h1>
         <div class="view-meta">Explore resolved Bzlmod dependencies and their selected versions.</div>
@@ -143,7 +143,7 @@
 
 {#if selected}
   <aside class="stack inspector" aria-label="Module details">
-    <header class="split view-head">
+    <header class="row view-head">
       <div>
         <h2 class="view-title mono">{selected.key}</h2>
         <span class="badge">{selected.direct ? "direct" : "transitive"}</span>
@@ -158,7 +158,7 @@
     {@render relations("Required by", selected.requiredBy)}
     {@render relations("Dependencies", selected.dependencies)}
     <section class="section">
-      <div class="split section-head">
+      <div class="row section-head">
         <h3>Explain (MVS)</h3>
         <button type="button" class="button" {disabled} onclick={onexplain}>
           {view.busy === "explain" ? "Explanation in progress…" : "Explain"}

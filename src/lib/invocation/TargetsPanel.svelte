@@ -79,20 +79,17 @@
 <h3 class="panel-subheading">Tests {#if bep}<span>{bep.tests.length}</span>{/if}</h3>
 {#if bep}
   {#if bep.tests.length}
-    {@const hasFailedRerun = Boolean(
-      onreruntest && bep.tests.some((test) => test.status !== "PASSED"),
-    )}
     <ul class="result-list test-result-list">
       {#each bep.tests as test}
         {@const pattern = stripMainRepo(test.label)}
         {@const disabled = canRerunTest ? !canRerunTest(pattern) : false}
         {@const isOpen = openLabel === test.label}
         <li>
-          <div class="test-row">
+          <div class="wrap test-row">
             <span class:success={test.status === "PASSED"} class:failed={test.status !== "PASSED"}
               >{test.status === "PASSED" ? "✓" : "✗"}</span
             >
-            <div class="grow wrap result-identity">{@render targetLabel(test.label)}</div>
+            <div class="wrap result-identity">{@render targetLabel(test.label)}</div>
             {#if test.status !== "PASSED" && canReadLog}
               <button
                 type="button"
@@ -101,27 +98,23 @@
                 onclick={() => (openLabel = isOpen ? null : test.label)}
               >{isOpen ? "Hide log" : "View log"}</button>
             {/if}
+            {#if onreruntest && test.status !== "PASSED"}
+              <button
+                type="button"
+                class="button result-action"
+                {disabled}
+                aria-label={`Re-run ${test.label}`}
+                onclick={() => onreruntest(pattern)}
+              >
+                Re-run…
+              </button>
+            {/if}
             {#if test.totalNumCached}
               <span class="no-shrink label result-cache-badge"
                 >{test.totalNumCached === 1 ? "cached" : `${test.totalNumCached} cached`}</span
               >
             {/if}
             <span class="no-shrink label">{test.status}</span>
-            {#if hasFailedRerun}
-              <span class="end-row no-shrink result-action-slot">
-                {#if onreruntest && test.status !== "PASSED"}
-                  <button
-                    type="button"
-                    class="button result-action"
-                    {disabled}
-                    aria-label={`Re-run ${test.label}`}
-                    onclick={() => onreruntest(pattern)}
-                  >
-                    Re-run…
-                  </button>
-                {/if}
-              </span>
-            {/if}
           </div>
           {#if isOpen && logPromise}
             <div class="stack-spaced test-log-drawer" role="region" aria-label="Test log for {test.label}">

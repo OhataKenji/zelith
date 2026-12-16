@@ -71,7 +71,7 @@
   }
 </script>
 
-<div class="split view-head">
+<div class="row view-head">
   <div>
     <h1 class="view-title mono">{name}</h1>
     <div class="view-meta mono">
@@ -81,7 +81,7 @@
 </div>
 
 <section class="section">
-  <div class="split section-head">
+  <div class="row section-head">
     <h2>Bazel Info</h2>
     <button
       type="button"
@@ -108,8 +108,8 @@
             <td class="mono">{row.key}</td>
             <td class="mono path-cell">
               <div class="row tight">
-                <span>{row.value}</span>
                 <CopyButton text={row.value} label={`Copy ${row.key} value`} />
+                <span>{row.value}</span>
               </div>
             </td>
           </tr>
@@ -130,7 +130,7 @@
 </section>
 
 <section class="section">
-  <div class="split section-head">
+  <div class="row section-head">
     <h2>Target Discovery Scope</h2>
   </div>
   <form class="stack-spaced" onsubmit={saveScope}>
@@ -152,7 +152,7 @@
 </section>
 
 <section class="section">
-  <div class="split section-head">
+  <div class="row section-head">
     <h2>Local BES Receiver</h2>
   </div>
   <BesSetup endpoint={besEndpoint} />

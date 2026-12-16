@@ -152,7 +152,7 @@
 
 {#snippet flagsBar()}
   {#if flagsDraft === null}
-    <div class="split flag-bar">
+    <div class="row flag-bar">
       <span class="truncate mono">
         <span class="dim">Config:</span>
         {#if customFlags}
@@ -180,7 +180,7 @@
       </span>
     </div>
   {:else}
-    <form class="split flag-bar flag-bar-edit" onsubmit={applyFlags}>
+    <form class="row wrap flag-bar flag-bar-edit" onsubmit={applyFlags}>
       <input
         class="input mono"
         value={flagsDraft}
@@ -208,7 +208,7 @@
 {/snippet}
 
   <header class="row wrap target-head">
-    <div class="grow">
+    <div>
       <h1>{target.label}</h1>
       <div class="row wrap target-head-meta">
         <span class="rule-class">{target.ruleClass}</span>
@@ -220,16 +220,14 @@
       </div>
     </div>
     {#if onrun && onopenflags}
-      <div class="push">
-        <ActionPair
-          primaryCmd={primary.cmd}
-          primaryLabel={primary.label}
-          target={target.label}
-          disabled={!canRun}
-          {onrun}
-          {onopenflags}
-        />
-      </div>
+      <ActionPair
+        primaryCmd={primary.cmd}
+        primaryLabel={primary.label}
+        target={target.label}
+        disabled={!canRun}
+        {onrun}
+        {onopenflags}
+      />
     {/if}
   </header>
   <div class="tabs" role="tablist" aria-label="Target views">
@@ -297,15 +295,15 @@
             <h2 class="eyebrow">Config</h2>
             {#if configured.configuration}
               <div class="row wrap mono configured-config">
+                <CopyButton
+                  text={configured.configuration.checksum}
+                  label={`Copy configuration hash ${configured.configuration.checksum}`}
+                />
                 <span>{configured.configuration.mnemonic}</span>
                 <span class="dim">·</span>
                 <span title={configured.configuration.checksum}
                   >{configured.configuration.checksum.slice(0, 12)}</span
                 >
-                <CopyButton
-                  text={configured.configuration.checksum}
-                  label={`Copy configuration hash ${configured.configuration.checksum}`}
-                />
               </div>
             {:else}
               <p class="dim">No configuration</p>
@@ -323,10 +321,10 @@
               <div class="stack dense">
                 {#each configured.outputs.paths as path}
                   <div class="row text-xs">
+                    <CopyButton text={path} label={`Copy output path ${path}`} />
                     <span class="truncate dim mono" title={path}
                       >{shortOutputPath(path)}</span
                     >
-                    <CopyButton text={path} label={`Copy output path ${path}`} />
                   </div>
                 {/each}
               </div>

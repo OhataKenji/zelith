@@ -380,7 +380,7 @@
       {#if sidebar}
         <ResizableSidebar hidden={sidebar.hidden} bind:preferred={sidebar.width}>
           {#if view.page === "targets"}
-            <div class="split wrap sidebar-head">
+            <div class="row wrap sidebar-head">
               <button
                 type="button"
                 class="plain"
@@ -413,7 +413,7 @@
               {/if}
             </div>
           {:else}
-            <div class="split wrap sidebar-head">
+            <div class="row wrap sidebar-head">
               <span>Invocations</span>
               {#if historyFilter.day}
                 <button
