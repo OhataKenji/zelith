@@ -1,3 +1,10 @@
+import {
+  previewActions,
+  previewPage,
+  previewDetail,
+  releaseActions,
+  type CapturedAction,
+} from "./preview/actions.ts";
 // Browser-only preview. Never loaded by the production Tauri build.
 import { displayPath } from "./lib/model";
 import { isTauri } from "@tauri-apps/api/core";
@@ -13,8 +20,7 @@ import type {
   ModulesSnapshot,
   OwnedInvocation,
   Target,
-  TargetAction,
-  TargetActions,
+  ActionPage,
   TargetDetail,
   TargetIndex,
   TargetInput,
@@ -39,7 +45,7 @@ interface WorkspaceCapture {
   modules: ModulesSnapshot;
   explanations: Record<string, string>;
   attributeTypes: Record<string, string>;
-  actions: TargetAction[];
+  actions: CapturedAction[];
   outputs: Record<string, string[]>;
   transitions: Record<string, { label: string; transition: string | null }[]>;
 }
@@ -235,17 +241,13 @@ interface QueryPreset {
 }
 const QUERY_PRESETS = new Map(queries.map((preset) => [`${preset.kind}\n${preset.expr}`, preset]));
 
-function queryOk(stdout: string, actions: TargetActions | null = null): QueryOutput {
+function queryOk(stdout: string, actions: ActionPage | null = null): QueryOutput {
   return { exitCode: 0, stdout, stdoutTruncated: false, truncated: false, stderrTail: "", actions };
 }
 
 /** aquery replies carry the matched actions both parsed and as JSON text. */
-function actionsOutput(matched: TargetAction[]): QueryOutput {
-  const kept = matched.slice(0, 100);
-  return queryOk(`${JSON.stringify({ actions: kept }, null, 2)}\n`, {
-    actions: kept,
-    truncated: matched.length > 100,
-  });
+function actionsOutput(matched: CapturedAction[]): QueryOutput {
+  return queryOk(JSON.stringify({ actions: matched }, null, 2) + "\n", previewActions(matched));
 }
 
 /** Replays a preset's captured output for the requested mode; null when the
@@ -425,6 +427,9 @@ export function installPreview(): void {
         status: "ok",
       };
     },
+    action_page: (args) => previewPage(Number(args?.id), Number(args?.offset)),
+    action_detail: (args) => previewDetail(Number(args?.id), Number(args?.index)),
+    release_actions: (args) => releaseActions(Number(args?.id)),
     read_target: (payload) => {
       wsEntry(payload?.workspace);
       const label = String(payload?.label);
@@ -434,10 +439,7 @@ export function installPreview(): void {
       const step = payload?.step;
       if (step === "actions") {
         const matched = capture.actions.filter((a) => a.owner === label);
-        return {
-          actions: matched.slice(0, 100),
-          truncated: matched.length > 100,
-        };
+        return previewActions(matched);
       }
       if (step === "outputs") return capture.outputs[label] ?? [];
       if (step === "configuration") {

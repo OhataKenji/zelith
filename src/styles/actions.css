@@ -7,6 +7,11 @@
   align-items: baseline;
 }
 
+.action-pagination {
+  justify-content: center;
+  margin-top: 8px;
+}
+
 .action-item:not(:last-child) {
   border-bottom: var(--divider);
 }
@@ -55,6 +60,7 @@ details[open] > .action-summary .action-mnemonic::before {
 }
 
 .action-details {
+  overflow-wrap: anywhere;
   gap: 10px;
   margin: 0 16px 4px 20px;
   padding: 2px 0 12px 10px;

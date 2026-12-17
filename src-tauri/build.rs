@@ -26,10 +26,25 @@ fn main() {
             "#[derive(serde::Serialize)]",
         );
     }
-    for message in ["Configuration", "Fragment", "FragmentOptions", "Option"] {
+    for message in [
+        "ActionGraphContainer",
+        "Artifact",
+        "Action",
+        "Target",
+        "RuleClass",
+        "AspectDescriptor",
+        "DepSetOfFiles",
+        "Configuration",
+        "Fragment",
+        "FragmentOptions",
+        "Option",
+        "KeyValuePair",
+        "ParamFile",
+        "PathFragment",
+    ] {
         config.message_attribute(
             format!(".analysis.{message}"),
-            r#"#[derive(serde::Serialize)] #[serde(rename_all = "camelCase")]"#,
+            r#"#[derive(serde::Serialize, serde::Deserialize)] #[serde(default, rename_all = "camelCase")]"#,
         );
     }
     config.include_file("bazel_protos.rs");

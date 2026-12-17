@@ -147,8 +147,9 @@ async fn read_target(
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
+    let request = app.state::<actions::Graphs>().target.begin();
     match tauri::async_runtime::spawn_blocking(move || {
-        ingest::read_target(app, core, &workspace, &label, &flags, step)
+        ingest::read_target(app, request, core, &workspace, &label, &flags, step)
     })
     .await
     {
@@ -292,7 +293,9 @@ async fn run_query(
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
-    match tauri::async_runtime::spawn_blocking(move || query::run(app, core, &request)).await {
+    let graph = app.state::<actions::Graphs>().editor.begin();
+    match tauri::async_runtime::spawn_blocking(move || query::run(app, core, &request, graph)).await
+    {
         Ok(result) => result,
         // A panicked worker released its slot without emitting (Drop skips
         // emit while unwinding); tell the UI the query state changed here.
@@ -612,6 +615,14 @@ fn emit_invocations_changed(app: &AppHandle, publication: Option<store::events::
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(actions::Graphs::default())
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main"
+                && payload.event() == tauri::webview::PageLoadEvent::Started
+            {
+                webview.state::<actions::Graphs>().reset();
+            }
+        })
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("perfetto", |context, request, responder| {
             let app = context.app_handle().clone();
@@ -657,6 +668,9 @@ pub fn run() {
             explain_module,
             get_target_detail,
             read_target,
+            actions::action_page,
+            actions::action_detail,
+            actions::release_actions,
             read_console,
             write_console,
             resize_console,

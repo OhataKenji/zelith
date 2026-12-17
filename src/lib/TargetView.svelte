@@ -300,7 +300,7 @@
         onclick={() => ontab(t.id)}
         onkeydown={tabKeydown}>{t.label}{#if t.id === "actions" && actions}<span
             class="dim"
-            > ({actions.actions.length}{actions.truncated ? "+" : ""})</span
+            > ({actions.total})</span
           >{/if}{#if customFlags && t.id !== "definition"}<span
             class="tab-flag"
             aria-hidden="true">•</span
