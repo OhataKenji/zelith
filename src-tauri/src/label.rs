@@ -91,21 +91,6 @@ pub fn is_external(label: &str) -> bool {
     label.starts_with('@')
 }
 
-/// Whether the label is Bazel's reserved default `select()` branch.
-/// Package names alone cannot distinguish conditions from ordinary inputs.
-#[must_use]
-pub fn is_select_key(label: &str) -> bool {
-    label == "//conditions:default"
-}
-
-/// Whether a label-valued attribute expresses a dependency edge.
-/// `visibility` is access control and names starting with `$` or `:` are
-/// implicit (late-bound) attributes; neither is a dependency.
-#[must_use]
-pub fn is_dep_attr(attr: &str) -> bool {
-    !attr.is_empty() && !attr.starts_with('$') && !attr.starts_with(':') && attr != "visibility"
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,22 +145,5 @@ mod tests {
             "app/lib/Parser.java"
         );
         assert_eq!(label_to_path("//:README.md"), "README.md");
-    }
-
-    #[test]
-    fn classifies_dependency_attributes() {
-        assert!(is_dep_attr("deps"));
-        assert!(!is_dep_attr("visibility"));
-        assert!(!is_dep_attr("$cc_toolchain"));
-        assert!(!is_dep_attr(":late_bound"));
-    }
-
-    #[test]
-    fn recognizes_the_default_select_key() {
-        assert!(is_select_key("//conditions:default"));
-        assert!(!is_select_key("//tools/conditions:arm"));
-        assert!(!is_select_key("//conditions:inputs"));
-        assert!(!is_select_key("//conditions:input.txt"));
-        assert!(!is_select_key("//app:server"));
     }
 }

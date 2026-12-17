@@ -1,9 +1,10 @@
+import { previewActions as actionPage } from "../src/preview/actions.ts";
+import type { CapturedAction } from "../src/preview/actions.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type {
   ConfiguredTarget,
   Target,
-  TargetAction,
   TargetDetail,
   TargetIndex,
   TargetPhaseData,
@@ -33,28 +34,38 @@ const INDEX: TargetIndex = {
 const DETAIL: TargetDetail = {
   target: PARSER,
   ruleDoc: null,
-  attributes: {},
-  outputs: [],
+  attributes: [],
+  ruleOutput: [],
   status: "ok",
 };
 const CONFIGURED: ConfiguredTarget = {
-  configuration: { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef0123" },
-  outputs: {
-    paths: [
-      "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
-      "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
-    ],
-    truncated: false,
+  configuration: {
+    id: 1,
+    mnemonic: "k8-fastbuild",
+    platformName: "k8",
+    checksum: "0123456789abcdef0123",
+    isTool: false,
+    fragments: [],
+    fragmentOptions: [],
   },
-  deps: [
-    { label: "//app/lib:helper", transition: null },
-    { label: "//tools:protoc", transition: "exec" },
-    { label: "@bazel_tools//tools/cpp:toolchain", transition: null },
+  attributes: [{ name: "stamp", value: -1, type: "int", doc: null }],
+  outputs: [
+    "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
+    "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
   ],
-  depsTruncated: false,
+  deps: [
+    { attribute: "deps", label: "//app/lib:helper", transition: "NoTransition", destination: "" },
+    { attribute: "tools", label: "//tools:protoc", transition: "exec", destination: "a1b2c3d" },
+    {
+      attribute: "$toolchain",
+      label: "@bazel_tools//tools/cpp:toolchain",
+      transition: "(null transition)",
+      destination: "",
+    },
+  ],
 };
 
-function makeAction(overrides: Partial<TargetAction> = {}): TargetAction {
+function makeAction(overrides: Partial<CapturedAction> = {}): CapturedAction {
   const output = overrides.output ?? "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar";
   return {
     output,
@@ -62,7 +73,6 @@ function makeAction(overrides: Partial<TargetAction> = {}): TargetAction {
     owner: PARSER.label,
     arguments: [],
     inputs: [],
-    inputsTruncated: false,
     outputs: [output],
     environmentVariables: [],
     configuration: null,
@@ -126,14 +136,14 @@ test("TargetView renders target details", async (t) => {
         canLoadExternal,
         detail: {
           ...DETAIL,
-          attributes: {
-            deps: {
-              labels: ["@@other+//:lib", "//tools:protoc"],
-              files: [],
+          attributes: [
+            {
+              name: "deps",
+              inputs: [{ label: "@@other+//:lib" }, { label: "//tools:protoc" }],
               type: null,
               doc: null,
             },
-          },
+          ],
         },
       });
     const html = renderDeps(true);
@@ -160,7 +170,7 @@ test("TargetView renders target details", async (t) => {
 
     const actions = view({
       tab: "actions",
-      phaseData: { actions: { actions: [], truncated: false } },
+      phaseData: { actions: actionPage([]) },
     });
     assert.match(actions, /id="target-tab-actions"[^>]*aria-selected="true"/);
     assert.match(actions, />None</);
@@ -174,35 +184,47 @@ test("TargetView renders target details", async (t) => {
     assert.equal((flagged.match(/tab-flag/g) ?? []).length, 2);
   });
 
-  await t.test("definition keeps attributes and declared outs without phase reads", () => {
+  await t.test("definition keeps an empty Rules Output section without phase reads", () => {
     const html = view();
     assert.match(html, />Attributes</);
-    assert.match(html, />outs</);
+    assert.doesNotMatch(html, /<dt>/);
+    assert.match(html, />Rules Output<\/h2>.*?>None</s);
     assert.doesNotMatch(html, /flag-bar/);
     assert.doesNotMatch(html, /Direct deps &amp; transitions/);
+  });
 
-    const withOuts = view({
+  await t.test("keeps out and outs attributes separate from rule output labels", () => {
+    const html = view({
       detail: {
         ...DETAIL,
-        outputs: ["app/lib/libparser.jar"],
+        attributes: [
+          { name: "out", value: "//app/lib:one", type: null, doc: null },
+          { name: "outs", value: ["//app/lib:two"], type: null, doc: null },
+        ],
+        ruleOutput: ["//app/lib:one", "//app/lib:two"],
       },
     });
-    assert.ok(withOuts.includes("libparser.jar"));
+    const [attributes, outputs] = html.split(">Rules Output</h2>");
+    assert.match(attributes!, /<dt>out<.*?app\/lib:one.*?<dt>outs<.*?app\/lib:two/s);
+    assert.match(
+      outputs!,
+      /Copy output label \/\/app\/lib:one.*?Copy output label \/\/app\/lib:two/s,
+    );
   });
 
   await t.test("Definition copies absolute source paths and keeps external labels as text", () => {
     const html = view({
       detail: {
         ...DETAIL,
-        attributes: {
-          srcs: {
-            labels: [],
-            files: ["app/lib/Parser.java", "@other//:a.txt"],
+        attributes: [
+          {
+            name: "srcs",
+            inputs: [{ file: "app/lib/Parser.java" }, { file: "@other//:a.txt" }],
             type: null,
             doc: null,
           },
-          data: { labels: [], files: ["assets/test data.txt"], type: null, doc: null },
-        },
+          { name: "data", inputs: [{ file: "assets/test data.txt" }], type: null, doc: null },
+        ],
       },
     });
     assert.ok(html.includes('aria-label="Copy absolute path /ws/app/lib/Parser.java"'));
@@ -217,16 +239,16 @@ test("TargetView renders target details", async (t) => {
       detail: {
         ...DETAIL,
         ruleDoc: "Compiles <Java>.",
-        attributes: {
-          srcs: {
+        attributes: [
+          {
+            name: "srcs",
             type: "label_list",
-            labels: [],
-            files: ["app/lib/Parser.java"],
+            inputs: [{ file: "app/lib/Parser.java" }],
             doc: "Use <filename>.\n  Keep indentation.",
           },
-          malloc: { labels: [], files: [], type: "label", doc: null },
-          data: { labels: [], files: [], type: null, doc: "Runtime files." },
-        },
+          { name: "malloc", inputs: [], type: "label", doc: null },
+          { name: "data", inputs: [], type: null, doc: "Runtime files." },
+        ],
       },
     });
     assert.match(
@@ -236,27 +258,50 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /id="rule-doc"[^>]* hidden="">Compiles &lt;Java>\.<\/div>/);
     assert.match(
       html,
-      /aria-label="Documentation for malloc" aria-expanded="false" aria-controls="attribute-type-malloc"/,
+      /aria-label="Documentation for malloc" aria-expanded="false" aria-controls="attribute-type-definition-1"/,
     );
-    assert.match(html, /id="attribute-type-malloc" hidden="">label<\/small>/);
-    assert.doesNotMatch(html, /attribute-doc-malloc/);
+    assert.match(html, /id="attribute-type-definition-1" hidden="">label<\/small>/);
+    assert.doesNotMatch(html, /attribute-doc-definition-1/);
     assert.match(
       html,
-      /<dt>srcs\s*<button [^>]*aria-label="Documentation for srcs" aria-expanded="false" aria-controls="attribute-type-srcs attribute-doc-srcs"/,
+      /<dt>srcs\s*<button [^>]*aria-label="Documentation for srcs" aria-expanded="false" aria-controls="attribute-type-definition-0 attribute-doc-definition-0"/,
     );
     assert.match(
       html,
-      /id="attribute-type-srcs" hidden="">label_list<\/small>\s*<\/dt>.*?Parser\.java.*?id="attribute-doc-srcs"[^>]* hidden="">Use &lt;filename>\.\n  Keep indentation\.<\/div>/s,
+      /id="attribute-type-definition-0" hidden="">label_list<\/small>\s*<\/dt>.*?Parser\.java.*?id="attribute-doc-definition-0"[^>]* hidden="">\s*<\/div>/s,
     );
-    assert.match(html, /id="attribute-doc-data"[^>]* hidden="">Runtime files\.<\/div>/);
+    assert.match(html, /id="attribute-doc-definition-2"[^>]* hidden="">\s*<\/div>/);
     assert.doesNotMatch(html, /Documentation for (deps|outs)/);
     assert.doesNotMatch(view(), /target-doc|doc-help/);
   });
 
-  function renderDoc(doc: string) {
-    return view({
-      detail: { ...DETAIL, attributes: { srcs: { labels: [], files: [], type: null, doc } } },
-    });
+  await t.test(
+    "renders query values in order, including empty values and stamp documentation",
+    () => {
+      const html = view({
+        detail: {
+          ...DETAIL,
+          attributes: [
+            { name: "stamp", type: "int", value: -1, doc: ":::{warning}\nCache hits\n:::" },
+            { name: "testonly", type: null, value: false, doc: null },
+            { name: "env", type: null, value: { KEY: "<file>" }, doc: null },
+            { name: "tags", type: null, value: [], doc: null },
+            { name: "outs", type: null, value: ["out"], doc: null },
+          ],
+        },
+      });
+      assert.match(
+        html,
+        /<dt>stamp.*?>-1<.*?attribute-doc-definition-0.*?<dt>testonly.*?>false<.*?<dt>env.*?KEY.*?&lt;file>.*?<dt>tags.*?>\[\]</s,
+      );
+      assert.doesNotMatch(html, /Cache hits|<aside/);
+      assert.equal(html.match(/<dt>outs/g)?.length, 1);
+    },
+  );
+
+  const { default: AttributeDoc } = await load("/src/lib/AttributeDoc.svelte");
+  function renderDoc(text: string) {
+    return render(AttributeDoc, { props: { text } }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
 
   await t.test("keeps multiline inline code separate from the next option", () => {
@@ -270,6 +315,51 @@ test("TargetView renders target details", async (t) => {
       doc,
       /<pre><code>\n?&lt;b>example&lt;\/b>\n  - \*\*bold\*\* `value`\n?<\/code><\/pre>/,
     );
+  });
+
+  await t.test("ends a Sphinx note at the first unindented line", () => {
+    const doc = renderDoc(
+      ".. note:: Use ``deps``.\r\n\r\n   **Keep** this.\r\n   Next line.\r\nOutside",
+    );
+    assert.match(
+      doc,
+      /<aside data-kind="note"><strong>note<\/strong>Use <code>deps<\/code>\.\s+<strong>Keep<\/strong> this\.\nNext line\.<\/aside>\s+Outside/,
+    );
+  });
+
+  await t.test("renders MyST warnings and indented reStructuredText tips", () => {
+    const doc = renderDoc(
+      ":::{warning}\n- `srcs`\n- <script>hide</script>data\n:::\n.. tip::\n\n   See <b>deps</b>.",
+    );
+    assert.match(
+      doc,
+      /<aside data-kind="warning"><strong>warning<\/strong><ul>\s*<li><code>srcs<\/code><\/li>\s*<li>data<\/li>\s*<\/ul><\/aside>/,
+    );
+    assert.ok(doc.includes('<aside data-kind="tip"><strong>tip</strong>See <b>deps</b>.</aside>'));
+  });
+
+  await t.test("distinguishes MyST backtick directives from code examples", () => {
+    const doc = renderDoc(
+      "```{important}\nRead this\n```\n```rst\n.. note:: Example\n```\n:::{note}\nUnclosed",
+    );
+    assert.ok(
+      doc.includes('<aside data-kind="important"><strong>important</strong>Read this</aside>'),
+    );
+    assert.match(
+      doc,
+      /<pre><code>\s*\.\. note:: Example\s*<\/code><\/pre>\s*:::\{note\}\nUnclosed/,
+    );
+  });
+
+  await t.test("renders rules_python references and version history", () => {
+    const doc = renderDoc(
+      ":::{seealso}\n{obj}`PyInfo` and {flag}`--precompile`\n:::\n:::{versionadded} 1.1.0\n:::\n:::{versionchanged} 2.3.2\nUpdated\n:::",
+    );
+    assert.ok(
+      doc.includes("<strong>See also</strong><code>PyInfo</code> and <code>--precompile</code>"),
+    );
+    assert.ok(doc.includes("<strong>Added in 1.1.0</strong></aside>"));
+    assert.ok(doc.includes("<strong>Changed in 2.3.2</strong>Updated</aside>"));
   });
 
   await t.test("formats Markdown list items without activating links", () => {
@@ -326,7 +416,7 @@ test("TargetView renders target details", async (t) => {
   });
 
   await t.test("excludes comments and stray closing breaks from documentation", () => {
-    assert.ok(renderDoc("A<!-- <p>\nignored -->B</br>C").includes(">ABC</div>"));
+    assert.ok(renderDoc("A<!-- <p>\nignored -->B</br>C").trim() === "ABC");
   });
 
   await t.test("only emits supported elements without attributes", () => {
@@ -371,6 +461,8 @@ test("TargetView renders target details", async (t) => {
     assert.ok(html.includes("0123456789ab"));
     assert.match(html, /title="Copy configuration hash 0123456789abcdef0123"/);
     assert.match(html, /aria-label="Copy configuration hash 0123456789abcdef0123"/);
+    assert.match(html, /platformName.*?>k8</s);
+    assert.match(html, /<dt>stamp.*?>-1</s);
     assert.match(html, /Resolved Outputs \(2\)/);
     assert.match(html, /Direct deps &amp; transitions \(3\)/);
     // Outputs display the short path; the full path stays the title.
@@ -393,8 +485,43 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /<button[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"/);
     assert.match(
       html,
-      /<span[^>]*title="\/\/tools:protoc"[^>]*>\/\/tools:protoc<\/span>\s*<\/dt>\s*<dd>exec<\/dd>/,
+      /tools\s+<span[^>]*title="\/\/tools:protoc"[^>]*>\/\/tools:protoc<\/span>\s*<\/dt>\s*<dd>exec → a1b2c3d<\/dd>/,
     );
+  });
+
+  await t.test(
+    "configured values reuse documentation by name, independent of attribute position",
+    () => {
+      const html = view({
+        tab: "configured",
+        detail: {
+          ...DETAIL,
+          attributes: [
+            { name: "tags", value: [], type: null, doc: null },
+            { name: "stamp", value: 0, type: "int", doc: "Choose stamping." },
+          ],
+        },
+        phaseData: { configured: CONFIGURED },
+      });
+      assert.match(html, /attribute-doc-configured-0.*?>-1</s);
+      assert.doesNotMatch(html, /Choose stamping/);
+      assert.doesNotMatch(html, /<dt>tags/);
+    },
+  );
+
+  await t.test("configured lists report full counts and can expand", () => {
+    const html = view({
+      tab: "configured",
+      phaseData: {
+        configured: {
+          ...CONFIGURED,
+          outputs: Array.from({ length: 12 }, (_, i) => `path${i}`),
+          deps: Array.from({ length: 205 }, () => CONFIGURED.deps[0]!),
+        },
+      },
+    });
+    assert.match(html, /Resolved Outputs \(12\).*?\+2 more/s);
+    assert.match(html, /transitions \(205\).*?\+185 more/s);
   });
 
   await t.test("configured loading, error, and empty states", () => {
@@ -408,9 +535,9 @@ test("TargetView renders target details", async (t) => {
       phaseData: {
         configured: {
           configuration: null,
-          outputs: { paths: [], truncated: false },
+          outputs: [],
+          attributes: [],
           deps: [],
-          depsTruncated: false,
         },
       },
     });
@@ -423,20 +550,17 @@ test("TargetView renders target details", async (t) => {
     const html = view({
       tab: "actions",
       phaseData: {
-        actions: {
-          actions: [
-            makeAction({
-              output: "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
-              mnemonic: "Javac",
-            }),
-            makeAction({
-              output: "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
-              mnemonic: "SourceJar",
-              owner: "//tools:gen",
-            }),
-          ],
-          truncated: false,
-        },
+        actions: actionPage([
+          makeAction({
+            output: "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
+            mnemonic: "Javac",
+          }),
+          makeAction({
+            output: "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
+            mnemonic: "SourceJar",
+            owner: "//tools:gen",
+          }),
+        ]),
       },
     });
     assert.deepEqual(actionSummaries(html), [
@@ -456,21 +580,18 @@ test("TargetView renders target details", async (t) => {
     const html = view({
       tab: "actions",
       phaseData: {
-        actions: {
-          actions: [
-            makeAction({
-              output: long,
-              outputs: [long, `${long}.src`, `${long}.tests`],
-              configuration: {
-                mnemonic: "Javac",
-                platformName: "@local_config_platform//:host",
-                checksum: "abc123",
-                isTool: true,
-              },
-            }),
-          ],
-          truncated: false,
-        },
+        actions: actionPage([
+          makeAction({
+            output: long,
+            outputs: [long, `${long}.src`, `${long}.tests`],
+            configuration: {
+              mnemonic: "Javac",
+              platformName: "@local_config_platform//:host",
+              checksum: "abc123",
+              isTool: true,
+            },
+          }),
+        ]),
       },
     });
     assert.match(html, /<span class="badge action-exec" title="Tool configuration">exec<\/span>/);
@@ -480,44 +601,34 @@ test("TargetView renders target details", async (t) => {
 
   await t.test("actions loading, empty, and error states", () => {
     assert.match(view({ tab: "actions" }), /Loading actions…/);
-    assert.match(
-      view({ tab: "actions", phaseData: { actions: { actions: [], truncated: false } } }),
-      />None</,
-    );
+    assert.match(view({ tab: "actions", phaseData: { actions: actionPage([]) } }), />None</);
     assert.match(
       view({ tab: "actions", phaseError: "aquery failed" }),
       /Could not load actions: aquery failed/,
     );
   });
 
-  await t.test(
-    "one hundred rows plus a message when truncated, none at exactly one hundred",
-    () => {
-      const rows = Array.from({ length: 100 }, (_, i) =>
-        makeAction({
-          output: `bazel-out/k8-fastbuild/bin/app/lib/out${i}`,
-          outputs: [`bazel-out/k8-fastbuild/bin/app/lib/out${i}`],
-        }),
-      );
-      const truncated = view({
-        tab: "actions",
-        phaseData: { actions: { actions: rows, truncated: true } },
-      });
-      assert.equal(actionSummaries(truncated).length, 100);
-      assert.match(truncated, /Showing first 100 actions; more actions not shown\./);
-      // The loaded count shows on the tab itself.
-      assert.ok(truncated.includes("Actions"));
-      assert.match(truncated, /\(100\+\)<\/span>/);
+  await t.test("renders the first 100 actions and reports the full count", () => {
+    const actions = actionPage(
+      Array.from({ length: 101 }, (_, i) =>
+        makeAction({ output: `out${i}`, outputs: [`out${i}`] }),
+      ),
+    );
+    const html = view({ tab: "actions", phaseData: { actions } });
+    assert.equal(actionSummaries(html).length, 100);
+    assert.match(html, />Show more<.*?>100 of 101</s);
+    assert.doesNotMatch(html, /title="out100"/);
+    assert.equal(actions.rows.length, 100);
+    assert.match(html, /\(101\)<\/span>/);
+    assert.doesNotMatch(html, /Could not resolve inputs|Showing first/);
 
-      const exact = view({
-        tab: "actions",
-        phaseData: { actions: { actions: rows, truncated: false } },
-      });
-      assert.equal(actionSummaries(exact).length, 100);
-      assert.doesNotMatch(exact, /Showing first 100 actions/);
-      assert.match(exact, /\(100\)<\/span>/);
-    },
-  );
+    const exact = view({
+      tab: "actions",
+      phaseData: { actions: { ...actions, total: 100 } },
+    });
+    assert.equal(actionSummaries(exact).length, 100);
+    assert.doesNotMatch(exact, />Show more</);
+  });
 
   await t.test("header shows the label, rule class, and relative source location", () => {
     const html = view({
@@ -540,13 +651,13 @@ test("TargetView renders target details", async (t) => {
   });
 
   await t.test("attributes render without the label filter and keep Show more", () => {
-    const html = view({ phaseData: { actions: { actions: [], truncated: false } } });
+    const html = view({ phaseData: { actions: actionPage([]) } });
     assert.ok(!html.includes("relation-filter"));
     assert.ok(!html.includes("Filter labels"));
     assert.ok(!html.includes("No matching"));
-    assert.ok((html.match(/>None</g) ?? []).length >= 4);
+    assert.doesNotMatch(html, /<dt>/);
 
-    const deps = Array.from({ length: 14 }, (_, i) => ({
+    const deps = Array.from({ length: 18 }, (_, i) => ({
       label: `//dep:lib${String(i).padStart(2, "0")}`,
       pkg: "dep",
       name: `lib${String(i).padStart(2, "0")}`,
@@ -555,25 +666,24 @@ test("TargetView renders target details", async (t) => {
     }));
     const MANY: TargetDetail = {
       ...DETAIL,
-      attributes: {
-        attrdeps: { labels: deps.map((dep) => dep.label), files: [], type: null, doc: null },
-        srcs: {
-          labels: [],
+      attributes: [
+        { name: "attrdeps", inputs: deps.map(({ label }) => ({ label })), type: null, doc: null },
+        {
+          name: "srcs",
           type: null,
           doc: null,
-          files: Array.from(
-            { length: 18 },
-            (_, i) => `app/lib/file${String(i).padStart(2, "0")}.ts`,
-          ),
+          inputs: Array.from({ length: 18 }, (_, i) => ({
+            file: `app/lib/file${String(i).padStart(2, "0")}.ts`,
+          })),
         },
-      },
+      ],
     };
     const manyHtml = render(TargetView, {
       props: {
         index: { ...INDEX, targets: [...INDEX.targets, ...deps] },
         target: MANY.target,
         detail: MANY,
-        phaseData: { actions: { actions: [], truncated: false } },
+        phaseData: { actions: actionPage([]) },
         phaseError: null,
         tab: "definition",
         flags: "",
@@ -593,7 +703,7 @@ test("TargetView renders target details", async (t) => {
     }
 
     const depsDd = ddFor("attrdeps");
-    assert.equal((depsDd.match(/class="chip"/g) ?? []).length, 12);
+    assert.equal((depsDd.match(/class="chip"/g) ?? []).length, 16);
     assert.match(depsDd, /\+2 more/);
     assert.match(depsDd, /aria-expanded="false"/);
 
@@ -602,8 +712,7 @@ test("TargetView renders target details", async (t) => {
     assert.match(srcsDd, /\+2 more/);
     assert.match(srcsDd, /aria-expanded="false"/);
 
-    assert.match(ddFor("data"), />None</);
-    assert.match(ddFor("deps"), />None</);
+    assert.doesNotMatch(manyHtml, /<dt>(data|deps)<\/dt>/);
   });
 });
 

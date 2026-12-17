@@ -11,9 +11,12 @@ Zelith は workspace を開いたとき、Scope 内の rule を `bazel query --o
 利用者が target を選ぶと、Zelith はその rule と直接依存する source file だけを proto 形式で取得する。
 Definition と Configured では、外部リポジトリの依存先（`@repo//pkg:name`、`@@repo//pkg:name`）もクリックして詳細を取得できる。外部の rule はツリーや検索の一覧には追加しない。
 Definition の workspace 内の入力ファイル名やヘッダーの定義位置をクリックすると、行番号を除いた絶対パスをコピーできる。外部ファイルの label と未解決の出力名はそのまま表示する。
-Bazel の query schema から生成した型で decode し、選択 target の属性、入出力ファイル、定義位置を求める。
+Bazel の query schema から生成した型で decode し、選択 target の属性、入力ファイル、定義位置を求める。
 壊れた byte 列は error とし、`--keep_going` の正常な部分結果はこれまでどおり受理する。
-既定の出力では `select()` の scalar 属性が値なしで届くことがあり、その場合は関係を作らない。
+Definition は query が返した全属性を受け取った順に表示する。詳細の query では `--noimplicit_deps` を指定しない。
+リストは順序と重複を保つ。辞書はキーと値を表示する。属性の型と説明は同名の rule class 情報から補う。
+既定の出力では `select()` の scalar 属性が値なしで届くことがあり、その場合は `None` と表示する。
+Definition の Attributes には `out` や `outs` もそのまま表示する。Rules Output には `rule_output` のラベルを表示し、空なら `None` と表示する。
 UI へ渡すのは選択 target の詳細だけであり、query 結果全体は保持しない。
 一覧の先頭 target を自動選択しないため、クリック前に詳細 query は走らない。
 
@@ -24,6 +27,14 @@ workspace、Scope、一覧の世代、選択 target が変わった後に届い�
 target 詳細の Configured / Actions タブは、選択 target に対して `read_target` コマンドを段階的に呼ぶ。
 各呼び出しは 1 つの Bazel プロセスであり、Bazel 既定の output base ロック待機はプロセスごとに適用され、サブコマンド間でロックを保持しない。
 Configured は configuration → transitions → outputs の 3 段階で、各 cquery は選択 target 自身の `config()` だけを問い合わせる。タブ・フラグ・選択の変更は段階の合間で読み取りを止められる。
+最初の `cquery --output=proto --proto:include_configurations` で、選択した構成の属性と設定を取得する。属性の値はこの結果を使い、型と説明は Definition の同名属性から補う。
+`--output=transitions --transitions=lite` は属性名、ラベル、遷移名、遷移先の構成 ID を行ごとに保持する。同じラベルが複数行に現れてもまとめない。
+`--output=files` は出力パスをすべて保持する。初期表示は出力 10 件、遷移 20 件までとし、展開すると全件を表示する。
+Actions は `aquery --output=proto --include_commandline --include_artifacts --include_param_files --include_file_write_contents` の結果を取得する。
+Rust は Targets と Query Editor のグラフをそれぞれ最大 1 件保持し、ID、総件数、先頭 100 件の要約を返す。Show more は `action_page` で次の 100 件を取得する。Action を開くと `action_detail` でその 1 件の詳細と入力を取得する。いずれも Bazel を再実行しない。
+選択やタブ、適用フラグが変わって結果が不要になったときは、`release_actions` でリソースを解放する。WebView の再読み込み時は両方を解放する。処理中のリクエストは ID が一致する場合だけ結果を保存する。
+入力の depset とパスの断片は共有し、利用者が Action を開いた時点でその入力だけを展開する。同じ入力が複数の depset に含まれる場合は、最初に現れた順に一度ずつ表示する。
+Query Editor は `jsonproto` を使い、Raw 表示用の文字列と先頭 100 件の要約を返す。一覧と詳細は Targets と同じ処理で取得する。入力の生成元をたどると、該当する Action を含むページまで表示する。
 適用済みフラグはそのまま保持される。`read_target` は malformed または予約済みのフラグを Bazel プロセスの起動前に拒否し、その診断はフェーズのエラーとして表示される。
 
 ## 判断の根拠

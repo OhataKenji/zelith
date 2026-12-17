@@ -1,4 +1,12 @@
+import {
+  previewActions,
+  previewPage,
+  previewDetail,
+  releaseActions,
+  type CapturedAction,
+} from "./preview/actions.ts";
 // Browser-only preview. Never loaded by the production Tauri build.
+import { displayPath } from "./lib/model";
 import { isTauri } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
@@ -8,15 +16,14 @@ import workspaceRaw from "./preview/workspace.json?raw";
 import type {
   ActionConfiguration,
   AppState,
-  ConfiguredDep,
   InvocationRecord,
   ModulesSnapshot,
   OwnedInvocation,
   Target,
-  TargetAction,
-  TargetActions,
+  ActionPage,
   TargetDetail,
   TargetIndex,
+  TargetInput,
   WorkspaceInfo,
   WorkspaceState,
 } from "./lib/types";
@@ -38,9 +45,9 @@ interface WorkspaceCapture {
   modules: ModulesSnapshot;
   explanations: Record<string, string>;
   attributeTypes: Record<string, string>;
-  actions: TargetAction[];
+  actions: CapturedAction[];
   outputs: Record<string, string[]>;
-  transitions: Record<string, ConfiguredDep[]>;
+  transitions: Record<string, { label: string; transition: string | null }[]>;
 }
 
 const WORKSPACE = "/demo/parcel-desk";
@@ -234,17 +241,13 @@ interface QueryPreset {
 }
 const QUERY_PRESETS = new Map(queries.map((preset) => [`${preset.kind}\n${preset.expr}`, preset]));
 
-function queryOk(stdout: string, actions: TargetActions | null = null): QueryOutput {
+function queryOk(stdout: string, actions: ActionPage | null = null): QueryOutput {
   return { exitCode: 0, stdout, stdoutTruncated: false, truncated: false, stderrTail: "", actions };
 }
 
 /** aquery replies carry the matched actions both parsed and as JSON text. */
-function actionsOutput(matched: TargetAction[]): QueryOutput {
-  const kept = matched.slice(0, 100);
-  return queryOk(`${JSON.stringify({ actions: kept }, null, 2)}\n`, {
-    actions: kept,
-    truncated: matched.length > 100,
-  });
+function actionsOutput(matched: CapturedAction[]): QueryOutput {
+  return queryOk(JSON.stringify({ actions: matched }, null, 2) + "\n", previewActions(matched));
 }
 
 /** Replays a preset's captured output for the requested mode; null when the
@@ -396,31 +399,37 @@ export function installPreview(): void {
       const label = String(payload?.label);
       const selected = capture.targets.find((item) => item.label === label);
       if (!selected) throw new Error("Target not found");
-      const attributes: TargetDetail["attributes"] = Object.create(null);
-      const row = (name: string) =>
-        (attributes[name] ??= {
-          labels: [],
-          files: [],
-          type: capture.attributeTypes[name] ?? null,
-          doc: null,
-        });
+      const attributes = new Map<string, TargetInput[]>();
+      const row = (name: string) => {
+        const values = attributes.get(name) ?? [];
+        attributes.set(name, values);
+        return values;
+      };
       for (const { attr, to } of capture.edges.filter((edge) => edge.from === label)) {
-        row(attr).labels.push(to);
+        row(attr).push({ label: to });
       }
-      const outputs: string[] = [];
+      const ruleOutput: string[] = [];
       for (const { role, path } of capture.files.filter((file) => file.owner === label)) {
-        if (role === "out") outputs.push(path);
-        else row(role).files.push(path);
+        if (role === "out") ruleOutput.push(`//${selected.pkg}:${displayPath(path, selected.pkg)}`);
+        else row(role).push({ file: path });
       }
       // Bazel 7 does not emit rule documentation in the captured query.
       return {
         target: structuredClone(selected),
         ruleDoc: null,
-        attributes,
-        outputs,
+        ruleOutput,
+        attributes: Array.from(attributes, ([name, inputs]) => ({
+          name,
+          inputs,
+          type: capture.attributeTypes[name] ?? null,
+          doc: null,
+        })),
         status: "ok",
       };
     },
+    action_page: (args) => previewPage(Number(args?.id), Number(args?.offset)),
+    action_detail: (args) => previewDetail(Number(args?.id), Number(args?.index)),
+    release_actions: (args) => releaseActions(Number(args?.id)),
     read_target: (payload) => {
       wsEntry(payload?.workspace);
       const label = String(payload?.label);
@@ -430,24 +439,23 @@ export function installPreview(): void {
       const step = payload?.step;
       if (step === "actions") {
         const matched = capture.actions.filter((a) => a.owner === label);
+        return previewActions(matched);
+      }
+      if (step === "outputs") return capture.outputs[label] ?? [];
+      if (step === "configuration") {
+        const config = ownerConfig(label);
         return {
-          actions: matched.slice(0, 100),
-          truncated: matched.length > 100,
+          configuration: config ? { ...config, id: 1, fragments: [], fragmentOptions: [] } : null,
+          attributes: [],
         };
       }
-      if (step === "outputs") {
-        const paths = capture.outputs[label] ?? [];
-        return { paths: paths.slice(0, 10), truncated: paths.length > 10 };
-      }
-      if (step === "configuration") {
-        const configuration = ownerConfig(label);
-        return configuration
-          ? { mnemonic: configuration.mnemonic, checksum: configuration.checksum }
-          : null;
-      }
       if (step === "transitions") {
-        const deps = capture.transitions[label] ?? [];
-        return { deps: deps.slice(0, 200), depsTruncated: deps.length > 200 };
+        return (capture.transitions[label] ?? []).map(({ label, transition }) => ({
+          label,
+          attribute: "",
+          transition: transition ?? "",
+          destination: "",
+        }));
       }
       throw new Error("Unknown target read step");
     },

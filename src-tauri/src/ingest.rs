@@ -113,7 +113,7 @@ pub fn target_detail(
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TargetRead {
-    /// `cquery --output=jsonproto` `config(label, target)` summary.
+    /// `cquery --output=proto` `config(label, target)` summary.
     Configuration,
     /// `cquery --output=transitions` `config(label, target)` dependency rows.
     Transitions,
@@ -135,14 +135,16 @@ impl TargetRead {
             Self::Actions => (
                 crate::query::QueryKind::Aquery,
                 &[
-                    "--output=jsonproto",
+                    "--output=proto",
                     "--include_commandline",
                     "--include_artifacts",
+                    "--include_param_files",
+                    "--include_file_write_contents",
                 ],
             ),
             Self::Configuration => (
                 crate::query::QueryKind::Cquery,
-                &["--output=jsonproto", "--proto:include_configurations"],
+                &["--output=proto", "--proto:include_configurations"],
             ),
             Self::Transitions => (
                 crate::query::QueryKind::Cquery,
@@ -163,8 +165,8 @@ impl TargetRead {
     }
 
     /// Parse this step's stdout into its bare payload.
-    fn parse(self, input: BufReader<ChildStdout>) -> Result<TargetReadData, String> {
-        match self {
+    fn parse(self, input: BufReader<ChildStdout>) -> Result<ParsedRead, String> {
+        let data = match self {
             Self::Configuration => {
                 configured::parse_configuration(input).map(TargetReadData::Configuration)
             }
@@ -172,21 +174,25 @@ impl TargetRead {
                 configured::parse_transitions(input).map(TargetReadData::Transitions)
             }
             Self::Outputs => configured::parse_output_paths(input).map(TargetReadData::Outputs),
-            Self::Actions => actions::parse(input).map(TargetReadData::Actions),
-        }
+            Self::Actions => return actions::parse(input).map(ParsedRead::Actions),
+        }?;
+        Ok(ParsedRead::Ready(data))
     }
 }
 
-/// One inspector read's untagged result: the bare payload of the requested
-/// step (`{"mnemonic":…}`, `{"deps":[…]}`, `{"paths":[…]}`, or
-/// `{"actions":[…]}`).
+enum ParsedRead {
+    Ready(TargetReadData),
+    Actions(actions::TargetActions),
+}
+
+/// Each inspector read returns the bare payload of the requested step.
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum TargetReadData {
-    Configuration(Option<configured::ConfigSummary>),
-    Transitions(configured::TargetTransitions),
-    Outputs(configured::TargetOutputs),
-    Actions(actions::TargetActions),
+    Configuration(configured::ConfiguredRule),
+    Transitions(Vec<configured::ConfiguredDep>),
+    Outputs(Vec<String>),
+    Actions(actions::Page),
 }
 
 /// One inspector read for the selected target under the applied build
@@ -195,6 +201,7 @@ pub enum TargetReadData {
 #[tracing::instrument(target = "zelith::operations", name = "target.read", skip_all)]
 pub fn read_target(
     app: AppHandle,
+    request: actions::Request,
     core: Arc<Core>,
     ws: &str,
     label: &str,
@@ -209,7 +216,10 @@ pub fn read_target(
         move |input| step.parse(input),
         |_| false,
     ) {
-        Outcome::Ok(data) | Outcome::Partial(data, _) => Ok(data),
+        Outcome::Ok(data) | Outcome::Partial(data, _) => match data {
+            ParsedRead::Ready(data) => Ok(data),
+            ParsedRead::Actions(data) => request.open(data).map(TargetReadData::Actions),
+        },
         Outcome::Failed(error) => Err(error.summary),
     }
 }
@@ -218,11 +228,12 @@ fn query_args(query: &str, output: &str) -> Vec<String> {
     let mut args = vec![
         query.into(),
         format!("--output={output}"),
-        "--noimplicit_deps".into(),
         "--keep_going".into(),
     ];
     if output == "proto" {
         args.push("--proto:rule_classes=true".into());
+    } else {
+        args.push("--noimplicit_deps".into());
     }
     args
 }
@@ -607,19 +618,23 @@ exit "$code"
     }
 
     #[test]
-    fn query_args_request_partial_output_without_implicit_deps() {
-        assert!(
-            query_args("//app:chosen", "proto")
-                .iter()
-                .any(|arg| arg == "--proto:rule_classes=true")
+    fn detail_query_uses_bazel_implicit_dependency_defaults() {
+        assert_eq!(
+            query_args("//app:chosen", "proto"),
+            [
+                "//app:chosen",
+                "--output=proto",
+                "--keep_going",
+                "--proto:rule_classes=true"
+            ]
         );
         assert_eq!(
             query_args("//...", "label_kind"),
             [
                 "//...",
                 "--output=label_kind",
-                "--noimplicit_deps",
-                "--keep_going"
+                "--keep_going",
+                "--noimplicit_deps"
             ]
         );
     }
@@ -629,7 +644,7 @@ exit "$code"
         let managed = [
             (
                 TargetRead::Configuration,
-                &["--output=jsonproto", "--proto:include_configurations"][..],
+                &["--output=proto", "--proto:include_configurations"][..],
             ),
             (
                 TargetRead::Transitions,
@@ -659,9 +674,11 @@ exit "$code"
             args,
             [
                 "--config=opt",
-                "--output=jsonproto",
+                "--output=proto",
                 "--include_commandline",
                 "--include_artifacts",
+                "--include_param_files",
+                "--include_file_write_contents",
                 "--",
                 "\"//app:t\"",
             ]
@@ -685,42 +702,21 @@ exit "$code"
     #[test]
     fn read_data_keeps_its_untagged_wire_shapes() {
         // Each step serializes as its bare payload — no phase tag.
-        let summary = configured::ConfigSummary {
-            id: 7,
-            mnemonic: "k8-opt".to_string(),
-            checksum: "abc123".to_string(),
-        };
         assert_eq!(
-            serde_json::to_value(TargetReadData::Configuration(Some(summary))).unwrap(),
-            serde_json::json!({"mnemonic": "k8-opt", "checksum": "abc123"})
-        );
-        assert_eq!(
-            serde_json::to_value(TargetReadData::Configuration(None)).unwrap(),
-            serde_json::json!(null)
-        );
-        assert_eq!(
-            serde_json::to_value(TargetReadData::Transitions(configured::TargetTransitions {
-                deps: vec![],
-                deps_truncated: false,
+            serde_json::to_value(TargetReadData::Configuration(configured::ConfiguredRule {
+                configuration: None,
+                attributes: vec![]
             }))
             .unwrap(),
-            serde_json::json!({"deps": [], "depsTruncated": false})
+            serde_json::json!({"configuration": null, "attributes": []})
         );
         assert_eq!(
-            serde_json::to_value(TargetReadData::Outputs(configured::TargetOutputs {
-                paths: vec![],
-                truncated: false,
-            }))
-            .unwrap(),
-            serde_json::json!({"paths": [], "truncated": false})
+            serde_json::to_value(TargetReadData::Transitions(vec![])).unwrap(),
+            serde_json::json!([])
         );
         assert_eq!(
-            serde_json::to_value(TargetReadData::Actions(actions::TargetActions {
-                actions: vec![],
-                truncated: false,
-            }))
-            .unwrap(),
-            serde_json::json!({"actions": [], "truncated": false})
+            serde_json::to_value(TargetReadData::Outputs(vec![])).unwrap(),
+            serde_json::json!([])
         );
     }
 

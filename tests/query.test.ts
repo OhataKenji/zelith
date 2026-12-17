@@ -993,7 +993,7 @@ test("aquery Table and Raw share one in-flight invocation and its result", async
   const result: QueryOutput = {
     ...OUTPUT,
     stdout: "{}",
-    actions: { actions: [], truncated: false },
+    actions: { id: 7, total: 0, rows: [] },
   };
   h.calls[0].resolve(result);
   await pending;
@@ -1001,4 +1001,18 @@ test("aquery Table and Raw share one in-flight invocation and its result", async
   h.runner.select(table);
   assert.equal(h.state.result, result);
   assert.equal(h.calls.length, 1);
+  h.runner.dispose();
+  assert.equal(h.calls[1].command, "release_actions");
+  assert.deepEqual(h.calls[1].args, { id: 7 });
+});
+
+test("a late aquery reply releases its graph after the expression changes", async () => {
+  const h = harness();
+  const pending = h.runner.run(queryInputs("aquery", "//a", "jsonproto", DEFAULT_FLAGS));
+  h.runner.select(loading("//b"));
+  h.calls[0].resolve({ ...OUTPUT, actions: { id: 42, total: 0, rows: [] } });
+  await pending;
+  assert.equal(h.state.result, null);
+  assert.equal(h.calls[1].command, "release_actions");
+  assert.deepEqual(h.calls[1].args, { id: 42 });
 });
