@@ -508,24 +508,24 @@ test("commandLine puts managed output options after user flags, and the expressi
     queryInputs(kind, q, output, f);
   assert.equal(
     commandLine(inputs("query", "label")),
-    "bazel --noblock_for_lock query --output=label --noimplicit_deps -- 'deps(//a)'",
+    "bazel query --output=label --noimplicit_deps -- 'deps(//a)'",
   );
   assert.equal(
     commandLine(queryInputs("query", q, "graph", { ...DEFAULT_FLAGS, noTool: true })),
-    "bazel --noblock_for_lock query --output=graph --nograph:factored --noimplicit_deps --notool_deps -- 'deps(//a)'",
+    "bazel query --output=graph --nograph:factored --noimplicit_deps --notool_deps -- 'deps(//a)'",
   );
   const words = "--config=ci '--define=title=Bob'\\''s $HOME' '--copt=foo bar'";
   assert.equal(
     commandLine(inputs("cquery", "label", flags)),
-    `bazel --noblock_for_lock cquery ${words} --output=label --show_config_fragments=off -- 'deps(//a)'`,
+    `bazel cquery ${words} --output=label --show_config_fragments=off -- 'deps(//a)'`,
   );
   assert.equal(
     commandLine(inputs("cquery", "transitions", flags)),
-    `bazel --noblock_for_lock cquery ${words} --output=transitions --transitions=lite -- 'deps(//a)'`,
+    `bazel cquery ${words} --output=transitions --transitions=lite -- 'deps(//a)'`,
   );
   assert.equal(
     commandLine(queryInputs("aquery", "a'b", "jsonproto", flags)),
-    `bazel --noblock_for_lock aquery ${words} --output=jsonproto --include_commandline --include_artifacts -- 'a'\\''b'`,
+    `bazel aquery ${words} --output=jsonproto --include_commandline --include_artifacts -- 'a'\\''b'`,
   );
   assert.equal(commandLine(inputs("cquery", "label", { ...DEFAULT_FLAGS, flags: "--a='x" })), "");
 });

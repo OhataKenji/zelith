@@ -159,7 +159,7 @@ serialize は `binary` に常に括弧を付け、記号表記を単語形に正
 
 Execute は build・test・run と同じ Bazel process slot と process lifecycle を使い、query 出力は stdout/stderr pipe から読む。
 Composer の Stop と app exit も同じ process-group lifecycle を使い、query 固有の自動 timeout は設けない。
-busy 中の呼び出しはアプリ側で拒否し、外部の bazel が lock を持っている場合は `--noblock_for_lock` で即座に失敗する。
+busy 中の呼び出しはアプリ側で拒否し、同じ output base で別の bazel が lock を持っている場合は Bazel の既定どおり完了を待機する（Stop またはアプリ終了で中断可能）。
 出力形式の切り替えやプリセット選択では実行しない。Execute ボタンまたは Cmd/Ctrl+Enter で明示的に実行する。
 `--keep_going` は付けない。部分結果を知る手段がないため、早く失敗して式を直させる方が扱いやすい。
 

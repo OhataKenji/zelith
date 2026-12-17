@@ -431,27 +431,13 @@ test("late app-state with an older revision is ignored", async () => {
   assert.equal(h.view.core?.besError, null);
 });
 
-test("an immediate build waits for every same-workspace discovery, including a later reload", async () => {
-  const h = harness();
+test("an immediate build dispatches without waiting for in-flight discovery reads", async () => {
+  const h = harness(Promise.resolve(READY), "workspace");
   await initReady(h);
-  const first = pendingRequest(h, "refresh");
+  assert.equal(requestCount(h, "refresh"), 1);
+  assert.equal(requestCount(h, "get_workspace_info"), 1);
   h.session.start("build", "//app:first", "--config=dev");
   assert.equal(h.view.starting, true);
-  assert.equal(requestCount(h, "start_invocation"), 0);
-
-  h.session.refresh();
-  const second = lastPendingRequest(h, "refresh");
-  h.session.refresh();
-  const third = lastPendingRequest(h, "refresh");
-  third.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
-  assert.equal(h.view.snapshotLoading, false);
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  first.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  second.reply.reject(new Error("query failed"));
-  await settle();
   assert.equal(requestCount(h, "start_invocation"), 1);
   assert.deepEqual(pendingRequest(h, "start_invocation").args, {
     workspace: WS,
@@ -464,8 +450,8 @@ test("an immediate build waits for every same-workspace discovery, including a l
 test("a workspace switch sends both starts and only the current reply routes", async () => {
   const h = harness();
   await initReady(h);
-  const original = pendingRequest(h, "refresh");
   h.session.start("build", "//app:first", "--config=a-only");
+  const firstStart = pendingRequest(h, "start_invocation");
   const opened = h.session.openWorkspace(OTHER, { include: ["//..."] });
   pendingRequest(h, "open_workspace").reply.resolve({
     workspace: OTHER,
@@ -473,68 +459,40 @@ test("a workspace switch sends both starts and only the current reply routes", a
   });
   await opened;
   h.session.start("test", "//app:second", "--config=b-only");
-  lastPendingRequest(h, "refresh").reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
-  pendingRequest(h, "start_invocation").reply.resolve({ id: "b-inv", state: READY });
-  await settle();
-  original.reply.resolve({ snapshot: SNAPSHOT, error: null });
+  const secondStart = lastPendingRequest(h, "start_invocation");
+  secondStart.reply.resolve({ id: "b-inv", state: READY });
   await settle();
   assert.deepEqual(
     h.pending.filter((call) => call.command === "start_invocation").map((call) => call.args),
     [
-      {
-        workspace: OTHER,
-        cmd: "test",
-        pattern: "//app:second",
-        arguments: "--config=b-only",
-      },
       {
         workspace: WS,
         cmd: "build",
         pattern: "//app:first",
         arguments: "--config=a-only",
       },
+      {
+        workspace: OTHER,
+        cmd: "test",
+        pattern: "//app:second",
+        arguments: "--config=b-only",
+      },
     ],
   );
-  lastPendingRequest(h, "start_invocation").reply.resolve({ id: "a-inv", state: READY });
+  firstStart.reply.resolve({ id: "a-inv", state: READY });
   await settle();
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, "b-inv");
   assert.equal(h.view.state?.workspace, OTHER);
 });
 
-test("returning to A waits for its abandoned discovery but not B's", async () => {
-  const h = harness();
-  await initReady(h);
-  const original = pendingRequest(h, "refresh");
-  for (const [index, path] of [OTHER, WS].entries()) {
-    const opened = h.session.openWorkspace(path, { include: ["//app/..."] });
-    lastPendingRequest(h, "open_workspace").reply.resolve({
-      workspace: path,
-      state: coreState({ revision: index + 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
-    });
-    await opened;
-  }
-  await loadSnapshot(h);
-  h.session.start("build", "//app:first");
-  await settle();
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  original.reply.resolve({ snapshot: null, error: null });
-  await settle();
-  assert.equal(requestCount(h, "start_invocation"), 1);
-  assert.equal(pendingRequest(h, "start_invocation").args?.workspace, WS);
-});
-
 test("navigation keeps an accepted start but drops its reply's routing", async () => {
   const h = harness();
   await initReady(h);
   await loadHistory(h, [RECORD]);
-  const refresh = pendingRequest(h, "refresh");
   h.session.start("build", "//app:first");
   h.session.showPage("history");
   h.session.selectInvocation(RECORD.id);
-  refresh.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
   assert.equal(requestCount(h, "start_invocation"), 1);
   pendingRequest(h, "start_invocation").reply.resolve({ id: "late-inv", state: READY });
   await settle();
@@ -556,8 +514,6 @@ test("tab navigation keeps an accepted start but drops its reply's routing", asy
   await settle();
   h.session.start("build", "//app:first");
   h.session.setTargetTab("definition");
-  pendingRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
-  await settle();
   assert.equal(requestCount(h, "start_invocation"), 1);
   assert.deepEqual(pendingRequest(h, "start_invocation").args, {
     workspace: WS,
@@ -573,15 +529,16 @@ test("tab navigation keeps an accepted start but drops its reply's routing", asy
   assert.equal(h.view.error, null);
 });
 
-test("disposal prevents a start that has not reached Bazel", async () => {
+test("disposal ignores a start reply after unmount", async () => {
   const h = harness();
   await initReady(h);
-  const refresh = pendingRequest(h, "refresh");
   h.session.start("build", "//app:first");
+  const start = pendingRequest(h, "start_invocation");
   h.session.dispose();
-  refresh.reply.resolve({ snapshot: SNAPSHOT, error: null });
+  start.reply.resolve({ id: "late-inv", state: READY });
   await settle();
-  assert.equal(requestCount(h, "start_invocation"), 0);
+  assert.equal(h.view.page, "targets");
+  assert.equal(h.view.selectedInvocationId, null);
 });
 
 test("startup opens Workspace and requests Bazel info by default", async () => {
@@ -590,36 +547,6 @@ test("startup opens Workspace and requests Bazel info by default", async () => {
   await initReady(h);
   assert.equal(h.view.page, "workspace");
   assert.equal(requestCount(h, "get_workspace_info"), 1);
-});
-
-test("starts wait for workspace info but not an existing user build in that workspace", async () => {
-  const running = owned("a-run", WS);
-  const h = harness(Promise.resolve(coreState({ invocations: [running] })), "workspace");
-  await initReady(h);
-  await loadSnapshot(h);
-  h.session.start("build", "//app:second");
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  pendingRequest(h, "get_workspace_info").reply.reject(new Error("info failed"));
-  await settle();
-  assert.equal(requestCount(h, "start_invocation"), 1);
-  assert.deepEqual(h.view.core?.invocations, [running]);
-});
-
-test("a reload's follow-up target read finishes before the queued start", async () => {
-  const h = harness();
-  await initReady(h);
-  await loadSnapshot(h);
-  h.session.select({ kind: "target", label: "//app:first" });
-  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
-  await settle();
-  h.session.refresh();
-  h.session.start("build", "//app:first");
-  await loadSnapshot(h);
-  assert.equal(requestCount(h, "get_target_detail"), 2);
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
-  await settle();
-  assert.equal(requestCount(h, "start_invocation"), 1);
 });
 
 test("opening B succeeds while A runs; B requests name B and A stays in core", async () => {
@@ -760,15 +687,12 @@ test("same-workspace navigation after start is not overridden by the reply", asy
   assert.equal(h.view.page, "analytics");
 });
 
-test("a rejected start during discovery reports its origin without echoing arguments", async () => {
+test("a rejected start reports its origin without echoing arguments", async () => {
   const h = harness();
   await initReady(h);
   await loadHistory(h, [RECORD]);
-  const refresh = pendingRequest(h, "refresh");
   h.session.start("build", "//app:first", "--config='debug");
   h.session.showPage("history");
-  refresh.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
   assert.equal(requestCount(h, "start_invocation"), 1);
   pendingRequest(h, "start_invocation").reply.reject(
     new Error("Unclosed quote or trailing escape in arguments"),
@@ -846,7 +770,7 @@ test("the start reply navigates; the app-state event supplies the owned entry", 
     "//:app",
     `--config=dev --define='message=hello world' -- "two words" '$HOME; echo'`,
   );
-  // With discovery drained, dispatch precedes any later refresh synchronously.
+  // Dispatch sends start_invocation synchronously before any later refresh.
   const start = pendingRequest(h, "start_invocation");
   h.session.refresh();
   assert.ok(h.pending.indexOf(start) < h.pending.indexOf(lastPendingRequest(h, "refresh")));

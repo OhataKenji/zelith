@@ -389,33 +389,6 @@ export function createSession(
     promise: Promise.resolve(),
     unlistens: [],
   };
-  // A superseded reader can still hold Bazel's lock, even after A → B → A.
-  // Track process lifetimes by canonical path, separately from UI ownership.
-  const discovery = new Map<string, Promise<void>>();
-
-  function trackDiscovery(path: string, operation: Promise<unknown>) {
-    const idle: Promise<void> = Promise.allSettled([discovery.get(path), operation]).then(() => {
-      if (discovery.get(path) === idle) discovery.delete(path);
-    });
-    discovery.set(path, idle);
-  }
-
-  async function dispatchStart(
-    workspace: string,
-    cmd: BazelCommand,
-    pattern: string,
-    args: string,
-  ) {
-    // Recheck after each wait: a reload may have started in the meantime.
-    while (discovery.has(workspace)) await discovery.get(workspace);
-    if (disposed) return;
-    return transport.invoke<{ id: string; state: AppState }>(COMMANDS.startInvocation, {
-      workspace,
-      cmd,
-      pattern,
-      arguments: args,
-    });
-  }
 
   function publish() {
     changed(sessionView(state));
@@ -506,7 +479,7 @@ export function createSession(
     const current = () =>
       !disposed && state.workspace === ws && ws.target === target && ws.refresh === null;
     ws.targetBusy = true;
-    trackDiscovery(ws.path, readSelection(ws, target, args, current));
+    void readSelection(ws, target, args, current);
   }
 
   async function readSelection(
@@ -562,7 +535,7 @@ export function createSession(
     if (disposed || !ws) return;
     const entry = wsEntry(state.core, ws.path);
     if (!entry || !discoveryReady(state.core)) return;
-    trackDiscovery(ws.path, fetchSnapshot(ws, entry.scope));
+    void fetchSnapshot(ws, entry.scope);
   }
 
   async function fetchSnapshot(ws: Workspace, scope: TargetScope) {
@@ -756,13 +729,10 @@ export function createSession(
     const ws = state.workspace;
     if (disposed || !ws || !state.core?.bazel || !wsEntry(state.core, ws.path)) return;
     const current = () => !disposed && state.workspace === ws;
-    trackDiscovery(
-      ws.path,
-      read(
-        ws.info,
-        () => transport.invoke<WorkspaceInfo>(COMMANDS.getWorkspaceInfo, { workspace: ws.path }),
-        current,
-      ),
+    void read(
+      ws.info,
+      () => transport.invoke<WorkspaceInfo>(COMMANDS.getWorkspaceInfo, { workspace: ws.path }),
+      current,
     );
   }
 
@@ -998,8 +968,16 @@ export function createSession(
     state.error = null;
     publish();
     try {
-      const result = await dispatchStart(ws.path, cmd, pattern, argumentsText);
-      if (!result) return;
+      const result = await transport.invoke<{ id: string; state: AppState }>(
+        COMMANDS.startInvocation,
+        {
+          workspace: ws.path,
+          cmd,
+          pattern,
+          arguments: argumentsText,
+        },
+      );
+      if (disposed) return;
       applyState(result.state);
       if (state.startFeedback === token) openInvocation(result.id, cmd);
     } catch (error) {

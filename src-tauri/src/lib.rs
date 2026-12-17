@@ -67,13 +67,8 @@ async fn get_workspace_info(
     core: State<'_, Arc<Core>>,
     workspace: String,
 ) -> Result<workspace::WorkspaceInfo, String> {
-    let (bazel, ws_path) = {
-        let st = core.state.lock().expect("application state lock poisoned");
-        let ws_path = st.workspace_path(&workspace)?;
-        let bazel = st.bazel.clone().ok_or_else(|| "no bazel".to_string())?;
-        (bazel, ws_path)
-    };
-    tauri::async_runtime::spawn_blocking(move || workspace::fetch_info(&bazel, &ws_path))
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || workspace::fetch_info(&core, &workspace))
         .await
         .map_err(|_| "workspace info worker failed".to_string())?
 }
