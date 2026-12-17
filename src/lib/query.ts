@@ -1,7 +1,7 @@
 import { COMMANDS } from "./commands.ts";
 import { shellQuote } from "./model.ts";
 import { labelTarget } from "./search.ts";
-import type { Target, TargetActions } from "./types.ts";
+import type { Target, ActionPage } from "./types.ts";
 
 export type QueryKind = "query" | "cquery" | "aquery";
 export type ResultView = "raw" | "graph" | "table";
@@ -994,7 +994,7 @@ export interface QueryOutput {
   stdoutTruncated: boolean;
   truncated: boolean;
   stderrTail: string;
-  actions: TargetActions | null;
+  actions: ActionPage | null;
 }
 
 /** IPC boundary the query runner uses to call the core. */
@@ -1042,11 +1042,16 @@ export function createQuery(
 ): QueryController {
   let state: QueryExecution = { phase: "idle" };
   let selected: QueryInputs | null = null;
+  function release(result: QueryOutput) {
+    if (result.actions)
+      void t.invoke(COMMANDS.releaseActions, { id: result.actions.id }).catch(console.error);
+  }
   function inFlight() {
     return state.phase === "running" || state.phase === "draining";
   }
   function update(next: QueryExecution) {
     if (state.phase === "disposed") return;
+    if (state.phase === "ready") release(state.result);
     state = next;
     changed({
       running: inFlight(),
@@ -1075,10 +1080,12 @@ export function createQuery(
       );
       return;
     }
+    if (state.phase !== "running") release(result);
     update(state.phase === "running" ? { phase: "ready", result } : { phase: "idle" });
   }
 
   function dispose() {
+    if (state.phase === "ready") release(state.result);
     state = { phase: "disposed" };
   }
   return { select, run, dispose };

@@ -5,7 +5,7 @@ fn main() {
     let bazel_bep = format!(
         "{bazel_proto_root}/src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto"
     );
-    let bazel_query = format!("{bazel_proto_root}/src/main/protobuf/build.proto");
+    let bazel_query = format!("{bazel_proto_root}/src/main/protobuf/analysis_v2.proto");
     let protobuf_include = protoc_bin_vendored::include_path()
         .expect("bundled protobuf includes")
         .to_string_lossy()
@@ -24,6 +24,27 @@ fn main() {
         config.message_attribute(
             format!(".blaze_query.{message}"),
             "#[derive(serde::Serialize)]",
+        );
+    }
+    for message in [
+        "ActionGraphContainer",
+        "Artifact",
+        "Action",
+        "Target",
+        "RuleClass",
+        "AspectDescriptor",
+        "DepSetOfFiles",
+        "Configuration",
+        "Fragment",
+        "FragmentOptions",
+        "Option",
+        "KeyValuePair",
+        "ParamFile",
+        "PathFragment",
+    ] {
+        config.message_attribute(
+            format!(".analysis.{message}"),
+            r#"#[derive(serde::Serialize, serde::Deserialize)] #[serde(default, rename_all = "camelCase")]"#,
         );
     }
     config.include_file("bazel_protos.rs");
