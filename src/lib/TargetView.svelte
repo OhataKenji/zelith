@@ -146,7 +146,7 @@
 {/snippet}
 
 {#snippet files(values: string[], group: string, source: boolean)}
-  <div class="chips">
+  <div class="chips files">
     {#each expanded.has(group) ? values : values.slice(0, 16) as path (path)}
       {@const caption = displayPath(path, target.pkg)}
       {#if source && !isExternalTarget(path)}

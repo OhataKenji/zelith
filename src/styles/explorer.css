@@ -187,7 +187,7 @@
   overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 2px 8px;
   align-items: flex-start;
 }
 
@@ -197,21 +197,42 @@
   align-items: center;
   gap: 4px 6px;
   max-width: 100%;
-  padding: 2px 0;
+  padding: 4px 6px;
 }
 
 button.chip {
   text-align: left;
   border-radius: 4px;
-  padding: 3px 8px;
-  border: var(--divider);
+  border: 0;
   color: var(--primary);
-  background: var(--surface-code);
+  background: transparent;
 }
 
-button.chip:hover {
-  border-color: var(--border);
-  background: var(--muted);
+button.chip:is(:hover, :focus-visible) {
+  background: var(--hover);
+}
+
+button.chip:is(:hover, :focus-visible) span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.files button.chip {
+  flex-wrap: nowrap;
+  color: var(--muted-foreground);
+}
+
+.files button.chip span {
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+.files button.chip svg {
+  flex-shrink: 0;
+}
+
+.files button.chip:is(:hover, :focus-visible) {
+  color: var(--primary);
 }
 
 .chip small {
@@ -220,8 +241,6 @@ button.chip:hover {
 }
 
 .chip.more {
-  border-color: var(--border);
-  background: var(--sidebar);
   color: var(--muted-foreground);
 }
 
