@@ -52,15 +52,19 @@ export interface TargetIndex {
   targets: Target[];
 }
 
-/** Relationships and rule documentation loaded only after selecting a target. */
+export type TargetInput = { label: string } | { file: string };
+export type TargetAttribute = {
+  name: string;
+  type: string | null;
+  doc: string | null;
+} & ({ inputs: TargetInput[] } | { value: unknown });
+
+/** Query attributes and rule documentation loaded only after selecting a target. */
 export interface TargetDetail {
   target: Target;
   ruleDoc: string | null;
-  attributes: Record<
-    string,
-    { labels: string[]; files: string[]; type: string | null; doc: string | null }
-  >;
-  outputs: string[];
+  attributes: TargetAttribute[];
+  ruleOutput: string[];
   status: "ok" | "partial";
 }
 

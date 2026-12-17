@@ -150,7 +150,7 @@ function offWindowRecord(id = OFF_WINDOW_ID): InvocationRecord {
 function targetDetail(label: string): TargetDetail {
   const target = SNAPSHOT.targets.find((item) => item.label === label);
   assert.ok(target);
-  return { target, ruleDoc: null, attributes: {}, outputs: [], status: "ok" };
+  return { target, ruleDoc: null, attributes: [], ruleOutput: [], status: "ok" };
 }
 
 const CONFIGURED: ConfiguredTarget = {
@@ -1733,7 +1733,7 @@ test("rapid target selection queues the newest target without concurrent detail 
   // The newest selection waits; no second detail call runs concurrently.
   assert.equal(requestCount(h, "get_target_detail"), 1);
   const stale = targetDetail("//app:first");
-  stale.attributes.srcs = { files: [], labels: [], type: null, doc: "Stale docs" };
+  stale.attributes.push({ name: "srcs", inputs: [], type: null, doc: "Stale docs" });
   first.reply.resolve(stale);
   await settle();
   assert.equal(h.view.targetDetail, null);

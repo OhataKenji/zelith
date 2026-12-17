@@ -218,11 +218,12 @@ fn query_args(query: &str, output: &str) -> Vec<String> {
     let mut args = vec![
         query.into(),
         format!("--output={output}"),
-        "--noimplicit_deps".into(),
         "--keep_going".into(),
     ];
     if output == "proto" {
         args.push("--proto:rule_classes=true".into());
+    } else {
+        args.push("--noimplicit_deps".into());
     }
     args
 }
@@ -607,19 +608,23 @@ exit "$code"
     }
 
     #[test]
-    fn query_args_request_partial_output_without_implicit_deps() {
-        assert!(
-            query_args("//app:chosen", "proto")
-                .iter()
-                .any(|arg| arg == "--proto:rule_classes=true")
+    fn detail_query_uses_bazel_implicit_dependency_defaults() {
+        assert_eq!(
+            query_args("//app:chosen", "proto"),
+            [
+                "//app:chosen",
+                "--output=proto",
+                "--keep_going",
+                "--proto:rule_classes=true"
+            ]
         );
         assert_eq!(
             query_args("//...", "label_kind"),
             [
                 "//...",
                 "--output=label_kind",
-                "--noimplicit_deps",
-                "--keep_going"
+                "--keep_going",
+                "--noimplicit_deps"
             ]
         );
     }

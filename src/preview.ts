@@ -1,4 +1,5 @@
 // Browser-only preview. Never loaded by the production Tauri build.
+import { displayPath } from "./lib/model";
 import { isTauri } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
@@ -17,6 +18,7 @@ import type {
   TargetActions,
   TargetDetail,
   TargetIndex,
+  TargetInput,
   WorkspaceInfo,
   WorkspaceState,
 } from "./lib/types";
@@ -396,28 +398,31 @@ export function installPreview(): void {
       const label = String(payload?.label);
       const selected = capture.targets.find((item) => item.label === label);
       if (!selected) throw new Error("Target not found");
-      const attributes: TargetDetail["attributes"] = Object.create(null);
-      const row = (name: string) =>
-        (attributes[name] ??= {
-          labels: [],
-          files: [],
-          type: capture.attributeTypes[name] ?? null,
-          doc: null,
-        });
+      const attributes = new Map<string, TargetInput[]>();
+      const row = (name: string) => {
+        const values = attributes.get(name) ?? [];
+        attributes.set(name, values);
+        return values;
+      };
       for (const { attr, to } of capture.edges.filter((edge) => edge.from === label)) {
-        row(attr).labels.push(to);
+        row(attr).push({ label: to });
       }
-      const outputs: string[] = [];
+      const ruleOutput: string[] = [];
       for (const { role, path } of capture.files.filter((file) => file.owner === label)) {
-        if (role === "out") outputs.push(path);
-        else row(role).files.push(path);
+        if (role === "out") ruleOutput.push(`//${selected.pkg}:${displayPath(path, selected.pkg)}`);
+        else row(role).push({ file: path });
       }
       // Bazel 7 does not emit rule documentation in the captured query.
       return {
         target: structuredClone(selected),
         ruleDoc: null,
-        attributes,
-        outputs,
+        ruleOutput,
+        attributes: Array.from(attributes, ([name, inputs]) => ({
+          name,
+          inputs,
+          type: capture.attributeTypes[name] ?? null,
+          doc: null,
+        })),
         status: "ok",
       };
     },
