@@ -14,7 +14,11 @@ const tags = [
   "li",
 ] as const;
 type Element = { tag: (typeof tags)[number]; children: DocNode[] };
-export type DocNode = string | Element | { tag: "br" };
+export type DocNode =
+  | string
+  | Element
+  | { tag: "br" }
+  | { tag: "aside"; title: string; children: DocNode[] };
 
 const entities: Record<string, string> = {
   lt: "<",
@@ -33,16 +37,33 @@ function decode(text: string) {
 // In HTML code and hidden elements, only HTML can close the current element.
 const html = /<!--.*?(?:-->|(?![\s\S]))|<(?<closing>\/?)(?<name>[a-z][\w-]*)(?:\s[^<>]*)?\/?>/gis;
 const fence = /^[ \t]*(?<fence>`{3,}|~{3,})(?![`~])[^\n]*\n(?<block>.*?)^[ \t]*\k<fence>[ \t]*\r?$/;
+const myst =
+  /^[ \t]*(?<delimiter>:{3,}|`{3,}|~{3,})\{(?:(?<directive>note|tip|important|warning|caution|danger|hint|attention|error|seealso)|(?<change>versionadded|versionchanged|deprecated))\}(?:[ \t]+(?<version>[^\s]+))?[ \t]*\r?\n(?<content>.*?)^[ \t]*\k<delimiter>[ \t]*\r?$/;
+const rst =
+  /^(?<indent>[ \t]*)\.\.[ \t]+(?<notice>note|tip|important|warning|caution|danger|hint|attention|error)::(?=[ \t]|$)(?<first>[^\r\n]*)(?<rest>(?:\r?\n(?:[ \t]*$|\k<indent>[ \t]+[^\r\n]*))*)/;
+
+function dedent(text: string) {
+  const lines = text.split(/\r?\n/);
+  let margin = Infinity;
+  for (const line of lines) {
+    if (line.trim()) margin = Math.min(margin, line.search(/\S/));
+  }
+  return lines
+    .map((line) => line.slice(margin))
+    .join("\n")
+    .trim();
+}
+
 // A code span may wrap, but must not swallow the next paragraph or list item.
 const inline =
-  /(?<!`)(?<ticks>`{1,2})(?!`)(?<code>(?:[^`\n]|\n(?![ \t]*(?:$|[-+*]\s|\d+[.)]\s)))+)\k<ticks>(?!`)/;
+  /(?:\{(?:obj|flag|type)\})?(?<!`)(?<ticks>`{1,2})(?!`)(?<code>(?:[^`\n]|\n(?![ \t]*(?:$|[-+*]\s|\d+[.)]\s)))+)\k<ticks>(?!`)/;
 const item = /(?:^|\r?\n)(?:[ \t]*\r?\n)?[ \t]*(?<bullet>[-+*]|\d+[.)])[ \t]+(?=\S)/;
 const boundary = /(?<end>\r?\n[ \t]*\r?\n|\r?\n(?=:::|<(?:p|ul|ol|pre)\b))/;
 // Keep Bazel globs and names like __pkg__ literal. Skip code when finding the closing mark.
 const emphasis =
   /(?<![\w*_])(?<mark>\*{1,3}|_)(?![\s*_/.])(?<label>(?:[^`\n]|`[^`\n]+`)+?)(?<!\s)\k<mark>(?![\w*_])/;
 const tokens = new RegExp(
-  [html, fence, inline, item, emphasis, boundary].map((r) => r.source).join("|"),
+  [html, myst, rst, fence, inline, item, emphasis, boundary].map((r) => r.source).join("|"),
   "gims",
 );
 
@@ -123,6 +144,26 @@ function parse(source: string, depth: number): DocNode[] {
     push({ tag: mark.length === 2 ? "strong" : "em", children });
   }
 
+  function admonition(raw: string, groups: Record<string, string>) {
+    const { directive, notice, change, version, content, first, rest } = groups;
+    const remaining = depth - stack.length - 1;
+    if (remaining < 0 || Boolean(change) !== Boolean(version)) return append(raw);
+    const text =
+      content !== undefined
+        ? dedent(content)
+        : [first.trim(), dedent(rest)].filter(Boolean).join("\n");
+    if (!text && !version) return append(raw);
+    const kind = (directive ?? notice ?? change).toLowerCase();
+    const labels: Record<string, string> = {
+      seealso: "See also",
+      versionadded: "Added in",
+      versionchanged: "Changed in",
+      deprecated: "Deprecated since",
+    };
+    const title = version ? `${labels[kind]} ${version}` : (labels[kind] ?? kind);
+    push({ tag: "aside", title, children: parse(text, remaining) });
+  }
+
   function markdown(raw: string, groups: Record<string, string>) {
     const { code, block, bullet, end, mark, label } = groups;
     if (mark) return emphasize(raw, mark, label);
@@ -138,6 +179,9 @@ function parse(source: string, depth: number): DocNode[] {
     setList();
     if (end) return append(raw);
     close("p");
+    if (groups.content !== undefined || groups.notice) {
+      return admonition(raw, groups);
+    }
     push({ tag: "pre", children: [{ tag: "code", children: [block] }] });
   }
 

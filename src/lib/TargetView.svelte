@@ -15,7 +15,7 @@
     shortOutputPath,
   } from "./model";
   import { isExternalTarget } from "./target";
-  import { attributeDoc, type DocNode } from "./attribute-doc";
+  import AttributeDoc from "./AttributeDoc.svelte";
   import { tabKeydown } from "./tabs";
   import ActionPair from "./ActionPair.svelte";
   import ActionsSection from "./TargetActions.svelte";
@@ -109,18 +109,6 @@
     }
   }
 </script>
-
-{#snippet documentation(nodes: DocNode[])}
-  {#each nodes as node}
-    {#if typeof node === "string"}
-      {node}
-    {:else if node.tag === "br"}
-      <br />
-    {:else}
-      <svelte:element this={node.tag}>{@render documentation(node.children)}</svelte:element>
-    {/if}
-  {/each}
-{/snippet}
 
 {#snippet targetLabel(value: string, pkg: string)}
   {@const target = targets.get(value)}
@@ -307,8 +295,7 @@
       <dl class="properties mono card relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
           {@const typeId = attr.type && `attribute-type-${name}`}
-          {@const doc = attr.doc ? attributeDoc(attr.doc) : []}
-          {@const docId = doc.length > 0 && `attribute-doc-${name}`}
+          {@const docId = attr.doc && `attribute-doc-${name}`}
           {@const controls = [typeId, docId].filter(Boolean).join(" ")}
           <dt>{name}{#if controls}
               {@render help(name, controls)}
@@ -324,8 +311,10 @@
             {:else if !attr.labels.length}
               <span class="dim">None</span>
             {/if}
-            {#if docId}
-              <div id={docId} class="target-doc dim" hidden={!expanded.has(controls)}>{@render documentation(doc)}</div>
+            {#if docId && attr.doc}
+              <div id={docId} class="target-doc dim" hidden={!expanded.has(controls)}>
+                {#if expanded.has(controls)}<AttributeDoc text={attr.doc} />{/if}
+              </div>
             {/if}
           </dd>
         {/each}
