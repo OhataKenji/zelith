@@ -28,7 +28,7 @@
 </script>
 
 <div class="row view-head">
-  <div>
+  <div class="grow">
     <h1 class="view-title mono">{pattern}</h1>
     {#if targets.length > 0}
       <div class="view-meta">
