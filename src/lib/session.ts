@@ -24,7 +24,7 @@ import type {
   ProcessDiagnostic,
   ConfiguredRule,
   ConfiguredDep,
-  TargetActions,
+  ActionPage,
   TargetDetail,
   TargetIndex,
   TargetLoad,
@@ -389,7 +389,17 @@ export function createSession(
     unlistens: [],
   };
 
+  let graphId: number | undefined;
+
+  function release(id: number) {
+    void transport.invoke(COMMANDS.releaseActions, { id }).catch(console.error);
+  }
+
   function publish() {
+    const phase = state.workspace?.target.phase.state.value;
+    const id = phase && "actions" in phase ? phase.actions.id : undefined;
+    if (graphId !== undefined && graphId !== id) release(graphId);
+    graphId = id;
     changed(sessionView(state));
   }
 
@@ -398,6 +408,7 @@ export function createSession(
     slot: Reader<T>,
     operation: () => Promise<T>,
     current: () => boolean,
+    discard?: (value: T) => void,
   ): Promise<boolean> {
     if (disposed || slot.state.phase === "loading" || !current()) return false;
     const cached = slot.state.value;
@@ -405,6 +416,7 @@ export function createSession(
     publish();
     const next = await readResult(operation, cached);
     if (!current()) {
+      if (next.phase === "ready") discard?.(next.value);
       slot.state = cachedState(cached);
       return false;
     }
@@ -437,7 +449,7 @@ export function createSession(
       slot,
       async (): Promise<TargetPhaseData> => {
         if (phase === "actions") {
-          return { actions: await load<TargetActions>("actions") };
+          return { actions: await load<ActionPage>("actions") };
         }
         const rule = await load<ConfiguredRule>("configuration");
         const deps = await load<ConfiguredDep[]>("transitions");
@@ -445,6 +457,9 @@ export function createSession(
         return { configured: { ...rule, outputs, deps } };
       },
       active,
+      (data) => {
+        if ("actions" in data) release(data.actions.id);
+      },
     );
   }
 
@@ -1120,6 +1135,7 @@ export function createSession(
   function dispose() {
     if (disposed) return;
     disposed = true;
+    if (graphId !== undefined) release(graphId);
     state.workspace?.modules.dispose();
     initialization.unlistens.splice(0).forEach((remove) => remove());
   }

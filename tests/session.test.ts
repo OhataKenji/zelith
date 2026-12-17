@@ -20,7 +20,7 @@ import type {
   OpenWorkspaceResult,
   OwnedInvocation,
   ProcessDiagnostic,
-  TargetActions,
+  ActionPage,
   TargetDetail,
   TargetIndex,
   TargetPhaseData,
@@ -170,7 +170,7 @@ const CONFIGURED: ConfiguredTarget = {
   outputs: ["bazel-out/k8-fastbuild/bin/app/first"],
   deps: [{ attribute: "deps", label: "//app:second", transition: "NoTransition", destination: "" }],
 };
-const ACTIONS: TargetActions = { actions: [], truncated: false };
+const ACTIONS: ActionPage = { id: 12, total: 0, rows: [] };
 const CONFIGURED_DATA: TargetPhaseData = { configured: CONFIGURED };
 const ACTIONS_DATA: TargetPhaseData = { actions: ACTIONS };
 
@@ -1813,6 +1813,33 @@ test("definition loads only static detail; each tab reads only its own phase", a
   await resolveActions(h);
   assert.deepEqual(h.view.targetPhase, ACTIONS_DATA);
   assert.equal(phaseRequests(h, "configured").length, 3);
+});
+
+test("discarded and late Actions results release only their own native graph", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
+  await settle();
+  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+  h.session.setTargetTab("actions");
+  await settle();
+  await resolveActions(h);
+  await applyFlags(h, "--config=opt");
+  const released = () =>
+    h.pending.filter((r) => r.command === "release_actions").map((r) => r.args?.id);
+  assert.deepEqual(released(), [ACTIONS.id]);
+  h.session.setTargetTab("definition");
+  lastRead(h, "actions").reply.resolve({ ...ACTIONS, id: 13 });
+  await settle();
+  assert.deepEqual(released(), [ACTIONS.id, 13]);
+  h.session.setTargetTab("actions");
+  await settle();
+  lastRead(h, "actions").reply.resolve({ ...ACTIONS, id: 14 });
+  await settle();
+  h.session.dispose();
+  assert.deepEqual(released(), [ACTIONS.id, 13, 14]);
 });
 
 test("applyTargetFlags reloads the active phase, even for unchanged flags", async () => {

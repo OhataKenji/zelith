@@ -82,23 +82,51 @@ export interface ActionConfiguration {
   isTool: boolean;
 }
 
-/** One action from `bazel aquery`, with its command line and file sets. */
-export interface TargetAction {
-  output: string;
+/** Fields displayed for an expanded action. */
+interface TargetAction {
+  aspectDescriptorIds: number[];
+  actionKey: string;
   mnemonic: string;
-  owner: string;
   arguments: string[];
-  inputs: string[];
-  inputsTruncated: boolean;
-  outputs: string[];
   environmentVariables: ActionKeyValue[];
-  configuration: ActionConfiguration | null;
+  discoversInputs: boolean;
+  executionInfo: ActionKeyValue[];
+  paramFiles: { execPath: string; arguments: string[] }[];
   executionPlatform: string;
+  templateContent: string;
+  substitutions: ActionKeyValue[];
+  fileContents: string;
+  unresolvedSymlinkTarget: string;
+  isExecutable: boolean;
 }
 
-export interface TargetActions {
-  actions: TargetAction[];
-  truncated: boolean;
+export interface ActionSummary {
+  mnemonic: string;
+  output: string;
+  extraOutputs: number;
+  isTool: boolean;
+}
+
+export interface ActionPage {
+  id: number;
+  total: number;
+  rows: ActionSummary[];
+}
+
+export interface ArtifactPath {
+  producer?: number;
+  path: string;
+  tree: boolean;
+}
+
+export interface ActionDetail {
+  action: TargetAction;
+  owner: string;
+  ruleClass: string | null;
+  configuration: ActionConfiguration | null;
+  aspects: { id: number; name: string; parameters: ActionKeyValue[] }[];
+  outputs: ArtifactPath[];
+  inputs: { paths: ArtifactPath[]; error?: never } | { error: string; paths?: never };
 }
 
 /** The selected inspector tab. `definition` is static; the other two run
@@ -134,7 +162,7 @@ export interface ConfiguredTarget extends ConfiguredRule {
 
 /** The tagged result of one inspector phase read: exactly one key names the
  * phase that produced it. */
-export type TargetPhaseData = { configured: ConfiguredTarget } | { actions: TargetActions };
+export type TargetPhaseData = { configured: ConfiguredTarget } | { actions: ActionPage };
 
 /** One inspector read; each step runs one Bazel command. */
 export type TargetReadStep = "configuration" | "transitions" | "outputs" | "actions";
