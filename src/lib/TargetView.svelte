@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
-  import { CaretDown, CaretUp, Question } from "phosphor-svelte";
+  import { ArrowRight, CaretDown, CaretUp, Question } from "phosphor-svelte";
   import type {
     BazelCommand,
     TargetDetail,
@@ -127,6 +127,7 @@
         <button class="chip" title={value} onclick={() => onselect(value)}>
           <span>{displayLabel(value, pkg)}</span>
           {#if target}<small>{target.ruleClass}</small>{/if}
+          <ArrowRight size={14} />
         </button>
       {:else}<span class="chip" title={value}>{displayLabel(value, pkg)}</span
         >{/if}
@@ -146,7 +147,7 @@
 {/snippet}
 
 {#snippet files(values: string[], group: string, source: boolean)}
-  <div class="chips files">
+  <div class="chips">
     {#each expanded.has(group) ? values : values.slice(0, 16) as path (path)}
       {@const caption = displayPath(path, target.pkg)}
       {#if source && !isExternalTarget(path)}

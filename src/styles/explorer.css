@@ -193,7 +193,6 @@
 
 .chip {
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
   max-width: 100%;
@@ -204,48 +203,26 @@ button.chip {
   text-align: left;
   border-radius: 4px;
   border: 0;
-  color: var(--primary);
+  color: var(--muted-foreground);
   background: transparent;
 }
 
 button.chip:is(:hover, :focus-visible) {
+  color: var(--primary);
   background: var(--hover);
 }
 
-button.chip:is(:hover, :focus-visible) span {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.files button.chip {
-  flex-wrap: nowrap;
-  color: var(--muted-foreground);
-}
-
-.files button.chip span {
+.chip span {
   color: var(--foreground);
-  text-decoration: none;
 }
 
-.files button.chip svg {
+.chip svg {
   flex-shrink: 0;
-}
-
-.files button.chip:is(:hover, :focus-visible) {
-  color: var(--primary);
 }
 
 .chip small {
   font-size: 10.5px;
   color: var(--muted-foreground);
-}
-
-.chip.more {
-  color: var(--muted-foreground);
-}
-
-.chip.more:hover {
-  color: var(--foreground);
 }
 
 /* Configured target tab: shared flags bar, config summary, outputs, deps. */
