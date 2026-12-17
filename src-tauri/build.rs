@@ -11,6 +11,21 @@ fn main() {
         .to_string_lossy()
         .into_owned();
     let includes = ["proto", bazel_proto_root, protobuf_include.as_str()];
+    for message in [
+        "Attribute",
+        "License",
+        "FilesetEntry",
+        "StringDictEntry",
+        "StringListDictEntry",
+        "LabelDictUnaryEntry",
+        "LabelListDictEntry",
+        "LabelKeyedStringDictEntry",
+    ] {
+        config.message_attribute(
+            format!(".blaze_query.{message}"),
+            "#[derive(serde::Serialize)]",
+        );
+    }
     config.include_file("bazel_protos.rs");
     tonic_prost_build::configure()
         .compile_with_config(

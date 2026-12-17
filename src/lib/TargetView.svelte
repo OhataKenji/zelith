@@ -1,10 +1,12 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
-  import { ArrowRight, CaretDown, CaretUp, Question } from "phosphor-svelte";
+  import { ArrowRight, Question } from "phosphor-svelte";
   import type {
     BazelCommand,
     TargetDetail,
+    TargetAttribute,
     TargetIndex,
+    TargetInput,
     TargetPhaseData,
     TargetTab,
   } from "./types";
@@ -54,13 +56,6 @@
     ontab: (tab: TargetTab) => void;
     onapply: (flags: string) => void;
   } = $props();
-  const empty = { labels: [], files: [], type: null, doc: null };
-  const attributes: TargetDetail["attributes"] = $derived({
-    srcs: empty,
-    data: empty,
-    deps: empty,
-    ...detail?.attributes,
-  });
   const configured = $derived(
     phaseData && "configured" in phaseData ? phaseData.configured : null,
   );
@@ -81,6 +76,7 @@
   const targets = $derived(
     new Map(index.targets.map((target) => [target.label, target])),
   );
+  const definitions = $derived(new Map(detail?.attributes.map((attr) => [attr.name, attr])));
   const expanded = new SvelteSet<string>();
   function toggle(id: string) {
     if (expanded.has(id)) expanded.delete(id);
@@ -122,47 +118,71 @@
     >{/if}
 {/snippet}
 
-{#snippet labels(values: string[], id: string, pkg: string)}
-  <div class="chips">
-    {#each expanded.has(id) ? values : values.slice(0, 12) as value (value)}
-      {@render targetLabel(value, pkg)}
-    {/each}
-    {#if values.length > 12}
-      <button
-        class="chip more"
-        aria-expanded={expanded.has(id)}
-        onclick={() => toggle(id)}
-      >
-        {#if expanded.has(id)}Show less <CaretUp
-            size={10}
-          />{:else}+{values.length - 12} more <CaretDown size={10} />{/if}
-      </button>
-    {/if}
-  </div>
+{#snippet attributes(rows: TargetAttribute[])}
+  <h2 class="caption target-section-head">Attributes</h2>
+  {#if rows.length}
+    <dl class="properties mono card relations">
+      {#each rows as attr, i}
+        {@const name = attr.name}
+        {@const metadata = definitions.get(name)}
+        {@const type = attr.type ?? metadata?.type}
+        {@const text = attr.doc ?? metadata?.doc}
+        {@const typeId = type && `attribute-type-${tab}-${i}`}
+        {@const docId = text && `attribute-doc-${tab}-${i}`}
+        {@const controls = [typeId, docId].filter(Boolean).join(" ")}
+        <dt>{name}{#if controls}
+            {@render help(name, controls)}
+          {/if}{#if typeId}
+            <small id={typeId} hidden={!expanded.has(controls)}>{type}</small>
+          {/if}</dt>
+        <dd>
+          {#if "inputs" in attr}
+            {@render inputs(attr.inputs, `${tab}-inputs-${i}`)}
+          {:else if attr.value === null}
+            <span class="dim">None</span>
+          {:else}
+            <code class="attribute-value">{JSON.stringify(attr.value)}</code>
+          {/if}
+          {#if docId && text}
+            <div id={docId} class="target-doc dim" hidden={!expanded.has(controls)}>
+              {#if expanded.has(controls)}<AttributeDoc {text} />{/if}
+            </div>
+          {/if}
+        </dd>
+      {/each}
+    </dl>
+  {:else}
+    <p class="dim">None</p>
+  {/if}
 {/snippet}
 
-{#snippet files(values: string[], group: string, source: boolean)}
+{#snippet more(group: string, count: number, limit: number)}
+  {#if count > limit}
+    <button class="chip more" aria-expanded={expanded.has(group)} onclick={() => toggle(group)}>
+      {expanded.has(group) ? "Show less" : `+${count - limit} more`}
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet inputs(values: TargetInput[], group: string)}
   <div class="chips">
-    {#each expanded.has(group) ? values : values.slice(0, 16) as path (path)}
-      {@const caption = displayPath(path, target.pkg)}
-      {#if source && !isExternalTarget(path)}
-        {@const file = absolutePath(path)}
-        <CopyButton class="chip" text={file} label={`Copy absolute path ${file}`} {caption} />
+    {#each expanded.has(group) ? values : values.slice(0, 16) as item}
+      {#if "label" in item}
+        {@render targetLabel(item.label, target.pkg)}
       {:else}
-        <span class="chip" title={path}>{caption}</span>
+        {@const path = item.file}
+        {@const caption = displayPath(path, target.pkg)}
+        {#if !isExternalTarget(path)}
+          {@const file = absolutePath(path)}
+          <CopyButton class="chip" text={file} label={`Copy absolute path ${file}`} {caption} />
+        {:else}
+          <span class="chip" title={path}>{caption}</span>
+        {/if}
       {/if}
+    {:else}
+      <span class="dim">[]</span>
     {/each}
-    {#if values.length > 16}
-      <button
-        class="chip more"
-        aria-expanded={expanded.has(group)}
-        onclick={() => toggle(group)}
-      >
-        {expanded.has(group) ? "Show less" : `+${values.length - 16} more`}
-        <CaretDown size={10} />
-      </button>
-    {/if}
-    {#if values.length === 0}<span class="dim">None</span>{/if}
+    {@render more(group, values.length, 16)}
   </div>
 {/snippet}
 
@@ -291,38 +311,15 @@
   </div>
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
     {#if tab === "definition"}
-      <h2 class="caption target-section-head">Attributes</h2>
-      <dl class="properties mono card relations">
-        {#each Object.entries(attributes) as [name, attr] (name)}
-          {@const typeId = attr.type && `attribute-type-${name}`}
-          {@const docId = attr.doc && `attribute-doc-${name}`}
-          {@const controls = [typeId, docId].filter(Boolean).join(" ")}
-          <dt>{name}{#if controls}
-              {@render help(name, controls)}
-            {/if}{#if typeId}
-              <small id={typeId} hidden={!expanded.has(controls)}>{attr.type}</small>
-            {/if}</dt>
-          <dd>
-            {#if attr.labels.length}
-              {@render labels(attr.labels, `${name}-labels`, target.pkg)}
-            {/if}
-            {#if attr.files.length}
-              {@render files(attr.files, `${name}-files`, true)}
-            {:else if !attr.labels.length}
-              <span class="dim">None</span>
-            {/if}
-            {#if docId && attr.doc}
-              <div id={docId} class="target-doc dim" hidden={!expanded.has(controls)}>
-                {#if expanded.has(controls)}<AttributeDoc text={attr.doc} />{/if}
-              </div>
-            {/if}
-          </dd>
+      {@render attributes(detail.attributes)}
+      <h2 class="caption target-section-head">Rules Output</h2>
+      <div class="chips card target-outputs">
+        {#each detail.ruleOutput as label}
+          <CopyButton class="chip" text={label} caption={label} label={`Copy output label ${label}`} />
+        {:else}
+          <span class="dim">None</span>
         {/each}
-        <dt>outs</dt>
-        <dd>
-          {@render files(detail.outputs, "outs", false)}
-        </dd>
-      </dl>
+      </div>
     {:else}
       {@render flagsBar()}
       {#if tab === "configured"}
@@ -357,7 +354,7 @@
               ? "+"
               : ""})
           </h2>
-          <div class="chips card configured-outputs">
+          <div class="chips card target-outputs">
             {#each configured.outputs.paths as path}
               <CopyButton
                 class="chip"

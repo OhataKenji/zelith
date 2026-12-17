@@ -120,6 +120,11 @@
   overflow: hidden;
 }
 
+.attribute-value,
+.relations dt {
+  overflow-wrap: anywhere;
+}
+
 .relations dt {
   padding: 10px 16px;
 }
@@ -279,7 +284,7 @@ button.chip:is(:hover, :focus-visible) {
   color: var(--warning);
 }
 
-.configured-outputs {
+.target-outputs {
   padding: 8px 10px;
 }
 
