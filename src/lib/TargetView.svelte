@@ -241,7 +241,7 @@
 {/snippet}
 
   <header class="row wrap target-head">
-    <div>
+    <div class="grow">
       <h1>{target.label}</h1>
       <div class="row wrap target-head-meta">
         <span class="rule-class">{target.ruleClass}{#if detail.ruleDoc}

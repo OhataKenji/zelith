@@ -70,6 +70,7 @@
 }
 
 .target-head {
+  align-items: flex-start;
   gap: 6px 12px;
   padding: 0 0 16px;
 }
