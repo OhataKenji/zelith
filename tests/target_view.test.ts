@@ -1,9 +1,10 @@
+import { previewActions as actionPage } from "../src/preview/actions.ts";
+import type { CapturedAction } from "../src/preview/actions.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type {
   ConfiguredTarget,
   Target,
-  TargetAction,
   TargetDetail,
   TargetIndex,
   TargetPhaseData,
@@ -38,23 +39,33 @@ const DETAIL: TargetDetail = {
   status: "ok",
 };
 const CONFIGURED: ConfiguredTarget = {
-  configuration: { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef0123" },
-  outputs: {
-    paths: [
-      "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
-      "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
-    ],
-    truncated: false,
+  configuration: {
+    id: 1,
+    mnemonic: "k8-fastbuild",
+    platformName: "k8",
+    checksum: "0123456789abcdef0123",
+    isTool: false,
+    fragments: [],
+    fragmentOptions: [],
   },
-  deps: [
-    { label: "//app/lib:helper", transition: null },
-    { label: "//tools:protoc", transition: "exec" },
-    { label: "@bazel_tools//tools/cpp:toolchain", transition: null },
+  attributes: [{ name: "stamp", value: -1, type: "int", doc: null }],
+  outputs: [
+    "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
+    "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
   ],
-  depsTruncated: false,
+  deps: [
+    { attribute: "deps", label: "//app/lib:helper", transition: "NoTransition", destination: "" },
+    { attribute: "tools", label: "//tools:protoc", transition: "exec", destination: "a1b2c3d" },
+    {
+      attribute: "$toolchain",
+      label: "@bazel_tools//tools/cpp:toolchain",
+      transition: "(null transition)",
+      destination: "",
+    },
+  ],
 };
 
-function makeAction(overrides: Partial<TargetAction> = {}): TargetAction {
+function makeAction(overrides: Partial<CapturedAction> = {}): CapturedAction {
   const output = overrides.output ?? "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar";
   return {
     output,
@@ -62,7 +73,6 @@ function makeAction(overrides: Partial<TargetAction> = {}): TargetAction {
     owner: PARSER.label,
     arguments: [],
     inputs: [],
-    inputsTruncated: false,
     outputs: [output],
     environmentVariables: [],
     configuration: null,
@@ -161,7 +171,7 @@ test("TargetView renders target details", async (t) => {
 
     const actions = view({
       tab: "actions",
-      phaseData: { actions: { actions: [], truncated: false } },
+      phaseData: { actions: actionPage([]) },
     });
     assert.match(actions, /id="target-tab-actions"[^>]*aria-selected="true"/);
     assert.match(actions, />None</);
@@ -487,13 +497,14 @@ test("TargetView renders target details", async (t) => {
     assert.ok(html.includes("0123456789ab"));
     assert.match(html, /title="Copy configuration hash 0123456789abcdef0123"/);
     assert.match(html, /aria-label="Copy configuration hash 0123456789abcdef0123"/);
+    assert.match(html, /platformName.*?>k8</s);
+    assert.match(html, /<dt>stamp.*?>-1</s);
     assert.match(html, /Resolved Outputs \(2\)/);
     assert.match(html, /Direct deps &amp; transitions \(3\)/);
-    // Outputs display the short path; the full path stays the title.
     assert.ok(
       html.includes('title="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"'),
     );
-    assert.ok(html.includes(">app/lib/libparser.jar</span>"));
+    assert.ok(html.includes(">bazel-out/k8-fastbuild/bin/app/lib/libparser.jar</span>"));
     // Each output gets a copy button named by its full path.
     assert.ok(
       html.includes(
@@ -509,8 +520,43 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /<button[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"/);
     assert.match(
       html,
-      /<span[^>]*title="\/\/tools:protoc"[^>]*>\/\/tools:protoc<\/span>\s*<\/dt>\s*<dd>exec<\/dd>/,
+      /tools\s+<span[^>]*title="\/\/tools:protoc"[^>]*>\/\/tools:protoc<\/span>\s*<\/dt>\s*<dd>exec → a1b2c3d<\/dd>/,
     );
+  });
+
+  await t.test(
+    "configured values reuse documentation by name, independent of attribute position",
+    () => {
+      const html = view({
+        tab: "configured",
+        detail: {
+          ...DETAIL,
+          attributes: [
+            { name: "tags", value: [], type: null, doc: null },
+            { name: "stamp", value: 0, type: "int", doc: "Choose stamping." },
+          ],
+        },
+        phaseData: { configured: CONFIGURED },
+      });
+      assert.match(html, /attribute-doc-configured-0.*?>-1</s);
+      assert.doesNotMatch(html, /Choose stamping/);
+      assert.doesNotMatch(html, /<dt>tags/);
+    },
+  );
+
+  await t.test("configured lists report full counts and can expand", () => {
+    const html = view({
+      tab: "configured",
+      phaseData: {
+        configured: {
+          ...CONFIGURED,
+          outputs: Array.from({ length: 12 }, (_, i) => `path${i}`),
+          deps: Array.from({ length: 205 }, () => CONFIGURED.deps[0]!),
+        },
+      },
+    });
+    assert.match(html, /Resolved Outputs \(12\).*?\+2 more/s);
+    assert.match(html, /transitions \(205\).*?\+185 more/s);
   });
 
   await t.test("configured loading, error, and empty states", () => {
@@ -524,9 +570,9 @@ test("TargetView renders target details", async (t) => {
       phaseData: {
         configured: {
           configuration: null,
-          outputs: { paths: [], truncated: false },
+          outputs: [],
+          attributes: [],
           deps: [],
-          depsTruncated: false,
         },
       },
     });
@@ -535,29 +581,26 @@ test("TargetView renders target details", async (t) => {
     assert.match(empty, />None</);
   });
 
-  await t.test("action summaries pair mnemonic with the short output path", () => {
+  await t.test("action summaries pair mnemonic with the full Bazel output path", () => {
     const html = view({
       tab: "actions",
       phaseData: {
-        actions: {
-          actions: [
-            makeAction({
-              output: "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
-              mnemonic: "Javac",
-            }),
-            makeAction({
-              output: "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
-              mnemonic: "SourceJar",
-              owner: "//tools:gen",
-            }),
-          ],
-          truncated: false,
-        },
+        actions: actionPage([
+          makeAction({
+            output: "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
+            mnemonic: "Javac",
+          }),
+          makeAction({
+            output: "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
+            mnemonic: "SourceJar",
+            owner: "//tools:gen",
+          }),
+        ]),
       },
     });
     assert.deepEqual(actionSummaries(html), [
-      ["Javac", "app/lib/libparser.jar"],
-      ["SourceJar", "app/lib/libparser-src.jar"],
+      ["Javac", "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"],
+      ["SourceJar", "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar"],
     ]);
     // The full path stays available as the title.
     assert.ok(html.includes('title="bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"'));
@@ -572,21 +615,18 @@ test("TargetView renders target details", async (t) => {
     const html = view({
       tab: "actions",
       phaseData: {
-        actions: {
-          actions: [
-            makeAction({
-              output: long,
-              outputs: [long, `${long}.src`, `${long}.tests`],
-              configuration: {
-                mnemonic: "Javac",
-                platformName: "@local_config_platform//:host",
-                checksum: "abc123",
-                isTool: true,
-              },
-            }),
-          ],
-          truncated: false,
-        },
+        actions: actionPage([
+          makeAction({
+            output: long,
+            outputs: [long, `${long}.src`, `${long}.tests`],
+            configuration: {
+              mnemonic: "Javac",
+              platformName: "@local_config_platform//:host",
+              checksum: "abc123",
+              isTool: true,
+            },
+          }),
+        ]),
       },
     });
     assert.match(html, /<span class="badge action-exec" title="Tool configuration">exec<\/span>/);
@@ -596,44 +636,34 @@ test("TargetView renders target details", async (t) => {
 
   await t.test("actions loading, empty, and error states", () => {
     assert.match(view({ tab: "actions" }), /Loading actions…/);
-    assert.match(
-      view({ tab: "actions", phaseData: { actions: { actions: [], truncated: false } } }),
-      />None</,
-    );
+    assert.match(view({ tab: "actions", phaseData: { actions: actionPage([]) } }), />None</);
     assert.match(
       view({ tab: "actions", phaseError: "aquery failed" }),
       /Could not load actions: aquery failed/,
     );
   });
 
-  await t.test(
-    "one hundred rows plus a message when truncated, none at exactly one hundred",
-    () => {
-      const rows = Array.from({ length: 100 }, (_, i) =>
-        makeAction({
-          output: `bazel-out/k8-fastbuild/bin/app/lib/out${i}`,
-          outputs: [`bazel-out/k8-fastbuild/bin/app/lib/out${i}`],
-        }),
-      );
-      const truncated = view({
-        tab: "actions",
-        phaseData: { actions: { actions: rows, truncated: true } },
-      });
-      assert.equal(actionSummaries(truncated).length, 100);
-      assert.match(truncated, /Showing first 100 actions; more actions not shown\./);
-      // The loaded count shows on the tab itself.
-      assert.ok(truncated.includes("Actions"));
-      assert.match(truncated, /\(100\+\)<\/span>/);
+  await t.test("renders the first 100 actions and reports the full count", () => {
+    const actions = actionPage(
+      Array.from({ length: 101 }, (_, i) =>
+        makeAction({ output: `out${i}`, outputs: [`out${i}`] }),
+      ),
+    );
+    const html = view({ tab: "actions", phaseData: { actions } });
+    assert.equal(actionSummaries(html).length, 100);
+    assert.match(html, />Show more<.*?>100 of 101</s);
+    assert.doesNotMatch(html, /title="out100"/);
+    assert.equal(actions.rows.length, 100);
+    assert.match(html, /\(101\)<\/span>/);
+    assert.doesNotMatch(html, /Could not resolve inputs|Showing first/);
 
-      const exact = view({
-        tab: "actions",
-        phaseData: { actions: { actions: rows, truncated: false } },
-      });
-      assert.equal(actionSummaries(exact).length, 100);
-      assert.doesNotMatch(exact, /Showing first 100 actions/);
-      assert.match(exact, /\(100\)<\/span>/);
-    },
-  );
+    const exact = view({
+      tab: "actions",
+      phaseData: { actions: { ...actions, total: 100 } },
+    });
+    assert.equal(actionSummaries(exact).length, 100);
+    assert.doesNotMatch(exact, />Show more</);
+  });
 
   await t.test("header shows the label, rule class, and relative source location", () => {
     const html = view({
@@ -656,7 +686,7 @@ test("TargetView renders target details", async (t) => {
   });
 
   await t.test("attributes render without the label filter and keep Show more", () => {
-    const html = view({ phaseData: { actions: { actions: [], truncated: false } } });
+    const html = view({ phaseData: { actions: actionPage([]) } });
     assert.ok(!html.includes("relation-filter"));
     assert.ok(!html.includes("Filter labels"));
     assert.ok(!html.includes("No matching"));
@@ -695,7 +725,7 @@ test("TargetView renders target details", async (t) => {
         index: { ...INDEX, targets: [...INDEX.targets, ...deps] },
         target: MANY.target,
         detail: MANY,
-        phaseData: { actions: { actions: [], truncated: false } },
+        phaseData: { actions: actionPage([]) },
         phaseError: null,
         tab: "definition",
         flags: "",

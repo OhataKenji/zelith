@@ -14,7 +14,6 @@
     displayLabel,
     displayPath,
     isTestRule,
-    shortOutputPath,
   } from "./model";
   import { isExternalTarget } from "./target";
   import AttributeDoc from "./AttributeDoc.svelte";
@@ -308,7 +307,7 @@
         onclick={() => ontab(t.id)}
         onkeydown={tabKeydown}>{t.label}{#if t.id === "actions" && actions}<span
             class="dim"
-            > ({actions.actions.length}{actions.truncated ? "+" : ""})</span
+            > ({actions.total})</span
           >{/if}{#if customFlags && t.id !== "definition"}<span
             class="tab-flag"
             aria-hidden="true">•</span
@@ -341,7 +340,11 @@
             <dl class="properties mono card relations">
               <dt>mnemonic</dt>
               <dd><span class="chip">{config.mnemonic}</span></dd>
-              <dt>hash</dt>
+              <dt>platformName</dt>
+              <dd>{config.platformName || "None"}</dd>
+              <dt>isTool</dt>
+              <dd>{String(config.isTool)}</dd>
+              <dt>checksum</dt>
               <dd>
                 <div class="chips">
                   <CopyButton
@@ -353,38 +356,54 @@
                 </div>
               </dd>
             </dl>
+            {#if config.fragments.length || config.fragmentOptions.length}
+              <details class="config-options">
+                <summary>Configuration fragments and options</summary>
+                {#each config.fragments as fragment}
+                  <details>
+                    <summary>{fragment.name}</summary>
+                    {#each fragment.fragmentOptionNames as name}
+                      <code>{name}</code>
+                    {:else}
+                      <span class="dim">None</span>
+                    {/each}
+                  </details>
+                {/each}
+                {#each config.fragmentOptions as group}
+                  <details>
+                    <summary>{group.name} ({group.options.length})</summary>
+                    <dl class="properties mono card relations">
+                      {#each group.options as option}
+                        <dt>{option.name}</dt>
+                        <dd>{option.value ?? "None"}</dd>
+                      {/each}
+                    </dl>
+                  </details>
+                {/each}
+              </details>
+            {/if}
           {:else}
             <p class="dim">No configuration</p>
           {/if}
-          <h2 class="caption target-section-head">
-            Resolved Outputs ({configured.outputs.paths.length}{configured.outputs.truncated
-              ? "+"
-              : ""})
-          </h2>
+          {@render attributes(configured.attributes)}
+          <h2 class="caption target-section-head">Resolved Outputs ({configured.outputs.length})</h2>
           <div class="chips card target-outputs">
-            {#each configured.outputs.paths as path}
-              <CopyButton
-                class="chip"
-                text={path}
-                caption={shortOutputPath(path)}
-                label={`Copy output path ${path}`}
-              />
+            {#each expanded.has("outputs") ? configured.outputs : configured.outputs.slice(0, 10) as path}
+              <CopyButton class="chip" text={path} caption={path} label={`Copy output path ${path}`} />
             {:else}
               <span class="dim">None</span>
             {/each}
+            {@render more("outputs", configured.outputs.length, 10)}
           </div>
-          <h2 class="caption target-section-head">
-            Direct deps &amp; transitions ({configured.deps.length}{configured.depsTruncated
-              ? "+"
-              : ""})
-          </h2>
+          <h2 class="caption target-section-head">Direct deps &amp; transitions ({configured.deps.length})</h2>
           {#if configured.deps.length}
             <dl class="properties mono card relations configured-deps">
-              {#each configured.deps as dep}
-                <dt class="chips">{@render targetLabel(dep.label, target.pkg)}</dt>
-                <dd>{dep.transition ?? ""}</dd>
+              {#each expanded.has("transitions") ? configured.deps : configured.deps.slice(0, 20) as dep}
+                <dt class="chips">{dep.attribute} {@render targetLabel(dep.label, target.pkg)}</dt>
+                <dd>{dep.destination ? `${dep.transition} → ${dep.destination}` : dep.transition}</dd>
               {/each}
             </dl>
+            {@render more("transitions", configured.deps.length, 20)}
           {:else}
             <p class="dim">None</p>
           {/if}

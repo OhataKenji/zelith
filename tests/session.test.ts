@@ -20,7 +20,7 @@ import type {
   OpenWorkspaceResult,
   OwnedInvocation,
   ProcessDiagnostic,
-  TargetActions,
+  ActionPage,
   TargetDetail,
   TargetIndex,
   TargetPhaseData,
@@ -153,13 +153,24 @@ function targetDetail(label: string): TargetDetail {
   return { target, ruleDoc: null, attributes: [], ruleOutput: [], status: "ok" };
 }
 
-const CONFIGURED: ConfiguredTarget = {
-  configuration: { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef" },
-  outputs: { paths: ["bazel-out/k8-fastbuild/bin/app/first"], truncated: false },
-  deps: [{ label: "//app:second", transition: null }],
-  depsTruncated: false,
+const RULE = {
+  configuration: {
+    id: 1,
+    mnemonic: "k8-fastbuild",
+    platformName: "k8",
+    checksum: "0123456789abcdef",
+    isTool: false,
+    fragments: [],
+    fragmentOptions: [],
+  },
+  attributes: [{ name: "stamp", value: -1, type: "int", doc: null }],
 };
-const ACTIONS: TargetActions = { actions: [], truncated: false };
+const CONFIGURED: ConfiguredTarget = {
+  ...RULE,
+  outputs: ["bazel-out/k8-fastbuild/bin/app/first"],
+  deps: [{ attribute: "deps", label: "//app:second", transition: "NoTransition", destination: "" }],
+};
+const ACTIONS: ActionPage = { id: 12, total: 0, rows: [] };
 const CONFIGURED_DATA: TargetPhaseData = { configured: CONFIGURED };
 const ACTIONS_DATA: TargetPhaseData = { actions: ACTIONS };
 
@@ -303,12 +314,9 @@ async function resolveActions(h: ReturnType<typeof harness>) {
 
 /** Walk the Configured tab's three staged steps to the committed aggregate. */
 async function resolveConfigured(h: ReturnType<typeof harness>) {
-  lastRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
+  lastRead(h, "configuration").reply.resolve(RULE);
   await settle();
-  lastRead(h, "transitions").reply.resolve({
-    deps: CONFIGURED.deps,
-    depsTruncated: CONFIGURED.depsTruncated,
-  });
+  lastRead(h, "transitions").reply.resolve(CONFIGURED.deps);
   await settle();
   lastRead(h, "outputs").reply.resolve(CONFIGURED.outputs);
   await settle();
@@ -1813,6 +1821,33 @@ test("definition loads only static detail; each tab reads only its own phase", a
   assert.equal(phaseRequests(h, "configured").length, 3);
 });
 
+test("discarded and late Actions results release only their own native graph", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
+  await settle();
+  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+  h.session.setTargetTab("actions");
+  await settle();
+  await resolveActions(h);
+  await applyFlags(h, "--config=opt");
+  const released = () =>
+    h.pending.filter((r) => r.command === "release_actions").map((r) => r.args?.id);
+  assert.deepEqual(released(), [ACTIONS.id]);
+  h.session.setTargetTab("definition");
+  lastRead(h, "actions").reply.resolve({ ...ACTIONS, id: 13 });
+  await settle();
+  assert.deepEqual(released(), [ACTIONS.id, 13]);
+  h.session.setTargetTab("actions");
+  await settle();
+  lastRead(h, "actions").reply.resolve({ ...ACTIONS, id: 14 });
+  await settle();
+  h.session.dispose();
+  assert.deepEqual(released(), [ACTIONS.id, 13, 14]);
+});
+
 test("applyTargetFlags reloads the active phase, even for unchanged flags", async () => {
   const h = harness();
   await initReady(h);
@@ -1932,7 +1967,7 @@ test("a stale phase reply after a tab or flag change is dropped", async () => {
   // Switching tabs orphans the in-flight read; its reply cannot land.
   h.session.setTargetTab("actions");
   await applyFlags(h, "--config=opt");
-  stale.reply.resolve(CONFIGURED.configuration);
+  stale.reply.resolve(RULE);
   await settle();
   // The stale configured reply never reached the shared phase slot; the
   // actions read is still in flight.
@@ -2015,7 +2050,7 @@ test("configured steps carry flags and label and stop on reselection", async () 
   h.session.setTargetTab("configured");
   await settle();
   // configuration -> transitions -> outputs, each under flags.
-  pendingRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
+  pendingRead(h, "configuration").reply.resolve(RULE);
   await settle();
   const transitions = pendingRead(h, "transitions");
   assert.equal(transitions.args?.flags, "");
@@ -2023,7 +2058,7 @@ test("configured steps carry flags and label and stop on reselection", async () 
   // Reselecting another target orphans the staged read before outputs.
   h.session.select({ kind: "target", label: "//app:second" });
   await settle();
-  transitions.reply.resolve({ deps: [], depsTruncated: false });
+  transitions.reply.resolve([]);
   await settle();
   lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:second"));
   await settle();
@@ -2043,12 +2078,12 @@ test("leaving the targets page mid-read aborts before the next step and resumes"
   await settle();
   h.session.setTargetTab("configured");
   await settle();
-  pendingRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
+  pendingRead(h, "configuration").reply.resolve(RULE);
   await settle();
   const transitions = pendingRead(h, "transitions");
   // Leaving the page aborts the staged read at the next step boundary.
   h.session.showPage("query");
-  transitions.reply.resolve({ deps: [], depsTruncated: false });
+  transitions.reply.resolve([]);
   await settle();
   assert.equal(readRequests(h).filter((call) => call.args?.step === "outputs").length, 0);
   assert.equal(h.view.targetPhase, null);

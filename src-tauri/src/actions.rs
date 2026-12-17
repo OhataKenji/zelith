@@ -1,339 +1,371 @@
-use serde::Deserialize;
+//! Share graph resolution between Targets and Query Editor. Expand inputs on demand.
+pub use crate::protocol::generated::analysis::ActionGraphContainer as TargetActions;
+use crate::protocol::generated::analysis::{
+    Action, Artifact, AspectDescriptor, Configuration, DepSetOfFiles, PathFragment, Target,
+};
+use prost::Message;
+use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
+};
+use tauri::State;
 
-// Bounds displayed actions; aquery still reads the full graph and retained action details.
-const MAX_ACTIONS: usize = 100;
-const MAX_ACTION_INPUTS: usize = 500;
-const MAX_TOTAL_INPUT_PATHS: usize = 20_000;
-
-/// A key/value pair carried by an action, such as an environment variable.
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ActionKeyValue {
-    pub key: String,
-    pub value: String,
+pub fn parse(mut input: impl Read) -> Result<TargetActions, String> {
+    let mut bytes = Vec::new();
+    input
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("failed to read aquery output: {e}"))?;
+    TargetActions::decode(bytes.as_slice()).map_err(|e| format!("invalid aquery protobuf: {e}"))
 }
 
-/// Public metadata of the configuration an action runs under.
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ActionConfiguration {
-    pub mnemonic: String,
-    pub platform_name: String,
-    pub checksum: String,
-    pub is_tool: bool,
+/// Query Editor also shows the raw JSON, so it requests JSON encoding.
+pub fn parse_json(input: &[u8]) -> Result<TargetActions, String> {
+    serde_json::from_slice(input).map_err(|e| format!("invalid aquery jsonproto: {e}"))
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TargetAction {
-    pub output: String,
-    pub mnemonic: String,
-    pub owner: String,
-    pub arguments: Vec<String>,
-    pub inputs: Vec<String>,
-    pub inputs_truncated: bool,
-    pub outputs: Vec<String>,
-    pub environment_variables: Vec<ActionKeyValue>,
-    pub configuration: Option<ActionConfiguration>,
-    pub execution_platform: String,
+const PAGE_SIZE: usize = 100;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Page {
+    id: u64,
+    total: usize,
+    rows: Vec<Summary>,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TargetActions {
-    pub actions: Vec<TargetAction>,
-    pub truncated: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Graph {
-    #[serde(default)]
-    actions: Vec<ActionProto>,
-    #[serde(default)]
-    targets: Vec<TargetProto>,
-    #[serde(default)]
-    artifacts: Vec<ArtifactProto>,
-    #[serde(default)]
-    path_fragments: Vec<PathFragmentProto>,
-    #[serde(default)]
-    dep_set_of_files: Vec<DepSetOfFilesProto>,
-    #[serde(default)]
-    configuration: Vec<ConfigurationProto>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ActionProto {
-    target_id: u32,
+pub struct Summary {
     mnemonic: String,
-    #[serde(default)]
-    primary_output_id: u32,
-    #[serde(default)]
-    output_ids: Vec<u32>,
-    #[serde(default)]
-    arguments: Vec<String>,
-    #[serde(default)]
-    input_dep_set_ids: Vec<u32>,
-    #[serde(default)]
-    environment_variables: Vec<KeyValuePairProto>,
-    #[serde(default)]
-    configuration_id: u32,
-    #[serde(default)]
-    execution_platform: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct TargetProto {
-    id: u32,
-    label: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ArtifactProto {
-    id: u32,
-    path_fragment_id: u32,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PathFragmentProto {
-    id: u32,
-    label: String,
-    #[serde(default)]
-    parent_id: u32,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DepSetOfFilesProto {
-    id: u32,
-    #[serde(default)]
-    transitive_dep_set_ids: Vec<u32>,
-    #[serde(default)]
-    direct_artifact_ids: Vec<u32>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ConfigurationProto {
-    id: u32,
-    #[serde(default)]
-    mnemonic: String,
-    #[serde(default)]
-    platform_name: String,
-    #[serde(default)]
-    checksum: String,
-    #[serde(default)]
+    output: String,
+    extra_outputs: usize,
     is_tool: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize)]
+struct ArtifactPath {
+    path: String,
+    tree: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    producer: Option<usize>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Inputs {
+    Paths { paths: Vec<ArtifactPath> },
+    Error { error: String },
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct KeyValuePairProto {
-    #[serde(default)]
-    key: String,
-    #[serde(default)]
-    value: String,
+pub struct Detail {
+    action: Action,
+    owner: String,
+    rule_class: Option<String>,
+    configuration: Option<Configuration>,
+    aspects: Vec<AspectDescriptor>,
+    outputs: Vec<ArtifactPath>,
+    inputs: Inputs,
 }
 
-pub fn parse(input: impl Read) -> Result<TargetActions, String> {
-    let graph: Graph = serde_json::from_reader(input)
-        .map_err(|error| format!("invalid aquery jsonproto: {error}"))?;
-    let targets: HashMap<u32, String> = graph
-        .targets
-        .into_iter()
-        .map(|target| (target.id, target.label))
-        .collect();
-    let artifacts: HashMap<u32, u32> = graph
-        .artifacts
-        .into_iter()
-        .map(|artifact| (artifact.id, artifact.path_fragment_id))
-        .collect();
-    let fragments: HashMap<u32, PathFragmentProto> = graph
-        .path_fragments
-        .into_iter()
-        .map(|fragment| (fragment.id, fragment))
-        .collect();
-    let dep_sets: HashMap<u32, DepSetOfFilesProto> = graph
-        .dep_set_of_files
-        .into_iter()
-        .map(|set| (set.id, set))
-        .collect();
-    let configurations: HashMap<u32, ConfigurationProto> = graph
-        .configuration
-        .into_iter()
-        .map(|configuration| (configuration.id, configuration))
-        .collect();
-    let truncated = graph.actions.len() > MAX_ACTIONS;
-    let mut actions = Vec::with_capacity(graph.actions.len().min(MAX_ACTIONS));
-    let mut remaining_inputs = MAX_TOTAL_INPUT_PATHS;
-    for action in graph.actions.iter().take(MAX_ACTIONS) {
-        let summary = summarize(
-            action,
-            &targets,
-            &dep_sets,
-            &configurations,
-            &artifacts,
-            &fragments,
-            remaining_inputs.min(MAX_ACTION_INPUTS),
-        )?;
-        remaining_inputs -= summary.inputs.len();
-        actions.push(summary);
-    }
-    Ok(TargetActions { actions, truncated })
+// Move the shared tables into indexes once. Action positions are stable within
+// this result, even when two actions have identical keys.
+struct Graph {
+    actions: Vec<Action>,
+    producers: HashMap<u32, usize>,
+    artifacts: HashMap<u32, Artifact>,
+    fragments: HashMap<u32, PathFragment>,
+    sets: HashMap<u32, DepSetOfFiles>,
+    configurations: HashMap<u32, Configuration>,
+    targets: HashMap<u32, Target>,
+    rules: HashMap<u32, String>,
+    aspects: HashMap<u32, AspectDescriptor>,
 }
 
-fn summarize(
-    action: &ActionProto,
-    targets: &HashMap<u32, String>,
-    dep_sets: &HashMap<u32, DepSetOfFilesProto>,
-    configurations: &HashMap<u32, ConfigurationProto>,
-    artifacts: &HashMap<u32, u32>,
-    fragments: &HashMap<u32, PathFragmentProto>,
-    input_limit: usize,
-) -> Result<TargetAction, String> {
-    let owner = targets
-        .get(&action.target_id)
-        .ok_or_else(|| "aquery action references an unknown target".to_string())?;
-    let output_id = if action.primary_output_id != 0 {
-        action.primary_output_id
-    } else {
-        action.output_ids.first().copied().unwrap_or(0)
-    };
-    let output = match output_id {
-        0 => "—".to_string(),
-        id => artifact_path(id, artifacts, fragments)?,
-    };
-    let outputs = action
-        .output_ids
-        .iter()
-        .map(|id| artifact_path(*id, artifacts, fragments))
-        .collect::<Result<Vec<_>, _>>()?;
-    let (inputs, inputs_truncated) =
-        input_paths(action, dep_sets, artifacts, fragments, input_limit)?;
-    let configuration = if action.configuration_id == 0 {
-        None
-    } else {
-        let configuration = configurations
-            .get(&action.configuration_id)
-            .ok_or_else(|| "aquery action references an unknown configuration".to_string())?;
-        Some(ActionConfiguration {
-            mnemonic: configuration.mnemonic.clone(),
-            platform_name: configuration.platform_name.clone(),
-            checksum: configuration.checksum.clone(),
-            is_tool: configuration.is_tool,
-        })
-    };
-    Ok(TargetAction {
-        output,
-        mnemonic: action.mnemonic.clone(),
-        owner: owner.clone(),
-        arguments: action.arguments.clone(),
-        inputs,
-        inputs_truncated,
-        outputs,
-        environment_variables: action
-            .environment_variables
+impl From<TargetActions> for Graph {
+    fn from(data: TargetActions) -> Self {
+        // When multiple actions declare an output, trace to the first one.
+        let producers = data
+            .actions
             .iter()
-            .map(|pair| ActionKeyValue {
-                key: pair.key.clone(),
-                value: pair.value.clone(),
-            })
-            .collect(),
-        configuration,
-        execution_platform: action.execution_platform.clone(),
+            .enumerate()
+            .rev()
+            .flat_map(|(index, action)| action.output_ids.iter().map(move |&id| (id, index)))
+            .collect();
+        Self {
+            producers,
+            actions: data.actions,
+            artifacts: data.artifacts.into_iter().map(|v| (v.id, v)).collect(),
+            fragments: data.path_fragments.into_iter().map(|v| (v.id, v)).collect(),
+            sets: data
+                .dep_set_of_files
+                .into_iter()
+                .map(|v| (v.id, v))
+                .collect(),
+            configurations: data.configuration.into_iter().map(|v| (v.id, v)).collect(),
+            targets: data.targets.into_iter().map(|v| (v.id, v)).collect(),
+            rules: data
+                .rule_classes
+                .into_iter()
+                .map(|v| (v.id, v.name))
+                .collect(),
+            aspects: data
+                .aspect_descriptors
+                .into_iter()
+                .map(|v| (v.id, v))
+                .collect(),
+        }
+    }
+}
+
+fn path(graph: &Graph, id: u32) -> Result<ArtifactPath, String> {
+    let artifact = graph
+        .artifacts
+        .get(&id)
+        .ok_or_else(|| format!("Unknown artifact {id}"))?;
+    let mut next = artifact.path_fragment_id;
+    let mut parts = Vec::new();
+    let mut seen = HashSet::new();
+    while next != 0 {
+        if !seen.insert(next) {
+            return Err("Cycle in artifact path".into());
+        }
+        let fragment = graph
+            .fragments
+            .get(&next)
+            .ok_or_else(|| format!("Unknown path fragment {next}"))?;
+        if !fragment.label.is_empty() {
+            parts.push(fragment.label.as_str());
+        }
+        next = fragment.parent_id;
+    }
+    if parts.is_empty() {
+        return Err(format!("Empty path for artifact {id}"));
+    }
+    parts.reverse();
+    Ok(ArtifactPath {
+        path: parts.join("/"),
+        tree: artifact.is_tree_artifact,
+        producer: None,
     })
 }
 
-/// Expands the action's input dep sets into artifact exec paths. Dep sets and
-/// artifacts are deduplicated at first traversal encounter; a dep set cycle is
-/// an error rather than a hang.
-fn input_paths(
-    action: &ActionProto,
-    dep_sets: &HashMap<u32, DepSetOfFilesProto>,
-    artifacts: &HashMap<u32, u32>,
-    fragments: &HashMap<u32, PathFragmentProto>,
-    limit: usize,
-) -> Result<(Vec<String>, bool), String> {
-    let mut paths = Vec::new();
-    let mut seen_artifacts = HashSet::new();
+// Iterative DFS preserves the first occurrence across shared depsets.
+fn inputs(graph: &Graph, roots: &[u32]) -> Result<Vec<ArtifactPath>, String> {
+    let mut stack: Vec<_> = roots.iter().rev().map(|&id| (id, false)).collect();
     let mut active = HashSet::new();
-    let mut done = HashSet::new();
-    let mut stack: Vec<_> = action
-        .input_dep_set_ids
-        .iter()
-        .rev()
-        .map(|&id| (id, false))
-        .collect();
-    while let Some((id, exiting)) = stack.pop() {
-        if exiting {
+    let mut visited = HashSet::new();
+    let mut artifacts = HashSet::new();
+    let mut paths = Vec::new();
+    while let Some((id, exit)) = stack.pop() {
+        if exit {
             active.remove(&id);
-            done.insert(id);
             continue;
         }
-        if done.contains(&id) {
+        if active.contains(&id) {
+            return Err("Cycle in input depsets".into());
+        }
+        if !visited.insert(id) {
             continue;
         }
-        if !active.insert(id) {
-            return Err("aquery input dep sets contain a cycle".to_string());
-        }
-        let set = dep_sets
+        active.insert(id);
+        let set = graph
+            .sets
             .get(&id)
-            .ok_or_else(|| "aquery action input references an unknown dep set".to_string())?;
-        let mut unseen = set
+            .ok_or_else(|| format!("Unknown input depset {id}"))?;
+        for &artifact in set
             .direct_artifact_ids
             .iter()
-            .copied()
-            .filter(|id| seen_artifacts.insert(*id));
-        for artifact_id in unseen.by_ref().take(limit - paths.len()) {
-            paths.push(artifact_path(artifact_id, artifacts, fragments)?);
-        }
-        if unseen.next().is_some() {
-            return Ok((paths, true));
+            .filter(|&&id| artifacts.insert(id))
+        {
+            let mut input = path(graph, artifact)?;
+            input.producer = graph.producers.get(&artifact).copied();
+            paths.push(input);
         }
         stack.push((id, true));
         stack.extend(
             set.transitive_dep_set_ids
                 .iter()
                 .rev()
-                .map(|&id| (id, false)),
+                .map(|&child| (child, false)),
         );
     }
-    Ok((paths, false))
+    Ok(paths)
 }
 
-fn artifact_path(
-    artifact_id: u32,
-    artifacts: &HashMap<u32, u32>,
-    fragments: &HashMap<u32, PathFragmentProto>,
-) -> Result<String, String> {
-    let mut fragment_id = *artifacts
-        .get(&artifact_id)
-        .ok_or_else(|| "aquery artifact is not a known artifact".to_string())?;
-    let mut segments = Vec::new();
-    let mut visited = HashSet::new();
-    while fragment_id != 0 {
-        if !visited.insert(fragment_id) {
-            return Err("aquery path fragments contain a cycle".to_string());
-        }
-        let fragment = fragments
-            .get(&fragment_id)
-            .ok_or_else(|| "aquery artifact references an unknown path fragment".to_string())?;
-        if !fragment.label.is_empty() {
-            segments.push(fragment.label.as_str());
-        }
-        fragment_id = fragment.parent_id;
+impl Graph {
+    fn summary(&self, action: &Action) -> Result<Summary, String> {
+        let primary = match action.primary_output_id {
+            0 => action.output_ids.first().copied(),
+            id => Some(id),
+        };
+        let output = primary.map(|id| path(self, id)).transpose()?;
+        Ok(Summary {
+            mnemonic: action.mnemonic.clone(),
+            output: output.map_or_else(|| "—".to_owned(), |p| p.path),
+            extra_outputs: action.output_ids.len()
+                - usize::from(primary.is_some_and(|id| action.output_ids.contains(&id))),
+            is_tool: self
+                .configurations
+                .get(&action.configuration_id)
+                .is_some_and(|c| c.is_tool),
+        })
     }
-    if segments.is_empty() {
-        return Err("aquery artifact has an empty path".to_string());
+
+    fn rows(&self, offset: usize) -> Result<Vec<Summary>, String> {
+        self.actions
+            .get(offset..)
+            .ok_or("Invalid action offset")?
+            .iter()
+            .take(PAGE_SIZE)
+            .map(|a| self.summary(a))
+            .collect()
     }
-    segments.reverse();
-    Ok(segments.join("/"))
+
+    fn detail(&self, index: usize) -> Result<Detail, String> {
+        let action = self.actions.get(index).ok_or("Invalid action index")?;
+        let target = self
+            .targets
+            .get(&action.target_id)
+            .ok_or_else(|| format!("Unknown target {}", action.target_id))?;
+        let configuration = match action.configuration_id {
+            0 => None,
+            id => Some(
+                self.configurations
+                    .get(&id)
+                    .ok_or_else(|| format!("Unknown configuration {id}"))?
+                    .clone(),
+            ),
+        };
+        Ok(Detail {
+            owner: target.label.clone(),
+            rule_class: self.rules.get(&target.rule_class_id).cloned(),
+            action: action.clone(),
+            configuration,
+            aspects: action
+                .aspect_descriptor_ids
+                .iter()
+                .filter_map(|id| self.aspects.get(id).cloned())
+                .collect(),
+            outputs: action
+                .output_ids
+                .iter()
+                .map(|&id| path(self, id))
+                .collect::<Result<_, _>>()?,
+            inputs: match inputs(self, &action.input_dep_set_ids) {
+                Ok(paths) => Inputs::Paths { paths },
+                Err(error) => Inputs::Error { error },
+            },
+        })
+    }
+}
+
+// The inspector can stay selected while the query editor is open. Each owns
+// one graph. Reserve the slot before spawning Bazel so late replies cannot
+// reinstall a graph after navigation or replace a newer result.
+#[derive(Default)]
+pub struct Graphs {
+    pub target: Arc<Slot>,
+    pub editor: Arc<Slot>,
+}
+
+#[derive(Default)]
+pub struct Slot(Mutex<Entry>);
+
+#[derive(Default)]
+struct Entry {
+    id: u64,
+    graph: Option<Arc<Graph>>,
+}
+
+pub struct Request {
+    slot: Arc<Slot>,
+    id: u64,
+}
+
+impl Slot {
+    pub fn begin(self: &Arc<Self>) -> Request {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let mut entry = self.0.lock().unwrap();
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        *entry = Entry { id, graph: None };
+        Request {
+            slot: self.clone(),
+            id,
+        }
+    }
+}
+
+impl Request {
+    pub fn open(self, data: TargetActions) -> Result<Page, String> {
+        let graph = Graph::from(data);
+        let total = graph.actions.len();
+        let rows = graph.rows(0)?;
+        let mut entry = self.slot.0.lock().unwrap();
+        if entry.id != self.id {
+            return Err("Action request expired".into());
+        }
+        entry.graph = Some(Arc::new(graph));
+        Ok(Page {
+            id: self.id,
+            total,
+            rows,
+        })
+    }
+}
+
+impl Graphs {
+    pub fn reset(&self) {
+        for slot in [&self.target, &self.editor] {
+            *slot.0.lock().unwrap() = Entry::default();
+        }
+    }
+
+    fn entry(&self, id: u64) -> Option<std::sync::MutexGuard<'_, Entry>> {
+        [&self.target, &self.editor]
+            .into_iter()
+            .map(|slot| slot.0.lock().unwrap())
+            .find(|entry| entry.id == id)
+    }
+
+    fn get(&self, id: u64) -> Result<Arc<Graph>, String> {
+        self.entry(id)
+            .and_then(|entry| entry.graph.clone())
+            .ok_or("Action graph expired".into())
+    }
+
+    fn release(&self, id: u64) {
+        if let Some(mut entry) = self.entry(id) {
+            *entry = Entry::default();
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn action_page(
+    graphs: State<'_, Graphs>,
+    id: u64,
+    offset: usize,
+) -> Result<Vec<Summary>, String> {
+    graphs.get(id)?.rows(offset)
+}
+
+#[tauri::command]
+pub async fn action_detail(
+    graphs: State<'_, Graphs>,
+    id: u64,
+    index: usize,
+) -> Result<Detail, String> {
+    graphs.get(id)?.detail(index)
+}
+
+#[tauri::command]
+pub async fn release_actions(graphs: State<'_, Graphs>, id: u64) -> Result<(), String> {
+    graphs.release(id);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -341,344 +373,171 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn container(actions: serde_json::Value) -> serde_json::Value {
-        json!({
-            "targets": [{"id": 1, "label": "//app:server", "ruleClass": 7}],
-            "artifacts": [
-                {"id": 10, "pathFragmentId": 105},
-                {"id": 11, "pathFragmentId": 106},
-            ],
-            "pathFragments": [
-                {"id": 100, "label": ""},
-                {"id": 101, "label": "bazel-out", "parentId": 100},
-                {"id": 102, "label": "k8-fastbuild", "parentId": 101},
-                {"id": 103, "label": "bin", "parentId": 102},
-                {"id": 104, "label": "app", "parentId": 103},
-                {"id": 105, "label": "server_deploy.jar", "parentId": 104},
-                {"id": 106, "label": "server", "parentId": 104},
-            ],
-            "depSetOfFiles": [
-                {"id": 20, "directArtifactIds": [10]},
-                {"id": 21, "directArtifactIds": [11], "transitiveDepSetIds": [20]},
-                {"id": 22, "directArtifactIds": [10, 11], "transitiveDepSetIds": [21]},
-            ],
-            "configuration": [
-                {
-                    "id": 30,
-                    "mnemonic": "k8-fastbuild",
-                    "platformName": "@local_config_platform//:host",
-                    "checksum": "abc123",
-                    "isTool": false,
-                },
-                {
-                    "id": 31,
-                    "mnemonic": "k8-opt-exec",
-                    "platformName": "@local_config_platform//:host",
-                    "checksum": "def456",
-                    "isTool": true,
-                },
-            ],
-            "actions": actions,
-        })
-    }
-
-    fn parse_value(value: &serde_json::Value) -> Result<TargetActions, String> {
-        parse(value.to_string().into_bytes().as_slice())
-    }
-
     #[test]
-    fn shared_dep_sets_respect_individual_and_total_expansion_budgets() {
-        let ids: Vec<_> = (1..=MAX_ACTION_INPUTS + 1).collect();
-        let shared = json!({"targetId": 1, "mnemonic": "Copy", "inputDepSetIds": [1]});
-        let mut actions = vec![shared; MAX_TOTAL_INPUT_PATHS / MAX_ACTION_INPUTS + 1];
-        actions.push(json!({"targetId": 1, "mnemonic": "Empty"}));
-        let mut graph = json!({
-            "actions": actions,
-            "targets": [{"id": 1, "label": "//app:chosen"}],
-            "depSetOfFiles": [{"id": 1, "directArtifactIds": ids}],
-            "artifacts": ids.iter().map(|id| json!({"id": id, "pathFragmentId": id})).collect::<Vec<_>>(),
-            "pathFragments": ids.iter().map(|id| json!({"id": id, "label": id.to_string()})).collect::<Vec<_>>(),
+    fn both_formats_preserve_shared_inputs_and_all_actions() {
+        let actions = vec![
+            json!({
+                "targetId": 1, "mnemonic": "Compile", "inputDepSetIds": [5],
+                "actionKey": "key", "executionInfo": [{"key":"no-remote","value":"1"}],
+                "arguments":["cc","-c"], "paramFiles":[{"execPath":"cmd.params","arguments":["src.cc"]}],
+                "discoversInputs":true, "configurationId":3, "outputIds":[2],
+                "aspectDescriptorIds":[7], "primaryOutputId":2
+            });
+            101
+        ];
+        let raw = json!({
+            "actions": actions, "targets":[{"id":1,"label":"//app:bin","ruleClassId":8}],
+            "depSetOfFiles":[{"id":5,"directArtifactIds":(1..=501).collect::<Vec<_>>()}],
+            "configuration":[{"id":3,"platformName":"arm64"}],
+            "aspectDescriptors":[{"id":7,"name":"aspect"}],
+            "ruleClasses":[{"id":8,"name":"cc_binary"}]
         });
-        assert_shared_inputs(&graph, true);
-        graph["depSetOfFiles"][0]["directArtifactIds"]
-            .as_array_mut()
-            .unwrap()
-            .pop();
-        assert_shared_inputs(&graph, false);
-    }
-
-    fn assert_shared_inputs(graph: &serde_json::Value, has_extra: bool) {
-        let parsed = parse_value(graph).unwrap();
-        assert!(!parsed.truncated);
-        let (empty, shared) = parsed.actions.split_last().unwrap();
-        assert!(!empty.inputs_truncated);
-        let mut remaining = MAX_TOTAL_INPUT_PATHS;
-        for action in shared {
-            let retained = remaining.min(MAX_ACTION_INPUTS);
-            assert_eq!(action.inputs.len(), retained);
-            assert_eq!(
-                action.inputs_truncated,
-                has_extra || retained < MAX_ACTION_INPUTS
+        let graph = parse_json(&serde_json::to_vec(&raw).unwrap()).unwrap();
+        let decoded = parse(graph.encode_to_vec().as_slice()).unwrap();
+        assert_eq!(decoded, graph);
+        let mut graph = Graph::from(decoded);
+        for id in 1..=501 {
+            graph.artifacts.insert(
+                id,
+                Artifact {
+                    id,
+                    path_fragment_id: id,
+                    ..Default::default()
+                },
             );
-            remaining -= retained;
+            graph.fragments.insert(
+                id,
+                PathFragment {
+                    id,
+                    label: format!("file-{id}"),
+                    parent_id: 0,
+                },
+            );
         }
-        assert_eq!(remaining, 0);
+        for index in [0, 100] {
+            let detail = serde_json::to_value(graph.detail(index).unwrap()).unwrap();
+            assert_eq!(detail["inputs"]["paths"].as_array().unwrap().len(), 501);
+            assert_eq!(detail["action"]["executionInfo"][0]["key"], "no-remote");
+            assert_eq!(detail["action"]["paramFiles"][0]["execPath"], "cmd.params");
+            assert_eq!(detail["owner"], "//app:bin");
+        }
+    }
+
+    fn fixture() -> Graph {
+        let raw = json!({
+            "actions": vec![json!({
+                "targetId": 1, "mnemonic":"Write","arguments":["secret"],"outputIds":[2,1],
+                "primaryOutputId":1,"inputDepSetIds":[5],"configurationId":3
+            }); 201],
+            "targets":[{"id":1,"label":"//app:bin"}],
+            "configuration":[{"id":3,"isTool":true}],
+            "artifacts":[{"id":1,"pathFragmentId":9},{"id":2,"pathFragmentId":8,"isTreeArtifact":true}],
+            "pathFragments":[{"id":9,"label":"out","parentId":8},{"id":8,"label":"pkg"}],
+            "depSetOfFiles":[{"id":5,"directArtifactIds":[2],"transitiveDepSetIds":[6,6]},
+                {"id":6,"directArtifactIds":[1,2]}]
+        });
+        Graph::from(serde_json::from_value::<TargetActions>(raw).unwrap())
     }
 
     #[test]
-    fn reconstructs_paths_owner_and_mnemonic() {
-        let parsed = parse_value(&container(json!([
-            {"targetId": 1, "mnemonic": "DeployJar", "outputIds": [10], "primaryOutputId": 10},
-            {"targetId": 1, "mnemonic": "SingleJar", "outputIds": [10, 11], "primaryOutputId": 11},
-        ])))
-        .unwrap();
-        assert!(!parsed.truncated);
-        assert_eq!(parsed.actions.len(), 2);
+    fn pages_send_only_summaries() {
+        let mut graph = fixture();
+        graph.actions[200].mnemonic = "Last".into();
+        let first = Page {
+            id: 4,
+            total: graph.actions.len(),
+            rows: graph.rows(0).unwrap(),
+        };
+        let wire = serde_json::to_value(first).unwrap();
+        assert_eq!(wire["total"], 201);
+        assert_eq!(wire["rows"].as_array().unwrap().len(), 100);
         assert_eq!(
-            parsed.actions[0].output,
-            "bazel-out/k8-fastbuild/bin/app/server_deploy.jar"
+            wire["rows"][0],
+            json!({"mnemonic":"Write","output":"pkg/out","extraOutputs":1,"isTool":true})
         );
-        assert_eq!(parsed.actions[0].mnemonic, "DeployJar");
-        assert_eq!(parsed.actions[0].owner, "//app:server");
-        assert_eq!(
-            parsed.actions[1].output,
-            "bazel-out/k8-fastbuild/bin/app/server"
-        );
+        assert_eq!(graph.rows(100).unwrap().len(), 100);
+        let last = graph.rows(200).unwrap();
+        assert_eq!(last.len(), 1);
+        assert_eq!(last[0].mnemonic, "Last");
+        assert!(graph.rows(202).is_err());
     }
 
     #[test]
-    fn falls_back_to_the_first_output_and_dash_without_outputs() {
-        let parsed = parse_value(&container(json!([
-            {"targetId": 1, "mnemonic": "Javac", "outputIds": [10, 11]},
-            {"targetId": 1, "mnemonic": "Symlink", "outputIds": []},
-            {"targetId": 1, "mnemonic": "CopyFile"},
-        ])))
-        .unwrap();
+    fn details_keep_input_order() {
+        let graph = fixture();
+        assert!(graph.detail(201).is_err());
+        let detail = serde_json::to_value(graph.detail(200).unwrap()).unwrap();
+        assert_eq!(detail["action"]["arguments"], json!(["secret"]));
         assert_eq!(
-            parsed.actions[0].output,
-            "bazel-out/k8-fastbuild/bin/app/server_deploy.jar"
-        );
-        assert_eq!(parsed.actions[1].output, "—");
-        assert_eq!(parsed.actions[2].output, "—");
-    }
-
-    #[test]
-    fn resolves_every_output_id() {
-        let parsed = parse_value(&container(json!([
-            {"targetId": 1, "mnemonic": "Javac", "outputIds": [10, 11], "primaryOutputId": 10},
-        ])))
-        .unwrap();
-        assert_eq!(
-            parsed.actions[0].outputs,
-            [
-                "bazel-out/k8-fastbuild/bin/app/server_deploy.jar",
-                "bazel-out/k8-fastbuild/bin/app/server"
-            ]
-        );
-        assert_eq!(parsed.actions[0].output, parsed.actions[0].outputs[0]);
-    }
-
-    #[test]
-    fn keeps_duplicate_output_rows_in_action_order() {
-        let parsed = parse_value(&container(json!([
-            {"targetId": 1, "mnemonic": "Javac", "outputIds": [10], "primaryOutputId": 10},
-            {"targetId": 1, "mnemonic": "SourceJar", "outputIds": [10], "primaryOutputId": 10},
-        ])))
-        .unwrap();
-        assert_eq!(parsed.actions.len(), 2);
-        assert_eq!(parsed.actions[0].mnemonic, "Javac");
-        assert_eq!(parsed.actions[1].mnemonic, "SourceJar");
-        assert_eq!(parsed.actions[0].output, parsed.actions[1].output);
-    }
-
-    #[test]
-    fn expands_inputs_deduplicating_shared_dep_sets_and_artifacts() {
-        let parsed = parse_value(&container(json!([
-            {
-                "targetId": 1,
-                "mnemonic": "Javac",
-                "inputDepSetIds": [22, 21, 20],
-                "outputIds": [10],
-            },
-        ])))
-        .unwrap();
-        // Set 22 lists artifacts 10 and 11 directly, then set 21 contributes
-        // nothing new through set 20; roots 21 and 20 are already expanded.
-        assert_eq!(
-            parsed.actions[0].inputs,
-            [
-                "bazel-out/k8-fastbuild/bin/app/server_deploy.jar",
-                "bazel-out/k8-fastbuild/bin/app/server"
-            ]
+            detail["inputs"]["paths"],
+            json!([{"path":"pkg","tree":true,"producer":0},{"path":"pkg/out","tree":false,"producer":0}])
         );
     }
 
     #[test]
-    fn expands_inputs_in_first_encounter_order() {
-        let parsed = parse_value(&container(json!([
-            {"targetId": 1, "mnemonic": "Javac", "inputDepSetIds": [21], "outputIds": [10]},
-        ])))
-        .unwrap();
-        // Set 21's own artifact precedes the artifact of its transitive set 20.
-        assert_eq!(
-            parsed.actions[0].inputs,
-            [
-                "bazel-out/k8-fastbuild/bin/app/server",
-                "bazel-out/k8-fastbuild/bin/app/server_deploy.jar"
-            ]
-        );
-    }
-
-    #[test]
-    fn rejects_missing_input_dep_sets_and_artifacts() {
-        let mut graph = container(json!([
-            {"targetId": 1, "mnemonic": "Javac", "inputDepSetIds": [99], "outputIds": [10]},
-        ]));
-        assert!(parse_value(&graph).is_err());
-        graph["actions"][0]["inputDepSetIds"] = json!([20]);
-        graph["depSetOfFiles"][0]["directArtifactIds"] = json!([99]);
-        assert!(parse_value(&graph).is_err());
-    }
-
-    #[test]
-    fn rejects_dep_set_cycles() {
-        let mut graph = container(json!([
-            {"targetId": 1, "mnemonic": "Javac", "inputDepSetIds": [40], "outputIds": [10]},
-        ]));
-        graph["depSetOfFiles"]
-            .as_array_mut()
+    fn bad_inputs_do_not_block_pages_or_command_details() {
+        let mut graph = fixture();
+        graph
+            .sets
+            .get_mut(&6)
             .unwrap()
-            .push(json!({"id": 40, "transitiveDepSetIds": [41]}));
-        graph["depSetOfFiles"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id": 41, "transitiveDepSetIds": [40]}));
-        assert!(parse_value(&graph).is_err());
-
-        let mut graph = container(json!([
-            {"targetId": 1, "mnemonic": "Javac", "inputDepSetIds": [42], "outputIds": [10]},
-        ]));
-        graph["depSetOfFiles"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id": 42, "transitiveDepSetIds": [42]}));
-        assert!(parse_value(&graph).is_err());
+            .transitive_dep_set_ids
+            .push(5);
+        assert_eq!(graph.rows(0).unwrap().len(), 100);
+        let detail = graph.detail(0).unwrap();
+        assert!(matches!(detail.inputs, Inputs::Error{error} if error.contains("Cycle")));
+        graph.fragments.get_mut(&8).unwrap().parent_id = 9;
+        assert!(graph.rows(0).is_err());
     }
 
     #[test]
-    fn includes_arguments_environment_and_execution_platform() {
-        let parsed = parse_value(&container(json!([
-            {
-                "targetId": 1,
-                "mnemonic": "CppCompile",
-                "outputIds": [10],
-                "primaryOutputId": 10,
-                "arguments": ["gcc", "-c", "app/main.c", "-o", "out.o"],
-                "environmentVariables": [{"key": "FOO", "value": "a b"}],
-                "executionPlatform": "@local_config_platform//:host",
-            },
-        ])))
-        .unwrap();
-        let action = &parsed.actions[0];
-        assert_eq!(action.arguments, ["gcc", "-c", "app/main.c", "-o", "out.o"]);
-        assert_eq!(action.environment_variables.len(), 1);
-        assert_eq!(action.environment_variables[0].key, "FOO");
-        assert_eq!(action.environment_variables[0].value, "a b");
-        assert_eq!(action.execution_platform, "@local_config_platform//:host");
-        assert!(action.configuration.is_none());
+    fn missing_inputs_are_local_to_details_and_primary_output_is_optional() {
+        let mut graph = fixture();
+        let first = &mut graph.actions[0];
+        first.input_dep_set_ids = vec![999];
+        first.primary_output_id = 0;
+        graph.actions[1].primary_output_id = 0;
+        graph.actions[1].output_ids.clear();
+        let rows = graph.rows(0).unwrap();
+        assert_eq!(rows[0].output, "pkg");
+        assert_eq!(rows[1].output, "—");
+        assert!(matches!(
+            graph.detail(0).unwrap().inputs,
+            Inputs::Error { .. }
+        ));
+        assert!(matches!(
+            graph.detail(1).unwrap().inputs,
+            Inputs::Paths { .. }
+        ));
     }
 
     #[test]
-    fn defaults_empty_detail_fields() {
-        let parsed = parse_value(&container(json!([
-            {"targetId": 1, "mnemonic": "Symlink", "outputIds": []},
-        ])))
-        .unwrap();
-        let action = &parsed.actions[0];
-        assert!(action.configuration.is_none());
-        assert!(action.environment_variables.is_empty());
-        assert!(action.arguments.is_empty());
-        assert!(action.inputs.is_empty());
-        assert!(action.outputs.is_empty());
-        assert_eq!(action.execution_platform, "");
+    fn reload_discards_both_graphs_and_pending_reads() {
+        let graphs = Graphs::default();
+        let old = graphs.target.begin();
+        let target = graphs
+            .target
+            .begin()
+            .open(TargetActions::default())
+            .unwrap();
+        let editor = graphs
+            .editor
+            .begin()
+            .open(TargetActions::default())
+            .unwrap();
+        assert!(old.open(TargetActions::default()).is_err());
+        assert!(graphs.get(target.id).is_ok());
+        graphs.release(editor.id);
+        assert!(graphs.get(editor.id).is_err());
+        let pending = graphs.editor.begin();
+        graphs.reset();
+        assert!(graphs.get(target.id).is_err());
+        assert!(pending.open(TargetActions::default()).is_err());
     }
 
     #[test]
-    fn resolves_present_and_missing_configurations() {
-        let parsed = parse_value(&container(json!([
-            {"targetId": 1, "mnemonic": "Javac", "outputIds": [10], "configurationId": 30},
-            {"targetId": 1, "mnemonic": "Javac", "outputIds": [10], "configurationId": 31},
-            {"targetId": 1, "mnemonic": "Symlink", "outputIds": []},
-        ])))
-        .unwrap();
-        let first = parsed.actions[0].configuration.as_ref().unwrap();
-        assert_eq!(first.mnemonic, "k8-fastbuild");
-        assert_eq!(first.platform_name, "@local_config_platform//:host");
-        assert_eq!(first.checksum, "abc123");
-        assert!(!first.is_tool);
-        let second = parsed.actions[1].configuration.as_ref().unwrap();
-        assert_eq!(second.mnemonic, "k8-opt-exec");
-        assert!(second.is_tool);
-        assert!(parsed.actions[2].configuration.is_none());
-    }
-
-    #[test]
-    fn rejects_unknown_configurations() {
-        let mut graph = container(json!([
-            {"targetId": 1, "mnemonic": "Javac", "outputIds": [10], "configurationId": 99},
-        ]));
-        assert!(parse_value(&graph).is_err());
-        graph["actions"][0]["configurationId"] = json!(0);
-        assert!(
-            parse_value(&graph).unwrap().actions[0]
-                .configuration
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn caps_retained_actions_at_one_hundred() {
-        let actions = (0..MAX_ACTIONS + 1)
-            .map(|_| json!({"targetId": 1, "mnemonic": "Javac", "outputIds": [10]}))
-            .collect::<Vec<_>>();
-        let parsed = parse_value(&container(json!(actions))).unwrap();
-        assert_eq!(parsed.actions.len(), MAX_ACTIONS);
-        assert!(parsed.truncated);
-
-        let actions = (0..MAX_ACTIONS)
-            .map(|_| json!({"targetId": 1, "mnemonic": "Javac", "outputIds": [10]}))
-            .collect::<Vec<_>>();
-        let parsed = parse_value(&container(json!(actions))).unwrap();
-        assert_eq!(parsed.actions.len(), MAX_ACTIONS);
-        assert!(!parsed.truncated);
-
-        let parsed = parse_value(&container(json!([]))).unwrap();
-        assert!(parsed.actions.is_empty());
-        assert!(!parsed.truncated);
-    }
-
-    #[test]
-    fn rejects_invalid_json() {
-        assert!(parse(b"not json".as_slice()).is_err());
-    }
-
-    #[test]
-    fn rejects_unresolvable_references() {
-        let mut graph =
-            container(json!([{"targetId": 99, "mnemonic": "Javac", "outputIds": [10]}]));
-        assert!(parse_value(&graph).is_err());
-        graph["actions"][0]["targetId"] = json!(1);
-        graph["actions"][0]["outputIds"] = json!([99]);
-        assert!(parse_value(&graph).is_err());
-        graph["actions"][0]["outputIds"] = json!([10]);
-        graph["artifacts"][0]["pathFragmentId"] = json!(999);
-        assert!(parse_value(&graph).is_err());
-    }
-
-    #[test]
-    fn rejects_fragment_cycles() {
-        let mut graph = container(json!([{"targetId": 1, "mnemonic": "Javac", "outputIds": [10]}]));
-        graph["pathFragments"][0]["parentId"] = json!(105);
-        assert!(parse_value(&graph).is_err());
+    fn rejects_corrupt_graphs() {
+        assert!(parse(&[0xff][..]).is_err());
+        assert!(parse_json(b"not JSON").is_err());
     }
 }

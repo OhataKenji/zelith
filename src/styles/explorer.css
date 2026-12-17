@@ -288,8 +288,28 @@ button.chip:is(:hover, :focus-visible) {
   padding: 8px 10px;
 }
 
+.config-options {
+  margin-top: 8px;
+}
+
+.config-options summary {
+  cursor: pointer;
+}
+
+.config-options details {
+  margin: 6px 0 6px 12px;
+  font: 12px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.config-options code {
+  display: block;
+  padding-inline-start: 16px;
+}
+
 .configured-deps {
-  grid-template-columns: 3fr 2fr;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  overflow-wrap: anywhere;
 }
 
 .configured-deps dt {

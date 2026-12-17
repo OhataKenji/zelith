@@ -14,7 +14,6 @@ use crate::runner;
 use crate::state::Core;
 use crate::{actions, runargs};
 use serde::{Deserialize, Serialize};
-use std::io::BufReader;
 use std::process::Child;
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -85,7 +84,7 @@ pub struct QueryOutput {
     pub truncated: bool,
     /// The last ~8 KiB of stderr, where bazel writes its errors.
     pub stderr_tail: String,
-    pub actions: Option<actions::TargetActions>,
+    pub actions: Option<actions::Page>,
 }
 
 /// User flags precede the managed output settings so rc configs expand before
@@ -199,7 +198,12 @@ fn validate_expr(expr: &str) -> Result<(), String> {
 /// Run one ad-hoc query. Blocks until the query exits or its
 /// stop is given up on.
 #[tracing::instrument(target = "zelith::operations", name = "query.exec", skip_all)]
-pub fn run(app: AppHandle, core: Arc<Core>, request: &QueryRequest) -> Result<QueryOutput, String> {
+pub fn run(
+    app: AppHandle,
+    core: Arc<Core>,
+    request: &QueryRequest,
+    graph: actions::Request,
+) -> Result<QueryOutput, String> {
     let (mut child, id) = spawn_query(&core, request)?;
     let _slot = runner::InvocationGuard {
         core: &core,
@@ -236,7 +240,7 @@ pub fn run(app: AppHandle, core: Arc<Core>, request: &QueryRequest) -> Result<Qu
         .map_err(|error| format!("failed to read query stderr: {error}"))?;
     let stderr_tail = String::from_utf8_lossy(stderr.as_deref().unwrap_or_default()).into_owned();
     query_output(
-        json,
+        json.then_some(graph),
         (exit >= 0).then_some(exit),
         &stdout,
         truncated,
@@ -245,16 +249,18 @@ pub fn run(app: AppHandle, core: Arc<Core>, request: &QueryRequest) -> Result<Qu
 }
 
 fn query_output(
-    json: bool,
+    graph: Option<actions::Request>,
     exit_code: Option<i32>,
     stdout: &[u8],
     truncated: bool,
     stderr_tail: String,
 ) -> Result<QueryOutput, String> {
-    let actions = if json && !truncated && exit_code == Some(0) {
-        Some(actions::parse(BufReader::new(stdout))?)
-    } else {
-        None
+    let json = graph.is_some();
+    let actions = match graph {
+        Some(request) if !truncated && exit_code == Some(0) => {
+            Some(request.open(actions::parse_json(stdout)?)?)
+        }
+        _ => None,
     };
     let preview = &stdout[..stdout.len().min(STDOUT_CAP)];
     let stdout_truncated = truncated || preview.len() < stdout.len();
@@ -619,20 +625,27 @@ mod tests {
         assert!(json.get("stderr_tail").is_none());
     }
 
+    fn editor() -> Option<actions::Request> {
+        Some(actions::Graphs::default().editor.begin())
+    }
+
     #[test]
     fn jsonproto_parses_only_an_intact_successful_capture() {
         let valid = br#"{"actions":[{"targetId":1,"mnemonic":"Genrule"}],"targets":[{"id":1,"label":"//app:chosen"}]}"#;
-        let out = query_output(true, Some(0), valid, false, String::new()).unwrap();
+        let out = query_output(editor(), Some(0), valid, false, String::new()).unwrap();
         assert_eq!(out.stdout.as_bytes(), valid);
         assert!(!out.stdout_truncated);
-        assert_eq!(out.actions.unwrap().actions[0].owner, "//app:chosen");
-        assert!(query_output(true, Some(0), b"bad json", false, String::new()).is_err());
+        assert_eq!(
+            serde_json::to_value(out.actions.unwrap()).unwrap()["rows"][0]["mnemonic"],
+            "Genrule"
+        );
+        assert!(query_output(editor(), Some(0), b"bad json", false, String::new()).is_err());
     }
 
     #[test]
     fn incomplete_jsonproto_returns_status_and_diagnostics() {
         for (exit, truncated) in [(Some(1), false), (None, false), (Some(0), true)] {
-            let out = query_output(true, exit, b"partial", truncated, "error".into()).unwrap();
+            let out = query_output(editor(), exit, b"partial", truncated, "error".into()).unwrap();
             assert!(out.actions.is_none());
             assert_eq!(out.stdout, "partial");
             assert_eq!(out.stdout_truncated, truncated);
@@ -648,11 +661,14 @@ mod tests {
         let filler = "x".repeat(STDOUT_CAP - prefix.len() - 3);
         let json =
             format!(r#"{prefix}{filler}😀","targets":[{{"id":1,"label":"//app:chosen"}}]}}"#);
-        let out = query_output(true, Some(0), json.as_bytes(), false, String::new()).unwrap();
+        let out = query_output(editor(), Some(0), json.as_bytes(), false, String::new()).unwrap();
         assert_eq!(out.stdout, json[..STDOUT_CAP - 3]);
         assert!(out.stdout_truncated);
         assert!(!out.truncated);
-        assert_eq!(out.actions.unwrap().actions[0].owner, "//app:chosen");
+        assert_eq!(
+            serde_json::to_value(out.actions.unwrap()).unwrap()["rows"][0]["mnemonic"],
+            "Genrule"
+        );
     }
 
     struct InterruptOnce<R> {
