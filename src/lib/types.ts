@@ -54,6 +54,7 @@ export interface TargetIndex {
 
 export type TargetInput = { label: string } | { file: string };
 export type TargetAttribute = {
+  explicitlySpecified: boolean;
   name: string;
   type: string | null;
   doc: string | null;

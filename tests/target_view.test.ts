@@ -131,6 +131,7 @@ test("TargetView renders target details", async (t) => {
               name: "deps",
               inputs: [{ label: "@@other+//:lib" }, { label: "//tools:protoc" }],
               type: null,
+              explicitlySpecified: true,
               doc: null,
             },
           ],
@@ -188,8 +189,14 @@ test("TargetView renders target details", async (t) => {
       detail: {
         ...DETAIL,
         attributes: [
-          { name: "out", value: "//app/lib:one", type: null, doc: null },
-          { name: "outs", value: ["//app/lib:two"], type: null, doc: null },
+          { name: "out", value: "//app/lib:one", type: null, explicitlySpecified: true, doc: null },
+          {
+            name: "outs",
+            value: ["//app/lib:two"],
+            type: null,
+            explicitlySpecified: true,
+            doc: null,
+          },
         ],
         ruleOutput: ["//app/lib:one", "//app/lib:two"],
       },
@@ -211,9 +218,16 @@ test("TargetView renders target details", async (t) => {
             name: "srcs",
             inputs: [{ file: "app/lib/Parser.java" }, { file: "@other//:a.txt" }],
             type: null,
+            explicitlySpecified: true,
             doc: null,
           },
-          { name: "data", inputs: [{ file: "assets/test data.txt" }], type: null, doc: null },
+          {
+            name: "data",
+            inputs: [{ file: "assets/test data.txt" }],
+            type: null,
+            explicitlySpecified: true,
+            doc: null,
+          },
         ],
       },
     });
@@ -234,10 +248,17 @@ test("TargetView renders target details", async (t) => {
             name: "srcs",
             type: "label_list",
             inputs: [{ file: "app/lib/Parser.java" }],
+            explicitlySpecified: true,
             doc: "Use <filename>.\n  Keep indentation.",
           },
-          { name: "malloc", inputs: [], type: "label", doc: null },
-          { name: "data", inputs: [], type: null, doc: "Runtime files." },
+          { name: "malloc", inputs: [], type: "label", explicitlySpecified: true, doc: null },
+          {
+            name: "data",
+            inputs: [],
+            type: null,
+            explicitlySpecified: true,
+            doc: "Runtime files.",
+          },
         ],
       },
     });
@@ -272,17 +293,32 @@ test("TargetView renders target details", async (t) => {
         detail: {
           ...DETAIL,
           attributes: [
-            { name: "stamp", type: "int", value: -1, doc: ":::{warning}\nCache hits\n:::" },
-            { name: "testonly", type: null, value: false, doc: null },
-            { name: "env", type: null, value: { KEY: "<file>" }, doc: null },
-            { name: "tags", type: null, value: [], doc: null },
-            { name: "outs", type: null, value: ["out"], doc: null },
+            { name: "hidden", type: null, value: 0, explicitlySpecified: false, doc: null },
+            {
+              name: "stamp",
+              type: "int",
+              value: -1,
+              explicitlySpecified: true,
+              doc: ":::{warning}\nCache hits\n:::",
+            },
+            { name: "testonly", type: null, value: false, explicitlySpecified: true, doc: null },
+            {
+              name: "env",
+              type: null,
+              value: { KEY: "<file>" },
+              explicitlySpecified: true,
+              doc: null,
+            },
+            { name: "tags", type: null, value: [], explicitlySpecified: true, doc: null },
+            { name: "outs", type: null, value: ["out"], explicitlySpecified: true, doc: null },
           ],
         },
       });
+      assert.match(html, /Show defaults/);
+      assert.doesNotMatch(html, /<dt>hidden/);
       assert.match(
         html,
-        /<dt>stamp.*?>-1<.*?attribute-doc-definition-0.*?<dt>testonly.*?>false<.*?<dt>env.*?KEY.*?&lt;file>.*?<dt>tags.*?>\[\]</s,
+        /<dt>stamp.*?>-1<.*?attribute-doc-definition-1.*?<dt>testonly.*?>false<.*?<dt>env.*?KEY.*?&lt;file>.*?<dt>tags.*?>\[\]</s,
       );
       assert.doesNotMatch(html, /Cache hits|<aside/);
       assert.equal(html.match(/<dt>outs/g)?.length, 1);
@@ -636,10 +672,17 @@ test("TargetView renders target details", async (t) => {
     const MANY: TargetDetail = {
       ...DETAIL,
       attributes: [
-        { name: "attrdeps", inputs: deps.map(({ label }) => ({ label })), type: null, doc: null },
+        {
+          name: "attrdeps",
+          inputs: deps.map(({ label }) => ({ label })),
+          type: null,
+          explicitlySpecified: true,
+          doc: null,
+        },
         {
           name: "srcs",
           type: null,
+          explicitlySpecified: true,
           doc: null,
           inputs: Array.from({ length: 18 }, (_, i) => ({
             file: `app/lib/file${String(i).padStart(2, "0")}.ts`,

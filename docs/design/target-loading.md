@@ -13,7 +13,7 @@ Definition と Configured では、外部リポジトリの依存先（`@repo//p
 Definition の workspace 内の入力ファイル名やヘッダーの定義位置をクリックすると、行番号を除いた絶対パスをコピーできる。外部ファイルの label と未解決の出力名はそのまま表示する。
 Bazel の query schema から生成した型で decode し、選択 target の属性、入力ファイル、定義位置を求める。
 壊れた byte 列は error とし、`--keep_going` の正常な部分結果はこれまでどおり受理する。
-Definition は query が返した全属性を受け取った順に表示する。詳細の query では `--noimplicit_deps` を指定しない。
+Definition は初期状態で `explicitly_specified` が true の属性だけを表示する。Show defaults をオンにすると、query が返した全属性を元の順序で表示する。詳細の query では `--noimplicit_deps` を指定しない。
 リストは順序と重複を保つ。辞書はキーと値を表示する。属性の型と説明は同名の rule class 情報から補う。
 既定の出力では `select()` の scalar 属性が値なしで届くことがあり、その場合は `None` と表示する。
 Definition の Attributes には `out` や `outs` もそのまま表示する。Rules Output には `rule_output` のラベルを表示し、空なら `None` と表示する。

@@ -249,6 +249,7 @@ mod tests {
         nodep.string_value = Some("//visibility:public".into());
         let mut flag = attr("testonly", AttributeType::Boolean);
         flag.boolean_value = Some(false);
+        flag.explicitly_specified = Some(true);
         r.attribute = vec![
             stamp,
             nodep,
@@ -273,6 +274,8 @@ mod tests {
         assert_eq!(rows[0]["value"], -1);
         assert_eq!(rows[0]["doc"], "Build information");
         assert_eq!(rows[1]["inputs"][0]["label"], "//visibility:public");
+        assert_eq!(rows[0]["explicitlySpecified"], false);
+        assert_eq!(rows[2]["explicitlySpecified"], true);
         assert_eq!(rows[2]["value"], false);
         assert_eq!(rows[3]["value"], serde_json::json!([]));
         assert_eq!(rows[4]["value"], serde_json::Value::Null);

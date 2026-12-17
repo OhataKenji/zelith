@@ -420,6 +420,7 @@ export function installPreview(): void {
         attributes: Array.from(attributes, ([name, inputs]) => ({
           name,
           inputs,
+          explicitlySpecified: true,
           type: capture.attributeTypes[name] ?? null,
           doc: null,
         })),
