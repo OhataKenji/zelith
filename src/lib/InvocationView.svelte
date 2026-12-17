@@ -40,10 +40,9 @@
     const { flags, notice } = rerunPrompt(bep?.options);
     onrerun?.(cmd, pattern, flags, notice);
   }
-  // Target links navigate only when the shown record belongs to the
-  // workspace whose snapshot is loaded.
+  // Before discovery, only local labels in this workspace can request a lookup.
   const sameWorkspace = $derived(Boolean(shown?.workspace && shown.workspace === view.state?.workspace));
-  const targetIndex = $derived(sameWorkspace && view.core?.bazel ? view.snapshot : null);
+  const canBrowseTargets = $derived(sameWorkspace && view.core?.bazel);
   const rerunCandidate = $derived(rerunArgs(shown));
   const canRerun = $derived(
     rerunCandidate !== null &&
@@ -147,11 +146,11 @@
                 {#key `${view.state?.workspace ?? ""}:${shown.id}`}
                   <TargetsPanel
                     section={view.detail?.bep}
-                    index={targetIndex}
+                    index={view.snapshot}
                     workspace={view.state?.workspace ?? ""}
                     invocationId={shown.id}
                     {canRerunTest}
-                    {onselecttarget}
+                    onselecttarget={canBrowseTargets ? onselecttarget : undefined}
                     onreruntest={!execution && sameWorkspace && shown?.cmd === "test" && onrerun
                       ? (pattern) => triggerRerun("test", pattern)
                       : undefined}

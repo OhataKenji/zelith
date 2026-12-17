@@ -354,7 +354,7 @@ test("AppView links history target labels into the target explorer", async (t) =
     ],
   };
 
-  function output(workspace: string): string {
+  function output(workspace: string, index: TargetIndex | null = snapshot): string {
     const record = {
       id: "inv-1",
       workspace,
@@ -371,7 +371,7 @@ test("AppView links history target labels into the target explorer", async (t) =
       invocations: [record],
       invocationRows: [{ record }],
       invocation: { record },
-      snapshot,
+      snapshot: index,
       detail: {
         record,
         log: { status: "missing" },
@@ -390,6 +390,9 @@ test("AppView links history target labels into the target explorer", async (t) =
     });
     return render(AppView, { props: { view, session } }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
+
+  assert.match(output("/workspace", null), /class="table-link mono"[^>]*>@@\/\/app:x<\/button>/);
+  assert.doesNotMatch(output("/other", null), /table-link/);
 
   const own = output("/workspace");
   assert.match(own, /<button[^>]*class="table-link mono"[^>]*>@@\/\/app:x<\/button>/);

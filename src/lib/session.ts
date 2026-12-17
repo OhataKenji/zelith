@@ -358,6 +358,7 @@ export interface Session {
   stop: (id: string) => void;
   openWorkspace: (path: string, scope: TargetScope) => Promise<boolean>;
   loadWorkspaceInfo: () => void;
+  ensureTargets: () => void;
   refresh: () => void;
   loadModules: () => Promise<void> | undefined;
   selectModule: (key: string | null) => void;
@@ -557,6 +558,12 @@ export function createSession(
     return Boolean(core?.bazel && core.besEndpoint);
   }
 
+  function ensureTargets() {
+    const ws = state.workspace;
+    if (ws && !ws.snapshot && !ws.refresh && !ws.snapshotError && ws.info.state.phase !== "loading")
+      refreshSnapshot();
+  }
+
   function refreshSnapshot() {
     const ws = state.workspace;
     if (disposed || !ws) return;
@@ -600,14 +607,14 @@ export function createSession(
     const ws = state.workspace;
     if (!ws) return;
     if (before !== null && after !== null && sameScope(before, after)) {
-      if (discoveryBecameReady && ws.snapshot === null && ws.refresh === null) refreshSnapshot();
+      if (discoveryBecameReady && state.page === "targets") ensureTargets();
       return;
     }
     // A different workspace entry or scope discards the target context; the
     // next refresh belongs to the new scope.
     ws.refresh = null;
     acceptSnapshot(ws, null);
-    if (after !== null) refreshSnapshot();
+    if (after !== null && state.page === "targets") ensureTargets();
   }
 
   function setHistorySelection(ws: Workspace, id: string | null) {
@@ -762,7 +769,9 @@ export function createSession(
         ws.info,
         () => transport.invoke<WorkspaceInfo>(COMMANDS.getWorkspaceInfo, { workspace: ws.path }),
         current,
-      ),
+      ).then(() => {
+        if (current() && state.page === "targets") ensureTargets();
+      }),
     );
   }
 
@@ -792,7 +801,7 @@ export function createSession(
     state.saved = null;
     publish();
     requestHistory();
-    refreshSnapshot();
+    if (state.page === "targets") ensureTargets();
     if (state.page === "workspace") loadWorkspaceInfo();
   }
 
@@ -898,7 +907,10 @@ export function createSession(
     }
     if (page === "workspace") maybeLoadWorkspaceInfo();
     // Returning to Targets kicks any phase read deferred while away.
-    if (page === "targets") loadTarget();
+    if (page === "targets") {
+      ensureTargets();
+      loadTarget();
+    }
   }
 
   /** Replaces the phase reader; loadTarget reloads only the active one. */
@@ -952,6 +964,7 @@ export function createSession(
       target.selection = selection;
     }
     publish();
+    ensureTargets();
     loadTarget();
   }
 
@@ -1155,6 +1168,7 @@ export function createSession(
     stop: (id: string): void => void stop(id),
     openWorkspace,
     loadWorkspaceInfo,
+    ensureTargets,
     refresh: refreshSnapshot,
     loadModules: (): Promise<void> | undefined => state.workspace?.modules.load(),
     selectModule: (key: string | null): void => state.workspace?.modules.select(key),

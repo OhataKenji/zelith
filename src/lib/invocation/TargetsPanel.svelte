@@ -42,7 +42,7 @@
 
 {#snippet targetLabel(label: string)}
   {@const key = stripMainRepo(label)}
-  {#if onselecttarget && labels.has(key)}
+  {#if onselecttarget && (index ? labels.has(key) : key.startsWith("//"))}
     <button type="button" class="table-link mono" onclick={() => onselecttarget?.(key)}
       >{label}</button
     >

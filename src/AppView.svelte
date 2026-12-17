@@ -79,6 +79,11 @@
     | { kind: "run"; cmd: BazelCommand; pattern: string; flags: string; notice?: string };
   let surface = $state<Surface | null>(null);
 
+  $effect(() => {
+    if (surface?.kind !== "palette" && surface?.kind !== "run") return;
+    if (core?.besEndpoint && !view.workspaceInfoLoading) session.ensureTargets();
+  });
+
   const canOpenPalette = $derived(
     st !== null && (surface === null || surface.kind === "palette"),
   );
@@ -553,6 +558,7 @@
         <div class="page-center" hidden={view.page !== "query"}>
           {#key st.workspace}
             <QueryView
+              onsearch={session.ensureTargets}
               {targetIndex}
               workspace={st.workspace}
               bazelAvailable={core !== null && core.bazel !== null}

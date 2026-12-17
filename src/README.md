@@ -25,6 +25,9 @@ keep their state in their views.
   starts. User invocations do not wait for other user invocations: Bazel
   still rejects output-base lock contention immediately. An explicit open
   blocks saved-workspace restoration even after failure.
+- Opening Workspace requests Bazel info only. Targets, the command palette,
+  Run, and Query builder completion load the target index on demand. History
+  can open a local target before discovery. A failed scan needs manual Retry.
 - The target explorer builds one package tree per snapshot: the sidebar tree
   walks the nodes while `packageContents` projects a selection into the
   package table's direct targets, its `//path:all` heading and action

@@ -590,13 +590,32 @@ test("startup opens Workspace and requests Bazel info by default", async () => {
   await initReady(h);
   assert.equal(h.view.page, "workspace");
   assert.equal(requestCount(h, "get_workspace_info"), 1);
+  assert.equal(requestCount(h, "refresh"), 0);
+  h.session.showPage("targets");
+  assert.equal(requestCount(h, "refresh"), 0);
+  pendingRequest(h, "get_workspace_info").reply.reject(new Error("info failed"));
+  await settle();
+  assert.equal(requestCount(h, "refresh"), 1);
+  await loadSnapshot(h);
+  h.session.showPage("history");
+  h.session.showPage("targets");
+  assert.equal(requestCount(h, "refresh"), 1);
+});
+
+test("History stays local until a target link requests the index and detail", async () => {
+  const h = harness(Promise.resolve(READY), "history");
+  await initReady(h);
+  assert.equal(requestCount(h, "refresh"), 0);
+  h.session.select({ kind: "target", label: SNAPSHOT.targets[0].label });
+  assert.equal(requestCount(h, "refresh"), 1);
+  await loadSnapshot(h);
+  assert.equal(pendingRequest(h, "get_target_detail").args?.label, SNAPSHOT.targets[0].label);
 });
 
 test("starts wait for workspace info but not an existing user build in that workspace", async () => {
   const running = owned("a-run", WS);
   const h = harness(Promise.resolve(coreState({ invocations: [running] })), "workspace");
   await initReady(h);
-  await loadSnapshot(h);
   h.session.start("build", "//app:second");
   assert.equal(requestCount(h, "start_invocation"), 0);
   pendingRequest(h, "get_workspace_info").reply.reject(new Error("info failed"));
