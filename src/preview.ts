@@ -22,7 +22,7 @@ import type {
 } from "./lib/types";
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
 import type { AnalyticsFilter } from "./lib/analytics";
-import { previewAnalytics } from "./preview/analytics.ts";
+import { previewAnalytics, sampleActivity } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
 import { capturedRecord, findReplay, type CapturedInvocation } from "./preview/history.ts";
@@ -60,6 +60,7 @@ type PreviewRecord = InvocationRecord & {
 const records: PreviewRecord[] = history
   .map((item) => capturedRecord(item, WORKSPACE, shift))
   .toSorted((a, b) => b.startedAt - a.startedAt);
+const analyticsSamples = sampleActivity(records, NOW);
 const captured = new Map(history.map((h) => [h.record.id, h]));
 
 const SNAPSHOT: TargetIndex = {
@@ -505,7 +506,7 @@ export function installPreview(): void {
       const workspace = String(payload?.workspace ?? "");
       wsEntry(workspace);
       return previewAnalytics(
-        records.filter((inv) => inv.workspace === workspace),
+        analyticsSamples.filter((inv) => inv.workspace === workspace),
         (payload?.filter ?? {}) as Partial<AnalyticsFilter>,
         NOW,
       );

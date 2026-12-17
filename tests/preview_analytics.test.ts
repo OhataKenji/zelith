@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { previewAnalytics } from "../src/preview/analytics.ts";
+import { previewAnalytics, sampleActivity } from "../src/preview/analytics.ts";
 import type { AnalyticsFilter } from "../src/lib/analytics.ts";
 
 const NOW = new Date(2026, 2, 30, 12).getTime();
@@ -257,4 +257,20 @@ test("previewAnalytics averages analysis and execution phases independently per 
   );
   assert.equal(result.days[0].analysisMs, 1600);
   assert.equal(result.days[0].executionMs, 5600);
+});
+
+test("preview charts cover 30 days and keep the captured target filters", () => {
+  const samples = sampleActivity(
+    [
+      { cmd: "build", pattern: "//:a", workspace: "/demo" },
+      { cmd: "test", pattern: "//:b", workspace: "/demo" },
+    ],
+    NOW,
+  );
+  const { days, patterns } = previewAnalytics(samples, { workspaceId: "/demo" }, NOW);
+  assert.equal(days.length, 30);
+  assert.ok(days.every((day) => day.count > 0 && day.p95Ms > day.p50Ms));
+  assert.ok(days.every((day) => day.spawnTotal > day.spawnCacheHits && day.spawnCacheHits > 0));
+  assert.ok(days.every((day) => day.analysisMs > 0 && day.executionMs > 0));
+  assert.deepEqual(patterns.map((row) => row.pattern).sort(), ["//:a", "//:b"]);
 });

@@ -12,6 +12,51 @@ type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt"> & {
   analysisMs?: number;
   executionMs?: number;
 };
+
+function sampleExitCode(sequence: number): number {
+  if (sequence % 37 === 0) return 8;
+  return sequence % 13 === 0 ? 1 : 0;
+}
+
+/** Keep the charts populated without adding synthetic entries to History. */
+export function sampleActivity(
+  seeds: readonly Pick<AnalyticsRecord, "cmd" | "pattern" | "workspace">[],
+  now: number,
+): AnalyticsRecord[] {
+  const samples: AnalyticsRecord[] = [];
+  if (!seeds.length) return samples;
+  const counts = [
+    14, 18, 12, 23, 17, 8, 5, 11, 16, 21, 19, 26, 13, 7, 9, 15, 22, 28, 24, 18, 10, 6, 13, 19, 17,
+    25, 31, 22, 16, 12,
+  ];
+  for (const [index, count] of counts.entries()) {
+    const day = new Date(now);
+    day.setDate(day.getDate() - (counts.length - 1 - index));
+    const startedAt = day.setHours(0, 0, 0, 0);
+    for (let i = 0; i < count; i++) {
+      const { cmd, pattern, workspace } = seeds[(index + i) % seeds.length];
+      const sequence = samples.length + 1;
+      const spawnTotal = 40 + ((sequence * 17) % 80);
+      const spawnCacheHits = Math.round(spawnTotal * (0.72 + 0.16 * Math.sin(index / 3)));
+      const analysisMs = 350 + ((sequence * 137) % 900);
+      const executionMs = (spawnTotal - spawnCacheHits) * (cmd === "test" ? 420 : 160);
+      samples.push({
+        cmd,
+        pattern,
+        workspace,
+        startedAt,
+        finishedAt: startedAt + analysisMs + executionMs,
+        exitCode: sampleExitCode(sequence),
+        spawnCacheHits,
+        spawnTotal,
+        analysisMs,
+        executionMs,
+      });
+    }
+  }
+  return samples;
+}
+
 type ResolvedFilter = Partial<AnalyticsFilter> & { start: string; end: string };
 interface DaySamples {
   count: number;

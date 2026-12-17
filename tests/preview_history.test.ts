@@ -8,7 +8,7 @@ import workspace from "../src/preview/workspace.json" with { type: "json" };
 
 const captures: CapturedInvocation[] = history;
 
-test("preview analytics counts only captured results and keeps measured durations", () => {
+test("history records preserve captured results and measured durations", () => {
   const now = Date.UTC(2026, 5, 20, 12);
   const shift = now - Math.max(...captures.map((item) => item.record.finishedAt));
   const rows = captures.map((item) => capturedRecord(item, "/demo/parcel-desk", shift));
