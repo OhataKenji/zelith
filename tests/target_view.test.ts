@@ -246,17 +246,17 @@ test("TargetView renders target details", async (t) => {
     );
     assert.match(
       html,
-      /id="attribute-type-srcs" hidden="">label_list<\/small>\s*<\/dt>.*?Parser\.java.*?id="attribute-doc-srcs"[^>]* hidden="">Use &lt;filename>\.\n  Keep indentation\.<\/div>/s,
+      /id="attribute-type-srcs" hidden="">label_list<\/small>\s*<\/dt>.*?Parser\.java.*?id="attribute-doc-srcs"[^>]* hidden="">\s*<\/div>/s,
     );
-    assert.match(html, /id="attribute-doc-data"[^>]* hidden="">Runtime files\.<\/div>/);
+    assert.match(html, /id="attribute-doc-data"[^>]* hidden="">\s*<\/div>/);
+    assert.doesNotMatch(html, /Runtime files|Keep indentation/);
     assert.doesNotMatch(html, /Documentation for (deps|outs)/);
     assert.doesNotMatch(view(), /target-doc|doc-help/);
   });
 
-  function renderDoc(doc: string) {
-    return view({
-      detail: { ...DETAIL, attributes: { srcs: { labels: [], files: [], type: null, doc } } },
-    });
+  const { default: AttributeDoc } = await load("/src/lib/AttributeDoc.svelte");
+  function renderDoc(text: string) {
+    return render(AttributeDoc, { props: { text } }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
 
   await t.test("keeps multiline inline code separate from the next option", () => {
@@ -270,6 +270,51 @@ test("TargetView renders target details", async (t) => {
       doc,
       /<pre><code>\n?&lt;b>example&lt;\/b>\n  - \*\*bold\*\* `value`\n?<\/code><\/pre>/,
     );
+  });
+
+  await t.test("ends a Sphinx note at the first unindented line", () => {
+    const doc = renderDoc(
+      ".. note:: Use ``deps``.\r\n\r\n   **Keep** this.\r\n   Next line.\r\nOutside",
+    );
+    assert.match(
+      doc,
+      /<aside data-kind="note"><strong>note<\/strong>Use <code>deps<\/code>\.\s+<strong>Keep<\/strong> this\.\nNext line\.<\/aside>\s+Outside/,
+    );
+  });
+
+  await t.test("renders MyST warnings and indented reStructuredText tips", () => {
+    const doc = renderDoc(
+      ":::{warning}\n- `srcs`\n- <script>hide</script>data\n:::\n.. tip::\n\n   See <b>deps</b>.",
+    );
+    assert.match(
+      doc,
+      /<aside data-kind="warning"><strong>warning<\/strong><ul>\s*<li><code>srcs<\/code><\/li>\s*<li>data<\/li>\s*<\/ul><\/aside>/,
+    );
+    assert.ok(doc.includes('<aside data-kind="tip"><strong>tip</strong>See <b>deps</b>.</aside>'));
+  });
+
+  await t.test("distinguishes MyST backtick directives from code examples", () => {
+    const doc = renderDoc(
+      "```{important}\nRead this\n```\n```rst\n.. note:: Example\n```\n:::{note}\nUnclosed",
+    );
+    assert.ok(
+      doc.includes('<aside data-kind="important"><strong>important</strong>Read this</aside>'),
+    );
+    assert.match(
+      doc,
+      /<pre><code>\s*\.\. note:: Example\s*<\/code><\/pre>\s*:::\{note\}\nUnclosed/,
+    );
+  });
+
+  await t.test("renders rules_python references and version history", () => {
+    const doc = renderDoc(
+      ":::{seealso}\n{obj}`PyInfo` and {flag}`--precompile`\n:::\n:::{versionadded} 1.1.0\n:::\n:::{versionchanged} 2.3.2\nUpdated\n:::",
+    );
+    assert.ok(
+      doc.includes("<strong>See also</strong><code>PyInfo</code> and <code>--precompile</code>"),
+    );
+    assert.ok(doc.includes("<strong>Added in 1.1.0</strong></aside>"));
+    assert.ok(doc.includes("<strong>Changed in 2.3.2</strong>Updated</aside>"));
   });
 
   await t.test("formats Markdown list items without activating links", () => {
@@ -326,7 +371,7 @@ test("TargetView renders target details", async (t) => {
   });
 
   await t.test("excludes comments and stray closing breaks from documentation", () => {
-    assert.ok(renderDoc("A<!-- <p>\nignored -->B</br>C").includes(">ABC</div>"));
+    assert.ok(renderDoc("A<!-- <p>\nignored -->B</br>C").trim() === "ABC");
   });
 
   await t.test("only emits supported elements without attributes", () => {

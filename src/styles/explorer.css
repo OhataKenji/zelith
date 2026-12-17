@@ -178,6 +178,26 @@
   list-style: disc;
 }
 
+.target-doc aside {
+  border-inline-start: 3px solid var(--info);
+  padding-inline-start: 10px;
+  margin-block: 0.5em;
+}
+
+.target-doc aside:is([data-kind="warning"], [data-kind="caution"], [data-kind="attention"]) {
+  border-color: var(--warning);
+}
+
+.target-doc aside:is([data-kind="danger"], [data-kind="error"]) {
+  border-color: var(--destructive);
+}
+
+.target-doc aside > strong:first-child {
+  display: block;
+  color: var(--foreground);
+  text-transform: capitalize;
+}
+
 .target-doc pre {
   white-space: pre-wrap;
 }
