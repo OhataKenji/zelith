@@ -62,6 +62,12 @@
   const actions = $derived(
     phaseData && "actions" in phaseData ? phaseData.actions : null,
   );
+  let showSource = $state(false);
+  function centerDefinition(panel: HTMLElement) {
+    const mark = panel.querySelector("mark");
+    if (mark) panel.scrollTop = mark.offsetTop - (panel.clientHeight - mark.offsetHeight) / 2;
+  }
+
   const customFlags = $derived(flags.trim() !== "");
   const tabs = [
     { id: "definition" as const, label: "Definition" },
@@ -311,15 +317,33 @@
   </div>
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
     {#if tab === "definition"}
-      {@render attributes(detail.attributes)}
-      <h2 class="caption target-section-head">Rules Output</h2>
-      <div class="chips card target-outputs">
-        {#each detail.ruleOutput as label}
-          <CopyButton class="chip" text={label} caption={label} label={`Copy output label ${label}`} />
-        {:else}
-          <span class="dim">None</span>
-        {/each}
-      </div>
+      {@const source = target.location?.source}
+      {#if source !== undefined}
+        <div class="sub-switch definition-switch" role="group" aria-label="Definition view">
+          <button type="button" aria-pressed={!showSource} onclick={() => (showSource = false)}>Attributes</button>
+          <button type="button" aria-pressed={showSource} onclick={() => (showSource = true)}>Source</button>
+        </div>
+      {/if}
+      {#if showSource && source !== undefined && target.location}
+        {@const lines = source.split(/(?<=\n)/u)}
+        {@const index = target.location.line - 1}
+        {@const before = lines.slice(0, index).join("")}
+        {@const after = lines.slice(index + 1).join("")}
+        <div class="build-source card" use:centerDefinition>
+          <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
+          <pre>{#if lines[index] !== undefined}{before}<mark>{lines[index]}</mark>{after}{:else}{source}{/if}</pre>
+        </div>
+      {:else}
+        {@render attributes(detail.attributes)}
+        <h2 class="caption target-section-head">Rules Output</h2>
+        <div class="chips card target-outputs">
+          {#each detail.ruleOutput as label}
+            <CopyButton class="chip" text={label} caption={label} label={`Copy output label ${label}`} />
+          {:else}
+            <span class="dim">None</span>
+          {/each}
+        </div>
+      {/if}
     {:else}
       {@render flagsBar()}
       {#if tab === "configured"}

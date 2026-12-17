@@ -111,6 +111,36 @@
   color: var(--primary);
 }
 
+.definition-switch {
+  margin-top: 14px;
+}
+
+.build-source {
+  position: relative;
+  display: flex;
+  gap: 16px;
+  max-height: 52vh;
+  overflow: auto;
+  margin-top: 12px;
+  padding: 12px 16px;
+}
+
+.build-source pre {
+  margin: 0;
+  font: 13px/1.65 var(--mono);
+  white-space: pre;
+}
+
+.build-source .dim {
+  text-align: right;
+  user-select: none;
+}
+
+.build-source mark {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--primary);
+}
+
 .target-section-head {
   padding: 16px 0 8px;
 }

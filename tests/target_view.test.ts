@@ -599,6 +599,19 @@ test("TargetView renders target details", async (t) => {
     },
   );
 
+  await t.test("Definition offers source only when available and opens on attributes", () => {
+    const target = {
+      ...PARSER,
+      location: { file: "/ws/app/lib/BUILD", line: 1, source: "my_macro()" },
+    };
+    const html = view({ target });
+    assert.match(html, /aria-pressed="true">Attributes/);
+    assert.match(html, /aria-pressed="false">Source/);
+    assert.doesNotMatch(html, /my_macro/);
+    assert.doesNotMatch(view(), /Definition view/);
+    assert.doesNotMatch(view({ target, tab: "configured" }), /Definition view/);
+  });
+
   await t.test("header shows the label, rule class, and relative source location", () => {
     const html = view({
       target: {

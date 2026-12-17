@@ -104,7 +104,52 @@ pub fn target_detail(
         Outcome::Partial(query, _) => (query, Status::Partial),
         Outcome::Failed(error) => return Err(error.summary),
     };
-    snapshot::select_detail(query, status, label).ok_or_else(|| "target rule not found".to_string())
+    let mut detail = snapshot::select_detail(query, status, label)
+        .ok_or_else(|| "target rule not found".to_string())?;
+    if !crate::label::is_external(label)
+        && let Some(location) = &mut detail.target.location
+    {
+        location.source = build_source(ws, &detail.target.pkg, &location.file);
+    }
+    Ok(detail)
+}
+
+const MAX_SOURCE_BYTES: u64 = 512 * 1024;
+
+// Treat query paths as untrusted. Only open the selected package's BUILD file,
+// walking from the workspace descriptor without following symlinks.
+fn build_source(ws: &str, package: &str, location: &str) -> Option<String> {
+    use rustix::fs::{Mode, OFlags, openat};
+    use std::fs::File;
+    use std::path::{Component, Path};
+
+    let root = Path::new(ws);
+    let path = Path::new(location);
+    let name = path.file_name()?.to_str()?;
+    if !matches!(name, "BUILD" | "BUILD.bazel") || root.join(path) != root.join(package).join(name)
+    {
+        return None;
+    }
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    let mut dir = File::open(root).ok()?;
+    for part in Path::new(package).components() {
+        let Component::Normal(child) = part else {
+            return None;
+        };
+        dir = openat(&dir, child, flags | OFlags::DIRECTORY, Mode::empty())
+            .ok()?
+            .into();
+    }
+    let file = File::from(openat(&dir, name, flags, Mode::empty()).ok()?);
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut text = String::new();
+    let len = file
+        .take(MAX_SOURCE_BYTES + 1)
+        .read_to_string(&mut text)
+        .ok()?;
+    (len as u64 <= MAX_SOURCE_BYTES).then_some(text)
 }
 
 /// Which single inspector read a `read_target` call performs. Each variant
@@ -465,6 +510,30 @@ exit "$code"
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.workspace);
         }
+    }
+
+    #[test]
+    fn build_source_only_reads_bounded_package_files() {
+        let fixture = QueryFixture::new();
+        let root = &fixture.workspace;
+        let ws = root.to_str().unwrap();
+        let source = "# comment\nmy_macro()\n";
+        fs::write(root.join("BUILD"), source).unwrap();
+        assert_eq!(build_source(ws, "", "BUILD").as_deref(), Some(source));
+        fs::create_dir(root.join("app")).unwrap();
+        let path = root.join("app/BUILD.bazel");
+        fs::write(&path, source).unwrap();
+        assert_eq!(
+            build_source(ws, "app", path.to_str().unwrap()).as_deref(),
+            Some(source)
+        );
+        assert!(build_source(ws, "app", "BUILD").is_none());
+        assert!(build_source(ws, "", "query.pb").is_none());
+        assert!(build_source(ws, "app/..", "app/../BUILD").is_none());
+        std::os::unix::fs::symlink(root.join("BUILD"), root.join("app/BUILD")).unwrap();
+        assert!(build_source(ws, "app", "app/BUILD").is_none());
+        fs::write(path, vec![b'x'; MAX_SOURCE_BYTES as usize + 1]).unwrap();
+        assert!(build_source(ws, "app", "app/BUILD.bazel").is_none());
     }
 
     fn fetch_list(fixture: &QueryFixture, scenario: &str) -> Outcome<Vec<Target>> {
