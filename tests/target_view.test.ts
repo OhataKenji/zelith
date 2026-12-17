@@ -83,11 +83,14 @@ test("TargetView renders target details", async (t) => {
     target?: Target;
     index?: TargetIndex;
     detail?: TargetDetail;
+    canLoadExternal?: boolean;
   }
 
   function view(options: ViewOptions = {}): string {
     return render(TargetView, {
       props: {
+        target: options.detail?.target ?? options.target ?? PARSER,
+        canLoadExternal: options.canLoadExternal,
         index: options.index ?? INDEX,
         detail: options.detail ?? { ...DETAIL, target: options.target ?? PARSER },
         phaseData: options.phaseData ?? null,
@@ -118,14 +121,23 @@ test("TargetView renders target details", async (t) => {
   }
 
   await t.test("Definition links external dependencies without an indexed rule class", () => {
-    const html = view({
-      detail: {
-        ...DETAIL,
-        attributes: {
-          deps: { labels: ["@@other+//:lib", "//tools:protoc"], files: [], type: null, doc: null },
+    const renderDeps = (canLoadExternal: boolean) =>
+      view({
+        canLoadExternal,
+        detail: {
+          ...DETAIL,
+          attributes: {
+            deps: {
+              labels: ["@@other+//:lib", "//tools:protoc"],
+              files: [],
+              type: null,
+              doc: null,
+            },
+          },
         },
-      },
-    });
+      });
+    const html = renderDeps(true);
+    assert.match(renderDeps(false), /<span[^>]*title="@@other\+\/\/:lib"/);
     assert.match(html, /<button[^>]*title="@@other\+\/\/:lib"/);
     assert.match(html, /<span[^>]*title="\/\/tools:protoc"/);
   });
@@ -559,6 +571,7 @@ test("TargetView renders target details", async (t) => {
     const manyHtml = render(TargetView, {
       props: {
         index: { ...INDEX, targets: [...INDEX.targets, ...deps] },
+        target: MANY.target,
         detail: MANY,
         phaseData: { actions: { actions: [], truncated: false } },
         phaseError: null,
