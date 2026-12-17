@@ -9,7 +9,6 @@ import workspaceRaw from "./preview/workspace.json?raw";
 import type {
   ActionConfiguration,
   AppState,
-  ConfiguredDep,
   InvocationRecord,
   ModulesSnapshot,
   OwnedInvocation,
@@ -42,7 +41,7 @@ interface WorkspaceCapture {
   attributeTypes: Record<string, string>;
   actions: TargetAction[];
   outputs: Record<string, string[]>;
-  transitions: Record<string, ConfiguredDep[]>;
+  transitions: Record<string, { label: string; transition: string | null }[]>;
 }
 
 const WORKSPACE = "/demo/parcel-desk";
@@ -440,19 +439,21 @@ export function installPreview(): void {
           truncated: matched.length > 100,
         };
       }
-      if (step === "outputs") {
-        const paths = capture.outputs[label] ?? [];
-        return { paths: paths.slice(0, 10), truncated: paths.length > 10 };
-      }
+      if (step === "outputs") return capture.outputs[label] ?? [];
       if (step === "configuration") {
-        const configuration = ownerConfig(label);
-        return configuration
-          ? { mnemonic: configuration.mnemonic, checksum: configuration.checksum }
-          : null;
+        const config = ownerConfig(label);
+        return {
+          configuration: config ? { ...config, id: 1, fragments: [], fragmentOptions: [] } : null,
+          attributes: [],
+        };
       }
       if (step === "transitions") {
-        const deps = capture.transitions[label] ?? [];
-        return { deps: deps.slice(0, 200), depsTruncated: deps.length > 200 };
+        return (capture.transitions[label] ?? []).map(({ label, transition }) => ({
+          label,
+          attribute: "",
+          transition: transition ?? "",
+          destination: "",
+        }));
       }
       throw new Error("Unknown target read step");
     },

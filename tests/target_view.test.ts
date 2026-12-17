@@ -38,20 +38,30 @@ const DETAIL: TargetDetail = {
   status: "ok",
 };
 const CONFIGURED: ConfiguredTarget = {
-  configuration: { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef0123" },
-  outputs: {
-    paths: [
-      "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
-      "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
-    ],
-    truncated: false,
+  configuration: {
+    id: 1,
+    mnemonic: "k8-fastbuild",
+    platformName: "k8",
+    checksum: "0123456789abcdef0123",
+    isTool: false,
+    fragments: [],
+    fragmentOptions: [],
   },
-  deps: [
-    { label: "//app/lib:helper", transition: null },
-    { label: "//tools:protoc", transition: "exec" },
-    { label: "@bazel_tools//tools/cpp:toolchain", transition: null },
+  attributes: [{ name: "stamp", value: -1, type: "int", doc: null }],
+  outputs: [
+    "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
+    "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
   ],
-  depsTruncated: false,
+  deps: [
+    { attribute: "deps", label: "//app/lib:helper", transition: "NoTransition", destination: "" },
+    { attribute: "tools", label: "//tools:protoc", transition: "exec", destination: "a1b2c3d" },
+    {
+      attribute: "$toolchain",
+      label: "@bazel_tools//tools/cpp:toolchain",
+      transition: "(null transition)",
+      destination: "",
+    },
+  ],
 };
 
 function makeAction(overrides: Partial<TargetAction> = {}): TargetAction {
@@ -451,6 +461,8 @@ test("TargetView renders target details", async (t) => {
     assert.ok(html.includes("0123456789ab"));
     assert.match(html, /title="Copy configuration hash 0123456789abcdef0123"/);
     assert.match(html, /aria-label="Copy configuration hash 0123456789abcdef0123"/);
+    assert.match(html, /platformName.*?>k8</s);
+    assert.match(html, /<dt>stamp.*?>-1</s);
     assert.match(html, /Resolved Outputs \(2\)/);
     assert.match(html, /Direct deps &amp; transitions \(3\)/);
     // Outputs display the short path; the full path stays the title.
@@ -473,8 +485,43 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /<button[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"/);
     assert.match(
       html,
-      /<span[^>]*title="\/\/tools:protoc"[^>]*>\/\/tools:protoc<\/span>\s*<\/dt>\s*<dd>exec<\/dd>/,
+      /tools\s+<span[^>]*title="\/\/tools:protoc"[^>]*>\/\/tools:protoc<\/span>\s*<\/dt>\s*<dd>exec → a1b2c3d<\/dd>/,
     );
+  });
+
+  await t.test(
+    "configured values reuse documentation by name, independent of attribute position",
+    () => {
+      const html = view({
+        tab: "configured",
+        detail: {
+          ...DETAIL,
+          attributes: [
+            { name: "tags", value: [], type: null, doc: null },
+            { name: "stamp", value: 0, type: "int", doc: "Choose stamping." },
+          ],
+        },
+        phaseData: { configured: CONFIGURED },
+      });
+      assert.match(html, /attribute-doc-configured-0.*?>-1</s);
+      assert.doesNotMatch(html, /Choose stamping/);
+      assert.doesNotMatch(html, /<dt>tags/);
+    },
+  );
+
+  await t.test("configured lists report full counts and can expand", () => {
+    const html = view({
+      tab: "configured",
+      phaseData: {
+        configured: {
+          ...CONFIGURED,
+          outputs: Array.from({ length: 12 }, (_, i) => `path${i}`),
+          deps: Array.from({ length: 205 }, () => CONFIGURED.deps[0]!),
+        },
+      },
+    });
+    assert.match(html, /Resolved Outputs \(12\).*?\+2 more/s);
+    assert.match(html, /transitions \(205\).*?\+185 more/s);
   });
 
   await t.test("configured loading, error, and empty states", () => {
@@ -488,9 +535,9 @@ test("TargetView renders target details", async (t) => {
       phaseData: {
         configured: {
           configuration: null,
-          outputs: { paths: [], truncated: false },
+          outputs: [],
+          attributes: [],
           deps: [],
-          depsTruncated: false,
         },
       },
     });

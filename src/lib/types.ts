@@ -68,12 +68,6 @@ export interface TargetDetail {
   status: "ok" | "partial";
 }
 
-/** Output paths from `bazel cquery`, capped so huge filegroups stay cheap. */
-export interface TargetOutputs {
-  paths: string[];
-  truncated: boolean;
-}
-
 /** A key/value pair carried by an action, such as an environment variable. */
 export interface ActionKeyValue {
   key: string;
@@ -111,27 +105,31 @@ export interface TargetActions {
  * configured-target reads under the applied build flags. */
 export type TargetTab = "definition" | "configured" | "actions";
 
-/** The configuration selected by `cquery` for this target. */
-export interface ConfigSummary {
-  mnemonic: string;
-  checksum: string;
+/** One cquery result and its referenced configuration. */
+export interface ConfiguredRule {
+  configuration:
+    | (ActionConfiguration & {
+        id: number;
+        fragments: { name: string; fragmentOptionNames: string[] }[];
+        fragmentOptions: {
+          name: string;
+          options: { name: string | null; value: string | null }[];
+        }[];
+      })
+    | null;
+  attributes: TargetAttribute[];
 }
 
-/** One direct dependency edge of the configured target. `transition` is a
- * short badge such as `exec`; null for edges that keep the parent's
- * configuration or have none. */
 export interface ConfiguredDep {
+  attribute: string;
   label: string;
-  transition: string | null;
+  transition: string;
+  destination: string;
 }
 
-/** Everything the Configured tab needs: the target's configuration summary,
- * its `cquery --output=files` outputs, and direct dependency edges. */
-export interface ConfiguredTarget {
-  configuration: ConfigSummary | null;
-  outputs: TargetOutputs;
+export interface ConfiguredTarget extends ConfiguredRule {
+  outputs: string[];
   deps: ConfiguredDep[];
-  depsTruncated: boolean;
 }
 
 /** The tagged result of one inspector phase read: exactly one key names the

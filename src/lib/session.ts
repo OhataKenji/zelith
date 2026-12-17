@@ -22,13 +22,12 @@ import type {
   OpenWorkspaceResult,
   OwnedInvocation,
   ProcessDiagnostic,
-  ConfigSummary,
-  ConfiguredTarget,
+  ConfiguredRule,
+  ConfiguredDep,
   TargetActions,
   TargetDetail,
   TargetIndex,
   TargetLoad,
-  TargetOutputs,
   TargetPhaseData,
   TargetReadStep,
   TargetScope,
@@ -440,10 +439,10 @@ export function createSession(
         if (phase === "actions") {
           return { actions: await load<TargetActions>("actions") };
         }
-        const configuration = await load<ConfigSummary | null>("configuration");
-        const edges = await load<Pick<ConfiguredTarget, "deps" | "depsTruncated">>("transitions");
-        const outputs = await load<TargetOutputs>("outputs");
-        return { configured: { configuration, outputs, ...edges } };
+        const rule = await load<ConfiguredRule>("configuration");
+        const deps = await load<ConfiguredDep[]>("transitions");
+        const outputs = await load<string[]>("outputs");
+        return { configured: { ...rule, outputs, deps } };
       },
       active,
     );

@@ -27,6 +27,9 @@ workspace、Scope、一覧の世代、選択 target が変わった後に届い�
 target 詳細の Configured / Actions タブは、選択 target に対して `read_target` コマンドを段階的に呼ぶ。
 各呼び出しは 1 つの Bazel プロセスであり、Bazel 既定の output base ロック待機はプロセスごとに適用され、サブコマンド間でロックを保持しない。
 Configured は configuration → transitions → outputs の 3 段階で、各 cquery は選択 target 自身の `config()` だけを問い合わせる。タブ・フラグ・選択の変更は段階の合間で読み取りを止められる。
+最初の `cquery --output=proto --proto:include_configurations` で、選択した構成の属性と設定を取得する。属性の値はこの結果を使い、型と説明は Definition の同名属性から補う。
+`--output=transitions --transitions=lite` は属性名、ラベル、遷移名、遷移先の構成 ID を行ごとに保持する。同じラベルが複数行に現れてもまとめない。
+`--output=files` は出力パスをすべて保持する。初期表示は出力 10 件、遷移 20 件までとし、展開すると全件を表示する。
 適用済みフラグはそのまま保持される。`read_target` は malformed または予約済みのフラグを Bazel プロセスの起動前に拒否し、その診断はフェーズのエラーとして表示される。
 
 ## 判断の根拠
