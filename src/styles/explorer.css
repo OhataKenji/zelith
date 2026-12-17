@@ -187,46 +187,42 @@
   overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 2px 8px;
   align-items: flex-start;
 }
 
 .chip {
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
   max-width: 100%;
-  padding: 2px 0;
+  padding: 4px 6px;
 }
 
 button.chip {
   text-align: left;
   border-radius: 4px;
-  padding: 3px 8px;
-  border: var(--divider);
-  color: var(--primary);
-  background: var(--surface-code);
+  border: 0;
+  color: var(--muted-foreground);
+  background: transparent;
 }
 
-button.chip:hover {
-  border-color: var(--border);
-  background: var(--muted);
+button.chip:is(:hover, :focus-visible) {
+  color: var(--primary);
+  background: var(--hover);
+}
+
+.chip span {
+  color: var(--foreground);
+}
+
+.chip svg {
+  flex-shrink: 0;
 }
 
 .chip small {
   font-size: 10.5px;
   color: var(--muted-foreground);
-}
-
-.chip.more {
-  border-color: var(--border);
-  background: var(--sidebar);
-  color: var(--muted-foreground);
-}
-
-.chip.more:hover {
-  color: var(--foreground);
 }
 
 /* Configured target tab: shared flags bar, config summary, outputs, deps. */
