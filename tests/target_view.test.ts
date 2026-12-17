@@ -183,8 +183,13 @@ test("TargetView renders target details", async (t) => {
       detail: {
         ...DETAIL,
         attributes: {
-          srcs: { labels: [], files: ["app/lib/Parser.java", "@other//:a.txt"], doc: null },
-          data: { labels: [], files: ["assets/test data.txt"], doc: null },
+          srcs: {
+            labels: [],
+            files: ["app/lib/Parser.java", "@other//:a.txt"],
+            type: null,
+            doc: null,
+          },
+          data: { labels: [], files: ["assets/test data.txt"], type: null, doc: null },
         },
       },
     });
