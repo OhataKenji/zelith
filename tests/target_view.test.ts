@@ -140,7 +140,7 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /id="target-tab-actions"[^>]*aria-selected="false"/);
     assert.match(html, />Attributes</);
     assert.doesNotMatch(html, /class="[^"]*\baction-summary\b[^"]*"/);
-    assert.doesNotMatch(html, /configured-section/);
+    assert.doesNotMatch(html, /Direct deps &amp; transitions/);
 
     const configured = view({ tab: "configured" });
     assert.match(configured, /id="target-tab-configured"[^>]*aria-selected="true"/);
@@ -167,7 +167,7 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, />Attributes</);
     assert.match(html, />outs</);
     assert.doesNotMatch(html, /flag-bar/);
-    assert.doesNotMatch(html, /configured-section/);
+    assert.doesNotMatch(html, /Direct deps &amp; transitions/);
 
     const withOuts = view({
       detail: {
@@ -362,9 +362,11 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /Resolved Outputs \(2\)/);
     assert.match(html, /Direct deps &amp; transitions \(3\)/);
     // Outputs display the short path; the full path stays the title.
-    assert.ok(html.includes('title="bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"'));
+    assert.ok(
+      html.includes('title="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"'),
+    );
     assert.ok(html.includes(">app/lib/libparser.jar</span>"));
-    // Each output gets an icon button named by its full path.
+    // Each output gets a copy button named by its full path.
     assert.ok(
       html.includes(
         'aria-label="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"',
@@ -375,16 +377,12 @@ test("TargetView renders target details", async (t) => {
         'aria-label="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar"',
       ),
     );
-    assert.match(html, /<span[^>]*title="\/\/tools:protoc"/);
+    assert.match(html, /<button[^>]*title="\/\/app\/lib:helper"[^>]*>\s*<span>:helper<\/span>/);
+    assert.match(html, /<button[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"/);
     assert.match(
       html,
-      /<button[^>]*title="\/\/app\/lib:helper"[^>]*>\/\/app\/lib:helper<\/button>/,
+      /<span[^>]*title="\/\/tools:protoc"[^>]*>\/\/tools:protoc<\/span>\s*<\/dt>\s*<dd>exec<\/dd>/,
     );
-    assert.match(
-      html,
-      /<button[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"[^>]*>@bazel_tools\/\/tools\/cpp:toolchain<\/button>/,
-    );
-    assert.match(html, /<span[^>]* title="exec">exec<\/span>/);
   });
 
   await t.test("configured loading, error, and empty states", () => {

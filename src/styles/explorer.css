@@ -111,7 +111,7 @@
   color: var(--primary);
 }
 
-.attributes-head {
+.target-section-head {
   padding: 16px 0 8px;
 }
 
@@ -259,29 +259,21 @@ button.chip:is(:hover, :focus-visible) {
   color: var(--warning);
 }
 
-.configured-config {
-  font-size: 12px;
-  gap: 6px;
+.configured-outputs {
+  padding: 8px 10px;
 }
 
-.configured-section:not(:last-child) {
-  margin-bottom: 14px;
+.configured-deps {
+  grid-template-columns: 3fr 2fr;
 }
 
-.dep-transition {
-  margin-left: auto;
-  max-width: 45%;
-  font-size: 10px;
+.configured-deps dt {
+  padding: 6px 10px;
 }
 
-.link,
 .flag-flags,
 .tab-flag {
   color: var(--primary);
-}
-
-.link:hover {
-  text-decoration: underline;
 }
 
 .tab-flag {
@@ -293,7 +285,7 @@ button.chip:is(:hover, :focus-visible) {
 }
 
 @media (max-width: 800px) {
-  .relations {
+  .relations:not(.configured-deps) {
     grid-template-columns: 100px minmax(0, 1fr);
   }
 }
