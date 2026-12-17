@@ -119,10 +119,13 @@
 {/snippet}
 
 {#snippet attributes(rows: TargetAttribute[])}
-  {@const visible = Array.from(rows.entries()).filter(([, attr]) => showDefaults || attr.explicitlySpecified)}
+  {@const defaults = tab === "definition" && detail?.attributes.some((attr) => !attr.explicitlySpecified)}
+  {@const visible = Array.from(rows.entries()).filter(([, attr]) =>
+    !defaults || showDefaults || definitions.get(attr.name)?.explicitlySpecified
+  )}
   <div class="row target-section-head">
     <h2 class="caption grow">Attributes</h2>
-    {#if rows.some((attr) => !attr.explicitlySpecified)}
+    {#if defaults}
       <label class="row"><input type="checkbox" bind:checked={showDefaults} />Show defaults</label>
     {/if}
   </div>

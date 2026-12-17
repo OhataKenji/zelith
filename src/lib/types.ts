@@ -54,7 +54,6 @@ export interface TargetIndex {
 
 export type TargetInput = { label: string } | { file: string };
 export type TargetAttribute = {
-  explicitlySpecified: boolean;
   name: string;
   type: string | null;
   doc: string | null;
@@ -64,7 +63,7 @@ export type TargetAttribute = {
 export interface TargetDetail {
   target: Target;
   ruleDoc: string | null;
-  attributes: TargetAttribute[];
+  attributes: (TargetAttribute & { explicitlySpecified: boolean })[];
   ruleOutput: string[];
   status: "ok" | "partial";
 }

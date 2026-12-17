@@ -498,6 +498,7 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /title="Copy configuration hash 0123456789abcdef0123"/);
     assert.match(html, /aria-label="Copy configuration hash 0123456789abcdef0123"/);
     assert.match(html, /platformName.*?>k8</s);
+    assert.doesNotMatch(html, /Show defaults/);
     assert.match(html, /<dt>stamp.*?>-1</s);
     assert.match(html, /Resolved Outputs \(2\)/);
     assert.match(html, /Direct deps &amp; transitions \(3\)/);
@@ -532,8 +533,14 @@ test("TargetView renders target details", async (t) => {
         detail: {
           ...DETAIL,
           attributes: [
-            { name: "tags", value: [], type: null, doc: null },
-            { name: "stamp", value: 0, type: "int", doc: "Choose stamping." },
+            { name: "tags", value: [], type: null, doc: null, explicitlySpecified: false },
+            {
+              name: "stamp",
+              value: 0,
+              type: "int",
+              doc: "Choose stamping.",
+              explicitlySpecified: false,
+            },
           ],
         },
         phaseData: { configured: CONFIGURED },
