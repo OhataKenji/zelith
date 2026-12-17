@@ -23,7 +23,9 @@
 
   let {
     index,
+    target,
     detail,
+    canLoadExternal = true,
     phaseData,
     phaseError,
     tab,
@@ -37,7 +39,9 @@
     onapply,
   }: {
     index: TargetIndex;
-    detail: TargetDetail;
+    target: TargetDetail["target"];
+    detail: TargetDetail | null;
+    canLoadExternal?: boolean;
     phaseData: TargetPhaseData | null;
     phaseError: string | null;
     tab: TargetTab;
@@ -55,7 +59,7 @@
     srcs: empty,
     data: empty,
     deps: empty,
-    ...detail.attributes,
+    ...detail?.attributes,
   });
   const configured = $derived(
     phaseData && "configured" in phaseData ? phaseData.configured : null,
@@ -69,7 +73,6 @@
     { id: "configured" as const, label: "Configured" },
     { id: "actions" as const, label: "Actions" },
   ];
-  const target = $derived(detail.target);
   const primary = $derived.by((): { cmd: BazelCommand; label: string } => {
     if (isTestRule(target.ruleClass)) return { cmd: "test", label: "Test" };
     if (target.ruleClass.endsWith("_binary")) return { cmd: "run", label: "Run" };
@@ -121,7 +124,7 @@
 
 {#snippet targetLabel(value: string, pkg: string)}
   {@const target = targets.get(value)}
-  {#if target || isExternalTarget(value)}
+  {#if target || (canLoadExternal && isExternalTarget(value))}
     <button class="chip" title={value} onclick={() => onselect(value)}>
       <span>{displayLabel(value, pkg)}</span>
       {#if target}<small>{target.ruleClass}</small>{/if}
@@ -249,7 +252,7 @@
     <div class="grow">
       <h1>{target.label}</h1>
       <div class="row wrap target-head-meta">
-        <span class="rule-class">{target.ruleClass}{#if detail.ruleDoc}
+        <span class="rule-class">{target.ruleClass}{#if detail?.ruleDoc}
             {@render help(target.ruleClass, "rule-doc")}
           {/if}</span>
         {#if target.location}
@@ -273,10 +276,11 @@
         {onopenflags}
       />
     {/if}
-    {#if detail.ruleDoc}
+    {#if detail?.ruleDoc}
       <div id="rule-doc" class="target-doc dim" hidden={!expanded.has("rule-doc")}>{detail.ruleDoc}</div>
     {/if}
   </header>
+{#if detail}
   <div class="tabs" role="tablist" aria-label="Target views">
     {#each tabs as t}
       <button
@@ -397,3 +401,4 @@
       {/if}
     {/if}
   </div>
+{/if}

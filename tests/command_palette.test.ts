@@ -83,6 +83,30 @@ test("AppView keeps a named focusable main landmark while loading a selected tar
   assert.match(loadingMain, /\baria-label="\/\/app:server"/);
   assert.match(loadingHtml, /Loading target details…/);
 
+  const header =
+    loadingHtml.match(/<header class="row wrap target-head">([\s\S]*?)<\/header>/)?.[1] ?? "";
+  assert.match(header, />Run<\/button>/);
+  assert.match(header, />\s*Build\s*<\/button>/);
+  assert.doesNotMatch(header, /disabled/);
+  assert.doesNotMatch(loadingHtml, /aria-label="Target views"/);
+
+  const library = {
+    ...SNAPSHOT.targets[0],
+    label: "//app:lib",
+    name: "lib",
+    ruleClass: "java_library",
+  };
+  const next = {
+    ...loadingView,
+    selection: { kind: "target", label: library.label },
+    snapshot: { meta: { fetchedAt: 2, status: "partial" }, targets: [library] },
+    targetDetail: { target: SNAPSHOT.targets[0] },
+  };
+  const nextHtml = render(AppView, { props: { view: next, session } }).body;
+  assert.match(nextHtml, /Partial target list[\s\S]*?>Retry<\/button>/);
+  assert.match(nextHtml, /<h1>\/\/app:lib<\/h1>[\s\S]*?>Build<\/button>/);
+  assert.doesNotMatch(nextHtml, /aria-label="Target views"/);
+
   const workspaceView = { ...loadingView, page: "workspace" as const };
   const workspaceMain =
     render(AppView, { props: { view: workspaceView, session } }).body.match(/<main\b[^>]*>/)?.[0] ??

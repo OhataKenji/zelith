@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isTauri } from "@tauri-apps/api/core";
   import { tick, untrack } from "svelte";
   import {
     ArrowClockwise,
@@ -458,7 +459,7 @@
           </div>
         {:else if view.page === "targets"}
           {#if snap?.meta.status === "partial"}
-            <Notice tone="warning">
+            <Notice tone="warning" onaction={view.snapshotLoading ? undefined : session.refresh}>
               Partial target list{view.snapshotError ? ` — ${view.snapshotError}` : ""}
             </Notice>
           {:else if snap && view.snapshotError}
@@ -471,14 +472,18 @@
           {#if snap}
             <div class="page-center">
               {#if selectedTarget !== null}
-                {#if view.targetDetail?.target.label === selectedTarget}
-                  {#if view.targetDetail.status === "partial"}
+                {@const detail = view.targetDetail?.target.label === selectedTarget ? view.targetDetail : null}
+                {@const target = detail?.target ?? snap.targets.find((item) => item.label === selectedTarget)}
+                {#if target}
+                  {#if detail?.status === "partial"}
                     <Notice tone="warning">Some target details could not be loaded.</Notice>
                   {/if}
                   {#key `${selectedTarget}:${snap.meta.fetchedAt}`}
                     <TargetView
                       index={snap}
-                      detail={view.targetDetail}
+                      {target}
+                      {detail}
+                      canLoadExternal={isTauri()}
                       phaseData={view.targetPhase}
                       phaseError={view.targetPhaseError}
                       tab={view.targetTab}
@@ -492,7 +497,8 @@
                       onapply={session.applyTargetFlags}
                     />
                   {/key}
-                {:else if view.targetDetailError}
+                {/if}
+                {#if !detail && view.targetDetailError}
                   <Notice
                     tone="error"
                     onaction={() =>
@@ -500,7 +506,7 @@
                   >
                     Could not load target details: {view.targetDetailError}
                   </Notice>
-                {:else}
+                {:else if !detail}
                   <p class="dim">Loading target details…</p>
                 {/if}
               {:else if pkg}
