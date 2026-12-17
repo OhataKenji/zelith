@@ -87,7 +87,7 @@ Select a Bzlmod module. Follow **Required by** to see what depends on it, or cho
 
 Use the visual query builder to write `query`, `cquery`, and `aquery` expressions without memorizing Bazel's query syntax.
 
-![The Query editor shows the selected deps function, the generated Bazel command, and a graph of platform dependencies](docs/screenshots/query-graph.png)
+![The Query builder shows how the dispatch and rates targets depend on the shared API in Parcel Desk](docs/screenshots/query-graph.png)
 
 ### History
 
