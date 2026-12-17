@@ -8,7 +8,6 @@ import workspaceRaw from "./preview/workspace.json?raw";
 import type {
   ActionConfiguration,
   AppState,
-  Bep,
   ConfiguredDep,
   InvocationRecord,
   ModulesSnapshot,
@@ -26,20 +25,7 @@ import type { AnalyticsFilter } from "./lib/analytics";
 import { previewAnalytics } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
-
-/** One captured invocation: the history row plus its saved log and BEP. */
-interface CapturedInvocation {
-  record: {
-    id: string;
-    cmd: string;
-    pattern: string;
-    startedAt: number;
-    finishedAt: number;
-    exitCode: number;
-  };
-  log: string;
-  bep: Bep;
-}
+import { capturedRecord, findReplay, type CapturedInvocation } from "./preview/history.ts";
 
 /** The captured workspace: real `bazel query`/`mod graph`/`aquery`/`cquery`
  * output for the parcel-desk example, exported for the preview. Long action
@@ -50,6 +36,8 @@ interface WorkspaceCapture {
   edges: { from: string; to: string; attr: string }[];
   files: { owner: string; path: string; role: string }[];
   modules: ModulesSnapshot;
+  explanations: Record<string, string>;
+  attributeTypes: Record<string, string>;
   actions: TargetAction[];
   outputs: Record<string, string[]>;
   transitions: Record<string, ConfiguredDep[]>;
@@ -70,79 +58,9 @@ type PreviewRecord = InvocationRecord & {
   startedAt: number;
 };
 const records: PreviewRecord[] = history
-  .map(({ record: r }) => ({
-    ...r,
-    workspace: WORKSPACE,
-    startedAt: r.startedAt + shift,
-    finishedAt: r.finishedAt + shift,
-  }))
+  .map((item) => capturedRecord(item, WORKSPACE, shift))
   .toSorted((a, b) => b.startedAt - a.startedAt);
 const captured = new Map(history.map((h) => [h.record.id, h]));
-
-type AnalyticsSample = PreviewRecord & {
-  spawnCacheHits: number;
-  spawnTotal: number;
-  analysisMs: number;
-  executionMs: number;
-};
-
-function sampleDayCount(day: Date, ago: number): number {
-  const weekend = day.getDay() === 0 || day.getDay() === 6;
-  return weekend ? ago % 3 : [8, 12, 5, 17, 9, 14, 6, 11][ago % 8];
-}
-
-function sampleExitCode(sequence: number): number {
-  return sequence % 37 === 0 ? 8 : sequence % 13 === 0 ? 1 : 0;
-}
-
-/** Synthetic prior days shared by both browser views. Only captures have logs and traces. */
-function sampleAnalyticsActivity(
-  seeds: readonly CapturedInvocation["record"][],
-  workspace: string,
-  now: number,
-): AnalyticsSample[] {
-  const rows: AnalyticsSample[] = [];
-  for (let ago = 29; ago >= 1 && seeds.length > 0; ago--) {
-    const day = new Date(now);
-    day.setDate(day.getDate() - ago);
-    const count = sampleDayCount(day, ago);
-    for (let i = 0; i < count; i++) {
-      const seed = seeds[(ago + i) % seeds.length];
-      const startedAt = day.setHours(8, 35 * i + (ago % 23), 0, 0);
-      const elapsed = Math.max(
-        100,
-        Math.round(((seed.finishedAt - seed.startedAt) * (65 + ((ago * 11 + i * 17) % 90))) / 100),
-      );
-      const sequence = rows.length + 1;
-      const exitCode = sampleExitCode(sequence);
-      const spawnTotal = 40 + ((ago * 7 + i * 13) % 80);
-      const cachePct = exitCode === 0 ? 55 + ((ago * 9 + i * 5) % 40) : 15 + ((ago * 7) % 35);
-      const analysisMs = Math.max(50, Math.round(elapsed * (0.2 + ((ago + i) % 3) * 0.08)));
-      rows.push({
-        id: `sample-${sequence}`,
-        workspace,
-        cmd: seed.cmd,
-        pattern: seed.pattern,
-        startedAt,
-        finishedAt: startedAt + elapsed,
-        exitCode,
-        spawnCacheHits: Math.round((spawnTotal * cachePct) / 100),
-        spawnTotal,
-        analysisMs,
-        executionMs: Math.max(50, elapsed - analysisMs),
-      });
-    }
-  }
-  return rows;
-}
-
-records.push(
-  ...sampleAnalyticsActivity(
-    history.map(({ record }) => record),
-    WORKSPACE,
-    NOW,
-  ).reverse(),
-);
 
 const SNAPSHOT: TargetIndex = {
   meta: { fetchedAt: NOW, status: "ok" },
@@ -234,39 +152,36 @@ function finishOwned(id: string) {
   emitState();
 }
 
-function startInvocation(workspace: string, cmd: string, pattern: string) {
+function startInvocation(workspace: string, cmd: string, pattern: string, args: string) {
   wsEntry(workspace);
   const id = `preview-${crypto.randomUUID()}`;
   const now = Date.now();
-  // The BEP build result exists independently of the owned process: a `run`
-  // program may outlive it, and its own output is never BEP history.
-  const record: PreviewRecord = {
-    id,
-    workspace,
-    cmd,
-    pattern,
-    startedAt: now,
-    finishedAt: now,
-    exitCode: 0,
-  };
-  records.unshift(record);
+  const replay = findReplay(history, cmd, pattern, args);
+  // A replay has its own UI id but uses the original log, BEP and trace.
+  // Unrecorded commands remain interactive without inventing a successful build.
+  if (replay) {
+    captured.set(id, replay);
+    records.unshift({ ...capturedRecord(replay, workspace, now - replay.record.finishedAt), id });
+  } else {
+    records.unshift({ id, workspace, cmd, pattern, startedAt: now });
+  }
   const owned: OwnedInvocation = {
     id,
     workspace,
     cmd,
     pattern,
-    startedAt: record.startedAt,
+    startedAt: now,
     stoppable: true,
     stopping: false,
     console: true,
   };
   state.invocations.unshift(owned);
-  consoles.set(id, {
-    input: "",
-    output: `\x1b[32mINFO:\x1b[0m bazel ${record.cmd} ${record.pattern}\r\nPreview Console — sample data\r\n${record.cmd === "run" ? "Number: " : "Build completed.\r\n"}`,
-  });
-  if (cmd !== "run") {
-    // build/test finish on their own; `run` stays live until input or Stop.
+  const output = replay
+    ? replay.log + (replay.stdout ?? "")
+    : "No recording for this command. The browser preview does not run Bazel.\n";
+  consoles.set(id, { input: "", output: output.replaceAll("\n", "\r\n") });
+  if (cmd !== "run" || replay) {
+    // Give the console time to display the recording before retiring the process.
     setTimeout(() => finishOwned(id), 800);
   }
   emitState();
@@ -463,18 +378,8 @@ export function installPreview(): void {
       ) {
         throw new Error("Invalid module key");
       }
-      const node = capture.modules.modules.find((item) => item.key === key);
-      if (!node) throw new Error(`Unknown module: ${key}`);
-      // `bazel mod explain` output was not captured; the root-to-module chain
-      // built from the module graph stands in for it.
-      return {
-        text: [
-          capture.modules.rootKey,
-          ...node.requiredBy.filter((parent) => parent !== capture.modules.rootKey),
-          key,
-        ].join(" -> "),
-        warning: capture.modules.warning,
-      };
+      if (!Object.hasOwn(capture.explanations, key)) throw new Error(`Unknown module: ${key}`);
+      return { text: capture.explanations[key], warning: capture.modules.warning };
     },
     get_workspace_info: (payload): WorkspaceInfo => {
       const entry = wsEntry(payload?.workspace);
@@ -491,15 +396,13 @@ export function installPreview(): void {
       const selected = capture.targets.find((item) => item.label === label);
       if (!selected) throw new Error("Target not found");
       const attributes: TargetDetail["attributes"] = Object.create(null);
-      const types = new Map([
-        ["srcs", "label_list"],
-        ["data", "label_list"],
-        ["deps", "label_list"],
-        ["malloc", "label"],
-        ["link_extra_lib", "label"],
-      ]);
       const row = (name: string) =>
-        (attributes[name] ??= { labels: [], files: [], type: types.get(name) ?? null, doc: null });
+        (attributes[name] ??= {
+          labels: [],
+          files: [],
+          type: capture.attributeTypes[name] ?? null,
+          doc: null,
+        });
       for (const { attr, to } of capture.edges.filter((edge) => edge.from === label)) {
         row(attr).labels.push(to);
       }
@@ -508,14 +411,14 @@ export function installPreview(): void {
         if (role === "out") outputs.push(path);
         else row(role).files.push(path);
       }
-      let ruleDoc = null;
-      if (selected.ruleClass === "py_library") {
-        ruleDoc = "Groups Python sources and dependencies for use by other Python targets.";
-        row("srcs").doc = "Python source files that make up this library.";
-        row("data").doc = "Files available to the library at runtime.";
-        row("deps").doc = "Libraries imported by these Python sources.";
-      }
-      return { target: structuredClone(selected), ruleDoc, attributes, outputs, status: "ok" };
+      // Bazel 7 does not emit rule documentation in the captured query.
+      return {
+        target: structuredClone(selected),
+        ruleDoc: null,
+        attributes,
+        outputs,
+        status: "ok",
+      };
     },
     read_target: (payload) => {
       wsEntry(payload?.workspace);
@@ -592,12 +495,10 @@ export function installPreview(): void {
       const record = records.find((inv) => inv.id === payload?.id && inv.workspace === workspace);
       if (!record) throw new Error("Preview invocation not found");
       const label = String(payload?.label ?? "");
-      const test = captured.get(record.id)?.bep.tests.find((entry) => entry.label === label);
-      if (!test) return { status: "missing" as const };
-      return {
-        status: "ok" as const,
-        data: `exec \${PAGER:-/usr/bin/less} "$0" || exit 1\n-----------------------------------------------------------------------------\n${test.label}: ${test.status}\n`,
-      };
+      const logs = captured.get(record.id)?.testLogs;
+      return logs && Object.hasOwn(logs, label)
+        ? { status: "ok" as const, data: logs[label] }
+        : { status: "missing" as const };
     },
     // The app sends this command with the AnalyticsFilter shape.
     get_analytics: (payload) => {
@@ -633,6 +534,7 @@ export function installPreview(): void {
         String(payload?.workspace ?? ""),
         String(payload?.cmd),
         String(payload?.pattern),
+        String(payload?.arguments ?? ""),
       ),
     stop_invocation: (payload) =>
       stopInvocation(String(payload?.workspace ?? ""), String(payload?.id)),

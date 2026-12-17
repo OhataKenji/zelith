@@ -1,4 +1,4 @@
-/** Interprets input for the preview's sample process, which doubles one number. */
+/** Echoes terminal input without inventing output from a target. */
 export function interpretConsoleInput(
   input: string,
   text: string,
@@ -15,7 +15,7 @@ export function interpretConsoleInput(
         };
       case "\r":
       case "\n":
-        return { input, output: output + `\r\n${Number(input) * 2}\r\n`, exitCode: 0 };
+        return { input, output: output + "\r\n", exitCode: 0 };
       case "\x7f":
         input = input.slice(0, -1);
         output += "\b \b";
