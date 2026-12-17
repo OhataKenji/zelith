@@ -108,8 +108,8 @@
             <td class="mono">{row.key}</td>
             <td class="mono path-cell">
               <div class="row tight">
-                <CopyButton text={row.value} label={`Copy ${row.key} value`} />
                 <span>{row.value}</span>
+                <CopyButton text={row.value} label={`Copy ${row.key} value`} />
               </div>
             </td>
           </tr>
