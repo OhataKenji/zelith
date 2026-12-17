@@ -35,7 +35,9 @@ pub struct Target {
 }
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Attribute {
+    pub explicitly_specified: bool,
     pub name: String,
     #[serde(flatten)]
     pub value: AttributeValue,
@@ -203,6 +205,7 @@ pub(crate) fn rule_attributes(
                 name,
                 r#type,
                 doc,
+                explicitly_specified: attr.explicitly_specified(),
                 value: attribute_value(attr, sources),
             }
         })

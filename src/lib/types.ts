@@ -64,7 +64,7 @@ export type TargetAttribute = {
 export interface TargetDetail {
   target: Target;
   ruleDoc: string | null;
-  attributes: TargetAttribute[];
+  attributes: (TargetAttribute & { explicitlySpecified: boolean })[];
   ruleOutput: string[];
   status: "ok" | "partial";
 }

@@ -240,6 +240,23 @@ mod tests {
     }
 
     #[test]
+    fn distinguishes_explicit_false_from_an_implicit_value() {
+        let mut r = rule("//app:main");
+        let mut flag = attr("testonly", AttributeType::Boolean);
+        flag.boolean_value = Some(false);
+        flag.explicitly_specified = Some(true);
+        r.attribute = vec![attr("tags", AttributeType::StringList), flag];
+        let parsed = parse_query(&wrap_rule(r)[..]).unwrap();
+        let detail =
+            crate::snapshot::select_detail(parsed, crate::snapshot::Status::Ok, "//app:main")
+                .unwrap();
+        let rows = serde_json::to_value(detail.attributes).unwrap();
+        assert_eq!(rows[0]["explicitlySpecified"], false);
+        assert_eq!(rows[1]["explicitlySpecified"], true);
+        assert_eq!(rows[1]["value"], false);
+    }
+
+    #[test]
     fn keeps_non_dependency_attributes_and_scalar_docs() {
         let mut r = rule("//app:main");
         let mut stamp = attr("stamp", AttributeType::Integer);

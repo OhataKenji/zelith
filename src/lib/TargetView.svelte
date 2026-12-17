@@ -81,6 +81,7 @@
   const targets = $derived(
     new Map(index.targets.map((target) => [target.label, target])),
   );
+  let showDefaults = $state(false);
   const definitions = $derived(new Map(detail?.attributes.map((attr) => [attr.name, attr])));
   const expanded = new SvelteSet<string>();
   function toggle(id: string) {
@@ -124,10 +125,19 @@
 {/snippet}
 
 {#snippet attributes(rows: TargetAttribute[])}
-  <h2 class="caption target-section-head">Attributes</h2>
-  {#if rows.length}
+  {@const defaults = tab === "definition" && detail?.attributes.some((attr) => !attr.explicitlySpecified)}
+  {@const visible = Array.from(rows.entries()).filter(([, attr]) =>
+    !defaults || showDefaults || definitions.get(attr.name)?.explicitlySpecified
+  )}
+  <div class="row target-section-head">
+    <h2 class="caption grow">Attributes</h2>
+    {#if defaults}
+      <label class="row"><input type="checkbox" bind:checked={showDefaults} />Show defaults</label>
+    {/if}
+  </div>
+  {#if visible.length}
     <dl class="properties mono card relations">
-      {#each rows as attr, i}
+      {#each visible as [i, attr]}
         {@const name = attr.name}
         {@const metadata = definitions.get(name)}
         {@const type = attr.type ?? metadata?.type}
