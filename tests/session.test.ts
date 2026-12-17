@@ -584,11 +584,49 @@ test("disposal prevents a start that has not reached Bazel", async () => {
   assert.equal(requestCount(h, "start_invocation"), 0);
 });
 
-test("startup opens Workspace and requests Bazel info by default", async () => {
+test("Workspace waits for the initial target scan before requesting Bazel info", async () => {
   const h = sessionHarness(Promise.resolve(READY));
   assert.equal(h.view.page, "workspace");
   await initReady(h);
   assert.equal(h.view.page, "workspace");
+  assert.equal(h.view.workspaceInfoLoading, true);
+  h.session.loadWorkspaceInfo();
+  assert.equal(requestCount(h, "get_workspace_info"), 0);
+  await loadSnapshot(h);
+  assert.equal(requestCount(h, "get_workspace_info"), 1);
+});
+
+test("Workspace loads info after a failed scan and waits for superseded reads", async () => {
+  const h = sessionHarness(Promise.resolve(READY));
+  await initReady(h);
+  const first = pendingRequest(h, "refresh");
+  h.session.refresh();
+  lastPendingRequest(h, "refresh").reply.reject(new Error("scan failed"));
+  await settle();
+  assert.equal(requestCount(h, "get_workspace_info"), 0);
+  first.reply.resolve({ snapshot: SNAPSHOT, error: null });
+  await settle();
+  assert.match(h.view.snapshotError ?? "", /scan failed/);
+  assert.equal(requestCount(h, "get_workspace_info"), 1);
+});
+
+test("only the visible Workspace requests info after discovery settles", async () => {
+  const h = sessionHarness(Promise.resolve(READY));
+  await initReady(h);
+  h.session.showPage("history");
+  pendingRequest(h, "refresh").reply.reject(new Error("scan failed"));
+  await settle();
+  assert.equal(requestCount(h, "get_workspace_info"), 0);
+  h.session.showPage("workspace");
+  assert.equal(requestCount(h, "get_workspace_info"), 1);
+});
+
+test("Workspace waits for BES startup but can load info when BES is unavailable", async () => {
+  const h = sessionHarness(Promise.resolve(coreState({ besEndpoint: null })));
+  await initReady(h);
+  assert.equal(requestCount(h, "get_workspace_info"), 0);
+  h.emit("app-state", coreState({ revision: 2, besEndpoint: null, besError: "unavailable" }));
+  assert.equal(requestCount(h, "refresh"), 0);
   assert.equal(requestCount(h, "get_workspace_info"), 1);
 });
 

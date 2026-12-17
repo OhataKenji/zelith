@@ -305,7 +305,7 @@ function sessionView(state: SessionState) {
     core,
     state: wsEntry(core, ws?.path ?? null),
     workspaceInfo: ws?.info.state.value ?? null,
-    workspaceInfoLoading: ws?.info.state.phase === "loading",
+    workspaceInfoLoading: Boolean(ws?.refresh) || ws?.info.state.phase === "loading",
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
     invocationFilter: ws?.invocationFilter ?? DEFAULT_FILTER,
@@ -395,7 +395,9 @@ export function createSession(
 
   function trackDiscovery(path: string, operation: Promise<unknown>) {
     const idle: Promise<void> = Promise.allSettled([discovery.get(path), operation]).then(() => {
-      if (discovery.get(path) === idle) discovery.delete(path);
+      if (discovery.get(path) !== idle) return;
+      discovery.delete(path);
+      if (state.workspace?.path === path) maybeLoadWorkspaceInfo();
     });
     discovery.set(path, idle);
   }
@@ -755,6 +757,9 @@ export function createSession(
   function loadWorkspaceInfo() {
     const ws = state.workspace;
     if (disposed || !ws || !state.core?.bazel || !wsEntry(state.core, ws.path)) return;
+    // Let the initial scan go first. An unavailable BES still permits bazel info.
+    if (!state.core.besEndpoint && !state.core.besError) return;
+    if (discovery.has(ws.path)) return;
     const current = () => !disposed && state.workspace === ws;
     trackDiscovery(
       ws.path,
@@ -793,7 +798,7 @@ export function createSession(
     publish();
     requestHistory();
     refreshSnapshot();
-    if (state.page === "workspace") loadWorkspaceInfo();
+    maybeLoadWorkspaceInfo();
   }
 
   function revealInvocation(
@@ -848,7 +853,7 @@ export function createSession(
 
   function maybeLoadWorkspaceInfo() {
     const ws = state.workspace;
-    if (ws?.info.state.phase === "empty") loadWorkspaceInfo();
+    if (state.page === "workspace" && ws?.info.state.phase === "empty") loadWorkspaceInfo();
   }
 
   function setInvocationTab(tab: InvocationTab) {
@@ -984,6 +989,7 @@ export function createSession(
         wsEntry(snapshot, state.workspace.path),
         !discoveryReady(before) && discoveryReady(snapshot),
       );
+      maybeLoadWorkspaceInfo();
     }
     reconcileHistorySelection();
     ensureSaved();
