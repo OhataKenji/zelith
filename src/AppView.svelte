@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import {
     ArrowClockwise,
     ChartBar,
@@ -66,6 +66,7 @@
   });
   const invocation = $derived(view.invocation);
 
+  let pageContentElement = $state<HTMLElement>();
   let opening = $state(false);
   let switchError = $state<string | null>(null);
   const invocationFilter = $derived(view.invocationFilter);
@@ -217,7 +218,7 @@
     }
   }
 
-  function onPaletteSelect(action: PaletteAction) {
+  async function onPaletteSelect(action: PaletteAction) {
     switch (action.kind) {
       case "page":
         selectPage(action.page);
@@ -233,6 +234,10 @@
         break;
       case "target":
         selectTarget(action.label);
+        await tick();
+        if (surface === null && view.page === "targets" && selectedTarget === action.label) {
+          pageContentElement?.focus();
+        }
         break;
       case "invocation":
         session.selectInvocation(action.id);
@@ -581,8 +586,11 @@
         {/key}
       {/if}
       <main
+        bind:this={pageContentElement}
         class="content"
         class:invocation-content={view.page === "history"}
+        tabindex="-1"
+        aria-label={view.page === "targets" ? (selectedTarget ?? "Targets") : undefined}
         hidden={view.page === "modules" && Boolean(view.modules)}
       >
         {@render pageContent()}
@@ -604,6 +612,7 @@
     />
     {#if surface?.kind === "run"}
       <RunDialog
+        workspace={st.workspace}
         cmd={surface.cmd}
         pattern={surface.pattern}
         flags={surface.flags}

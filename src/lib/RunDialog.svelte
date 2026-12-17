@@ -7,6 +7,7 @@
   import type { BazelCommand } from "./types";
 
   let {
+    workspace,
     cmd,
     pattern,
     flags,
@@ -16,6 +17,7 @@
     onrun,
     onclose,
   }: {
+    workspace: string;
     cmd: BazelCommand;
     pattern: string;
     flags: string;
@@ -70,6 +72,10 @@
     >
   </div>
   <form class="stack modal-body" onsubmit={submit}>
+    <div class="stack">
+      <span class="label">Workspace</span>
+      <code class="mono text-sm breakable">{workspace}</code>
+    </div>
     <div class="run-row">
       <select class="field select" aria-label="Bazel command" bind:value={cmd}>
         <option value="build">build</option>
