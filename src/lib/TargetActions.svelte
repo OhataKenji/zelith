@@ -94,7 +94,7 @@
     <p class="dim">None</p>
   {:else}
     {#key actions}
-      <div class="stack">
+      <div class="stack card">
         {#each actions.actions as action, index}
           {@const extraOutputs =
             action.outputs.length -
@@ -106,7 +106,7 @@
             class="action-item"
             class:highlighted={highlighted === index}
           >
-            <summary class="row custom-summary action-summary">
+            <summary class="row mono custom-summary action-summary">
               <span class="truncate action-mnemonic" title={action.mnemonic}
                 >{action.mnemonic}</span
               >
