@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { highlightBuild, type SourcePart } from "./build-source";
   import { SvelteSet } from "svelte/reactivity";
   import { ArrowRight, Question } from "phosphor-svelte";
   import type {
@@ -110,6 +111,10 @@
     }
   }
 </script>
+
+{#snippet sourceLine(parts: SourcePart[])}
+  {#each parts as part}<span class="build-{part.color}">{part.text}</span>{/each}
+{/snippet}
 
 {#snippet targetLabel(value: string, pkg: string)}
   {@const target = targets.get(value)}
@@ -324,13 +329,10 @@
         </div>
       {/if}
       {#if showSource && source !== undefined && target.location}
-        {@const lines = source.split(/(?<=\n)/u)}
-        {@const index = target.location.line - 1}
-        {@const before = lines.slice(0, index).join("")}
-        {@const after = lines.slice(index + 1).join("")}
+        {@const lines = highlightBuild(source)}
         <div class="build-source card" use:centerDefinition>
           <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
-          <pre>{#if lines[index] !== undefined}{before}<mark>{lines[index]}</mark>{after}{:else}{source}{/if}</pre>
+          <pre>{#each lines as line, i}{#if i + 1 === target.location.line}<mark>{@render sourceLine(line)}</mark>{:else}{@render sourceLine(line)}{/if}{/each}</pre>
         </div>
       {:else}
         {@render attributes(detail.attributes)}

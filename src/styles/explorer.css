@@ -364,3 +364,24 @@ button.chip:is(:hover, :focus-visible) {
     grid-template-columns: 100px minmax(0, 1fr);
   }
 }
+
+.build-comment {
+  color: var(--muted-foreground);
+}
+
+.build-string {
+  color: var(--success);
+}
+
+.build-attribute {
+  color: var(--info);
+}
+
+.build-call {
+  color: #cca5ff;
+}
+
+.build-keyword,
+.build-number {
+  color: var(--warning);
+}
