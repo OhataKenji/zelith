@@ -174,7 +174,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   });
 });
 
-test("AppView shows snapshot errors alongside retained targets", async (t) => {
+test("AppView renders the target tree and snapshot errors", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
@@ -211,6 +211,13 @@ test("AppView shows snapshot errors alongside retained targets", async (t) => {
     });
     return render(AppView, { props: { view, session } }).body;
   }
+
+  await t.test("no selection leaves the detail pane blank even with root targets", () => {
+    const html = output(CACHED, null).replace(/<!--.*?-->/gs, "");
+    assert.ok(html.includes("//:cached"));
+    assert.match(html, /<h2>Targets<\/h2>/);
+    assert.match(html, /<div class="page-center">\s*<\/div>/);
+  });
 
   await t.test("a refresh error keeps the previous tree visible", () => {
     const html = output(CACHED, "refresh test failure");

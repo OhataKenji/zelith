@@ -544,11 +544,9 @@ export function createSession(
       present = canInspect(snapshot, selection.label);
     } else if (snapshot && selection?.kind === "package") {
       // The tree also contains directories whose only rules are in subpackages.
-      present =
-        selection.path === "" ||
-        snapshot.targets.some(
-          ({ pkg }) => pkg === selection.path || pkg.startsWith(`${selection.path}/`),
-        );
+      present = snapshot.targets.some(
+        ({ pkg }) => pkg === selection.path || pkg.startsWith(`${selection.path}/`),
+      );
     }
     ws.snapshot = snapshot;
     ws.snapshotError = null;

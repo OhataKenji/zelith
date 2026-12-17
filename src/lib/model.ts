@@ -73,7 +73,9 @@ export function buildTree(targets: readonly Target[]): {
   byPath: Map<string, DirNode>;
 } {
   const byPath = new Map<string, DirNode>();
+  const root: DirNode = { path: "", name: "", dirs: [], targets: [], count: 0 };
   function ensure(path: string): DirNode {
+    if (!path) return root;
     const existing = byPath.get(path);
     if (existing) return existing;
     const slash = path.lastIndexOf("/");
@@ -85,10 +87,9 @@ export function buildTree(targets: readonly Target[]): {
       count: 0,
     };
     byPath.set(path, node);
-    if (path) ensure(slash < 0 ? "" : path.slice(0, slash)).dirs.push(node);
+    ensure(slash < 0 ? "" : path.slice(0, slash)).dirs.push(node);
     return node;
   }
-  const root = ensure("");
   for (const target of targets) ensure(target.pkg).targets.push(target);
   // One bottom-up pass sorts each level and rolls child counts upward.
   const finish = (n: DirNode): number => {
