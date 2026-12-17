@@ -75,13 +75,13 @@ Browse packages or press `⌘K` / `Ctrl+K` to find a target. Build, test, or run
 
 Counts show targets discovered within your workspace's target patterns, and each package lists its direct targets under its `//path:all` heading. A note explains that Bazel may build or test targets the list doesn't show. To run just one target, select its row instead.
 
-![The Actions tab shows the command, inputs, and outputs for a selected build action](docs/screenshots/target-actions.png)
+![The CcStrip action for //rates:rate_server shows its command, inputs, and output](docs/screenshots/target-actions.png)
 
 ### Modules
 
 Select a Bzlmod module. Follow **Required by** to see what depends on it, or choose **Explain** to see why Bazel picked that version.
 
-![The Modules view shows the path from the root module to a transitive dependency](docs/screenshots/module-explain.png)
+![The root module depends on c-ares through gRPC](docs/screenshots/module-explain.png)
 
 ### Query
 
@@ -93,7 +93,7 @@ Use the visual query builder to write `query`, `cquery`, and `aquery` expression
 
 Follow builds across worktrees. If you started a build in Zelith, you can stop it from any worktree. After a run, check its logs and test results. Use **Timing** to see what took time or **Compare** to see which flags changed between runs.
 
-![The Timing view shows a selected build phase and its duration on the main thread](docs/screenshots/history-timing.png)
+![A rate_server build with a nine-second phase selected on the main thread](docs/screenshots/history-timing.png)
 
 ### Analytics
 
