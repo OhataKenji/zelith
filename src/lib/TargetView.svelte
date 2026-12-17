@@ -119,18 +119,22 @@
   {/each}
 {/snippet}
 
+{#snippet targetLabel(value: string, pkg: string)}
+  {@const target = targets.get(value)}
+  {#if target || isExternalTarget(value)}
+    <button class="chip" title={value} onclick={() => onselect(value)}>
+      <span>{displayLabel(value, pkg)}</span>
+      {#if target}<small>{target.ruleClass}</small>{/if}
+      <ArrowRight size={14} />
+    </button>
+  {:else}<span class="chip" title={value}>{displayLabel(value, pkg)}</span
+    >{/if}
+{/snippet}
+
 {#snippet labels(values: string[], id: string, pkg: string)}
   <div class="chips">
     {#each expanded.has(id) ? values : values.slice(0, 12) as value (value)}
-      {@const target = targets.get(value)}
-      {#if target || isExternalTarget(value)}
-        <button class="chip" title={value} onclick={() => onselect(value)}>
-          <span>{displayLabel(value, pkg)}</span>
-          {#if target}<small>{target.ruleClass}</small>{/if}
-          <ArrowRight size={14} />
-        </button>
-      {:else}<span class="chip" title={value}>{displayLabel(value, pkg)}</span
-        >{/if}
+      {@render targetLabel(value, pkg)}
     {/each}
     {#if values.length > 12}
       <button
@@ -295,7 +299,7 @@
   </div>
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
     {#if tab === "definition"}
-      <h2 class="caption attributes-head">Attributes</h2>
+      <h2 class="caption target-section-head">Attributes</h2>
       <dl class="properties mono card relations">
         {#each Object.entries(attributes) as [name, attr] (name)}
           {@const typeId = attr.type && `attribute-type-${name}`}
@@ -334,79 +338,59 @@
         {:else if configured === null}
           <p class="dim">Loading configuration…</p>
         {:else}
-          <section class="configured-section">
-            <h2 class="eyebrow">Config</h2>
-            {#if configured.configuration}
-              <div class="row wrap mono configured-config">
-                <CopyButton
-                  text={configured.configuration.checksum}
-                  label={`Copy configuration hash ${configured.configuration.checksum}`}
-                />
-                <span>{configured.configuration.mnemonic}</span>
-                <span class="dim">·</span>
-                <span title={configured.configuration.checksum}
-                  >{configured.configuration.checksum.slice(0, 12)}</span
-                >
-              </div>
+          <h2 class="caption target-section-head">Config</h2>
+          {#if configured.configuration}
+            {@const config = configured.configuration}
+            <dl class="properties mono card relations">
+              <dt>mnemonic</dt>
+              <dd><span class="chip">{config.mnemonic}</span></dd>
+              <dt>hash</dt>
+              <dd>
+                <div class="chips">
+                  <CopyButton
+                    class="chip"
+                    text={config.checksum}
+                    caption={config.checksum.slice(0, 12)}
+                    label={`Copy configuration hash ${config.checksum}`}
+                  />
+                </div>
+              </dd>
+            </dl>
+          {:else}
+            <p class="dim">No configuration</p>
+          {/if}
+          <h2 class="caption target-section-head">
+            Resolved Outputs ({configured.outputs.paths.length}{configured.outputs.truncated
+              ? "+"
+              : ""})
+          </h2>
+          <div class="chips card configured-outputs">
+            {#each configured.outputs.paths as path}
+              <CopyButton
+                class="chip"
+                text={path}
+                caption={shortOutputPath(path)}
+                label={`Copy output path ${path}`}
+              />
             {:else}
-              <p class="dim">No configuration</p>
-            {/if}
-          </section>
-          <section class="configured-section">
-            <h2 class="eyebrow">
-              Resolved Outputs ({configured.outputs.paths.length}{configured.outputs.truncated
-                ? "+"
-                : ""})
-            </h2>
-            {#if configured.outputs.paths.length === 0}
-              <p class="dim">None</p>
-            {:else}
-              <div class="stack dense">
-                {#each configured.outputs.paths as path}
-                  <div class="row text-xs">
-                    <CopyButton text={path} label={`Copy output path ${path}`} />
-                    <span class="truncate dim mono" title={path}
-                      >{shortOutputPath(path)}</span
-                    >
-                  </div>
-                {/each}
-              </div>
-            {/if}
-          </section>
-          <section class="configured-section">
-            <h2 class="eyebrow">
-              Direct deps &amp; transitions ({configured.deps.length}{configured.depsTruncated
-                ? "+"
-                : ""})
-            </h2>
-            {#if configured.deps.length === 0}
-              <p class="dim">None</p>
-            {:else}
-              <div class="stack dense">
-                {#each configured.deps as dep}
-                  <div class="row text-xs">
-                    {#if targets.has(dep.label) || isExternalTarget(dep.label)}
-                      <button
-                        type="button"
-                        class="plain link truncate"
-                        title={dep.label}
-                        onclick={() => onselect(dep.label)}>{dep.label}</button
-                      >
-                    {:else}
-                      <span class="truncate dim mono" title={dep.label}
-                        >{dep.label}</span
-                      >
-                    {/if}
-                    {#if dep.transition}
-                      <span class="truncate badge dep-transition" title={dep.transition}
-                        >{dep.transition}</span
-                      >
-                    {/if}
-                  </div>
-                {/each}
-              </div>
-            {/if}
-          </section>
+              <span class="dim">None</span>
+            {/each}
+          </div>
+          <h2 class="caption target-section-head">
+            Direct deps &amp; transitions ({configured.deps.length}{configured.depsTruncated
+              ? "+"
+              : ""})
+          </h2>
+          {#if configured.deps.length}
+            <dl class="properties mono card relations configured-deps">
+              {#each configured.deps as dep}
+                <dt class="chips">{@render targetLabel(dep.label, target.pkg)}</dt>
+                <dd>{dep.transition ?? ""}</dd>
+              {/each}
+            </dl>
+          {:else}
+            <p class="dim">None</p>
+          {/if}
         {/if}
       {:else}
         <ActionsSection actions={actions} error={phaseError} showHeading={false} />
