@@ -2,10 +2,10 @@
 //! last opened workspace.
 
 use crate::scope::Scope;
+use crate::state::Core;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 const INFO_TIMEOUT: Duration = Duration::from_secs(30);
@@ -51,24 +51,22 @@ fn parse_bazel_info(stdout: &str) -> WorkspaceInfo {
     WorkspaceInfo { version, entries }
 }
 
-/// Run `bazel --noblock_for_lock info` in `ws` with bounded IO and timeout.
-pub fn fetch_info(bazel: &Path, ws: &Path) -> Result<WorkspaceInfo, String> {
-    fetch_info_with_timeout(bazel, ws, INFO_TIMEOUT)
-}
-
-fn fetch_info_with_timeout(
-    bazel: &Path,
-    ws: &Path,
-    timeout: Duration,
-) -> Result<WorkspaceInfo, String> {
+/// Run `bazel info` for a registered workspace under `core`'s bounded-command
+/// shutdown lifecycle.
+pub fn fetch_info(core: &Core, workspace: &str) -> Result<WorkspaceInfo, String> {
+    let (bazel, ws_path) = {
+        let st = core.state.lock().expect("application state lock poisoned");
+        let ws_path = st.workspace_path(workspace)?;
+        let bazel = st.bazel.clone().ok_or_else(|| "no bazel".to_string())?;
+        (bazel, ws_path)
+    };
     let out = crate::bazel_output::run_bazel_bounded(
-        bazel,
-        ws,
+        core,
+        &bazel,
+        &ws_path,
         &["info"],
-        Instant::now() + timeout,
+        Instant::now() + INFO_TIMEOUT,
         INFO_STDOUT_CAP,
-        // Workspace info has no lifecycle owner; it is never cancelled.
-        &AtomicBool::new(false),
     )?
     .require_success()?;
     Ok(parse_bazel_info(&String::from_utf8_lossy(&out.stdout)))
@@ -385,5 +383,45 @@ mod tests {
                 value: "development version".to_owned(),
             }]
         );
+    }
+
+    #[test]
+    fn exit_stop_waits_for_and_cancels_in_flight_info() {
+        let dir = TempDir::new();
+        let ws = dir.path().join("ws");
+        std::fs::create_dir(&ws).unwrap();
+        let ws = std::fs::canonicalize(&ws).unwrap();
+        let marker = dir.path().join("started");
+        let bazel = test_support::fake_bazel(
+            dir.path(),
+            "bazel",
+            &format!("#!/bin/sh\ntouch '{}'\nsleep 30\n", marker.display()),
+        );
+        let core = std::sync::Arc::new(Core::new());
+        {
+            let mut st = core.state.lock().unwrap();
+            st.bazel = Some(bazel);
+            st.workspaces.insert(
+                ws.clone(),
+                crate::state::RegisteredWorkspace {
+                    scope: Scope::default(),
+                    repo_url: None,
+                },
+            );
+        }
+        let worker_core = std::sync::Arc::clone(&core);
+        let ws_arg = ws.to_string_lossy().into_owned();
+        let worker = std::thread::spawn(move || fetch_info(&worker_core, &ws_arg));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !marker.exists() {
+            assert!(Instant::now() < deadline, "fake bazel did not start");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let started = Instant::now();
+        crate::runner::exit_stop(&core);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(core.state.lock().unwrap().bounded_running, 0);
+        let err = worker.join().unwrap().unwrap_err();
+        assert!(err.contains("shutting down"), "{err}");
     }
 }

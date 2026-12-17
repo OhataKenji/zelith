@@ -4,8 +4,8 @@
 //! applied build flags; the same expression feeds the jsonproto summary,
 //! the lite transitions report, and the files list, so retained copies of
 //! the same label under other configurations cannot leak in. Each read is
-//! one Bazel process — `--noblock_for_lock` applies per process and no
-//! workspace lock is held across them.
+//! one Bazel process — Bazel's default output-base lock applies per process
+//! and no workspace lock is held across them.
 
 use serde::{Deserialize, Serialize};
 use std::io::BufRead;

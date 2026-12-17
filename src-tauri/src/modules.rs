@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 /// Module resolution and extension evaluation can fetch dependencies on a
@@ -69,15 +69,13 @@ pub struct ModuleExplanation {
 }
 
 /// Fail-fast guard owning one workspace's `bazel mod` operations: the
-/// registered path, configured binary, shared shutdown signal and the busy
-/// mark are taken under a single state lock. Dropping the guard — at the end
-/// of the blocking closure — releases the mark and wakes exit. There is no
-/// wait queue.
+/// registered path, configured binary, and busy mark are taken under a single
+/// state lock. Shutdown cancellation and join are handled by
+/// `bazel_output::run_bazel_bounded`. There is no wait queue.
 pub struct ModulesOperation {
     core: Arc<Core>,
     bazel: PathBuf,
     workspace: PathBuf,
-    cancelled: Arc<AtomicBool>,
 }
 
 impl ModulesOperation {
@@ -98,7 +96,6 @@ impl ModulesOperation {
             core: core.clone(),
             bazel,
             workspace: workspace_path,
-            cancelled: st.shutting_down.clone(),
         })
     }
 
@@ -144,12 +141,12 @@ impl ModulesOperation {
     fn run(&self, args: &[&str], cap: usize) -> Result<bazel_output::BoundedOutput, String> {
         require_module_bazel(&self.workspace)?;
         let out = bazel_output::run_bazel_bounded(
+            &self.core,
             &self.bazel,
             &self.workspace,
             args,
             Instant::now() + OPERATION_TIMEOUT,
             cap,
-            &self.cancelled,
         )?;
         // Bazel can write a result before reporting extension inspection failures.
         let partial = out.status.code() == Some(2)
@@ -175,7 +172,6 @@ impl Drop for ModulesOperation {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         st.modules_running.remove(&self.workspace);
-        self.core.invocation_finished.notify_all();
     }
 }
 
@@ -652,7 +648,7 @@ mod tests {
         fn snapshot_runs_only_mod_graph() {
             let dir = TempDir::new();
             fs::write(dir.path().join("graph.json"), GRAPH_JSON).unwrap();
-            let op = operation(&dir, "#!/bin/sh\necho \"$3\" >> calls\ncat graph.json\n");
+            let op = operation(&dir, "#!/bin/sh\necho \"$2\" >> calls\ncat graph.json\n");
             let snapshot = op.snapshot().unwrap();
             assert_eq!(snapshot.root_key, "<root>");
             assert_eq!(snapshot.modules.len(), 4);
@@ -793,9 +789,10 @@ mod tests {
             let started = Instant::now();
             crate::runner::exit_stop(&core);
             assert!(started.elapsed() < Duration::from_secs(5));
-            assert!(core.state.lock().unwrap().modules_running.is_empty());
+            assert_eq!(core.state.lock().unwrap().bounded_running, 0);
             let err = worker.join().unwrap().unwrap_err();
             assert!(err.contains("shutting down"), "{err}");
+            assert!(core.state.lock().unwrap().modules_running.is_empty());
         }
     }
 
