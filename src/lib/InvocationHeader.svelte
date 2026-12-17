@@ -32,7 +32,7 @@
     <InvocationStatus {...status} />
     <h1 class="truncate invocation-title" title={titleText}>{titleText}</h1>
     {#if execution}<p class="flush no-shrink invocation-owner">Workspace {execution.workspace}</p>{/if}
-    <div class="row no-shrink">
+    <div class="row no-shrink" class:push={!execution && onrerun}>
       {#if execution?.stoppable}
         <button
           type="button"
