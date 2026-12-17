@@ -69,6 +69,7 @@ interface TargetSelection {
 interface Workspace {
   path: string;
   info: Reader<WorkspaceInfo>;
+  searchOpen: boolean;
   snapshot: TargetIndex | null;
   snapshotError: string | null;
   refresh: object | null;
@@ -358,7 +359,7 @@ export interface Session {
   stop: (id: string) => void;
   openWorkspace: (path: string, scope: TargetScope) => Promise<boolean>;
   loadWorkspaceInfo: () => void;
-  ensureTargets: () => void;
+  setTargetSearchOpen: (open: boolean) => void;
   refresh: () => void;
   loadModules: () => Promise<void> | undefined;
   selectModule: (key: string | null) => void;
@@ -489,17 +490,15 @@ export function createSession(
    */
   function loadTarget() {
     const ws = state.workspace;
-    const target = ws?.target;
-    const selection = target?.selection;
+    if (!ws?.snapshot) return refreshSnapshot();
+    const target = ws.target;
+    const selection = target.selection;
     if (
-      !ws ||
-      !target ||
       ws.targetBusy ||
       ws.refresh !== null ||
       !state.core?.bazel ||
       selection?.kind !== "target" ||
       !wsEntry(state.core, ws.path) ||
-      !ws.snapshot ||
       !canInspect(ws.snapshot, selection.label)
     )
       return;
@@ -554,22 +553,27 @@ export function createSession(
     ws.target = targetSelection(present ? selection : null);
   }
 
-  function discoveryReady(core: AppState | null): boolean {
-    return Boolean(core?.bazel && core.besEndpoint);
-  }
-
-  function ensureTargets() {
+  function refreshSnapshot(mode: "auto" | "manual" = "auto") {
     const ws = state.workspace;
-    if (ws && !ws.snapshot && !ws.refresh && !ws.snapshotError && ws.info.state.phase !== "loading")
-      refreshSnapshot();
-  }
-
-  function refreshSnapshot() {
-    const ws = state.workspace;
-    if (disposed || !ws) return;
+    if (disposed || !ws || !state.core?.bazel || !state.core.besEndpoint) return;
+    if (mode === "auto") {
+      if (state.page !== "targets" && !ws.searchOpen) return;
+      if (
+        ws.snapshot ||
+        ws.refresh ||
+        ws.snapshotError !== null ||
+        ws.info.state.phase === "loading"
+      )
+        return;
+    }
     const entry = wsEntry(state.core, ws.path);
-    if (!entry || !discoveryReady(state.core)) return;
-    trackDiscovery(ws.path, fetchSnapshot(ws, entry.scope));
+    if (entry) trackDiscovery(ws.path, fetchSnapshot(ws, entry.scope));
+  }
+
+  function setTargetSearchOpen(open: boolean) {
+    if (!state.workspace) return;
+    state.workspace.searchOpen = open;
+    refreshSnapshot();
   }
 
   async function fetchSnapshot(ws: Workspace, scope: TargetScope) {
@@ -596,25 +600,7 @@ export function createSession(
       ws.snapshotError = `Could not load the workspace snapshot: ${String(error)}`;
     }
     publish();
-    loadTarget();
-  }
-
-  function updateTargetsForWorkspace(
-    before: WorkspaceState | null,
-    after: WorkspaceState | null,
-    discoveryBecameReady: boolean,
-  ) {
-    const ws = state.workspace;
-    if (!ws) return;
-    if (before !== null && after !== null && sameScope(before, after)) {
-      if (discoveryBecameReady && state.page === "targets") ensureTargets();
-      return;
-    }
-    // A different workspace entry or scope discards the target context; the
-    // next refresh belongs to the new scope.
-    ws.refresh = null;
-    acceptSnapshot(ws, null);
-    if (after !== null && state.page === "targets") ensureTargets();
+    if (ws.snapshot) loadTarget();
   }
 
   function setHistorySelection(ws: Workspace, id: string | null) {
@@ -770,7 +756,7 @@ export function createSession(
         () => transport.invoke<WorkspaceInfo>(COMMANDS.getWorkspaceInfo, { workspace: ws.path }),
         current,
       ).then(() => {
-        if (current() && state.page === "targets") ensureTargets();
+        if (current()) refreshSnapshot();
       }),
     );
   }
@@ -781,6 +767,7 @@ export function createSession(
     state.workspace = {
       path,
       info: reader(),
+      searchOpen: false,
       snapshot: null,
       snapshotError: null,
       refresh: null,
@@ -801,7 +788,7 @@ export function createSession(
     state.saved = null;
     publish();
     requestHistory();
-    if (state.page === "targets") ensureTargets();
+    refreshSnapshot();
     if (state.page === "workspace") loadWorkspaceInfo();
   }
 
@@ -907,10 +894,7 @@ export function createSession(
     }
     if (page === "workspace") maybeLoadWorkspaceInfo();
     // Returning to Targets kicks any phase read deferred while away.
-    if (page === "targets") {
-      ensureTargets();
-      loadTarget();
-    }
+    if (page === "targets") loadTarget();
   }
 
   /** Replaces the phase reader; loadTarget reloads only the active one. */
@@ -964,7 +948,6 @@ export function createSession(
       target.selection = selection;
     }
     publish();
-    ensureTargets();
     loadTarget();
   }
 
@@ -992,11 +975,13 @@ export function createSession(
     // A workspace selected above already reset its readers; only an unchanged
     // selection needs its target context reconciled against the new snapshot.
     if (state.workspace !== null && state.workspace === wsBefore) {
-      updateTargetsForWorkspace(
-        wsEntry(before, state.workspace.path),
-        wsEntry(snapshot, state.workspace.path),
-        !discoveryReady(before) && discoveryReady(snapshot),
-      );
+      const previous = wsEntry(before, wsBefore.path);
+      const next = wsEntry(snapshot, wsBefore.path);
+      if (!previous || !next || !sameScope(previous, next)) {
+        wsBefore.refresh = null;
+        acceptSnapshot(wsBefore, null);
+      }
+      refreshSnapshot();
     }
     reconcileHistorySelection();
     ensureSaved();
@@ -1168,8 +1153,8 @@ export function createSession(
     stop: (id: string): void => void stop(id),
     openWorkspace,
     loadWorkspaceInfo,
-    ensureTargets,
-    refresh: refreshSnapshot,
+    setTargetSearchOpen,
+    refresh: () => refreshSnapshot("manual"),
     loadModules: (): Promise<void> | undefined => state.workspace?.modules.load(),
     selectModule: (key: string | null): void => state.workspace?.modules.select(key),
     explainModule: (): Promise<void> | undefined => state.workspace?.modules.explain(),

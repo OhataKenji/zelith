@@ -602,6 +602,26 @@ test("startup opens Workspace and requests Bazel info by default", async () => {
   assert.equal(requestCount(h, "refresh"), 1);
 });
 
+test("only active searches start discovery when BES connects, and failures need manual retry", async () => {
+  const h = harness(Promise.resolve(coreState({ besEndpoint: null })), "query");
+  await initReady(h);
+  h.session.setTargetSearchOpen(true);
+  h.session.setTargetSearchOpen(false);
+  h.emit("app-state", coreState({ revision: 2 }));
+  assert.equal(requestCount(h, "refresh"), 0);
+
+  h.session.setTargetSearchOpen(true);
+  h.session.showPage("targets");
+  assert.equal(requestCount(h, "refresh"), 1);
+  pendingRequest(h, "refresh").reply.reject(new Error("busy"));
+  await settle();
+  h.session.setTargetSearchOpen(false);
+  h.emit("app-state", coreState({ revision: 3 }));
+  assert.equal(requestCount(h, "refresh"), 1);
+  h.session.refresh();
+  assert.equal(requestCount(h, "refresh"), 2);
+});
+
 test("History stays local until a target link requests the index and detail", async () => {
   const h = harness(Promise.resolve(READY), "history");
   await initReady(h);

@@ -39,13 +39,13 @@
     targetIndex,
     workspace,
     bazelAvailable,
-    onsearch,
+    builderFocused = $bindable(false),
     onselecttarget,
   }: {
     targetIndex: SearchIndex | null;
     workspace: string;
     bazelAvailable: boolean;
-    onsearch?: () => void;
+    builderFocused?: boolean;
     onselecttarget?: (label: string) => void;
   } = $props();
 
@@ -385,7 +385,11 @@
       </div>
     </div>
     {#if code === null}
-      <div class="query-builder" onfocusin={onsearch}>
+      <div
+        class="query-builder"
+        onfocusin={() => (builderFocused = true)}
+        onfocusout={() => (builderFocused = false)}
+      >
         <QueryExpr
           bind:node={root}
           queryKind={kind}
