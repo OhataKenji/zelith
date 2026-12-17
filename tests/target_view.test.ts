@@ -465,11 +465,10 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /<dt>stamp.*?>-1</s);
     assert.match(html, /Resolved Outputs \(2\)/);
     assert.match(html, /Direct deps &amp; transitions \(3\)/);
-    // Outputs display the short path; the full path stays the title.
     assert.ok(
       html.includes('title="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"'),
     );
-    assert.ok(html.includes(">app/lib/libparser.jar</span>"));
+    assert.ok(html.includes(">bazel-out/k8-fastbuild/bin/app/lib/libparser.jar</span>"));
     // Each output gets a copy button named by its full path.
     assert.ok(
       html.includes(

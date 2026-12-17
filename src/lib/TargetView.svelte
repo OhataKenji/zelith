@@ -14,7 +14,6 @@
     displayLabel,
     displayPath,
     isTestRule,
-    shortOutputPath,
   } from "./model";
   import { isExternalTarget } from "./target";
   import AttributeDoc from "./AttributeDoc.svelte";
@@ -383,7 +382,7 @@
           <h2 class="caption target-section-head">Resolved Outputs ({configured.outputs.length})</h2>
           <div class="chips card target-outputs">
             {#each expanded.has("outputs") ? configured.outputs : configured.outputs.slice(0, 10) as path}
-              <CopyButton class="chip" text={path} caption={shortOutputPath(path)} label={`Copy output path ${path}`} />
+              <CopyButton class="chip" text={path} caption={path} label={`Copy output path ${path}`} />
             {:else}
               <span class="dim">None</span>
             {/each}
