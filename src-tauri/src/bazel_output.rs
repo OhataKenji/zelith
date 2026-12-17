@@ -118,7 +118,8 @@ pub(crate) fn capture_tail(pipe: &mut impl Read, cap: usize) -> io::Result<Vec<u
 /// Run `bazel <args>` under `core`'s shutdown lifecycle: rejects new starts
 /// once `shutting_down` is set, cancels and reaps the child group on shutdown,
 /// and notifies `exit_stop` when finished.
-pub(crate) fn run_bazel_bounded_in(
+/// One deadline covers spawn, Bazel's default lock wait, exit and pipe drain.
+pub(crate) fn run_bazel_bounded(
     core: &Core,
     bazel: &Path,
     ws: &Path,
@@ -148,22 +149,7 @@ pub(crate) fn run_bazel_bounded_in(
         Arc::clone(&st.shutting_down)
     };
     let _guard = Guard(core);
-    run_bazel_bounded(bazel, ws, args, deadline, stdout_cap, &cancelled)
-}
 
-/// Run `bazel <args>` in `ws` with bounded IO and one deadline covering spawn,
-/// exit and pipe drain. Bazel's default `--block_for_lock` lets concurrent
-/// commands queue on the server until the lock clears or `deadline`/`cancelled`
-/// ends the wait. `cancelled` is checked before spawning and while waiting; a
-/// set flag kills the confirmed unreaped child and ends the run early.
-pub(crate) fn run_bazel_bounded(
-    bazel: &Path,
-    ws: &Path,
-    args: &[&str],
-    deadline: Instant,
-    stdout_cap: usize,
-    cancelled: &AtomicBool,
-) -> Result<BoundedOutput, String> {
     let label = command_label(args);
     let mut cmd = Command::new(bazel);
     cmd.args(args)
@@ -195,7 +181,7 @@ pub(crate) fn run_bazel_bounded(
         // at the deadline even when a descendant keeps a pipe open. Once
         // `wait_with_timeout` returns, the child is reaped and its pid — and
         // process group id — may be recycled, so nothing may be signalled.
-        let status = wait_with_timeout(&mut child, pid, deadline, &label, cancelled)?;
+        let status = wait_with_timeout(&mut child, pid, deadline, &label, &cancelled)?;
         let (stdout, stdout_truncated) = join_reader(out, &label, "stdout")?;
         let stderr = utf8_tail(&join_reader(err, &label, "stderr")?);
         Ok(BoundedOutput {
@@ -297,12 +283,12 @@ mod tests {
     /// A bounded run with a generous deadline and no cancellation.
     fn run(bazel: &Path, ws: &Path, args: &[&str], cap: usize) -> Result<BoundedOutput, String> {
         run_bazel_bounded(
+            &Core::new(),
             bazel,
             ws,
             args,
             Instant::now() + Duration::from_secs(10),
             cap,
-            &AtomicBool::new(false),
         )?
         .require_success()
     }
@@ -332,12 +318,12 @@ mod tests {
         let bazel = fake_bazel(dir.path(), "bazel", "#!/bin/sh\nsleep 30\n");
         let started = Instant::now();
         let err = run_bazel_bounded(
+            &Core::new(),
             &bazel,
             dir.path(),
             &["info"],
             Instant::now() + Duration::from_millis(200),
             1024,
-            &AtomicBool::new(false),
         )
         .unwrap_err();
         assert!(err.contains("timed out"), "{err}");

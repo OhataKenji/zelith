@@ -60,7 +60,7 @@ pub fn fetch_info(core: &Core, workspace: &str) -> Result<WorkspaceInfo, String>
         let bazel = st.bazel.clone().ok_or_else(|| "no bazel".to_string())?;
         (bazel, ws_path)
     };
-    let out = crate::bazel_output::run_bazel_bounded_in(
+    let out = crate::bazel_output::run_bazel_bounded(
         core,
         &bazel,
         &ws_path,

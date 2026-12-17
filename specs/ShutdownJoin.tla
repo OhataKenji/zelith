@@ -1,6 +1,6 @@
 ---------------------------- MODULE ShutdownJoin ----------------------------
 \* runner.rs: spawn, interrupt, observe_process, InvocationGuard::drop,
-\* exit_stop; state.rs: ProcessGroup::revoke; bazel_output.rs: run_bazel_bounded_in.
+\* exit_stop; state.rs: ProcessGroup::revoke; bazel_output.rs: run_bazel_bounded.
 \* Two reusable slots and two bounded-command guards (`info`, `mod`). "Joined"
 \* means their map/counter entries are zero, not that an OS thread was joined or
 \* a child died.

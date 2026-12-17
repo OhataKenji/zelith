@@ -71,7 +71,7 @@ pub struct ModuleExplanation {
 /// Fail-fast guard owning one workspace's `bazel mod` operations: the
 /// registered path, configured binary, and busy mark are taken under a single
 /// state lock. Shutdown cancellation and join are handled by
-/// `bazel_output::run_bazel_bounded_in`. There is no wait queue.
+/// `bazel_output::run_bazel_bounded`. There is no wait queue.
 pub struct ModulesOperation {
     core: Arc<Core>,
     bazel: PathBuf,
@@ -140,7 +140,7 @@ impl ModulesOperation {
     /// spawn so Bazel can never recreate it.
     fn run(&self, args: &[&str], cap: usize) -> Result<bazel_output::BoundedOutput, String> {
         require_module_bazel(&self.workspace)?;
-        let out = bazel_output::run_bazel_bounded_in(
+        let out = bazel_output::run_bazel_bounded(
             &self.core,
             &self.bazel,
             &self.workspace,
