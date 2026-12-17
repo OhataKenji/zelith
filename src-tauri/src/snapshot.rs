@@ -20,6 +20,8 @@ pub struct TargetLocation {
     /// Absolute path of the BUILD (or .bzl) file.
     pub file: String,
     pub line: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -162,9 +164,11 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
             pkg: package,
             name,
             rule_class: rule.rule_class,
-            location: rule
-                .location
-                .map(|(file, line)| TargetLocation { file, line }),
+            location: rule.location.map(|(file, line)| TargetLocation {
+                file,
+                line,
+                source: None,
+            }),
         },
         attributes,
         rule_output: rule.rule_output,

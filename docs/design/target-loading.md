@@ -17,6 +17,8 @@ Definition は query が返した全属性を受け取った順に表示する�
 リストは順序と重複を保つ。辞書はキーと値を表示する。属性の型と説明は同名の rule class 情報から補う。
 既定の出力では `select()` の scalar 属性が値なしで届くことがあり、その場合は `None` と表示する。
 Definition の Attributes には `out` や `outs` もそのまま表示する。Rules Output には `rule_output` のラベルを表示し、空なら `None` と表示する。
+Definition の初期表示は Attributes。選択した package の `BUILD.bazel` または `BUILD` を詳細取得時に読み、Source に切り替えると原文と定義行を表示する。
+外部リポジトリ、シンボリックリンク、512 KiB を超えるファイル、UTF-8 として読めないファイルは対象外とし、属性は引き続き表示する。
 UI へ渡すのは選択 target の詳細だけであり、query 結果全体は保持しない。
 一覧の先頭 target を自動選択しないため、クリック前に詳細 query は走らない。
 
