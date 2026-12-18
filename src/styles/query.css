@@ -271,8 +271,16 @@
 }
 
 @media (max-width: 820px) {
+  .query-panel-head {
+    position: relative;
+  }
+
+  .query-examples {
+    position: static;
+  }
+
   .query-examples-dropdown {
-    width: calc(100vw - 28px);
+    width: 100%;
   }
 
   .query-view input[type="text"] {

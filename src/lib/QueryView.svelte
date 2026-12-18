@@ -56,13 +56,15 @@
     targetIndex ? createIndex(kindCandidates(targetIndex.targets)) : null,
   );
   const knownTargets = $derived(new Set((targetIndex?.targets ?? []).map((t) => t.label)));
-  let root = $state<Expr>(
-    parseQuery(EXAMPLES.query.Dependencies[0].expr, "query"),
-  );
+  const initialExpr = EXAMPLES.query.Dependencies[0].expr;
+  let root = $state<Expr>(parseQuery(initialExpr, "query"));
   let highlights = $state<HTMLPreElement>();
   let codeWidth = $state<number>();
   // The Builder tree survives code edits until a successful conversion.
-  let code = $state<{ draft: string; error: string | null } | null>(null);
+  let code = $state<{ draft: string; error: string | null } | null>({
+    draft: initialExpr,
+    error: null,
+  });
   let noImplicit = $state(DEFAULT_FLAGS.noImplicit);
   let noTool = $state(DEFAULT_FLAGS.noTool);
   let kind = $state<QueryKind>("query");
@@ -276,7 +278,7 @@
   // Loading an example only fills the editor; the user decides when to run.
   function loadExample(expr: string) {
     root = parseQuery(expr, kind);
-    code = null;
+    if (code) code = { draft: expr, error: null };
     noImplicit = DEFAULT_FLAGS.noImplicit;
     noTool = DEFAULT_FLAGS.noTool;
     transitions = false;
@@ -325,6 +327,21 @@
   </div>
   <section class="query-panel" aria-labelledby="query-heading">
     <div class="row query-panel-head">
+      <div class="sub-switch" role="tablist" aria-label="Query mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={code !== null}
+          disabled={code === null && !builderOk}
+          onclick={toCode}>Code</button
+        >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={code === null}
+          onclick={toBuilder}>Builder</button
+        >
+      </div>
       <details
         class="query-examples"
         bind:this={detailsEl}
@@ -366,21 +383,6 @@
           {/each}
         </div>
       </details>
-      <div class="sub-switch" role="tablist" aria-label="Query mode">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={code === null}
-          onclick={toBuilder}>Builder</button
-        >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={code !== null}
-          disabled={code === null && !builderOk}
-          onclick={toCode}>Code</button
-        >
-      </div>
     </div>
     {#if code === null}
       <div class="query-builder">
