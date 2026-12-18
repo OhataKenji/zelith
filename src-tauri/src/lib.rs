@@ -33,7 +33,10 @@ pub use store::{
 
 use detail::InvocationDetail;
 use query::QueryOutput;
-use state::{AppStateDto, Core, OpenWorkspaceResult, RegisteredWorkspace, StartInvocationResult};
+use state::{
+    AppStateDto, Core, OpenWorkspaceResult, RegisteredWorkspace, StartInvocationResult,
+    WorkspaceChange,
+};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -178,9 +181,6 @@ fn open_workspace(
     if !ws.is_dir() {
         return Err(format!("not a directory: {}", ws.display()));
     }
-    if !workspace::is_workspace(&ws) {
-        return Err("no MODULE.bazel / WORKSPACE at this path".to_string());
-    }
     let ws = canonical_workspace_path(&ws)?;
     let bazel = workspace::resolve_bazel();
     let data = app.path().app_data_dir().ok();
@@ -208,16 +208,7 @@ fn select_workspace(
     core: State<Arc<Core>>,
     workspace: String,
 ) -> Result<(), String> {
-    check_registered_root(&workspace)?;
-    let preference = core
-        .state
-        .lock()
-        .expect("application state lock poisoned")
-        .select_workspace(&workspace)?;
-    if let Ok(dir) = app.path().app_data_dir() {
-        workspace::save(&dir, &preference.path, &preference.scope);
-    }
-    Ok(())
+    update_workspace(&app, &core, &workspace, WorkspaceChange::Select)
 }
 
 /// Update the registered discovery scope without selecting the workspace.
@@ -228,18 +219,28 @@ fn set_workspace_scope(
     workspace: String,
     scope: scope::Scope,
 ) -> Result<AppStateDto, String> {
-    check_registered_root(&workspace)?;
-    let preference = core
+    update_workspace(&app, &core, &workspace, WorkspaceChange::SetScope(scope))?;
+    Ok(core.dto())
+}
+
+fn update_workspace(
+    app: &AppHandle,
+    core: &Core,
+    workspace: &str,
+    change: WorkspaceChange,
+) -> Result<(), String> {
+    let path = registered_root(workspace)?;
+    let scope = core
         .state
         .lock()
         .expect("application state lock poisoned")
-        .set_workspace_scope(&workspace, scope)?;
-    if let Some(preference) = preference
+        .update_workspace(&path, change)?;
+    if let Some(scope) = scope
         && let Ok(dir) = app.path().app_data_dir()
     {
-        workspace::save(&dir, &preference.path, &preference.scope);
+        workspace::save(&dir, &path, &scope);
     }
-    Ok(core.dto())
+    Ok(())
 }
 
 /// Manual refresh: run the target-list query for `workspace` under `scope`
@@ -600,6 +601,9 @@ fn expand_home(path: &str) -> PathBuf {
 /// Canonicalize a workspace root and reject one the String path API cannot
 /// represent, before it is registered or persisted.
 fn canonical_workspace_path(path: &Path) -> Result<PathBuf, String> {
+    if !workspace::is_workspace(path) {
+        return Err("no MODULE.bazel / WORKSPACE at this path".to_string());
+    }
     let path = path
         .canonicalize()
         .map_err(|e| format!("cannot resolve {}: {e}", path.display()))?;
@@ -607,15 +611,13 @@ fn canonical_workspace_path(path: &Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn check_registered_root(workspace: &str) -> Result<(), String> {
+fn registered_root(workspace: &str) -> Result<PathBuf, String> {
     let path = Path::new(workspace);
-    if !workspace::is_workspace(path) {
-        return Err("no MODULE.bazel / WORKSPACE at this path".to_string());
-    }
-    if canonical_workspace_path(path)? != path {
+    let root = canonical_workspace_path(path)?;
+    if root != path {
         return Err("workspace path has changed; open the directory again".to_string());
     }
-    Ok(())
+    Ok(root)
 }
 
 fn registered_workspace(core: &Core, workspace: &str) -> Result<PathBuf, String> {
@@ -643,8 +645,7 @@ fn restore_workspace(app: &tauri::App, core: Arc<Core>) {
     // Re-register the last workspace, if it is still a workspace. Its saved
     // scope restores with it; the caller refreshes explicitly.
     if let Ok(dir) = app.path().app_data_dir()
-        && let Some(saved) =
-            workspace::load_saved(&dir).filter(|w| workspace::is_workspace(&w.path))
+        && let Some(saved) = workspace::load_saved(&dir)
         && let Ok(ws) = canonical_workspace_path(&saved.path)
     {
         let registration = workspace_registration(&ws, saved.scope, Some(&dir));
@@ -754,22 +755,23 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{canonical_workspace_path, check_registered_root};
+    use super::{canonical_workspace_path, registered_root};
+    use crate::workspace::test_support::TempDir;
 
     #[cfg(unix)]
     #[test]
     fn canonical_workspace_path_resolves_a_symlink() {
         use std::os::unix::fs::symlink;
 
-        let dir = std::env::temp_dir().join(format!("zelith-ws-path-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&dir).unwrap();
+        let temp = TempDir::new();
+        let dir = temp.path();
         let child = dir.join("child");
         std::fs::create_dir(&child).unwrap();
+        std::fs::write(child.join("MODULE.bazel"), "").unwrap();
         let alias = dir.join("alias");
         symlink(&child, &alias).unwrap();
         let resolved = canonical_workspace_path(&alias).unwrap();
         assert_eq!(resolved, child.canonicalize().unwrap());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]
@@ -777,14 +779,13 @@ mod tests {
     fn registered_root_rejects_a_redirected_checkout() {
         use std::os::unix::fs::symlink;
 
-        let dir = std::env::temp_dir().join(format!("zelith-ws-path-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&dir).unwrap();
+        let temp = TempDir::new();
+        let dir = temp.path();
         let dir = dir.canonicalize().unwrap();
         std::fs::write(dir.join("MODULE.bazel"), "").unwrap();
         let former_root = dir.join("former");
         symlink(&dir, &former_root).unwrap();
-        let result = check_registered_root(former_root.to_str().unwrap());
-        std::fs::remove_dir_all(&dir).unwrap();
+        let result = registered_root(former_root.to_str().unwrap());
         assert_eq!(
             result.unwrap_err(),
             "workspace path has changed; open the directory again"
@@ -793,17 +794,17 @@ mod tests {
 
     #[test]
     fn registered_root_requires_its_own_marker() {
-        let dir = std::env::temp_dir().join(format!("zelith-ws-path-{}", uuid::Uuid::new_v4()));
+        let temp = TempDir::new();
+        let dir = temp.path();
         let nested = dir.join("nested");
         std::fs::create_dir_all(&nested).unwrap();
         let nested = nested.canonicalize().unwrap();
         std::fs::write(dir.join("MODULE.bazel"), "").unwrap();
         let marker = nested.join("MODULE.bazel");
         std::fs::write(&marker, "").unwrap();
-        check_registered_root(nested.to_str().unwrap()).unwrap();
+        registered_root(nested.to_str().unwrap()).unwrap();
         std::fs::remove_file(marker).unwrap();
-        let result = check_registered_root(nested.to_str().unwrap());
-        std::fs::remove_dir_all(&dir).unwrap();
+        let result = registered_root(nested.to_str().unwrap());
         assert_eq!(
             result.unwrap_err(),
             "no MODULE.bazel / WORKSPACE at this path"
@@ -817,14 +818,14 @@ mod tests {
         use std::os::unix::ffi::OsStringExt;
         use std::os::unix::fs::symlink;
 
-        let dir = std::env::temp_dir().join(format!("zelith-ws-path-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&dir).unwrap();
+        let temp = TempDir::new();
+        let dir = temp.path();
         let bad = dir.join(OsString::from_vec(b"bad\xff".to_vec()));
         std::fs::create_dir(&bad).unwrap();
+        std::fs::write(bad.join("MODULE.bazel"), "").unwrap();
         let alias = dir.join("alias");
         symlink(&bad, &alias).unwrap();
         let error = canonical_workspace_path(&alias).unwrap_err();
         assert_eq!(error, "workspace path must be valid UTF-8");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

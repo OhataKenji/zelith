@@ -7,7 +7,7 @@
 //! overwrites an earlier one. External BES invocations are only observed and
 //! are never inserted here.
 
-use crate::{scope::Scope, workspace};
+use crate::scope::Scope;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -202,6 +202,11 @@ impl ReceiverState {
     }
 }
 
+pub enum WorkspaceChange {
+    Select,
+    SetScope(Scope),
+}
+
 pub struct CoreState {
     pub receiver: ReceiverState,
     pub bazel: Option<PathBuf>,
@@ -255,26 +260,21 @@ impl CoreState {
             .ok_or_else(|| "workspace is not open".to_string())
     }
 
-    pub fn select_workspace(&mut self, ws: &str) -> Result<workspace::SavedWorkspace, String> {
-        let path = self.workspace_path(ws)?;
-        let scope = self.workspaces[&path].scope.clone();
-        self.last_workspace = Some(path.clone());
-        Ok(workspace::SavedWorkspace { path, scope })
-    }
-
-    pub fn set_workspace_scope(
+    /// Return the scope to persist only when this is the startup workspace.
+    pub fn update_workspace(
         &mut self,
-        ws: &str,
-        scope: Scope,
-    ) -> Result<Option<workspace::SavedWorkspace>, String> {
-        let scope = scope.validated()?;
-        let path = self.workspace_path(ws)?;
-        self.workspaces
-            .get_mut(&path)
-            .expect("registered workspace")
-            .scope = scope.clone();
-        Ok((self.last_workspace.as_ref() == Some(&path))
-            .then_some(workspace::SavedWorkspace { path, scope }))
+        path: &Path,
+        change: WorkspaceChange,
+    ) -> Result<Option<Scope>, String> {
+        let entry = self
+            .workspaces
+            .get_mut(path)
+            .ok_or("workspace is not open")?;
+        match change {
+            WorkspaceChange::Select => self.last_workspace = Some(path.to_owned()),
+            WorkspaceChange::SetScope(scope) => entry.scope = scope.validated()?,
+        }
+        Ok((self.last_workspace.as_deref() == Some(path)).then(|| entry.scope.clone()))
     }
 
     /// This workspace's retained diagnostics, newest first. A just-retained
@@ -378,6 +378,7 @@ impl Default for Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use WorkspaceChange::{Select, SetScope};
 
     fn owned(ws: &Path) -> OwnedInvocation {
         OwnedInvocation {
@@ -497,39 +498,17 @@ mod tests {
 
     #[test]
     fn workspace_lookup_requires_the_registered_canonical_id() {
-        let temp = std::env::temp_dir().join(format!("zelith-state-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&temp).unwrap();
-        let canonical = temp.canonicalize().unwrap();
+        let temp = crate::workspace::test_support::TempDir::new();
+        let canonical = temp.path().canonicalize().unwrap();
         let core = Core::new();
-        assert!(
-            core.state
-                .lock()
-                .unwrap()
-                .workspace_path(temp.to_str().unwrap())
-                .is_err()
-        );
-        {
-            let mut st = core.state.lock().unwrap();
-            st.workspaces.insert(canonical.clone(), Default::default());
-        }
-        assert_eq!(
-            core.state
-                .lock()
-                .unwrap()
-                .workspace_path(canonical.to_str().unwrap())
-                .unwrap(),
-            canonical
-        );
+        let mut st = core.state.lock().unwrap();
+        let id = canonical.to_str().unwrap();
+        assert!(st.workspace_path(id).is_err());
+        st.workspaces.insert(canonical.clone(), Default::default());
+        assert_eq!(st.workspace_path(id).unwrap(), canonical);
         // A different spelling of the same directory is not an id.
-        let alias = temp.join("..").join(temp.file_name().unwrap());
-        assert!(
-            core.state
-                .lock()
-                .unwrap()
-                .workspace_path(alias.to_str().unwrap())
-                .is_err()
-        );
-        std::fs::remove_dir(&temp).unwrap();
+        let alias = canonical.join("..").join(canonical.file_name().unwrap());
+        assert!(st.workspace_path(alias.to_str().unwrap()).is_err());
     }
 
     #[test]
@@ -547,12 +526,13 @@ mod tests {
                 repo_url: Some("origin".into()),
             },
         );
-        let preference = st.select_workspace("/a").unwrap();
-        assert_eq!(preference.path, root);
-        assert_eq!(preference.scope, scope);
+        assert_eq!(st.update_workspace(&root, Select).unwrap(), Some(scope));
         assert_eq!(st.last_workspace.as_ref(), Some(&root));
         assert_eq!(st.workspaces[&root].repo_url.as_deref(), Some("origin"));
-        assert!(st.select_workspace("/unregistered").is_err());
+        assert!(
+            st.update_workspace(Path::new("/unregistered"), Select)
+                .is_err()
+        );
         assert_eq!(st.last_workspace, Some(root));
     }
 
@@ -575,7 +555,7 @@ mod tests {
         let scope = Scope {
             include: vec!["  //app/...  ".into()],
         };
-        assert!(st.set_workspace_scope("/a", scope).unwrap().is_none());
+        assert!(st.update_workspace(&a, SetScope(scope)).unwrap().is_none());
         assert_eq!(st.workspaces[&a].scope.include, ["//app/..."]);
         assert_eq!(st.workspaces[&a].repo_url.as_deref(), Some("origin"));
         assert_eq!(st.last_workspace.as_ref(), Some(&b));
@@ -583,7 +563,7 @@ mod tests {
     }
 
     #[test]
-    fn scope_update_of_the_preferred_workspace_returns_the_normalized_preference() {
+    fn scope_update_of_the_preferred_workspace_returns_the_normalized_scope() {
         let core = Core::new();
         let mut st = core.state.lock().unwrap();
         let path = PathBuf::from("/a");
@@ -592,13 +572,15 @@ mod tests {
         let scope = Scope {
             include: vec!["  //app/...  ".into()],
         };
-        let preference = st.set_workspace_scope("/a", scope).unwrap().unwrap();
-        assert_eq!(preference.path, path);
-        assert_eq!(preference.scope.include, ["//app/..."]);
+        let saved = st
+            .update_workspace(&path, SetScope(scope))
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.include, ["//app/..."]);
         assert!(
-            st.set_workspace_scope("/a", Scope { include: vec![] })
+            st.update_workspace(&path, SetScope(Scope { include: vec![] }))
                 .is_err()
         );
-        assert_eq!(st.workspaces[&path].scope, preference.scope);
+        assert_eq!(st.workspaces[&path].scope, saved);
     }
 }
