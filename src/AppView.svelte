@@ -3,6 +3,8 @@
   import { tick, untrack } from "svelte";
   import {
     ArrowClockwise,
+    ArrowLeft,
+    ArrowRight,
     ChartBar,
     ClockCounterClockwise,
     Folders,
@@ -327,6 +329,30 @@
         onopennew={() => openWorkspacePrompt()}
         onreturn={st && surface?.kind === "workspace" ? closeWorkspacePrompt : undefined}
       />
+      {#if st && view.page === "targets" && surface?.kind !== "workspace"}
+        <div class="explorer-navigation">
+          <button
+            type="button"
+            class="button button-ghost icon-button"
+            aria-label="Go back"
+            title="Go back"
+            disabled={!view.canGoBack}
+            onclick={() => session.navigateExplorer("back")}
+          >
+            <ArrowLeft size={17} />
+          </button>
+          <button
+            type="button"
+            class="button button-ghost icon-button"
+            aria-label="Go forward"
+            title="Go forward"
+            disabled={!view.canGoForward}
+            onclick={() => session.navigateExplorer("forward")}
+          >
+            <ArrowRight size={17} />
+          </button>
+        </div>
+      {/if}
     </div>
     {#if st !== null}
       <button
@@ -502,7 +528,7 @@
                   <Notice
                     tone="error"
                     onaction={() =>
-                      view.snapshotError ? session.refresh() : session.select(selection)}
+                      view.snapshotError ? session.refresh() : selectTarget(selectedTarget)}
                   >
                     Could not load target details: {view.targetDetailError}
                   </Notice>

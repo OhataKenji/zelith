@@ -1508,11 +1508,61 @@ test("outstanding refresh replies cannot overwrite the latest workspace's snapsh
   assert.equal(h.view.snapshotError, null);
 });
 
+test("explorer history skips repeats and drops forward entries on a new selection", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  const pkg = { kind: "package", path: "app" } as const;
+  const first = { kind: "target", label: "//app:first" } as const;
+  h.session.select(pkg);
+  assert.equal(h.view.canGoBack, false);
+  h.session.select(first);
+  h.session.select({ ...first });
+  h.session.navigateExplorer("back");
+  assert.deepEqual(h.view.selection, pkg);
+  assert.equal(h.view.canGoBack, false);
+  assert.equal(h.view.canGoForward, true);
+  h.session.select({ ...pkg });
+  h.session.navigateExplorer("forward");
+  assert.deepEqual(h.view.selection, first);
+  h.session.navigateExplorer("back");
+  h.session.select({ kind: "target", label: "//app:second" });
+  assert.equal(h.view.canGoForward, false);
+  h.session.navigateExplorer("forward");
+  assert.deepEqual(h.view.selection, { kind: "target", label: "//app:second" });
+});
+
+test("refresh removes a missing selection between back and forward entries", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  const pkg = { kind: "package", path: "app" } as const;
+  const first = { kind: "target", label: "//app:first" } as const;
+  h.session.select(pkg);
+  h.session.select({ kind: "target", label: "//app:second" });
+  h.session.select(first);
+  h.session.navigateExplorer("back");
+  h.session.refresh();
+  lastPendingRequest(h, "refresh").reply.resolve({
+    snapshot: { ...SNAPSHOT, targets: SNAPSHOT.targets.slice(0, 1) },
+    error: null,
+  });
+  await settle();
+  assert.equal(h.view.selection, null);
+  assert.equal(h.view.canGoBack, true);
+  assert.equal(h.view.canGoForward, true);
+  h.session.navigateExplorer("forward");
+  assert.deepEqual(h.view.selection, first);
+  h.session.navigateExplorer("back");
+  assert.deepEqual(h.view.selection, pkg);
+});
+
 test("reload keeps an existing package selected, including a grouping directory", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
   const selection = { kind: "package", path: "app" } as const;
+  h.session.select({ kind: "target", label: "//app:first" });
   h.session.select(selection);
   const beforeRefresh = h.selections.length;
   h.session.refresh();
@@ -1534,7 +1584,9 @@ test("reload keeps an existing package selected, including a grouping directory"
     });
     await settle();
   }
+  assert.equal(h.view.canGoBack, true);
   await replaceTargets("app/lib");
+  assert.equal(h.view.canGoBack, false);
   assert.deepEqual(h.view.selection, selection);
   await replaceTargets("apple");
   assert.equal(h.view.selection, null);
@@ -1544,6 +1596,7 @@ test("a workspace switch drops the package even if the new workspace contains it
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
   h.session.select({ kind: "package", path: "app" });
   h.session.refresh();
   const abandoned = lastPendingRequest(h, "refresh");
@@ -1554,6 +1607,7 @@ test("a workspace switch drops the package even if the new workspace contains it
   });
   await settle();
   assert.equal(h.view.selection, null);
+  assert.equal(h.view.canGoBack, false);
   await loadSnapshot(h);
   abandoned.reply.resolve({ snapshot: SNAPSHOT, error: null });
   await settle();

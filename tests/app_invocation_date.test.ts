@@ -214,6 +214,8 @@ test("AppView renders the target tree and snapshot errors", async (t) => {
 
   await t.test("no selection leaves the detail pane blank even with root targets", () => {
     const html = output(CACHED, null).replace(/<!--.*?-->/gs, "");
+    assert.match(html, /aria-label="Go back"[^>]*disabled/);
+    assert.match(html, /aria-label="Go forward"[^>]*disabled/);
     assert.ok(html.includes("//:cached"));
     assert.match(html, /<h2>Targets<\/h2>/);
     assert.match(html, /<div class="page-center">\s*<\/div>/);

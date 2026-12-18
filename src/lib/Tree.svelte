@@ -10,7 +10,7 @@
     onselect,
   }: {
     root: DirNode;
-    selection: ExplorerSelection;
+    selection: ExplorerSelection | null;
     onselect: (selection: ExplorerSelection) => void;
   } = $props();
 

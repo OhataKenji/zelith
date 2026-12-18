@@ -1,4 +1,5 @@
 import { COMMANDS } from "./commands.ts";
+import { createExplorerHistory, type ExplorerHistory } from "./explorer-history.ts";
 import {
   DEFAULT_FILTER,
   localDay,
@@ -56,8 +57,7 @@ interface SavedReader extends Reader<InvocationDetail> {
   dirty: boolean;
 }
 
-interface TargetSelection {
-  selection: ExplorerSelection;
+interface TargetReaders {
   /** Static detail: fetched once per selection, independent of tab/flags. */
   detail: Reader<TargetDetail>;
   /** The active non-Definition phase's tagged result; replaced whenever its
@@ -71,7 +71,8 @@ interface Workspace {
   snapshot: TargetIndex | null;
   snapshotError: string | null;
   refresh: object | null;
-  target: TargetSelection;
+  target: TargetReaders;
+  explorer: ExplorerHistory;
   targetBusy: boolean;
   /** Inspector tab for the selected target; workspace-scoped so it survives
    * refresh and reselection but resets on an actual workspace switch. */
@@ -145,9 +146,8 @@ function readError<T>(state?: ReadState<T>): string | null {
   return state?.phase === "failed" ? state.error : null;
 }
 
-function targetSelection(selection: ExplorerSelection = null): TargetSelection {
+function targetReaders(): TargetReaders {
   return {
-    selection,
     detail: reader(),
     phase: reader(),
   };
@@ -197,13 +197,6 @@ function savedEligible(state: SessionState): boolean {
 
 function sameScope(left: WorkspaceState, right: WorkspaceState): boolean {
   return JSON.stringify(left.scope.include) === JSON.stringify(right.scope.include);
-}
-
-function sameSelection(left: ExplorerSelection, right: ExplorerSelection): boolean {
-  if (left?.kind !== right?.kind) return false;
-  if (left?.kind === "target" && right?.kind === "target") return left.label === right.label;
-  if (left?.kind === "package" && right?.kind === "package") return left.path === right.path;
-  return left === null && right === null;
 }
 
 /** Live executions in the current repository, even before BEP registration. */
@@ -311,7 +304,9 @@ function sessionView(state: SessionState) {
     snapshot: ws?.snapshot ?? null,
     snapshotLoading: ws !== null && ws.refresh !== null,
     snapshotError: ws?.snapshotError ?? null,
-    selection: target?.selection ?? null,
+    selection: ws?.explorer.current ?? null,
+    canGoBack: ws?.explorer.canGoBack ?? false,
+    canGoForward: ws?.explorer.canGoForward ?? false,
     targetDetail: target?.detail.state.value ?? null,
     targetDetailError: readError(target?.detail.state),
     targetTab: ws?.targetTab ?? "definition",
@@ -370,6 +365,7 @@ export interface Session {
   loadDetail: () => void;
   loadInvocations: () => void;
   select: (selection: ExplorerSelection) => void;
+  navigateExplorer: (direction: "back" | "forward") => void;
   setTargetTab: (tab: TargetTab) => void;
   applyTargetFlags: (flags: string) => void;
 }
@@ -431,7 +427,7 @@ export function createSession(
    * an error and the next visit restarts the read. */
   async function readPhase(
     ws: Workspace,
-    target: TargetSelection,
+    target: TargetReaders,
     args: { workspace: string; label: string },
     current: () => boolean,
   ) {
@@ -476,7 +472,7 @@ export function createSession(
   function loadTarget() {
     const ws = state.workspace;
     const target = ws?.target;
-    const selection = target?.selection;
+    const selection = ws?.explorer.current;
     if (
       !ws ||
       !target ||
@@ -498,7 +494,7 @@ export function createSession(
 
   async function readSelection(
     ws: Workspace,
-    target: TargetSelection,
+    target: TargetReaders,
     args: { workspace: string; label: string },
     current: () => boolean,
   ) {
@@ -525,19 +521,10 @@ export function createSession(
   }
 
   function acceptSnapshot(ws: Workspace, snapshot: TargetIndex | null) {
-    const selection = ws.target.selection;
-    let present = false;
-    if (snapshot && selection?.kind === "target") {
-      present = canInspect(snapshot, selection.label);
-    } else if (snapshot && selection?.kind === "package") {
-      // The tree also contains directories whose only rules are in subpackages.
-      present = snapshot.targets.some(
-        ({ pkg }) => pkg === selection.path || pkg.startsWith(`${selection.path}/`),
-      );
-    }
     ws.snapshot = snapshot;
     ws.snapshotError = null;
-    ws.target = targetSelection(present ? selection : null);
+    ws.explorer.reconcile(snapshot?.targets ?? null);
+    ws.target = targetReaders();
   }
 
   function discoveryReady(core: AppState | null): boolean {
@@ -558,7 +545,7 @@ export function createSession(
     ws.snapshotError = null;
     // The old target context is dropped up front; the snapshot decides what
     // selection survives once it lands.
-    ws.target = targetSelection(ws.target.selection);
+    ws.target = targetReaders();
     publish();
     const current = () => !disposed && state.workspace === ws && ws.refresh === token;
     try {
@@ -759,7 +746,8 @@ export function createSession(
       snapshot: null,
       snapshotError: null,
       refresh: null,
-      target: targetSelection(),
+      target: targetReaders(),
+      explorer: createExplorerHistory(),
       targetBusy: false,
       targetTab: "definition",
       targetFlags: "",
@@ -913,27 +901,22 @@ export function createSession(
     reloadTargetPhase(ws);
   }
 
+  function navigateExplorer(direction: "back" | "forward") {
+    const ws = state.workspace;
+    if (disposed || !ws) return;
+    if (ws.explorer.move(direction)) showSelection(true);
+  }
+
   function select(selection: ExplorerSelection) {
     if (disposed) return;
+    showSelection(state.workspace?.explorer.visit(selection) ?? false);
+  }
+
+  function showSelection(changed: boolean) {
     setPage("targets");
     const ws = state.workspace;
-    if (!ws) {
-      publish();
-      return;
-    }
-    const target = ws.target;
-    // A new selection always replaces the target context; reselecting the
-    // same target only retries a failed detail read. Either way the shared
-    // tail publishes and lets loadTarget kick any deferred phase read.
-    if (
-      !sameSelection(target.selection, selection) ||
-      (selection?.kind === "target" && target.detail.state.phase === "failed")
-    ) {
-      ws.target = targetSelection(selection);
-    } else {
-      // Same pick again: hand the view a fresh selection object so its
-      // effects observe the re-pick while the readers stay cached.
-      target.selection = selection;
+    if (ws && (changed || ws.target.detail.state.phase === "failed")) {
+      ws.target = targetReaders();
     }
     publish();
     loadTarget();
@@ -1161,6 +1144,7 @@ export function createSession(
     loadDetail: readSavedDetail,
     loadInvocations: requestHistory,
     select,
+    navigateExplorer,
     setTargetTab,
     applyTargetFlags,
   };
