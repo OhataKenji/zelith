@@ -329,21 +329,8 @@
         onopennew={() => openWorkspacePrompt()}
         onreturn={st && surface?.kind === "workspace" ? closeWorkspacePrompt : undefined}
       />
-    </div>
-    {#if st !== null}
-      <button
-        type="button"
-        class="row caption toolbar-search"
-        aria-label="Search targets, invocations, commands"
-        disabled={!canOpenPalette}
-        onclick={() => (surface = { kind: "palette" })}
-      >
-        <MagnifyingGlass size={15} />
-        <span class="truncate grow">Search targets, invocations, commands…</span>
-        <kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
-      </button>
-      {#if view.page === "targets" && surface?.kind !== "workspace"}
-        <div class="row explorer-navigation">
+      {#if st && view.page === "targets" && surface?.kind !== "workspace"}
+        <div class="explorer-navigation">
           <button
             type="button"
             class="button button-ghost icon-button"
@@ -366,6 +353,19 @@
           </button>
         </div>
       {/if}
+    </div>
+    {#if st !== null}
+      <button
+        type="button"
+        class="row caption toolbar-search"
+        aria-label="Search targets, invocations, commands"
+        disabled={!canOpenPalette}
+        onclick={() => (surface = { kind: "palette" })}
+      >
+        <MagnifyingGlass size={15} />
+        <span class="truncate grow">Search targets, invocations, commands…</span>
+        <kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
+      </button>
     {/if}
   </header>
 
