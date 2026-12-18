@@ -1,4 +1,5 @@
 import { COMMANDS } from "./commands.ts";
+import { createExplorerHistory, sameSelection, type ExplorerHistory } from "./explorer-history.ts";
 import {
   DEFAULT_FILTER,
   localDay,
@@ -56,62 +57,6 @@ interface SavedReader extends Reader<InvocationDetail> {
   dirty: boolean;
 }
 
-const EXPLORER_CAPACITY = 101; // Current selection plus 100 history entries.
-type Destination = NonNullable<ExplorerSelection>;
-
-function createExplorerHistory() {
-  const entries: ExplorerSelection[] = Array.from({ length: EXPLORER_CAPACITY }, () => null);
-  // Logical positions in [start, end). Only array access wraps.
-  // With no selection, cursor is the gap before the next forward entry.
-  let start = 0;
-  let cursor = 0;
-  let end = 0;
-  let current: ExplorerSelection = null;
-
-  function next() {
-    return current ? cursor + 1 : cursor;
-  }
-
-  return {
-    get canGoBack() {
-      return cursor > start;
-    },
-    get canGoForward() {
-      return next() < end;
-    },
-    visit(selection: ExplorerSelection) {
-      if (sameSelection(current, selection)) return;
-      cursor = next();
-      current = selection;
-      if (selection) entries[cursor % EXPLORER_CAPACITY] = selection;
-      end = next();
-      start = Math.max(start, cursor - EXPLORER_CAPACITY + 1);
-    },
-    move(direction: "back" | "forward") {
-      const position = direction === "back" ? cursor - 1 : next();
-      if (position < start || position >= end) return null;
-      cursor = position;
-      current = entries[cursor % EXPLORER_CAPACITY];
-      return current;
-    },
-    retain(present: (item: Destination) => boolean) {
-      // Compact in logical order so writes never overtake unread entries.
-      let write = start;
-      let keptBefore = 0;
-      for (let read = start; read < end; read++) {
-        const item = entries[read % EXPLORER_CAPACITY];
-        if (!item || !present(item)) continue;
-        if (read < cursor) keptBefore++;
-        entries[write++ % EXPLORER_CAPACITY] = item;
-      }
-      cursor = start + keptBefore;
-      end = write;
-      if (current && !present(current)) current = null;
-      return current;
-    },
-  };
-}
-
 interface TargetSelection {
   selection: ExplorerSelection;
   /** Static detail: fetched once per selection, independent of tab/flags. */
@@ -128,7 +73,7 @@ interface Workspace {
   snapshotError: string | null;
   refresh: object | null;
   target: TargetSelection;
-  explorer: ReturnType<typeof createExplorerHistory>;
+  explorer: ExplorerHistory;
   targetBusy: boolean;
   /** Inspector tab for the selected target; workspace-scoped so it survives
    * refresh and reselection but resets on an actual workspace switch. */
@@ -254,13 +199,6 @@ function savedEligible(state: SessionState): boolean {
 
 function sameScope(left: WorkspaceState, right: WorkspaceState): boolean {
   return JSON.stringify(left.scope.include) === JSON.stringify(right.scope.include);
-}
-
-function sameSelection(left: ExplorerSelection, right: ExplorerSelection): boolean {
-  if (left?.kind !== right?.kind) return false;
-  if (left?.kind === "target" && right?.kind === "target") return left.label === right.label;
-  if (left?.kind === "package" && right?.kind === "package") return left.path === right.path;
-  return left === null && right === null;
 }
 
 /** Live executions in the current repository, even before BEP registration. */
@@ -585,7 +523,7 @@ export function createSession(
   }
 
   function acceptSnapshot(ws: Workspace, snapshot: TargetIndex | null) {
-    function present(item: Destination) {
+    function present(item: NonNullable<ExplorerSelection>) {
       if (!snapshot) return false;
       if (item.kind === "target") return canInspect(snapshot, item.label);
       // A directory may contain only subpackages.

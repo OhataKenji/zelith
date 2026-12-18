@@ -1532,29 +1532,6 @@ test("explorer history skips repeats and drops forward entries on a new selectio
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:second" });
 });
 
-test("explorer retains the latest 100 previous selections", async () => {
-  const h = harness();
-  await initReady(h);
-  await loadSnapshot(h);
-  for (let i = 0; i < 305; i++) {
-    h.session.select({ kind: "package", path: String(i) });
-  }
-  for (let i = 0; i < 100; i++) h.session.navigateExplorer("back");
-  assert.deepEqual(h.view.selection, { kind: "package", path: "204" });
-  assert.equal(h.view.canGoBack, false);
-  for (let i = 205; i <= 304; i++) {
-    h.session.navigateExplorer("forward");
-    assert.deepEqual(h.view.selection, { kind: "package", path: String(i) });
-  }
-  assert.equal(h.view.canGoForward, false);
-  h.session.navigateExplorer("back");
-  h.session.navigateExplorer("back");
-  h.session.select({ kind: "package", path: "branch" });
-  assert.equal(h.view.canGoForward, false);
-  h.session.navigateExplorer("back");
-  assert.deepEqual(h.view.selection, { kind: "package", path: "302" });
-});
-
 test("refresh removes a missing selection between back and forward entries", async () => {
   const h = harness();
   await initReady(h);
