@@ -17,15 +17,12 @@ keep their state in their views.
   failures without implying a BEP result. A matching BEP record supersedes it.
 - Async responses must match their captured owner and a live session, including
   A→B→A navigation. Core snapshots must have a newer revision.
-- Opening a directory registers it. Switching and saving scope require the
-  same canonical Bazel root, without registering it again. Scope saves only
-  update discovery metadata, not selection. An explicit open or switch blocks saved-workspace
-  restoration even after failure.
 - A build, test, or run dispatches immediately; Bazel's default output-base lock
   queues concurrent commands on the server. Navigation or opening another
   workspace drops the automatic Console transition, not the submitted command.
   A rejected launch is reported with its original workspace, not as an
-  invocation.
+  invocation. An explicit open blocks saved-workspace restoration even after
+  failure.
 - The target explorer builds one package tree per snapshot: the sidebar tree
   walks the nodes while `packageContents` projects a selection into the
   package table's direct targets, its `//path:all` heading and action
