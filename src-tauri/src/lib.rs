@@ -28,7 +28,7 @@ pub use bes::serve as serve_build_events;
 pub use protocol::{bep as build_event_protocol, bes as build_event_service_protocol};
 pub use store::{
     ErrorKind, InvocationRecord, StoreError, artifact as open_invocation_artifact,
-    list as list_invocation_records, read_record as read_invocation_record,
+    list_recent as list_invocation_records, read_record as read_invocation_record,
 };
 
 use detail::InvocationDetail;
@@ -377,12 +377,7 @@ async fn list_invocations(
     .map_err(|_| "history list worker failed".to_string())
 }
 
-/// The synchronous history read run inside the worker: snapshot the live
-/// and selected pins plus this workspace's diagnostic ids under the state
-/// lock, read the store without it, then lock again to retire diagnostics
-/// whose record was fetched and scope the reply. Diagnostic ids are
-/// lookup-only pins — they can pull an off-window record back for the
-/// retirement check but are never exposed as history rows themselves.
+/// Snapshot process state before I/O. Retire diagnostics only after a successful read.
 fn load_invocation_history(
     core: &Core,
     ws: &Path,
@@ -406,7 +401,8 @@ fn load_invocation_history(
         store::list_history(
             &dir,
             ws,
-            Some((&filter, status)),
+            &filter,
+            status,
             &live,
             selected_id.as_deref(),
             &diagnostics,
@@ -414,29 +410,16 @@ fn load_invocation_history(
         .map_err(|error| error.to_string())
     });
     let mut state = core.state.lock().expect("application state lock poisoned");
-    let saved = saved.map(|records| {
-        state.diagnostics.retain(|diagnostic| {
-            !owns_diagnostic_record(&records.visible, diagnostic)
-                && !owns_diagnostic_record(&records.lookup_only, diagnostic)
-        });
-        records.visible
+    let saved = saved.map(|(records, resolved)| {
+        state
+            .diagnostics
+            .retain(|d| Path::new(&d.workspace) != ws || !resolved.contains(&d.id));
+        records
     });
     InvocationHistory {
         saved,
         diagnostics: state.diagnostics_for(ws),
     }
-}
-
-/// Whether the fetched records hold this workspace's own record for the
-/// diagnostic's invocation id.
-fn owns_diagnostic_record(
-    records: &[InvocationRecord],
-    diagnostic: &state::ProcessDiagnostic,
-) -> bool {
-    records.iter().any(|record| {
-        record.id == diagnostic.id
-            && record.workspace.as_deref() == Some(diagnostic.workspace.as_str())
-    })
 }
 
 /// The palette and manual comparison share the same unfiltered candidates.
@@ -449,7 +432,7 @@ async fn list_recent_invocations(
     let ws = registered_workspace(&core, &workspace)?;
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        store::list(&data, &ws, &[]).map_err(|e| e.to_string())
+        store::list_recent(&data, &ws).map_err(|e| e.to_string())
     })
     .await
     .map_err(|_| "recent invocations worker failed".to_string())?

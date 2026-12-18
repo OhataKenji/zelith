@@ -397,7 +397,7 @@ mod tests {
         let id = fixture.stream.invocation_id.clone();
         let notify = Arc::new(move |publication: Publication| {
             assert_eq!(publication.id, id);
-            let invocations = store::list(&data, &workspace, &[]).unwrap();
+            let invocations = store::list_recent(&data, &workspace).unwrap();
             let row = invocations.iter().find(|row| row.id == id).unwrap();
             seen.lock().unwrap().push(row.exit_code);
         });
@@ -451,7 +451,7 @@ mod tests {
             .unwrap();
         let (_stream, range) = stream.finish().await.unwrap();
         assert_eq!((range.first, range.last), (1, 2));
-        let invocations = store::list(&fixture.data, &fixture.ws, &[]).unwrap();
+        let invocations = store::list_recent(&fixture.data, &fixture.ws).unwrap();
         assert_eq!(invocations.len(), 1);
         assert_eq!(invocations[0].id, fixture.stream.invocation_id);
     }

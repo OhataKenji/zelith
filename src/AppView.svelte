@@ -113,14 +113,14 @@
   } satisfies Record<Page, typeof Folders>;
 
   const filteredInvocations = $derived(filterInvocations(view.invocationRows, invocationFilter));
-  // Only refresh recent picks while the palette or comparison is open.
-  const recentSource = $derived(
+  const analyticsRevision = $derived(view.page === "analytics" ? view.invocationRevision : null);
+  const recentRevision = $derived(
     surface?.kind === "palette" || (view.page === "history" && view.invocationTab === "Compare")
-      ? view.invocations
+      ? view.invocationRevision
       : null,
   );
   $effect(() => {
-    if (recentSource) session.loadRecentInvocations();
+    if (recentRevision !== null) session.loadRecentInvocations();
   });
 
   const paletteRows = $derived.by(() => {
@@ -611,8 +611,7 @@
           {#key st.workspace}
             <AnalyticsView
               workspace={st.workspace}
-              active={view.page === "analytics"}
-              invocations={view.invocations}
+              revision={analyticsRevision}
               value={invocationFilter}
               onchange={session.setInvocationFilter}
               onselectday={session.openHistoryDay}

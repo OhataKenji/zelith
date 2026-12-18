@@ -4,7 +4,6 @@ import {
   DEFAULT_FILTER,
   analyticsQuery,
   localDay,
-  filterInvocations,
   nextHistorySelection,
   matchesInvocationFilter,
   type InvocationFilter,
@@ -85,6 +84,7 @@ interface Workspace {
   invocationTab: InvocationTab;
   invocationFilter: InvocationFilter;
   history: InvocationRecord[];
+  invocationRevision: number;
   recent: Reader<InvocationRecord[]>;
   historyError: string | null;
   historyRead: "idle" | "reading" | "queued";
@@ -324,6 +324,7 @@ function sessionView(state: SessionState) {
     starting: state.startFeedback !== null,
     error: state.error,
     invocations: history,
+    invocationRevision: ws?.invocationRevision ?? 0,
     recentInvocations: ws?.recent.state.value ?? [],
     recentError: readError(ws?.recent.state),
     invocationsError: ws?.historyError ?? null,
@@ -597,40 +598,36 @@ export function createSession(
     state.saved = null;
   }
 
-  function reconcileHistorySelection(keepLookup = true) {
-    const ws = state.workspace;
-    if (!ws || state.page !== "history") return;
+  function reconcileHistorySelection(ws: Workspace) {
+    if (state.page !== "history") return;
     const rows = invocationRows(state);
     setHistorySelection(
       ws,
-      nextHistorySelection(rows, ws.invocationFilter, state.selectedInvocationId, keepLookup),
+      nextHistorySelection(rows, ws.invocationFilter, state.selectedInvocationId, true),
     );
   }
 
   function openHistoryDay(day: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    const filter: InvocationFilter = {
-      ...ws.invocationFilter,
-      start: day,
-      end: day,
-      status: "all",
-    };
-    ws.invocationFilter = filter;
     setPage("history");
-    setHistorySelection(ws, filterInvocations(invocationRows(state), filter)[0]?.record.id ?? null);
-    publish();
-    ensureSaved(true);
-    requestHistory();
+    setHistorySelection(ws, null);
+    setInvocationFilter({ ...ws.invocationFilter, start: day, end: day, status: "all" });
   }
 
   function setInvocationFilter(filter: InvocationFilter) {
     const ws = state.workspace;
     if (disposed || !ws) return;
     ws.invocationFilter = filter;
-    reconcileHistorySelection(false);
+    // Only an existing selection can survive a query change. Pick a new
+    // default from the response, never from the previous 100 matches.
+    const selected = invocationRows(state).find(
+      (row) => row.record.id === state.selectedInvocationId,
+    );
+    if (!selected || !matchesInvocationFilter(selected, filter)) setHistorySelection(ws, null);
+    ws.history = ws.history.filter((record) => record.id === state.selectedInvocationId);
+    if (filter.status === "running") reconcileHistorySelection(ws);
     publish();
-    ensureSaved();
     requestHistory();
   }
 
@@ -661,26 +658,28 @@ export function createSession(
       ws.historyError = null;
     }
     ws.diagnostics = result.diagnostics;
-    reconcileHistorySelection();
+    reconcileHistorySelection(ws);
     ensureSaved();
   }
 
   function loadRecentInvocations() {
     const ws = state.workspace;
     if (!ws) return;
+    const recent = reader(ws.recent.state.value);
+    ws.recent = recent;
     void read(
-      ws.recent,
+      recent,
       () =>
         transport.invoke<InvocationRecord[]>(COMMANDS.listRecentInvocations, {
           workspace: ws.path,
         }),
-      () => !disposed && state.workspace === ws,
+      () => !disposed && state.workspace === ws && ws.recent === recent,
     );
   }
 
   function requestHistory() {
     const ws = state.workspace;
-    if (disposed || !ws) return;
+    if (disposed || !ws || state.page !== "history") return;
     if (ws.historyRead === "idle") void readHistory(ws);
     else ws.historyRead = "queued";
   }
@@ -708,7 +707,7 @@ export function createSession(
   }
 
   function finishHistory(ws: Workspace) {
-    if (ws.historyRead === "queued") void readHistory(ws);
+    if (ws.historyRead === "queued" && state.page === "history") void readHistory(ws);
     else {
       ws.historyRead = "idle";
       publish();
@@ -789,6 +788,7 @@ export function createSession(
       invocationTab: "All",
       invocationFilter: DEFAULT_FILTER,
       history: [],
+      invocationRevision: 0,
       recent: reader(),
       historyError: null,
       historyRead: "idle",
@@ -835,6 +835,7 @@ export function createSession(
     if (disposed || !ws) return;
     const rows = invocationRows(state);
     const row = rows.find((entry) => entry.record.id === id);
+    const entering = state.page !== "history";
     const previousFilter = ws.invocationFilter;
     const recent = ws.recent.state.value?.find((record) => record.id === id);
     revealInvocation(ws, row ?? (recent && { record: recent }), launchedCommand);
@@ -848,6 +849,7 @@ export function createSession(
     ensureSaved(true);
     // Explicit lookup may pin a saved record beyond the current window.
     if (
+      entering ||
       previousFilter !== ws.invocationFilter ||
       (!launchedCommand && !row?.execution && !ws.history.some((record) => record.id === id))
     )
@@ -903,10 +905,11 @@ export function createSession(
     const changed = state.page !== page || state.startFeedback !== null;
     setPage(page);
     if (changed) {
-      // Claim History's first row before the frame so it never flashes empty.
-      reconcileHistorySelection();
       publish();
-      if (page === "history") ensureSaved();
+      if (page === "history") {
+        ensureSaved();
+        requestHistory();
+      }
     }
     if (page === "workspace") maybeLoadWorkspaceInfo();
     // Returning to Targets kicks any phase read deferred while away.
@@ -977,22 +980,23 @@ export function createSession(
     if (disposed) return;
     const before = state.core;
     if (before !== null && snapshot.revision <= before.revision) return;
-    const wsBefore = state.workspace;
     state.core = snapshot;
     if (before === null) state.error = null;
 
     const restore = restorableWorkspace(snapshot);
-    if (restore !== null) selectWorkspace(restore);
-    // A workspace selected above already reset its readers; only an unchanged
-    // selection needs its target context reconciled against the new snapshot.
-    if (state.workspace !== null && state.workspace === wsBefore) {
+    if (restore !== null) {
+      selectWorkspace(restore);
+    } else if (state.workspace) {
       updateTargetsForWorkspace(
         wsEntry(before, state.workspace.path),
         wsEntry(snapshot, state.workspace.path),
         !discoveryReady(before) && discoveryReady(snapshot),
       );
     }
-    reconcileHistorySelection();
+    const ws = state.workspace;
+    if (ws?.historyRead === "idle" || ws?.invocationFilter.status === "running") {
+      reconcileHistorySelection(ws);
+    }
     ensureSaved();
     publish();
   }
@@ -1090,12 +1094,14 @@ export function createSession(
         "invocations-changed",
         (publication) => {
           if (disposed) return;
+          if (state.workspace) state.workspace.invocationRevision++;
           const saved = state.saved;
           if (saved && publication?.id === state.selectedInvocationId) {
             saved.dirty = true;
             readSavedDetail();
           }
           requestHistory();
+          publish();
         },
       );
       if (disposed) {

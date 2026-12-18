@@ -32,8 +32,7 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
           value: DEFAULT_FILTER,
           onchange: () => {},
           workspace: "/workspace",
-          active: true,
-          invocations: [],
+          revision: 0,
         },
       }).body.replace(/<!--[\s\S]*?-->/g, "");
     }

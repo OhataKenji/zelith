@@ -13,12 +13,10 @@
     PLOT,
     segments,
   } from "./analytics";
-  import type { InvocationRecord } from "./types";
 
-  let { workspace, active, invocations, value, onchange, onselectday }: {
+  let { workspace, revision, value, onchange, onselectday }: {
     workspace: string;
-    active: boolean;
-    invocations: InvocationRecord[];
+    revision: number | null;
     value: InvocationFilter;
     onchange: (filter: InvocationFilter) => void;
     onselectday?: (day: string) => void;
@@ -31,9 +29,7 @@
   let chartWidth = $state(0);
   let breakdown = $state<"result" | "workspace">("result");
   $effect(() => {
-    if (!active) return;
-    void invocations;
-    void controller.load(analyticsQuery(value));
+    if (revision !== null) void controller.load(analyticsQuery(value));
   });
   const data = $derived(view.data);
   const max = $derived(Math.max(1, ...(data?.days.map((d) => d.count) ?? [])));
@@ -239,7 +235,7 @@
       Reset filters
     </button>
   </header>
-  <InvocationFilters bind:this={filters} {active} {value} {workspace} {onchange} workspaces={data?.workspaces ?? []} />
+  <InvocationFilters bind:this={filters} active={revision !== null} {value} {workspace} {onchange} workspaces={data?.workspaces ?? []} />
   {#if view.loading}<p role="status">Loading…</p>{/if}
   {#if view.error}<Notice tone="error">
       Unable to load analytics: {view.error}

@@ -7,7 +7,9 @@ keep their state in their views.
 
 - Rust owns processes by workspace and invocation ID.
 - History and Analytics share the session’s invocation filter. History alone applies
-  process status. History queries the newest 100 matches on each committed change.
+  process status. Each view refreshes when opened and on changes while visible.
+  History selects from the newest 100 matches after the query returns. Opening
+  a chart day selects the longest run in those results.
   The Filters button counts changes including status and counts
   the date range once. Selecting a specific status clears the recorded result
   and vice versa. Reset filters restores all defaults.
