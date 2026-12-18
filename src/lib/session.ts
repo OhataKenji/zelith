@@ -56,6 +56,62 @@ interface SavedReader extends Reader<InvocationDetail> {
   dirty: boolean;
 }
 
+const EXPLORER_CAPACITY = 101; // Current selection plus 100 history entries.
+type Destination = NonNullable<ExplorerSelection>;
+
+function createExplorerHistory() {
+  const entries: ExplorerSelection[] = Array.from({ length: EXPLORER_CAPACITY }, () => null);
+  // Logical positions in [start, end). Only array access wraps.
+  // With no selection, cursor is the gap before the next forward entry.
+  let start = 0;
+  let cursor = 0;
+  let end = 0;
+  let current: ExplorerSelection = null;
+
+  function next() {
+    return current ? cursor + 1 : cursor;
+  }
+
+  return {
+    get canGoBack() {
+      return cursor > start;
+    },
+    get canGoForward() {
+      return next() < end;
+    },
+    visit(selection: ExplorerSelection) {
+      if (sameSelection(current, selection)) return;
+      cursor = next();
+      current = selection;
+      if (selection) entries[cursor % EXPLORER_CAPACITY] = selection;
+      end = next();
+      start = Math.max(start, cursor - EXPLORER_CAPACITY + 1);
+    },
+    move(direction: "back" | "forward") {
+      const position = direction === "back" ? cursor - 1 : next();
+      if (position < start || position >= end) return null;
+      cursor = position;
+      current = entries[cursor % EXPLORER_CAPACITY];
+      return current;
+    },
+    retain(present: (item: Destination) => boolean) {
+      // Compact in logical order so writes never overtake unread entries.
+      let write = start;
+      let keptBefore = 0;
+      for (let read = start; read < end; read++) {
+        const item = entries[read % EXPLORER_CAPACITY];
+        if (!item || !present(item)) continue;
+        if (read < cursor) keptBefore++;
+        entries[write++ % EXPLORER_CAPACITY] = item;
+      }
+      cursor = start + keptBefore;
+      end = write;
+      if (current && !present(current)) current = null;
+      return current;
+    },
+  };
+}
+
 interface TargetSelection {
   selection: ExplorerSelection;
   /** Static detail: fetched once per selection, independent of tab/flags. */
@@ -72,6 +128,7 @@ interface Workspace {
   snapshotError: string | null;
   refresh: object | null;
   target: TargetSelection;
+  explorer: ReturnType<typeof createExplorerHistory>;
   targetBusy: boolean;
   /** Inspector tab for the selected target; workspace-scoped so it survives
    * refresh and reselection but resets on an actual workspace switch. */
@@ -312,6 +369,8 @@ function sessionView(state: SessionState) {
     snapshotLoading: ws !== null && ws.refresh !== null,
     snapshotError: ws?.snapshotError ?? null,
     selection: target?.selection ?? null,
+    canGoBack: ws?.explorer.canGoBack ?? false,
+    canGoForward: ws?.explorer.canGoForward ?? false,
     targetDetail: target?.detail.state.value ?? null,
     targetDetailError: readError(target?.detail.state),
     targetTab: ws?.targetTab ?? "definition",
@@ -370,6 +429,7 @@ export interface Session {
   loadDetail: () => void;
   loadInvocations: () => void;
   select: (selection: ExplorerSelection) => void;
+  navigateExplorer: (direction: "back" | "forward") => void;
   setTargetTab: (tab: TargetTab) => void;
   applyTargetFlags: (flags: string) => void;
 }
@@ -525,19 +585,17 @@ export function createSession(
   }
 
   function acceptSnapshot(ws: Workspace, snapshot: TargetIndex | null) {
-    const selection = ws.target.selection;
-    let present = false;
-    if (snapshot && selection?.kind === "target") {
-      present = canInspect(snapshot, selection.label);
-    } else if (snapshot && selection?.kind === "package") {
-      // The tree also contains directories whose only rules are in subpackages.
-      present = snapshot.targets.some(
-        ({ pkg }) => pkg === selection.path || pkg.startsWith(`${selection.path}/`),
+    function present(item: Destination) {
+      if (!snapshot) return false;
+      if (item.kind === "target") return canInspect(snapshot, item.label);
+      // A directory may contain only subpackages.
+      return snapshot.targets.some(
+        ({ pkg }) => pkg === item.path || pkg.startsWith(`${item.path}/`),
       );
     }
     ws.snapshot = snapshot;
     ws.snapshotError = null;
-    ws.target = targetSelection(present ? selection : null);
+    ws.target = targetSelection(ws.explorer.retain(present));
   }
 
   function discoveryReady(core: AppState | null): boolean {
@@ -760,6 +818,7 @@ export function createSession(
       snapshotError: null,
       refresh: null,
       target: targetSelection(),
+      explorer: createExplorerHistory(),
       targetBusy: false,
       targetTab: "definition",
       targetFlags: "",
@@ -913,8 +972,20 @@ export function createSession(
     reloadTargetPhase(ws);
   }
 
+  function navigateExplorer(direction: "back" | "forward") {
+    const ws = state.workspace;
+    if (disposed || !ws) return;
+    const destination = ws.explorer.move(direction);
+    if (destination) showSelection(destination);
+  }
+
   function select(selection: ExplorerSelection) {
     if (disposed) return;
+    state.workspace?.explorer.visit(selection);
+    showSelection(selection);
+  }
+
+  function showSelection(selection: ExplorerSelection) {
     setPage("targets");
     const ws = state.workspace;
     if (!ws) {
@@ -1161,6 +1232,7 @@ export function createSession(
     loadDetail: readSavedDetail,
     loadInvocations: requestHistory,
     select,
+    navigateExplorer,
     setTargetTab,
     applyTargetFlags,
   };

@@ -3,6 +3,8 @@
   import { tick, untrack } from "svelte";
   import {
     ArrowClockwise,
+    ArrowLeft,
+    ArrowRight,
     ChartBar,
     ClockCounterClockwise,
     Folders,
@@ -340,6 +342,30 @@
         <span class="truncate grow">Search targets, invocations, commands…</span>
         <kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
       </button>
+      {#if view.page === "targets" && surface?.kind !== "workspace"}
+        <div class="row explorer-navigation">
+          <button
+            type="button"
+            class="button button-ghost icon-button"
+            aria-label="Go back"
+            title="Go back"
+            disabled={!view.canGoBack}
+            onclick={() => session.navigateExplorer("back")}
+          >
+            <ArrowLeft size={17} />
+          </button>
+          <button
+            type="button"
+            class="button button-ghost icon-button"
+            aria-label="Go forward"
+            title="Go forward"
+            disabled={!view.canGoForward}
+            onclick={() => session.navigateExplorer("forward")}
+          >
+            <ArrowRight size={17} />
+          </button>
+        </div>
+      {/if}
     {/if}
   </header>
 

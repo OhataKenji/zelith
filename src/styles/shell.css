@@ -33,6 +33,11 @@
   display: flex;
 }
 
+.explorer-navigation {
+  justify-self: end;
+  margin-right: 12px;
+}
+
 .toolbar-search {
   width: clamp(270px, 32vw, 390px);
   height: 30px;
