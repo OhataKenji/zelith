@@ -90,7 +90,7 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
     let file = zelith_lib::open_invocation_artifact(&data, &temp.0, &id, "bep.binpb.zst").unwrap();
     assert!(file.metadata().unwrap().len() > 0);
     assert_eq!(
-        zelith_lib::list_invocation_records(&data, &temp.0)
+        zelith_lib::list_invocation_records(&data, &temp.0, &[])
             .unwrap()
             .len(),
         1

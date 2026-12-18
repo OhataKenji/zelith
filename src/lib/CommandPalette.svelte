@@ -17,7 +17,6 @@
     invocations,
     workspace,
     searchInvocationIds,
-    recentError,
     canRun,
     canRefresh,
     isMac,
@@ -29,7 +28,6 @@
     workspace: string;
     searchInvocationIds: Session["searchInvocationIds"];
     invocations: PaletteInput["invocations"];
-    recentError?: string | null;
     canRun: boolean;
     canRefresh: boolean;
     isMac: boolean;
@@ -182,9 +180,6 @@
     oninput={() => (activeIndex = 0)}
     onkeydown={onKeydown}
   />
-  {#if recentError}
-    <p class="field-error" role="alert">Could not load recent invocations: {recentError}</p>
-  {/if}
   <div class="palette-results" id={listId} role="listbox" aria-label="Palette results">
     {#each groups as group (group.group)}
       <div class="palette-group" role="group" aria-labelledby="{listId}-label-{group.group}">

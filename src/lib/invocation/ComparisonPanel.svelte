@@ -2,7 +2,11 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onDestroy } from "svelte";
   import { COMMANDS } from "../commands";
-  import { comparisonRows, type ComparisonInvocation } from "../invocation-diff";
+  import {
+    comparisonRows,
+    previousSuccessfulInvocation,
+    type ComparisonInvocation,
+  } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
   import { createIndex, labelTarget } from "../search";
   import type { InvocationDetail, InvocationRecord } from "../types";
@@ -15,27 +19,31 @@
     leftError,
     workspace,
     runningIds,
-    recent = [],
-    recentError,
+    history = [],
     rememberedId = null,
     onremember,
+    load,
   }: {
     left: InvocationDetail | null;
     leftLoading: boolean;
     leftError: string | null;
     workspace: string;
     runningIds: readonly string[];
-    recent?: readonly InvocationRecord[];
-    recentError?: string | null;
+    history?: readonly InvocationRecord[];
     rememberedId?: string | null;
     onremember?: (workspace: string, invocationId: string, targetId: string) => void;
+    load?: (id: string) => Promise<InvocationDetail>;
   } = $props();
+  const fetchDetail = $derived(
+    load ?? ((id: string) => invoke<InvocationDetail>(COMMANDS.getInvocation, { workspace, id })),
+  );
+
   let input = $state("");
   type Comparison =
     | { kind: "idle" }
     | { kind: "loading" }
     | { kind: "failed"; error: string }
-    | { kind: "ready"; right: ComparisonInvocation | null }
+    | { kind: "ready"; right: ComparisonInvocation }
     | { kind: "disposed" };
   let comparison = $state.raw<Comparison>({ kind: "idle" });
   onDestroy(() => {
@@ -49,10 +57,13 @@
   const right = $derived(comparison.kind === "ready" ? comparison.right : null);
   const rightReady = $derived(right !== null && !runningIds.includes(right.record.id));
   const rightActive = $derived(right !== null && runningIds.includes(right.record.id));
-  const recentCandidates = $derived.by(() => {
+  const previousSuccess = $derived(
+    left ? previousSuccessfulInvocation(left.record, history, runningIds) : null,
+  );
+  const historyCandidates = $derived.by(() => {
     const running = new Set(runningIds);
     const byLabel = new Map<string, string>();
-    const targets = recent
+    const targets = history
       .filter((rec) => rec.id !== left?.record.id && !running.has(rec.id))
       .map((rec) => {
         const label = `${rec.cmd ?? "?"} ${rec.pattern ?? rec.id} (${rec.id.slice(0, 8)})`;
@@ -69,18 +80,16 @@
   });
   const rows = $derived(comparisonRows(leftReady ? left : null, rightReady ? right : null));
 
-  function fetchComparison(ownerId: string, id: string | null) {
-    if (id === null) {
-      return invoke<InvocationDetail | null>(COMMANDS.getPreviousSuccess, { workspace, id: ownerId });
+  async function loadComparison(rawId: string, remember: boolean) {
+    const id = rawId.trim();
+    if (!id || !leftReady || !left || comparison.kind === "loading" || comparison.kind === "disposed") {
+      return;
     }
     if (runningIds.includes(id)) {
-      throw new Error("Comparison is available after the invocation finishes.");
-    }
-    return invoke<InvocationDetail>(COMMANDS.getInvocation, { workspace, id });
-  }
-
-  async function loadComparison(id: string | null) {
-    if (id === "" || !leftReady || !left || comparison.kind === "loading" || comparison.kind === "disposed") {
+      comparison = {
+        kind: "failed",
+        error: "Comparison is available after the invocation finishes.",
+      };
       return;
     }
     const ownerWorkspace = workspace;
@@ -88,35 +97,32 @@
     const request = { kind: "loading" } as const;
     comparison = request;
     try {
-      const detail = await fetchComparison(ownerId, id);
-      if (comparison !== request) return;
-      comparison = {
-        kind: "ready",
-        right: detail && { record: detail.record, bep: detail.bep },
-      };
-      if (!detail) return;
-      input = detail.record.id;
-      if (id) onremember?.(ownerWorkspace, ownerId, detail.record.id);
+      const detail = await fetchDetail(id);
+      if (comparison === request) {
+        comparison = { kind: "ready", right: { record: detail.record, bep: detail.bep } };
+        if (remember) onremember?.(ownerWorkspace, ownerId, detail.record.id);
+      }
     } catch (cause) {
       if (comparison === request) comparison = { kind: "failed", error: String(cause) };
     }
   }
 
   function handleInput(value: string) {
-    const pickedId = recentCandidates.byLabel.get(value);
+    const pickedId = historyCandidates.byLabel.get(value);
     input = pickedId ?? value;
-    if (pickedId) void loadComparison(pickedId);
+    if (pickedId) void loadComparison(pickedId, true);
   }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    void loadComparison(input.trim());
+    void loadComparison(input, true);
   }
 
   $effect(() => {
-    if (!leftReady || comparison.kind !== "idle") return;
-    input = rememberedId ?? "";
-    void loadComparison(rememberedId);
+    const target = rememberedId ?? previousSuccess?.id ?? null;
+    if (!leftReady || !target || comparison.kind !== "idle") return;
+    input = target;
+    void loadComparison(target, rememberedId !== null);
   });
 </script>
 
@@ -145,7 +151,7 @@
           <SearchInput
             id="compare-invocation-id"
             class="input mono text-sm"
-            index={recentCandidates.index}
+            index={historyCandidates.index}
             value={input}
             oninput={handleInput}
             onfocus={(e: FocusEvent & { currentTarget: HTMLInputElement }) =>
@@ -154,13 +160,8 @@
             placeholder="Search recent builds or paste invocation ID…"
           />
         </form>
-        {#if recentError}
-          <Notice tone="error">Could not load recent invocations: {recentError}</Notice>
-        {/if}
         {#if comparison.kind === "loading"}
           <p class="label flush" role="status">Loading…</p>
-        {:else if comparison.kind === "ready" && !right}
-          <p class="label flush">No earlier success for this command and target in this worktree.</p>
         {:else if comparison.kind === "failed" && comparison.error}
           <Notice tone="error">{comparison.error}</Notice>
         {/if}

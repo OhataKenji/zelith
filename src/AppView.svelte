@@ -113,22 +113,7 @@
   } satisfies Record<Page, typeof Folders>;
 
   const filteredInvocations = $derived(filterInvocations(view.invocationRows, invocationFilter));
-  const analyticsRevision = $derived(view.page === "analytics" ? view.invocationRevision : null);
-  const recentRevision = $derived(
-    surface?.kind === "palette" || (view.page === "history" && view.invocationTab === "Compare")
-      ? view.invocationRevision
-      : null,
-  );
-  $effect(() => {
-    if (recentRevision !== null) session.loadRecentInvocations();
-  });
-
-  const paletteRows = $derived.by(() => {
-    const live = view.invocationRows.filter((row) => row.execution);
-    const ids = new Set(live.map((row) => row.record.id));
-    return [...live, ...view.recentInvocations.filter((record) => !ids.has(record.id)).map((record) => ({ record }))];
-  });
-  const historyEmpty = $derived(view.historyLoading ? "Loading history…" : historyEmptyMessage(invocationFilter));
+  const historyEmpty = $derived(historyEmptyMessage(invocationFilter));
   // A selected id may still be waiting for its pinned record. Keep its lookup
   // state visible unless the day filter already has an empty result.
   const showHistorySelection = $derived(
@@ -611,7 +596,8 @@
           {#key st.workspace}
             <AnalyticsView
               workspace={st.workspace}
-              revision={analyticsRevision}
+              active={view.page === "analytics"}
+              invocations={view.invocations}
               value={invocationFilter}
               onchange={session.setInvocationFilter}
               onselectday={session.openHistoryDay}
@@ -649,8 +635,7 @@
       {targetIndex}
       workspace={st.workspace}
       searchInvocationIds={session.searchInvocationIds}
-      invocations={paletteRows}
-      recentError={view.recentError}
+      invocations={view.paletteRows}
       canRun={canSend(view, selectedTarget ?? "//...")}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
       {isMac}

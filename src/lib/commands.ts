@@ -16,8 +16,6 @@ export const COMMANDS = {
   refresh: "refresh",
   searchInvocationIds: "search_invocation_ids",
   listInvocations: "list_invocations",
-  listRecentInvocations: "list_recent_invocations",
-  getPreviousSuccess: "get_previous_success",
   getInvocation: "get_invocation",
   prepareInvocationTiming: "prepare_invocation_timing",
   getTestLog: "get_test_log",

@@ -131,8 +131,7 @@
             leftError={view.detailError}
             workspace={view.state?.workspace ?? ""}
             runningIds={view.core?.invocations.map((entry) => entry.id) ?? []}
-            recent={view.recentInvocations}
-            recentError={view.recentError}
+            history={view.invocations}
             rememberedId={view.compareTargetId}
             onremember={oncompare}
           />

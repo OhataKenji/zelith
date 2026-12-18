@@ -225,6 +225,7 @@ export interface ProcessDiagnostic {
  * diagnostics for terminal completions without a readable record. */
 export type InvocationHistory = {
   saved: { Ok: InvocationRecord[] } | { Err: string };
+  additional: InvocationRecord[];
   diagnostics: ProcessDiagnostic[];
 };
 

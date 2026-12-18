@@ -1019,9 +1019,7 @@ mod tests {
         check_gui_query(&fixture, "cquery").await;
         check_gui_query(&fixture, "aquery").await;
         assert_eq!(
-            store::list_recent(&fixture.data, &fixture.ws)
-                .unwrap()
-                .len(),
+            store::list(&fixture.data, &fixture.ws, &[]).unwrap().len(),
             6
         );
     }

@@ -485,27 +485,11 @@ export function installPreview(): void {
           matchesInvocationFilter({ record, execution: ownedFor(record.id) }, filter, range),
         )
         .slice(0, 100);
-      const saved = scoped.filter(
-        (inv) => matches.includes(inv) || inv.id === payload?.selectedId || ownedFor(inv.id),
+      const recent = scoped.filter(
+        (inv, index) => index < 100 || inv.id === payload?.selectedId || ownedFor(inv.id),
       );
-      return { saved: { Ok: structuredClone(saved) }, diagnostics: [] };
-    },
-    list_recent_invocations: (payload) =>
-      structuredClone(records.filter((inv) => inv.workspace === payload?.workspace).slice(0, 100)),
-    get_previous_success: (payload) => {
-      const workspace = wsEntry(payload?.workspace).workspace;
-      const { record } = getInvocation(workspace, payload?.id);
-      const previous = records.find(
-        (inv) =>
-          inv.workspace === workspace &&
-          inv.cmd === record.cmd &&
-          record.pattern &&
-          inv.pattern === record.pattern &&
-          inv.exitCode === 0 &&
-          inv.startedAt < record.startedAt &&
-          !ownedFor(inv.id),
-      );
-      return previous ? getInvocation(workspace, previous.id) : null;
+      const additional = matches.filter((inv) => !recent.includes(inv));
+      return structuredClone({ saved: { Ok: recent }, additional, diagnostics: [] });
     },
     read_console: (payload) =>
       readConsole(
