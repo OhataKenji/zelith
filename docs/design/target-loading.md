@@ -6,7 +6,7 @@ _Last update: 2026/12/17_
 
 Zelith は workspace を開いたとき、Scope 内の rule を `bazel query --output=label_kind` で取得する。
 この結果にはツリーと検索に必要な label と rule class が入る。
-取得した一覧は GUI が表示中の workspace の分だけ保持し、refresh が成功したときに一括で置き換える。workspace を切り替えると破棄し、戻ったときは再取得する。
+表示中と直前の workspace の一覧を保持する。直前の workspace に戻ると、前回の一覧、選択、移動履歴、タブ、適用済みフラグを復元し、一覧を再取得する。Scope が変わった場合は復元しない。取得後は一覧に合わせて選択と履歴を更新し、詳細を読み直す。
 
 利用者が target を選ぶと、Zelith はその rule と直接依存する source file だけを proto 形式で取得する。
 Definition と Configured では、外部リポジトリの依存先（`@repo//pkg:name`、`@@repo//pkg:name`）もクリックして詳細を取得できる。外部の rule はツリーや検索の一覧には追加しない。

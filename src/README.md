@@ -33,7 +33,9 @@ keep their state in their views.
   unlisted targets. The session owns target reads and the views own tree
   expansion. Explorer history derives the selection from a cursor in a
   fixed ring buffer. Back and Forward share up to 100 other selections.
-  Switching workspaces clears the buffer.
+  The session keeps the previous workspace’s tree, buffer, inspector tab and
+  flags until another switch or a scope change. Returning shows the tree while
+  a new query runs. Detail readers and Actions graphs start fresh.
   Folders with no direct targets link
   to child folders and show their subtree counts.
   Run, Query, and the command palette share the target search index derived

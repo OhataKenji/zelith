@@ -74,8 +74,6 @@ interface Workspace {
   target: TargetReaders;
   explorer: ExplorerHistory;
   targetBusy: boolean;
-  /** Inspector tab for the selected target; workspace-scoped so it survives
-   * refresh and reselection but resets on an actual workspace switch. */
   targetTab: TargetTab;
   /** Applied build flags for the configured/actions reads; "" is default. */
   targetFlags: string;
@@ -576,7 +574,7 @@ export function createSession(
     const ws = state.workspace;
     if (!ws) return;
     if (before !== null && after !== null && sameScope(before, after)) {
-      if (discoveryBecameReady && ws.snapshot === null && ws.refresh === null) refreshSnapshot();
+      if (discoveryBecameReady && ws.refresh === null) refreshSnapshot();
       return;
     }
     // A different workspace entry or scope discards the target context; the
@@ -739,9 +737,31 @@ export function createSession(
     );
   }
 
+  // Retain one return point. Detail readers and native Actions IDs belong to
+  // the old visit and cannot be reused.
+  let previous: {
+    entry: WorkspaceState;
+    targets: Pick<Workspace, "snapshot" | "explorer" | "targetTab" | "targetFlags">;
+  } | null = null;
+
+  function invalidatePrevious(snapshot: AppState) {
+    if (previous) {
+      const entry = wsEntry(snapshot, previous.entry.workspace);
+      if (!entry || !sameScope(previous.entry, entry)) previous = null;
+    }
+  }
+
   function selectWorkspace(path: string) {
     if (disposed || state.workspace?.path === path) return;
-    state.workspace?.modules.dispose();
+    const restored = previous?.entry.workspace === path ? previous.targets : null;
+    const old = state.workspace;
+    const entry = wsEntry(state.core, old?.path ?? null);
+    previous = null;
+    if (old?.snapshot && entry) {
+      const { snapshot, explorer, targetTab, targetFlags } = old;
+      previous = { entry, targets: { snapshot, explorer, targetTab, targetFlags } };
+    }
+    old?.modules.dispose();
     state.workspace = {
       path,
       info: reader(),
@@ -760,6 +780,7 @@ export function createSession(
       historyError: null,
       historyRead: "idle",
       diagnostics: [],
+      ...restored,
     };
     state.selectedInvocationId = null;
     state.startFeedback = null;
@@ -941,6 +962,7 @@ export function createSession(
     if (before !== null && snapshot.revision <= before.revision) return;
     const wsBefore = state.workspace;
     state.core = snapshot;
+    invalidatePrevious(snapshot);
     if (before === null) state.error = null;
 
     const restore = restorableWorkspace(snapshot);
@@ -1137,6 +1159,7 @@ export function createSession(
   function dispose() {
     if (disposed) return;
     disposed = true;
+    previous = null;
     if (graphId !== undefined) release(graphId);
     state.workspace?.modules.dispose();
     initialization.unlistens.splice(0).forEach((remove) => remove());

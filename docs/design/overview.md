@@ -74,7 +74,7 @@ Bazel の起動には PATH 上の `bazelisk` を優先し、なければ `bazel`
 対応の目安は Bazel 8.7 以上です。
 Bazel 自身の既定の output base ロック待機（`--block_for_lock`）で同じ output base のコマンドを直列化します。
 Zelith は workspace の切り替えでプロセスを変更せず、アプリ独自の待ち行列や自動再実行を持ちません。
-snapshot は表示中の workspace についてメモリに持ち、対象一覧は workspace を開いたときと手動操作で取得します。
+snapshot は表示中と直前の workspace についてメモリに持ち、対象一覧は workspace を開いたときと手動操作で取得します。
 
 Modules は画面を開いただけでは Bazel を起動しません。
 利用者が読み込みを選ぶとコアが `bazel mod graph` で依存関係を取得し、結果はその画面だけが保持します。

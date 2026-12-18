@@ -35,7 +35,9 @@ path and queues a full snapshot. Switching can happen before delivery.
 The expected scope comes from the edit history for each path, so receiving
 the right revision with the wrong rows fails the check.
 
-The session clears targets when the active path or its scope changes.
+A scope change clears that workspace’s tree. On a switch the session retires
+all pending target reads and keeps the previous workspace’s tree and navigation
+state for one return. Session tests cover restoration and eviction.
 [TargetSnapshot](TargetSnapshot.tla) checks that retired reads stay silent,
 including A → B → A. Scope delivery models only the current read. Progress
 assumes a live session, available discovery, eventual delivery and successful
