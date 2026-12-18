@@ -23,7 +23,7 @@
     error: string | null;
     besEndpoint: string | null;
     onretry: () => void;
-    onsavescope: (scope: TargetScope) => Promise<boolean>;
+    onsavescope: (scope: TargetScope) => Promise<void>;
   } = $props();
 
   const name = $derived(workspace.split(/[\\/]/).filter(Boolean).at(-1) ?? workspace);

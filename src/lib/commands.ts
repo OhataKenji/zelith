@@ -12,6 +12,8 @@ export const COMMANDS = {
   releaseActions: "release_actions",
   readTarget: "read_target",
   openWorkspace: "open_workspace",
+  selectWorkspace: "select_workspace",
+  setWorkspaceScope: "set_workspace_scope",
   listWorkspaces: "list_workspaces",
   refresh: "refresh",
   listInvocations: "list_invocations",

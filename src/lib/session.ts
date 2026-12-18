@@ -351,6 +351,8 @@ export interface Session {
   start: (cmd: BazelCommand, pattern: string, argumentsText?: string) => void;
   stop: (id: string) => void;
   openWorkspace: (path: string, scope: TargetScope) => Promise<boolean>;
+  switchWorkspace: (workspace: string) => Promise<boolean>;
+  setWorkspaceScope: (workspace: string, scope: TargetScope) => Promise<void>;
   loadWorkspaceInfo: () => void;
   refresh: () => void;
   loadModules: () => Promise<void> | undefined;
@@ -1004,12 +1006,8 @@ export function createSession(
     }
   }
 
-  /**
-   * Opens a workspace. Resolves true when this request selected the canonical
-   * workspace, false when a newer request or disposal superseded it, and
-   * rejects only when the current request itself failed.
-   */
-  async function openWorkspace(path: string, scope: TargetScope): Promise<boolean> {
+  /** Only the latest explicit open or switch may change the active workspace. */
+  async function chooseWorkspace(resolvePath: () => Promise<string>): Promise<boolean> {
     if (disposed) return false;
     const request = {};
     workspaceRequest = request;
@@ -1019,22 +1017,43 @@ export function createSession(
       publish();
     }
     try {
-      const result = await transport.invoke<OpenWorkspaceResult>(COMMANDS.openWorkspace, {
-        path,
-        scope,
-      });
-      if (disposed) return false;
-      // The embedded aggregate is revision-guarded, so even a stale reply may
-      // apply; only the latest request owns the selection.
-      applyState(result.state);
-      if (workspaceRequest !== request) return false;
-      selectWorkspace(result.workspace);
+      const path = await resolvePath();
+      if (disposed || workspaceRequest !== request) return false;
+      selectWorkspace(path);
       publish();
       return true;
     } catch (error) {
       if (disposed || workspaceRequest !== request) return false;
       throw error;
     }
+  }
+
+  function openWorkspace(path: string, scope: TargetScope): Promise<boolean> {
+    return chooseWorkspace(async () => {
+      const result = await transport.invoke<OpenWorkspaceResult>(COMMANDS.openWorkspace, {
+        path,
+        scope,
+      });
+      // Registration is revision-guarded even if this pick was superseded.
+      applyState(result.state);
+      return result.workspace;
+    });
+  }
+
+  function switchWorkspace(workspace: string): Promise<boolean> {
+    return chooseWorkspace(async () => {
+      await transport.invoke<void>(COMMANDS.selectWorkspace, { workspace });
+      return workspace;
+    });
+  }
+
+  async function setWorkspaceScope(workspace: string, scope: TargetScope): Promise<void> {
+    if (disposed) return;
+    const snapshot = await transport.invoke<AppState>(COMMANDS.setWorkspaceScope, {
+      workspace,
+      scope,
+    });
+    applyState(snapshot);
   }
 
   function failInitialization(error: unknown) {
@@ -1130,6 +1149,8 @@ export function createSession(
       void start(cmd, pattern, argumentsText),
     stop: (id: string): void => void stop(id),
     openWorkspace,
+    switchWorkspace,
+    setWorkspaceScope,
     loadWorkspaceInfo,
     refresh: refreshSnapshot,
     loadModules: (): Promise<void> | undefined => state.workspace?.modules.load(),

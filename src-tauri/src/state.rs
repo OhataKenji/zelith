@@ -7,6 +7,7 @@
 //! overwrites an earlier one. External BES invocations are only observed and
 //! are never inserted here.
 
+use crate::{scope::Scope, workspace};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -15,9 +16,9 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
-/// Serializable copy of everything the UI needs, pushed as the `app-state`
-/// event on every change. `revision` grows on every snapshot so out-of-order
-/// pushes cannot overwrite newer state.
+/// Serializable application snapshot, sent in command replies or `app-state`
+/// events. `revision` grows on every snapshot so out-of-order delivery
+/// cannot overwrite newer state.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppStateDto {
@@ -38,7 +39,7 @@ pub struct AppStateDto {
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceDto {
     pub workspace: String,
-    pub scope: crate::scope::Scope,
+    pub scope: Scope,
     /// Equal only for matching origins within this snapshot. The URL itself
     /// can contain credentials and is not needed by the webview.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -47,7 +48,7 @@ pub struct WorkspaceDto {
 
 #[derive(Default)]
 pub struct RegisteredWorkspace {
-    pub scope: crate::scope::Scope,
+    pub scope: Scope,
     pub repo_url: Option<String>,
 }
 
@@ -252,6 +253,28 @@ impl CoreState {
             .get_key_value(Path::new(ws))
             .map(|(path, _)| path.clone())
             .ok_or_else(|| "workspace is not open".to_string())
+    }
+
+    pub fn select_workspace(&mut self, ws: &str) -> Result<workspace::SavedWorkspace, String> {
+        let path = self.workspace_path(ws)?;
+        let scope = self.workspaces[&path].scope.clone();
+        self.last_workspace = Some(path.clone());
+        Ok(workspace::SavedWorkspace { path, scope })
+    }
+
+    pub fn set_workspace_scope(
+        &mut self,
+        ws: &str,
+        scope: Scope,
+    ) -> Result<Option<workspace::SavedWorkspace>, String> {
+        let scope = scope.validated()?;
+        let path = self.workspace_path(ws)?;
+        self.workspaces
+            .get_mut(&path)
+            .expect("registered workspace")
+            .scope = scope.clone();
+        Ok((self.last_workspace.as_ref() == Some(&path))
+            .then_some(workspace::SavedWorkspace { path, scope }))
     }
 
     /// This workspace's retained diagnostics, newest first. A just-retained
@@ -507,5 +530,75 @@ mod tests {
                 .is_err()
         );
         std::fs::remove_dir(&temp).unwrap();
+    }
+
+    #[test]
+    fn selecting_changes_the_preference_without_reregistering() {
+        let core = Core::new();
+        let mut st = core.state.lock().unwrap();
+        let root = PathBuf::from("/a");
+        let scope = Scope {
+            include: vec!["//app/...".into()],
+        };
+        st.workspaces.insert(
+            root.clone(),
+            RegisteredWorkspace {
+                scope: scope.clone(),
+                repo_url: Some("origin".into()),
+            },
+        );
+        let preference = st.select_workspace("/a").unwrap();
+        assert_eq!(preference.path, root);
+        assert_eq!(preference.scope, scope);
+        assert_eq!(st.last_workspace.as_ref(), Some(&root));
+        assert_eq!(st.workspaces[&root].repo_url.as_deref(), Some("origin"));
+        assert!(st.select_workspace("/unregistered").is_err());
+        assert_eq!(st.last_workspace, Some(root));
+    }
+
+    #[test]
+    fn scope_update_of_an_inactive_workspace_only_mutates_its_scope() {
+        let core = Core::new();
+        let mut st = core.state.lock().unwrap();
+        let a = PathBuf::from("/a");
+        let b = PathBuf::from("/b");
+        st.workspaces.insert(
+            a.clone(),
+            RegisteredWorkspace {
+                scope: Scope::default(),
+                repo_url: Some("origin".into()),
+            },
+        );
+        st.workspaces.insert(b.clone(), Default::default());
+        st.last_workspace = Some(b.clone());
+
+        let scope = Scope {
+            include: vec!["  //app/...  ".into()],
+        };
+        assert!(st.set_workspace_scope("/a", scope).unwrap().is_none());
+        assert_eq!(st.workspaces[&a].scope.include, ["//app/..."]);
+        assert_eq!(st.workspaces[&a].repo_url.as_deref(), Some("origin"));
+        assert_eq!(st.last_workspace.as_ref(), Some(&b));
+        assert_eq!(st.workspaces[&b].scope, Scope::default());
+    }
+
+    #[test]
+    fn scope_update_of_the_preferred_workspace_returns_the_normalized_preference() {
+        let core = Core::new();
+        let mut st = core.state.lock().unwrap();
+        let path = PathBuf::from("/a");
+        st.workspaces.insert(path.clone(), Default::default());
+        st.last_workspace = Some(path.clone());
+        let scope = Scope {
+            include: vec!["  //app/...  ".into()],
+        };
+        let preference = st.set_workspace_scope("/a", scope).unwrap().unwrap();
+        assert_eq!(preference.path, path);
+        assert_eq!(preference.scope.include, ["//app/..."]);
+        assert!(
+            st.set_workspace_scope("/a", Scope { include: vec![] })
+                .is_err()
+        );
+        assert_eq!(st.workspaces[&path].scope, preference.scope);
     }
 }
