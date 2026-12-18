@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pages } from "../src/lib/pages.ts";
 import { createIndex } from "../src/lib/search.ts";
-import { paletteItems, type PaletteInput } from "../src/lib/palette.ts";
+import { invocationIdQuery, paletteItems, type PaletteInput } from "../src/lib/palette.ts";
 import type { InvocationRecord, OwnedInvocation, Target } from "../src/lib/types.ts";
 
 function target(label: string, ruleClass = "cc_library"): Target {
@@ -164,24 +164,32 @@ test("invocation ids, patterns and commands match as substrings", () => {
   assert.ok(byId.some((item) => item.id === "invocation:run-c"));
 });
 
-test("an unknown UUID appends one lowercase-normalized lookup item", () => {
-  const unknown = "A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11";
-  const items = paletteItems(input({ query: unknown }));
-  const lookup = items.filter((item) => item.detail === "Look up invocation ID");
-  assert.equal(lookup.length, 1);
-  assert.equal(lookup[0]?.label, unknown.toLowerCase());
-  assert.deepEqual(lookup[0]?.action, {
-    kind: "invocation",
-    id: unknown.toLowerCase(),
-  });
-  assert.equal(items.at(-1), lookup[0]);
+test("full IDs and fragments use the same saved search", () => {
+  for (const query of [KNOWN_UUID, "E89B", "7-e89b"]) {
+    assert.equal(invocationIdQuery(` ${query} `), query);
+    const items = paletteItems(input({ query, invocations: [], idMatches: [record(KNOWN_UUID)] }));
+    assert.deepEqual(
+      items.map((item) => item.action),
+      [{ kind: "invocation", id: KNOWN_UUID }],
+    );
+  }
+  for (const query of ["abc", "build", "//app:server", "a".repeat(37)]) {
+    assert.equal(invocationIdQuery(query), null);
+  }
+  assert.deepEqual(paletteItems(input({ query: KNOWN_UUID, invocations: [] })), []);
 });
 
-test("a UUID already in history does not duplicate the lookup item", () => {
-  const items = paletteItems(input({ query: KNOWN_UUID.toUpperCase() }));
-  assert.equal(items.filter((item) => item.detail === "Look up invocation ID").length, 0);
-  const found = items.filter((item) => item.id === `invocation:${KNOWN_UUID}`);
-  assert.equal(found.length, 1);
+test("a saved match keeps the local row when the ID is already loaded", () => {
+  const items = paletteItems(
+    input({
+      query: KNOWN_UUID.toUpperCase(),
+      idMatches: [record(KNOWN_UUID, { pattern: "//stale" })],
+    }),
+  );
+  assert.deepEqual(
+    items.map((item) => item.label),
+    ["build //app:server"],
+  );
 });
 
 test("an exact UUID id is promoted ahead of rows that only contain it", () => {
@@ -195,17 +203,6 @@ test("an exact UUID id is promoted ahead of rows that only contain it", () => {
   assert.equal(invocations.length, 8);
   assert.deepEqual(invocations[0]?.action, { kind: "invocation", id: KNOWN_UUID });
   assert.equal(invocations[1]?.action.kind === "invocation" && invocations[1].action.id, "fill-0");
-  assert.equal(
-    items.some((item) => item.detail === "Look up invocation ID"),
-    false,
-  );
-});
-
-test("ordinary words never produce a lookup item", () => {
-  for (const query of ["build", "parser", "//app:server", "123e4567"]) {
-    const items = paletteItems(input({ query }));
-    assert.equal(items.filter((item) => item.detail === "Look up invocation ID").length, 0, query);
-  }
 });
 
 test("queries are truncated to 512 characters before matching", () => {

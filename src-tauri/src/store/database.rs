@@ -244,6 +244,24 @@ pub fn read_record(
         row_record,
     )?)
 }
+/// Search saved IDs across the same repository scope as the recent list.
+pub fn search_ids(
+    data: &Path,
+    ws: &Path,
+    query: &str,
+) -> Result<Vec<InvocationRecord>, StoreError> {
+    let ws = workspace_path(ws)?;
+    let store = Store::open(data)?;
+    Ok(store
+        .conn
+        .prepare(&format!(
+            "SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND instr(r.id,lower(?2)) > 0
+             ORDER BY r.started_at_ms DESC,r.id LIMIT 8"
+        ))?
+        .query_map(params![ws.as_os_str().as_bytes(), query], row_record)?
+        .collect::<Result<_, _>>()?)
+}
+
 /// List the newest records and any pinned IDs in the same repository scope.
 pub fn list(
     data: &Path,
@@ -623,6 +641,22 @@ mod tests {
     }
 
     #[test]
+    fn search_ids_finds_older_repo_records_and_limits_matches_to_the_newest_eight() {
+        let (f, sibling) = shared_repo_pair();
+        let store = Store::open(&f.data).unwrap();
+        let recent = insert_recent_window(&store, &[workspace_id(&store, &f.ws)]);
+        drop(store);
+        let id = &sibling.stream.invocation_id;
+        for query in [id.to_uppercase(), id[4..32].to_owned()] {
+            let hits = search_ids(&f.data, &f.ws, &query).unwrap();
+            assert_eq!(hits.len(), 1);
+            assert_eq!(&hits[0].id, id);
+        }
+        let hits = search_ids(&f.data, &f.ws, "recent").unwrap();
+        assert!(hits.iter().map(|r| &r.id).eq(recent.iter().rev().take(8)));
+    }
+
+    #[test]
     fn list_includes_pinned_records_older_than_its_recent_limit() {
         let (f, sibling) = shared_repo_pair();
         let store = Store::open(&f.data).unwrap();
@@ -800,6 +834,7 @@ mod tests {
             read_record(&f.data, &f.ws, &other_id).unwrap_err().kind,
             ErrorKind::Missing
         );
+        assert!(search_ids(&f.data, &f.ws, &other_id).unwrap().is_empty());
         assert!(artifact(&f.data, &f.ws, &other_id, "bep.binpb.zst").is_err());
         assert!(crate::detail::invocation_detail(&f.data, &f.ws, &other_id).is_err());
     }

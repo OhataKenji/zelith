@@ -26,6 +26,7 @@ export interface PaletteInput {
   readonly query: string;
   readonly targetIndex: SearchIndex | null;
   readonly invocations: ReadonlyArray<InvocationRow>;
+  readonly idMatches?: readonly InvocationRecord[];
   readonly canRun: boolean;
   readonly canRefresh: boolean;
   readonly isMac: boolean;
@@ -34,7 +35,11 @@ export interface PaletteInput {
 const MATCH_LIMIT = 8;
 const EMPTY_QUERY_INVOCATIONS = 5;
 const QUERY_LIMIT = 512;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function invocationIdQuery(query: string): string | null {
+  const value = query.slice(0, QUERY_LIMIT).trim();
+  return /^[a-f0-9-]{4,36}$/i.test(value) ? value : null;
+}
 
 interface PaletteCommand {
   readonly id: string;
@@ -105,38 +110,28 @@ function invocationItem(row: InvocationRow): PaletteItem {
   };
 }
 
-function invocationMatches(row: { readonly record: InvocationRecord }, needle: string): boolean {
-  return (
-    row.record.id.toLowerCase().includes(needle) ||
-    (row.record.pattern ?? "").toLowerCase().includes(needle) ||
-    (row.record.cmd ?? "").toLowerCase().includes(needle)
-  );
-}
+function invocationRows(input: PaletteInput, needle: string): readonly InvocationRow[] {
+  if (!needle) return input.invocations.slice(0, EMPTY_QUERY_INVOCATIONS);
 
-/** Recent rows for an empty query; capped, id-promoted matches otherwise. */
-function invocationRows(
-  input: PaletteInput,
-  query: string,
-  needle: string,
-  uuid: string | null,
-): PaletteInput["invocations"] {
-  if (query === "") return input.invocations.slice(0, EMPTY_QUERY_INVOCATIONS);
-  const hits = input.invocations.filter((row) => invocationMatches(row, needle));
-  // An exact id match outranks rows that only contain the UUID inside a
-  // pattern, and promoting it keeps the record inside the per-group cap.
-  const exact =
-    uuid === null ? undefined : hits.find((row) => row.record.id.toLowerCase() === uuid);
-  return (exact === undefined ? hits : [exact, ...hits.filter((row) => row !== exact)]).slice(
-    0,
-    MATCH_LIMIT,
-  );
+  // Keep live status on duplicate IDs and rank ID hits above command and pattern hits.
+  const idHits = input.invocations.filter(({ record }) => record.id.toLowerCase().includes(needle));
+  const hits = new Map(idHits.map((row) => [row.record.id, row]));
+  for (const record of input.idMatches ?? []) {
+    if (!hits.has(record.id)) hits.set(record.id, { record });
+  }
+  for (const row of input.invocations) {
+    const { id, pattern, cmd } = row.record;
+    if (pattern?.toLowerCase().includes(needle) || cmd?.toLowerCase().includes(needle)) {
+      hits.set(id, row);
+    }
+  }
+  return [...hits.values()].slice(0, MATCH_LIMIT);
 }
 
 /** Builds the flat, grouped result list for one palette query. */
 export function paletteItems(input: PaletteInput): PaletteItem[] {
   const query = input.query.slice(0, QUERY_LIMIT).trim();
   const needle = query.toLowerCase();
-  const uuid = UUID_PATTERN.test(query) ? needle : null;
   const available = commands(input);
   const commandItems: PaletteItem[] = (
     query === ""
@@ -161,21 +156,6 @@ export function paletteItems(input: PaletteInput): PaletteItem[] {
           action: { kind: "target", label: match.target.label },
         }));
 
-  const invocationItems: PaletteItem[] = invocationRows(input, query, needle, uuid).map(
-    invocationItem,
-  );
-
-  // An RFC 4122 UUID that history does not know yet becomes a direct lookup;
-  // the session pins it through list_invocations(selectedId).
-  if (uuid !== null && !input.invocations.some((row) => row.record.id.toLowerCase() === uuid)) {
-    invocationItems.push({
-      id: `invocation:${uuid}`,
-      group: "invocations",
-      label: uuid,
-      detail: "Look up invocation ID",
-      action: { kind: "invocation", id: uuid },
-    });
-  }
-
+  const invocationItems = invocationRows(input, needle).map(invocationItem);
   return [...commandItems, ...targetItems, ...invocationItems];
 }

@@ -356,6 +356,7 @@ export interface Session {
   loadModules: () => Promise<void> | undefined;
   selectModule: (key: string | null) => void;
   explainModule: () => Promise<void> | undefined;
+  searchInvocationIds: (workspace: string, query: string) => Promise<InvocationRecord[]>;
   selectInvocation: (id: string) => void;
   setInvocationFilter: (filter: InvocationFilter) => void;
   openHistoryDay: (day: string) => void;
@@ -1135,6 +1136,8 @@ export function createSession(
     loadModules: (): Promise<void> | undefined => state.workspace?.modules.load(),
     selectModule: (key: string | null): void => state.workspace?.modules.select(key),
     explainModule: (): Promise<void> | undefined => state.workspace?.modules.explain(),
+    searchInvocationIds: (workspace, query) =>
+      transport.invoke<InvocationRecord[]>(COMMANDS.searchInvocationIds, { workspace, query }),
     selectInvocation,
     setInvocationFilter,
     openHistoryDay,
