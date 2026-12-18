@@ -33,7 +33,7 @@ PRD のシナリオ1・3を支える機能で、query の見方は [m1](./m1-tar
 
 - **式ノード**：式の木の1要素。種別は target pattern、関数呼び出し(call)、二項演算(binary)の3種
 - **kind selector**：各式ノードの先頭にある、式の種別を切り替える select。Target pattern・全関数・`intersect`/`union`/`except` を列挙する
-- **Builder / Code**：編集モード。Builder は GUI で組み立て、Code は文字列を直接編集する
+- **Code / Builder**：初期表示は Code で、式を直接編集する。Builder では GUI で式を組み立てる
 - **snapshot**・**invocation**：[overview](./overview.md#background) に従う。本機能の ad-hoc query は snapshot 取り込みとは別の `bazel query` 呼び出しである
 
 command 生成に関わる flag は二つ。
@@ -188,8 +188,8 @@ Graph は `--nograph:factored` を付けて target とノードを1対1に保つ
 
 ### 例と補完
 
-エディタヘッダーの Examples ドロップダウンに代表的な query を目的別（Dependencies、Paths、Filter & Attributes、Set Operations）に並べる。
-初期の利用はここから編集に入ることを想定する。
+モード切り替えボタンの右にある Examples ドロップダウンに代表的な query を目的別（Dependencies、Paths、Filter & Attributes、Set Operations）に並べる。
+例を選んでも編集モードは変わらない。
 プリセット選択は flag を既定に戻すが、実行はしない。クリックはエディタを埋める操作であり、実行の判断は利用者が行うためである。
 例は `@@platforms` の constraint graph だけを対象にする。canonical 名は `use_repo` 宣言なしで常に解決されるためどのリポジトリでもそのまま実行でき、60件程度の小さい universe で巨大リポジトリでも軽い。
 `tests()` の例は無い。どのリポジトリにも存在が保証される test_suite は存在しないためである。
