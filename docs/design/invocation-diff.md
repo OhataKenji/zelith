@@ -1,7 +1,7 @@
 # Zelith 設計: 二回の invocation の diff
 
 _Devin_
-_Last update: 2026/11/07_
+_Last update: 2026/12/19_
 _Status: Draft_
 
 ## Goal
@@ -26,12 +26,12 @@ _Status: Draft_
 
 ## Overview
 
-既存の `get_invocation` を使い、frontend で左右比較する。
-新しい IPC、DB、receiver は加えない。項目内の文字列 diff には BuildBuddy と同じ diff-match-patch を使う。
+比較相手の検索は SQLite、左右の比較は frontend が担当する。項目内の文字列 diff には BuildBuddy と同じ diff-match-patch を使う。
 
 ```mermaid
 flowchart LR
     LEFT["現在選択中の詳細(左)"] --> ROWS["比較行"]
+    AUTO["手動選択なし"] --> PREV["get_previous_success"] --> RIGHT
     INPUT["右 ID(Enter)"] --> IPC["get_invocation"] --> RIGHT["右 record+BEP"] --> ROWS
     ROWS --> PANEL["項目名、左、右"]
 ```
@@ -44,11 +44,11 @@ flowchart LR
 
 ### 右側の ID 入力と読込
 
-- Compare タブ表示時に、`view.invocations` から同じ `cmd`・`pattern` の直前成功ビルド(`exitCode === 0`)を自動で初期選択・読込する。
-- 「Comparison invocation」には既存の `SearchInput` を使い、直近履歴の fuzzy find（選択で即読込）と任意の invocation ID 直接入力（Enter で確定）の両方に対応する。keystroke ごとの fetch はしない。
-- submit で既存 transport から `get_invocation({ id })` を呼ぶ。`selectInvocation` は呼ばず左の選択を維持し、workspace の一致は既存 backend が保証する。同一 ID の指定も許可する。
-- 入力は trim し、UUID 検証は既存に任せる。submit で旧右データを消し、loading の後に record と BEP を表示する(log は保持しない)。
-- 送信中は submit を無効にして in-flight を一件に絞り、左の detail 読込中も submit を待たせる。失敗(未知の ID、別 workspace、不正、busy)は右側に inline error として出し、利用者が修正して再 submit する。自動 retry、polling、queue、新しい backend は設けず、worker の busy が起きても error として表面化するだけとする。
+- Compare を開くと、左の実行に対して以前選んだ ID を優先する。未選択なら `get_previous_success` が保存済みの全履歴を検索する。
+- 自動選択の条件は、左の実行と同じ worktree、コマンド、対象パターンで、開始時刻が左より前、かつ `exitCode === 0` であること。実行中のものを除き、開始時刻が最も新しい1件を返す。候補がなければ手動入力を待つ。
+- 手動選択の候補はコマンドパレットと同じ `list_recent_invocations` で取得する。History の絞り込みに関係なく、同じリポジトリの最新100件から左の実行と実行中のものを除く。
+- 候補を選ぶか、ID を入力して Enter を押すと、`get_invocation` で右側だけを読み込む。候補にない ID や同じ ID も指定できる。入力中は検索リクエストを送らない。
+- 読込中は入力を無効にする。取得に失敗したら右側にエラーを表示し、再入力を受け付ける。
 
 ### 比較項目
 
@@ -81,21 +81,12 @@ Host、Git、cache、remote execution、metrics など BuildBuddy にある項�
 
 - 右側の状態は Compare 表示に閉じ、入力値、読込済みの record と BEP、loading、error だけを持つ。workspace と左 invocation の組で作り直し、Compare からの離脱や破棄で消し、遅れた応答は捨てる。
 - 左の detail が選択中の ID と一致し、loading でも error でもないときだけ diff を計算する。それ以外は既存の loading、error、待機表示を使う。active と分かる invocation が左右のどちらかにあるときは、完了まで比較できない旨を既存の known-active 情報で示す。polling や網羅的な完了判定はしない。
-
-### 構成と導入
-
-- `InvocationView.svelte` の表示ボタン行に `Compare` を足し、Compare の描画を既存 view と独立に行う。
-- `src/lib/invocation/ComparisonPanel.svelte` を追加し、右 ID の入力、`get_invocation` の呼出、行の表示を担う。比較行の組み立ては `src/lib/invocation-diff.ts` のような純粋関数に分け、transport や callback は既存の境界をそのまま使う。
-- 比較元の固定や履歴行の操作は追加しない。既存 transport を渡す接続だけを必要に応じて変更する。右側の読込に profile は含めず、左の既存表示も変えない。
+- 手動で選んだ ID は、現在の workspace と左の実行 ID の組ごとにセッション内で記憶する。自動選択の結果は記憶しない。
 
 ## Alternatives Considered
 
-採用案は、選択中の詳細を左、入力した ID を右に既存 IPC で並べる方式である。右側の読込状態だけを Compare 表示に持ち、永続化しない。
-
-| 案                                 | 採用しない理由                                                                            |
-| ---------------------------------- | ----------------------------------------------------------------------------------------- |
-| pin して基準側を保持する方式(前版) | 基準の固定、保留操作、世代管理などの状態が要り、都度の再読込で足りる                      |
-| 比較専用の backend API             | 既存の `get_invocation` が返す事実で行の組み立てが足り、新しい IPC と worker 変更を増やす |
+History の検索結果だけを候補にすると、失敗に絞ったときに成功した実行を選べない。
+最新100件を加えても、間に100件以上の実行があると直前の成功を見つけられない。
 
 ## Caveats
 

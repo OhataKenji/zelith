@@ -148,8 +148,7 @@ export function nextHistorySelection(
 export function historyEmptyMessage(filter: InvocationFilter): string {
   const status = filter.status === "all" ? "" : `${filter.status} `;
   const scope = filter.cmd === "*" ? "" : `${filter.cmd ?? "build/test/run"} `;
-  const day =
-    filter.start && filter.start === filter.end ? ` for ${filter.start} in recent history` : "";
+  const day = filter.start && filter.start === filter.end ? ` for ${filter.start}` : "";
   return `No ${status}${scope}invocations${day}.`;
 }
 

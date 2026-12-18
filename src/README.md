@@ -7,7 +7,8 @@ keep their state in their views.
 
 - Rust owns processes by workspace and invocation ID.
 - History and Analytics share the session’s invocation filter. History alone applies
-  process status. The Filters button counts changes including status and counts
+  process status. History queries the newest 100 matches on each committed change.
+  The Filters button counts changes including status and counts
   the date range once. Selecting a specific status clears the recorded result
   and vice versa. Reset filters restores all defaults.
 - History shows saved records and live executions across workspaces with the
@@ -56,7 +57,11 @@ keep their state in their views.
   wait until History reopens. Returning always refreshes the selected saved
   detail, so a missed notice can recover even if the list looks unchanged.
 - The Timing tab loads the profile on demand; the session does not cache it.
-- Comparison's transient fetch/input state stays in `ComparisonPanel`; manually
+- The palette and Compare share the latest 100 records on demand, independent
+  of History filters. The palette also shows live executions. Both accept IDs.
+- Compare looks up the last earlier success in the same worktree for the same
+  command and pattern across all saved records, unless a manual choice exists.
+  Comparison's transient fetch/input state stays in `ComparisonPanel`. Manually
   chosen baseline IDs are kept in `session.ts` in a bounded LRU cache keyed by
   workspace and invocation ID so tab, page, invocation, and workspace round
   trips restore the active baseline.

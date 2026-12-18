@@ -29,6 +29,7 @@ import type {
 } from "./lib/types";
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
 import type { AnalyticsFilter } from "./lib/analytics";
+import { dateRange, matchesInvocationFilter, type HistoryStatus } from "./lib/invocation";
 import { previewAnalytics, sampleActivity } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
@@ -468,16 +469,44 @@ export function installPreview(): void {
             inv.id.includes(String(payload.query).toLowerCase()),
         )
         .slice(0, 8),
-    list_invocations: (payload) => ({
-      saved: {
-        Ok: structuredClone(
-          records
-            .filter((inv) => inv.workspace === payload?.workspace)
-            .filter((inv, index) => index < 100 || inv.id === payload?.selectedId),
-        ),
-      },
-      diagnostics: [],
-    }),
+    list_invocations: (payload) => {
+      const workspace = wsEntry(payload?.workspace).workspace;
+      const shared = payload?.filter as AnalyticsFilter;
+      const workspaceId = shared.workspaceId;
+      const filter = {
+        ...shared,
+        status: payload?.status as HistoryStatus,
+        workspace: workspaceId ? { id: workspaceId, path: workspaceId } : null,
+      };
+      const range = dateRange(filter);
+      const scoped = records.filter((inv) => inv.workspace === workspace);
+      const matches = scoped
+        .filter((record) =>
+          matchesInvocationFilter({ record, execution: ownedFor(record.id) }, filter, range),
+        )
+        .slice(0, 100);
+      const saved = scoped.filter(
+        (inv) => matches.includes(inv) || inv.id === payload?.selectedId || ownedFor(inv.id),
+      );
+      return { saved: { Ok: structuredClone(saved) }, diagnostics: [] };
+    },
+    list_recent_invocations: (payload) =>
+      structuredClone(records.filter((inv) => inv.workspace === payload?.workspace).slice(0, 100)),
+    get_previous_success: (payload) => {
+      const workspace = wsEntry(payload?.workspace).workspace;
+      const { record } = getInvocation(workspace, payload?.id);
+      const previous = records.find(
+        (inv) =>
+          inv.workspace === workspace &&
+          inv.cmd === record.cmd &&
+          record.pattern &&
+          inv.pattern === record.pattern &&
+          inv.exitCode === 0 &&
+          inv.startedAt < record.startedAt &&
+          !ownedFor(inv.id),
+      );
+      return previous ? getInvocation(workspace, previous.id) : null;
+    },
     read_console: (payload) =>
       readConsole(
         String(payload?.workspace ?? ""),

@@ -2,6 +2,7 @@ import { COMMANDS } from "./commands.ts";
 import { createExplorerHistory, type ExplorerHistory } from "./explorer-history.ts";
 import {
   DEFAULT_FILTER,
+  analyticsQuery,
   localDay,
   filterInvocations,
   nextHistorySelection,
@@ -84,6 +85,7 @@ interface Workspace {
   invocationTab: InvocationTab;
   invocationFilter: InvocationFilter;
   history: InvocationRecord[];
+  recent: Reader<InvocationRecord[]>;
   historyError: string | null;
   historyRead: "idle" | "reading" | "queued";
   /** This workspace's local diagnostics from the last history reply. */
@@ -322,6 +324,8 @@ function sessionView(state: SessionState) {
     starting: state.startFeedback !== null,
     error: state.error,
     invocations: history,
+    recentInvocations: ws?.recent.state.value ?? [],
+    recentError: readError(ws?.recent.state),
     invocationsError: ws?.historyError ?? null,
     historyLoading: ws !== null && ws.historyRead !== "idle",
     detail: saved?.value ?? null,
@@ -365,6 +369,7 @@ export interface Session {
   showPage: (page: Page) => void;
   loadDetail: () => void;
   loadInvocations: () => void;
+  loadRecentInvocations: () => void;
   select: (selection: ExplorerSelection) => void;
   navigateExplorer: (direction: "back" | "forward") => void;
   setTargetTab: (tab: TargetTab) => void;
@@ -616,6 +621,7 @@ export function createSession(
     setHistorySelection(ws, filterInvocations(invocationRows(state), filter)[0]?.record.id ?? null);
     publish();
     ensureSaved(true);
+    requestHistory();
   }
 
   function setInvocationFilter(filter: InvocationFilter) {
@@ -625,6 +631,16 @@ export function createSession(
     reconcileHistorySelection(false);
     publish();
     ensureSaved();
+    requestHistory();
+  }
+
+  // A pasted ID has no known date until its pinned record arrives.
+  function revealLookup(ws: Workspace, records: InvocationRecord[], id: string) {
+    if (invocationRows(state).some((row) => row.record.id === id)) return;
+    const record = records.find((record) => record.id === id);
+    if (!record || matchesInvocationFilter({ record }, ws.invocationFilter)) return;
+    revealInvocation(ws, { record });
+    ws.historyRead = "queued";
   }
 
   function acceptHistory(ws: Workspace, result: InvocationHistory, selectedId: string | null) {
@@ -640,12 +656,26 @@ export function createSession(
         ws.historyRead = "queued";
         return;
       }
+      if (id === selectedId && id !== null) revealLookup(ws, records, id);
       ws.history = records;
       ws.historyError = null;
     }
     ws.diagnostics = result.diagnostics;
     reconcileHistorySelection();
     ensureSaved();
+  }
+
+  function loadRecentInvocations() {
+    const ws = state.workspace;
+    if (!ws) return;
+    void read(
+      ws.recent,
+      () =>
+        transport.invoke<InvocationRecord[]>(COMMANDS.listRecentInvocations, {
+          workspace: ws.path,
+        }),
+      () => !disposed && state.workspace === ws,
+    );
   }
 
   function requestHistory() {
@@ -659,16 +689,19 @@ export function createSession(
     ws.historyRead = "reading";
     ws.historyError = null;
     const selectedId = state.selectedInvocationId;
+    const filter = ws.invocationFilter;
     publish();
     const current = () => !disposed && state.workspace === ws;
     try {
       const result = await transport.invoke<InvocationHistory>(COMMANDS.listInvocations, {
         workspace: ws.path,
         selectedId,
+        filter: analyticsQuery(filter),
+        status: filter.status,
       });
-      if (current()) acceptHistory(ws, result, selectedId);
+      if (current() && filter === ws.invocationFilter) acceptHistory(ws, result, selectedId);
     } catch (error) {
-      if (current()) ws.historyError = String(error);
+      if (current() && filter === ws.invocationFilter) ws.historyError = String(error);
     } finally {
       if (current()) finishHistory(ws);
     }
@@ -756,6 +789,7 @@ export function createSession(
       invocationTab: "All",
       invocationFilter: DEFAULT_FILTER,
       history: [],
+      recent: reader(),
       historyError: null,
       historyRead: "idle",
       diagnostics: [],
@@ -801,7 +835,9 @@ export function createSession(
     if (disposed || !ws) return;
     const rows = invocationRows(state);
     const row = rows.find((entry) => entry.record.id === id);
-    revealInvocation(ws, row, launchedCommand);
+    const previousFilter = ws.invocationFilter;
+    const recent = ws.recent.state.value?.find((record) => record.id === id);
+    revealInvocation(ws, row ?? (recent && { record: recent }), launchedCommand);
     setPage("history");
     const selected =
       launchedCommand && ws.invocationFilter.status === "running"
@@ -811,7 +847,10 @@ export function createSession(
     publish();
     ensureSaved(true);
     // Explicit lookup may pin a saved record beyond the current window.
-    if (!launchedCommand && !row?.execution && !ws.history.some((record) => record.id === id))
+    if (
+      previousFilter !== ws.invocationFilter ||
+      (!launchedCommand && !row?.execution && !ws.history.some((record) => record.id === id))
+    )
       requestHistory();
   }
 
@@ -1146,6 +1185,7 @@ export function createSession(
     showPage,
     loadDetail: readSavedDetail,
     loadInvocations: requestHistory,
+    loadRecentInvocations,
     select,
     navigateExplorer,
     setTargetTab,

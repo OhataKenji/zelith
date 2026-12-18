@@ -1,4 +1,4 @@
-import { DEFAULT_FILTER } from "../src/lib/invocation.ts";
+import { analyticsQuery, DEFAULT_FILTER } from "../src/lib/invocation.ts";
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
@@ -978,6 +978,8 @@ test("history refresh preserves a newly selected shared run through release", as
   assert.deepEqual(lastPendingRequest(h, "list_invocations").args, {
     workspace: WS,
     selectedId: record.id,
+    filter: analyticsQuery(DEFAULT_FILTER),
+    status: "all",
   });
 
   h.emit("app-state", { ...state, revision: state.revision + 1, invocations: [] });
@@ -2641,7 +2643,12 @@ test("selecting an off-window id pins it through a selected-id history read", as
   assert.equal(h.view.historyLoading, true);
   assert.equal(h.view.selectedInvocationId, OFF_WINDOW_ID);
   const pinned = lastPendingRequest(h, "list_invocations");
-  assert.deepEqual(pinned.args, { workspace: WS, selectedId: OFF_WINDOW_ID });
+  assert.deepEqual(pinned.args, {
+    workspace: WS,
+    selectedId: OFF_WINDOW_ID,
+    filter: analyticsQuery({ ...DEFAULT_FILTER, cmd: "*" }),
+    status: "all",
+  });
   pinned.reply.resolve(history([RECORD, offWindowRecord()]));
   await settle();
   assert.equal(h.view.historyLoading, false);
@@ -2679,7 +2686,12 @@ test("selecting off-window while history is busy pins it on the follow-up read",
   await loadHistory(h, [RECORD]);
   const pinned = lastPendingRequest(h, "list_invocations");
   assert.equal(requestCount(h, "list_invocations"), 2);
-  assert.deepEqual(pinned.args, { workspace: WS, selectedId: OFF_WINDOW_ID });
+  assert.deepEqual(pinned.args, {
+    workspace: WS,
+    selectedId: OFF_WINDOW_ID,
+    filter: analyticsQuery({ ...DEFAULT_FILTER, cmd: "*" }),
+    status: "all",
+  });
   pinned.reply.resolve(history([RECORD, offWindowRecord()]));
   await settle();
   assert.equal(h.view.invocation?.record.id, OFF_WINDOW_ID);
@@ -2729,6 +2741,69 @@ test("an empty chart day clears a pinned lookup before opening History", async (
   assert.equal(requestCount(h, "get_invocation"), 0);
   h.session.setInvocationFilter({ ...h.view.invocationFilter, start: null, end: null });
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
+});
+
+test("recent picks are independent of History and a palette pick reveals its own day", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, []);
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, status: "failed" });
+  const failure = { ...COMPLETED_RECORD, exitCode: 1 };
+  await loadHistory(h, [failure]);
+  assert.equal(requestCount(h, "list_recent_invocations"), 0);
+  h.session.loadRecentInvocations();
+  const recent = pendingRequest(h, "list_recent_invocations");
+  assert.deepEqual(recent.args, { workspace: WS });
+  const old = { ...offWindowRecord(), startedAt: new Date(2026, 8, 9, 12).getTime() };
+  recent.reply.resolve([old]);
+  await settle();
+  assert.deepEqual(h.view.recentInvocations, [old]);
+  assert.deepEqual(h.view.invocations, [failure]);
+  h.session.selectInvocation(old.id);
+  assert.equal(h.view.invocationFilter.start, "2026-09-09");
+  assert.equal(h.view.invocationFilter.status, "all");
+  await loadHistory(h, [old]);
+  assert.equal(h.view.invocation?.record.id, old.id);
+});
+
+test("an ID outside the recent list opens even beyond the default date range", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, []);
+  const old = { ...offWindowRecord(), startedAt: new Date(2026, 8, 9, 12).getTime() };
+  h.session.selectInvocation(old.id);
+  await loadHistory(h, [old]);
+  assert.equal(h.view.invocationFilter.start, "2026-09-09");
+  assert.equal(h.view.invocationFilter.end, "2026-09-09");
+  await loadHistory(h, [old]);
+  assert.equal(h.view.selectedInvocationId, old.id);
+  assert.equal(h.view.historyLoading, false);
+});
+
+test("History ignores stale results and fetches the latest committed filter", async () => {
+  const h = harness();
+  await initReady(h);
+  h.session.showPage("history");
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "query" });
+  const filter = {
+    ...DEFAULT_FILTER,
+    cmd: "test",
+    pattern: "//:old",
+    workspace: { id: "checkout", path: WS },
+    status: "failed" as const,
+  };
+  h.session.setInvocationFilter(filter);
+  const old = { ...COMPLETED_RECORD, id: "old", cmd: "test", pattern: "//:old", exitCode: 1 };
+  await loadHistory(h, [{ ...old, id: "stale" }]);
+  assert.equal(h.view.selectedInvocationId, null);
+  assert.deepEqual(lastPendingRequest(h, "list_invocations").args, {
+    workspace: WS,
+    selectedId: null,
+    filter: analyticsQuery(filter),
+    status: "failed",
+  });
+  await loadHistory(h, [old]);
+  assert.equal(h.view.selectedInvocationId, old.id);
 });
 
 test("a chart day selects the longest matching build even when a shorter one was selected", async () => {

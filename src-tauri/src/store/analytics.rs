@@ -71,11 +71,12 @@ pub struct Analytics {
 }
 
 // Local-date, default core command (`build`/`test`/`run`, or `*` for all), and outcome rules.
-const MATCH: &str = "started_at_ms >= :start AND started_at_ms < :end
-    AND ((:cmd IS NULL AND cmd IN ('build','test','run')) OR :cmd = '*' OR cmd = :cmd)
+pub(super) const COMMAND_RESULT: &str = "((:cmd IS NULL AND cmd IN ('build','test','run')) OR :cmd = '*' OR cmd = :cmd)
     AND (:outcome IS NULL OR
         CASE WHEN exit_code IS NULL THEN 'unknown' WHEN exit_code=0 THEN 'ok' WHEN exit_code=8 THEN 'interrupted'
-        ELSE 'failed' END = :outcome)
+        ELSE 'failed' END = :outcome)";
+
+const DATE_RANGE: &str = "started_at_ms >= :start AND started_at_ms < :end
     AND date(started_at_ms / 1000,'unixepoch','localtime') BETWEEN :first_day AND :last_day";
 
 const SCOPE: &str = "workspace_id IN (
@@ -292,7 +293,7 @@ fn aggregate(
     }
     let mut statement = tx.prepare(&format!(
         "SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,workspace_id,COUNT(*)
-         FROM invocation WHERE {SCOPE} AND {MATCH}
+         FROM invocation WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
              AND (:pattern IS NULL OR target_pattern=:pattern)
          GROUP BY day,workspace_id ORDER BY day,workspace_id"
     ))?;
@@ -361,7 +362,7 @@ fn days_sql() -> String {
             SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,exit_code,
                 MAX(finished_at_ms - started_at_ms,0) AS ms,
                 spawn_cache_hits,spawn_total,analysis_ms,execution_ms
-            FROM invocation WHERE {SCOPE} AND {MATCH}
+            FROM invocation WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
                 AND (:pattern IS NULL OR target_pattern=:pattern)
         ),
         daily AS (
@@ -403,7 +404,7 @@ fn patterns_sql() -> String {
         "WITH matched AS MATERIALIZED (
             SELECT target_pattern AS pattern,
                 MAX(finished_at_ms - started_at_ms,0) AS ms
-            FROM invocation WHERE {SCOPE} AND {MATCH}
+            FROM invocation WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
                 AND target_pattern<>''
         ),
         top AS (

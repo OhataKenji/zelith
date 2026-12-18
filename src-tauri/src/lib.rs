@@ -352,7 +352,7 @@ struct InvocationHistory {
     diagnostics: Vec<state::ProcessDiagnostic>,
 }
 
-/// Recent history plus live and selected records within the workspace's
+/// Filtered history plus live and selected records within the workspace's
 /// scope, and its local diagnostics — returned even while a live entry
 /// still owns the process, since a history read may precede the release
 /// event; the projection alone resolves precedence — all validated
@@ -363,13 +363,15 @@ async fn list_invocations(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
     workspace: String,
+    filter: store::analytics::Filter,
+    status: store::HistoryStatus,
     selected_id: Option<String>,
 ) -> Result<InvocationHistory, String> {
     let ws = registered_workspace(&core, &workspace)?;
     let core = core.inner().clone();
     let data = app.path().app_data_dir().map_err(|error| error.to_string());
     tauri::async_runtime::spawn_blocking(move || {
-        load_invocation_history(&core, &ws, selected_id, data)
+        load_invocation_history(&core, &ws, filter, status, selected_id, data)
     })
     .await
     .map_err(|_| "history list worker failed".to_string())
@@ -384,27 +386,41 @@ async fn list_invocations(
 fn load_invocation_history(
     core: &Core,
     ws: &Path,
+    filter: store::analytics::Filter,
+    status: store::HistoryStatus,
     selected_id: Option<String>,
     data: Result<PathBuf, String>,
 ) -> InvocationHistory {
-    let (visible_pins, lookup_pins) = {
+    let (live, diagnostics) = {
         let state = core.state.lock().expect("application state lock poisoned");
-        let mut visible_pins = state.invocations.keys().cloned().collect::<Vec<_>>();
-        visible_pins.extend(selected_id);
-        let mut lookup_pins = visible_pins.clone();
-        lookup_pins.extend(
-            state
-                .diagnostics
-                .iter()
-                .filter(|diagnostic| Path::new(&diagnostic.workspace) == ws)
-                .map(|diagnostic| diagnostic.id.clone()),
-        );
-        (visible_pins, lookup_pins)
+        let live = state.invocations.keys().cloned().collect::<Vec<_>>();
+        let diagnostics = state
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| Path::new(&diagnostic.workspace) == ws)
+            .map(|diagnostic| diagnostic.id.clone())
+            .collect::<Vec<_>>();
+        (live, diagnostics)
     };
-    let mut saved =
-        data.and_then(|dir| store::list(&dir, ws, &lookup_pins).map_err(|error| error.to_string()));
+    let saved = data.and_then(|dir| {
+        store::list_history(
+            &dir,
+            ws,
+            Some((&filter, status)),
+            &live,
+            selected_id.as_deref(),
+            &diagnostics,
+        )
+        .map_err(|error| error.to_string())
+    });
     let mut state = core.state.lock().expect("application state lock poisoned");
-    settle_invocation_history(&mut state, &mut saved, &visible_pins);
+    let saved = saved.map(|records| {
+        state.diagnostics.retain(|diagnostic| {
+            !owns_diagnostic_record(&records.visible, diagnostic)
+                && !owns_diagnostic_record(&records.lookup_only, diagnostic)
+        });
+        records.visible
+    });
     InvocationHistory {
         saved,
         diagnostics: state.diagnostics_for(ws),
@@ -423,28 +439,48 @@ fn owns_diagnostic_record(
     })
 }
 
-/// With the store read done: a fetched record owned by this workspace
-/// retires its diagnostic — only on success — and records beyond the
-/// recent window stay in the reply only for visible live or selected pins.
-fn settle_invocation_history(
-    state: &mut state::CoreState,
-    saved: &mut Result<Vec<InvocationRecord>, String>,
-    visible_pins: &[String],
-) {
-    let Ok(records) = saved else {
-        return;
-    };
-    state
-        .diagnostics
-        .retain(|diagnostic| !owns_diagnostic_record(records, diagnostic));
-    if records.len() > store::LIST_LIMIT {
-        let extras = records.split_off(store::LIST_LIMIT);
-        records.extend(
-            extras
-                .into_iter()
-                .filter(|record| visible_pins.contains(&record.id)),
-        );
-    }
+/// The palette and manual comparison share the same unfiltered candidates.
+#[tauri::command]
+async fn list_recent_invocations(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+) -> Result<Vec<InvocationRecord>, String> {
+    let ws = registered_workspace(&core, &workspace)?;
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        store::list(&data, &ws, &[]).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "recent invocations worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn get_previous_success(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    id: String,
+) -> Result<Option<InvocationDetail>, String> {
+    let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
+    let live = core
+        .state
+        .lock()
+        .expect("application state lock poisoned")
+        .invocations
+        .keys()
+        .cloned()
+        .collect::<Vec<_>>();
+    tauri::async_runtime::spawn_blocking(move || {
+        let previous =
+            store::previous_success(&data, &ws, &id, &live).map_err(|e| e.to_string())?;
+        previous
+            .map(|id| detail::invocation_detail(&data, &ws, &id))
+            .transpose()
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "previous success worker failed".to_string())?
 }
 
 #[tauri::command]
@@ -698,6 +734,8 @@ pub fn run() {
             run_query,
             list_invocations,
             search_invocation_ids,
+            list_recent_invocations,
+            get_previous_success,
             get_analytics,
             get_invocation,
             prepare_invocation_timing,

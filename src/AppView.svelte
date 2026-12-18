@@ -113,7 +113,22 @@
   } satisfies Record<Page, typeof Folders>;
 
   const filteredInvocations = $derived(filterInvocations(view.invocationRows, invocationFilter));
-  const historyEmpty = $derived(historyEmptyMessage(invocationFilter));
+  // Only refresh recent picks while the palette or comparison is open.
+  const recentSource = $derived(
+    surface?.kind === "palette" || (view.page === "history" && view.invocationTab === "Compare")
+      ? view.invocations
+      : null,
+  );
+  $effect(() => {
+    if (recentSource) session.loadRecentInvocations();
+  });
+
+  const paletteRows = $derived.by(() => {
+    const live = view.invocationRows.filter((row) => row.execution);
+    const ids = new Set(live.map((row) => row.record.id));
+    return [...live, ...view.recentInvocations.filter((record) => !ids.has(record.id)).map((record) => ({ record }))];
+  });
+  const historyEmpty = $derived(view.historyLoading ? "Loading history…" : historyEmptyMessage(invocationFilter));
   // A selected id may still be waiting for its pinned record. Keep its lookup
   // state visible unless the day filter already has an empty result.
   const showHistorySelection = $derived(
@@ -635,7 +650,8 @@
       {targetIndex}
       workspace={st.workspace}
       searchInvocationIds={session.searchInvocationIds}
-      invocations={view.invocationRows}
+      invocations={paletteRows}
+      recentError={view.recentError}
       canRun={canSend(view, selectedTarget ?? "//...")}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
       {isMac}
