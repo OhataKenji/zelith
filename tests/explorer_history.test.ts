@@ -34,13 +34,25 @@ test("history retains 100 previous selections across multiple wraps", () => {
   assert.deepEqual(history.move("forward"), pkg(305));
 });
 
+test("reselecting updates the tree selection without losing forward history", () => {
+  const history = createExplorerHistory();
+  history.visit(pkg(1));
+  history.visit(pkg(2));
+  history.move("back");
+  const repeat = pkg(1);
+  assert.equal(history.visit(repeat), false);
+  assert.equal(history.current, repeat);
+  assert.equal(history.canGoBack, false);
+  assert.deepEqual(history.move("forward"), pkg(2));
+});
+
 test("filtering a wrapped history preserves both sides of a removed selection", () => {
   const history = createExplorerHistory();
   for (let i = 0; i <= 103; i++) history.visit(pkg(i));
   history.move("back");
   history.move("back");
-  const current = history.reconcile(Array.from({ length: 52 }, (_, i) => target(i * 2)));
-  assert.equal(current, null);
+  history.reconcile(Array.from({ length: 52 }, (_, i) => target(i * 2)));
+  assert.equal(history.current, null);
   assert.deepEqual(history.move("back"), pkg(100));
   assert.deepEqual(history.move("forward"), pkg(102));
   assert.equal(history.canGoForward, false);
@@ -50,7 +62,8 @@ test("visiting the previous package after removal drops forward history without 
   const history = createExplorerHistory();
   for (const i of [0, 1, 2, 3]) history.visit(pkg(i));
   assert.deepEqual(history.move("back"), pkg(2));
-  assert.equal(history.reconcile([target(0), target(1), target(3)]), null);
+  history.reconcile([target(0), target(1), target(3)]);
+  assert.equal(history.current, null);
   assert.equal(history.canGoForward, true);
 
   history.visit(pkg(1));
@@ -63,12 +76,12 @@ test("refresh merges adjacent duplicates without moving the current selection", 
     const history = createExplorerHistory();
     for (const i of [0, 1, 2, 1]) history.visit(pkg(i));
     for (let i = 0; i < stepsBack; i++) history.move("back");
-    const current = history.reconcile([target(0), target(1)]);
+    history.reconcile([target(0), target(1)]);
     if (stepsBack === 3) {
-      assert.deepEqual(current, pkg(0));
+      assert.deepEqual(history.current, pkg(0));
       assert.deepEqual(history.move("forward"), pkg(1));
     } else {
-      assert.deepEqual(current, pkg(1));
+      assert.deepEqual(history.current, pkg(1));
     }
     assert.equal(history.canGoForward, false);
     assert.deepEqual(history.move("back"), pkg(0));
@@ -93,7 +106,8 @@ test("refresh checks labels and parent folders in one pass and preserves externa
       return `//${pkg}:lib`;
     },
   }));
-  assert.equal(history.reconcile(targets), null);
+  history.reconcile(targets);
+  assert.equal(history.current, null);
   assert.equal(reads, targets.length);
   assert.deepEqual(history.move("back"), { kind: "target", label: "//4/sub:lib" });
   assert.deepEqual(history.move("back"), pkg(4));

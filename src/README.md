@@ -27,10 +27,10 @@ keep their state in their views.
   walks the nodes while `packageContents` projects a selection into the
   package table's direct targets, its `//path:all` heading and action
   pattern, and primary command — a scope note explains that Bazel may match
-  unlisted targets. Selection and target reads live in the session;
-  expansion stays local to the views. Back and Forward move a cursor
-  through a fixed ring buffer holding the current selection and up to 100
-  other selections. Switching workspaces clears the buffer.
+  unlisted targets. The session owns target reads and the views own tree
+  expansion. Explorer history derives the selection from a cursor in a
+  fixed ring buffer. Back and Forward share up to 100 other selections.
+  Switching workspaces clears the buffer.
   Folders with no direct targets link
   to child folders and show their subtree counts.
   Run, Query, and the command palette share the target search index derived

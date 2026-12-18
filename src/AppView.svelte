@@ -528,7 +528,7 @@
                   <Notice
                     tone="error"
                     onaction={() =>
-                      view.snapshotError ? session.refresh() : session.select(selection)}
+                      view.snapshotError ? session.refresh() : selectTarget(selectedTarget)}
                   >
                     Could not load target details: {view.targetDetailError}
                   </Notice>

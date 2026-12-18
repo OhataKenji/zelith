@@ -4,77 +4,74 @@ import type { ExplorerSelection, Target } from "./types.ts";
 
 const EXPLORER_CAPACITY = 101; // Current selection plus 100 history entries.
 
-export function sameSelection(left: ExplorerSelection, right: ExplorerSelection): boolean {
-  if (left?.kind !== right?.kind) return false;
-  if (left?.kind === "target" && right?.kind === "target") return left.label === right.label;
-  if (left?.kind === "package" && right?.kind === "package") return left.path === right.path;
-  return left === null && right === null;
+function sameSelection(left: ExplorerSelection | undefined, right: ExplorerSelection): boolean {
+  return left?.kind === "target" && right.kind === "target"
+    ? left.label === right.label
+    : left?.kind === "package" && right.kind === "package" && left.path === right.path;
 }
 
 export interface ExplorerHistory {
+  readonly current: ExplorerSelection | null;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
-  visit(selection: ExplorerSelection): void;
-  move(direction: "back" | "forward"): ExplorerSelection;
-  reconcile(targets: readonly Target[] | null): ExplorerSelection;
+  visit(selection: ExplorerSelection): boolean;
+  move(direction: "back" | "forward"): ExplorerSelection | null;
+  reconcile(targets: readonly Target[] | null): void;
 }
 
 export function createExplorerHistory(): ExplorerHistory {
   const entries = new RingBuffer<ExplorerSelection>(EXPLORER_CAPACITY);
-  // With no selection, cursor is the gap before the next forward entry.
+  // The cursor separates visited entries from forward history. A refresh can
+  // remove the selection while leaving destinations on both sides.
   let cursor = 0;
-  let current: ExplorerSelection = null;
+  let selected = false;
 
-  function next() {
-    return current ? cursor + 1 : cursor;
+  function backIndex() {
+    return selected ? cursor - 2 : cursor - 1;
   }
 
   return {
+    get current() {
+      return selected ? (entries.at(cursor - 1) ?? null) : null;
+    },
     get canGoBack() {
-      return cursor > 0;
+      return backIndex() >= 0;
     },
     get canGoForward() {
-      return next() < entries.length;
+      return cursor < entries.length;
     },
     visit(selection) {
-      if (sameSelection(current, selection)) return;
-      entries.truncate(next());
-      // A refresh may leave a gap right after the newly selected item.
-      const previous = entries.at(entries.length - 1);
-      if (!previous || !sameSelection(previous, selection)) entries.push(selection);
-      cursor = entries.length - 1;
-      current = selection;
-      // An empty selection counts toward capacity but is never a destination.
-      if (!selection) entries.truncate(cursor);
+      const repeat = sameSelection(entries.at(cursor - 1), selection);
+      const changed = !selected || !repeat;
+      if (changed) entries.truncate(cursor);
+      // Replace a repeat pick so the tree observes it without a duplicate.
+      entries.write(repeat ? cursor - 1 : cursor, selection);
+      if (changed) cursor = entries.length;
+      selected = true;
+      return changed;
     },
     move(direction) {
-      const position = direction === "back" ? cursor - 1 : next();
+      const position = direction === "back" ? backIndex() : cursor;
       const destination = entries.at(position);
       if (!destination) return null;
-      cursor = position;
-      current = destination;
-      return current;
+      cursor = position + 1;
+      selected = true;
+      return destination;
     },
     reconcile(targets) {
       const present = presenceCheck(entries, targets);
-      let previous: ExplorerSelection = null;
-      let keptBefore = 0;
-      entries.retain((item, index) => {
-        if (!item || !present(item)) {
-          if (index === cursor) current = null;
-          return false;
-        }
-        if (sameSelection(previous, item)) {
-          // The current entry merges into its surviving predecessor.
-          if (index === cursor && current) keptBefore--;
-          return false;
-        }
-        previous = item;
-        if (index < cursor) keptBefore++;
-        return true;
-      });
-      cursor = keptBefore;
-      return current;
+      const current = entries.at(cursor - 1);
+      selected = selected && !!current && present(current);
+      let kept = 0;
+      let visited = 0;
+      for (let i = 0; i < entries.length; i++) {
+        const item = entries.at(i);
+        if (!item || !present(item) || sameSelection(entries.at(kept - 1), item)) continue;
+        entries.write(kept++, item);
+        if (i < cursor) visited = kept;
+      }
+      entries.truncate(kept);
+      cursor = visited;
     },
   };
 }
@@ -89,7 +86,7 @@ function presenceCheck(entries: RingBuffer<ExplorerSelection>, targets: readonly
     if (missingPaths.size) removePackageAndParents(missingPaths, target.pkg);
   }
 
-  return (item: NonNullable<ExplorerSelection>) =>
+  return (item: ExplorerSelection) =>
     item.kind === "target" ? !missingLabels.has(item.label) : !missingPaths.has(item.path);
 }
 
