@@ -532,18 +532,8 @@ export function installPreview(): void {
         entry.scope = scope;
       }
       state.lastWorkspace = workspace;
-      state.revision += 1;
+      emitState();
       return { workspace, state: structuredClone(state) };
-    },
-    select_workspace: (payload) => {
-      state.lastWorkspace = wsEntry(payload?.workspace).workspace;
-    },
-    set_workspace_scope: (payload) => {
-      wsEntry(payload?.workspace).scope = structuredClone(
-        payload?.scope,
-      ) as WorkspaceState["scope"];
-      state.revision += 1;
-      return structuredClone(state);
     },
     refresh: (payload) => {
       wsEntry(payload?.workspace);
