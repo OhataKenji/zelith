@@ -46,6 +46,18 @@ test("filtering a wrapped history preserves both sides of a removed selection", 
   assert.equal(history.canGoForward, false);
 });
 
+test("visiting the previous package after removal drops forward history without a duplicate", () => {
+  const history = createExplorerHistory();
+  for (const i of [0, 1, 2, 3]) history.visit(pkg(i));
+  assert.deepEqual(history.move("back"), pkg(2));
+  assert.equal(history.reconcile([target(0), target(1), target(3)]), null);
+  assert.equal(history.canGoForward, true);
+
+  history.visit(pkg(1));
+  assert.equal(history.canGoForward, false);
+  assert.deepEqual(history.move("back"), pkg(0));
+});
+
 test("refresh merges adjacent duplicates without moving the current selection", () => {
   for (const stepsBack of [0, 2, 3]) {
     const history = createExplorerHistory();

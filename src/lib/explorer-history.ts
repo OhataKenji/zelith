@@ -39,7 +39,9 @@ export function createExplorerHistory(): ExplorerHistory {
     visit(selection) {
       if (sameSelection(current, selection)) return;
       entries.truncate(next());
-      entries.push(selection);
+      // A refresh may leave a gap right after the newly selected item.
+      const previous = entries.at(entries.length - 1);
+      if (!previous || !sameSelection(previous, selection)) entries.push(selection);
       cursor = entries.length - 1;
       current = selection;
       // An empty selection counts toward capacity but is never a destination.
