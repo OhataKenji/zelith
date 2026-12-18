@@ -14,6 +14,7 @@ export const COMMANDS = {
   openWorkspace: "open_workspace",
   listWorkspaces: "list_workspaces",
   refresh: "refresh",
+  searchInvocationIds: "search_invocation_ids",
   listInvocations: "list_invocations",
   getInvocation: "get_invocation",
   prepareInvocationTiming: "prepare_invocation_timing",

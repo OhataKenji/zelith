@@ -460,10 +460,20 @@ export function installPreview(): void {
       }
       throw new Error("Unknown target read step");
     },
+    search_invocation_ids: (payload) =>
+      records
+        .filter(
+          (inv) =>
+            inv.workspace === payload?.workspace &&
+            inv.id.includes(String(payload.query).toLowerCase()),
+        )
+        .slice(0, 8),
     list_invocations: (payload) => ({
       saved: {
         Ok: structuredClone(
-          records.filter((inv) => inv.workspace === String(payload?.workspace ?? "")),
+          records
+            .filter((inv) => inv.workspace === payload?.workspace)
+            .filter((inv, index) => index < 100 || inv.id === payload?.selectedId),
         ),
       },
       diagnostics: [],

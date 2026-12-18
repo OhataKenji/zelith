@@ -447,6 +447,22 @@ fn settle_invocation_history(
     }
 }
 
+#[tauri::command]
+async fn search_invocation_ids(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    query: String,
+) -> Result<Vec<InvocationRecord>, String> {
+    let ws = registered_workspace(&core, &workspace)?;
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        store::search_ids(&data, &ws, &query).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "invocation search worker failed".to_string())?
+}
+
 /// Aggregate only a registered workspace; caller cannot name a DB or root.
 #[tauri::command]
 async fn get_analytics(
@@ -681,6 +697,7 @@ pub fn run() {
             stop_invocation,
             run_query,
             list_invocations,
+            search_invocation_ids,
             get_analytics,
             get_invocation,
             prepare_invocation_timing,

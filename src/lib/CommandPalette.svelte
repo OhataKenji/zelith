@@ -1,17 +1,22 @@
 <script lang="ts">
   import { moveIndex, optionId } from "./search";
   import {
+    invocationIdQuery,
     paletteItems,
     type PaletteAction,
     type PaletteGroup,
     type PaletteInput,
     type PaletteItem,
   } from "./palette";
+  import type { Session } from "./session";
+  import type { InvocationRecord } from "./types";
 
   let {
     open,
     targetIndex,
     invocations,
+    workspace,
+    searchInvocationIds,
     canRun,
     canRefresh,
     isMac,
@@ -20,6 +25,8 @@
   }: {
     open: boolean;
     targetIndex: PaletteInput["targetIndex"];
+    workspace: string;
+    searchInvocationIds: Session["searchInvocationIds"];
     invocations: PaletteInput["invocations"];
     canRun: boolean;
     canRefresh: boolean;
@@ -44,8 +51,33 @@
   let pointerX = -1;
   let pointerY = -1;
 
+  let idMatches = $state.raw<InvocationRecord[]>([]);
+  let searchStatus = $state("");
+  $effect(() => {
+    const fragment = open && invocationIdQuery(query);
+    idMatches = [];
+    searchStatus = "";
+    if (!fragment) return;
+
+    let stale = false;
+    searchStatus = "Searching…";
+    void searchInvocationIds(workspace, fragment).then(
+      (records) => {
+        if (stale) return;
+        idMatches = records;
+        searchStatus = "";
+      },
+      () => {
+        if (!stale) searchStatus = "Could not search saved invocations";
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  });
+
   const items = $derived(
-    open ? paletteItems({ query, targetIndex, invocations, canRun, canRefresh, isMac }) : [],
+    open ? paletteItems({ query, targetIndex, invocations, idMatches, canRun, canRefresh, isMac }) : [],
   );
   const activeIdx = $derived(moveIndex(activeIndex, 0, items.length));
   // Groups are contiguous in `items`; each option keeps its flat index so
@@ -177,7 +209,7 @@
         {/each}
       </div>
     {:else}
-      <div class="caption palette-empty">No matches</div>
+      <div class="caption palette-empty">{searchStatus || "No matches"}</div>
     {/each}
   </div>
 </dialog>

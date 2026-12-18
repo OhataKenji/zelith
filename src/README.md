@@ -34,7 +34,9 @@ keep their state in their views.
   Folders with no direct targets link
   to child folders and show their subtree counts.
   Run, Query, and the command palette share the target search index derived
-  once per snapshot.
+  once per snapshot. The palette searches saved invocation IDs across the
+  repository for 4–36 hex digits or hyphens. Up to eight matches supplement
+  the recent 100 rows. Selecting an older match pins it in History.
 - Target reads have two lifetimes: static detail once per selection, then one
   phase reader for the active target detail tab (configured or actions) under the
   workspace's applied build flags; Definition issues no phase read. The UI

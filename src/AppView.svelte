@@ -633,6 +633,8 @@
     <CommandPalette
       open={surface?.kind === "palette"}
       {targetIndex}
+      workspace={st.workspace}
+      searchInvocationIds={session.searchInvocationIds}
       invocations={view.invocationRows}
       canRun={canSend(view, selectedTarget ?? "//...")}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
