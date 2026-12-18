@@ -1459,12 +1459,105 @@ test("failed state subscription removes the history subscription", async () => {
   session.dispose();
 });
 
-test("outstanding refresh replies cannot overwrite the latest workspace's snapshot", async () => {
-  const h = harness(
-    Promise.resolve(coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] })),
-  );
+const workspaces = [wsEntry(WS), wsEntry(OTHER), wsEntry(THIRD)];
+
+async function explorerSession() {
+  const h = harness(Promise.resolve(coreState({ workspaces })));
   await initReady(h);
   await loadSnapshot(h);
+  return h;
+}
+
+async function switchTo(h: ReturnType<typeof harness>, workspace: string) {
+  const core = h.view.core;
+  assert.ok(core);
+  const entry = core.workspaces.find((w) => w.workspace === workspace);
+  assert.ok(entry);
+  const opened = h.session.openWorkspace(workspace, entry.scope);
+  lastPendingRequest(h, "open_workspace").reply.resolve({
+    workspace,
+    state: { ...core, revision: core.revision + 1, lastWorkspace: workspace },
+  });
+  assert.equal(await opened, true);
+}
+
+test("returning during a build restores the explorer until discovery prunes deleted targets", async () => {
+  const h = await explorerSession();
+  h.session.select({ kind: "package", path: "app" });
+  const selected = { kind: "target", label: "//app:first" } as const;
+  h.session.select(selected);
+  await applyFlags(h, "--config=opt");
+  h.session.setTargetTab("configured");
+  h.emit("app-state", coreState({ workspaces, revision: 2, invocations: [owned("build", WS)] }));
+  await switchTo(h, OTHER);
+  await loadSnapshot(h);
+  await switchTo(h, WS);
+  assert.equal(h.view.snapshot, SNAPSHOT);
+  assert.equal(h.view.snapshotLoading, true);
+  assert.deepEqual(h.view.selection, selected);
+  assert.equal(h.view.targetTab, "configured");
+  assert.equal(h.view.targetFlags, "--config=opt");
+  assert.equal(h.view.targetPhase, null);
+  h.emit("app-state", coreState({ workspaces, revision: 5 }));
+  const fresh = { ...SNAPSHOT, targets: SNAPSHOT.targets.slice(1) };
+  lastPendingRequest(h, "refresh").reply.resolve({ snapshot: fresh, error: null });
+  await settle();
+  assert.equal(h.view.snapshot, fresh);
+  assert.equal(h.view.selection, null);
+  h.session.navigateExplorer("back");
+  assert.deepEqual(h.view.selection, { kind: "package", path: "app" });
+});
+
+test("a restored tree refreshes when discovery becomes available again", async () => {
+  const h = await explorerSession();
+  await switchTo(h, OTHER);
+  h.emit("app-state", coreState({ revision: 3, workspaces, besEndpoint: null }));
+  await switchTo(h, WS);
+  assert.equal(h.view.snapshot, SNAPSHOT);
+  assert.equal(h.view.snapshotLoading, false);
+  h.emit("app-state", coreState({ revision: 5, workspaces }));
+  assert.equal(h.view.snapshotLoading, true);
+  assert.equal(lastPendingRequest(h, "refresh").args?.workspace, WS);
+});
+
+test("a scope change while away invalidates the previous tree", async () => {
+  const h = await explorerSession();
+  await switchTo(h, OTHER);
+  const changed = wsEntry(WS, { scope: { include: ["//other/..."] } });
+  h.emit("app-state", coreState({ revision: 3, workspaces: [changed, wsEntry(OTHER)] }));
+  await switchTo(h, WS);
+  assert.equal(h.view.snapshot, null);
+  assert.deepEqual(lastPendingRequest(h, "refresh").args?.scope, changed.scope);
+});
+
+test("a third workspace evicts the first tree", async () => {
+  const h = await explorerSession();
+  await switchTo(h, OTHER);
+  await loadSnapshot(h);
+  await switchTo(h, THIRD);
+  await switchTo(h, WS);
+  assert.equal(h.view.snapshot, null);
+});
+
+test("returning to Actions loads a new graph after releasing the previous one", async () => {
+  const h = await explorerSession();
+  h.session.select({ kind: "target", label: "//app:first" });
+  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+  h.session.setTargetTab("actions");
+  await resolveActions(h);
+  await switchTo(h, OTHER);
+  await switchTo(h, WS);
+  assert.equal(requestCount(h, "release_actions"), 1);
+  assert.equal(h.view.targetPhase, null);
+  await loadSnapshot(h);
+  lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+  assert.equal(phaseRequests(h, "actions").length, 2);
+});
+
+test("outstanding refresh replies cannot overwrite the latest workspace's snapshot", async () => {
+  const h = await explorerSession();
   h.session.select({ kind: "target", label: "//app:first" });
   await settle();
   // A manual refresh stays in flight across both workspace switches.
@@ -1472,26 +1565,10 @@ test("outstanding refresh replies cannot overwrite the latest workspace's snapsh
   await settle();
   const abandonedA = lastPendingRequest(h, "refresh");
   assert.equal(abandonedA.args?.workspace, WS);
-  void h.session.openWorkspace(OTHER, { include: ["//..."] });
-  pendingRequest(h, "open_workspace").reply.resolve({
-    workspace: OTHER,
-    state: coreState({
-      revision: 3,
-      workspaces: [wsEntry(WS), wsEntry(OTHER)],
-    }),
-  });
-  await settle();
+  await switchTo(h, OTHER);
   const staleB = lastPendingRequest(h, "refresh");
   assert.equal(staleB.args?.workspace, OTHER);
-  void h.session.openWorkspace(WS, { include: ["//app/..."] });
-  lastPendingRequest(h, "open_workspace").reply.resolve({
-    workspace: WS,
-    state: coreState({
-      revision: 4,
-      workspaces: [wsEntry(WS), wsEntry(OTHER)],
-    }),
-  });
-  await settle();
+  await switchTo(h, WS);
   const currentA = lastPendingRequest(h, "refresh");
   assert.equal(currentA.args?.workspace, WS);
   assert.deepEqual(currentA.args?.scope, { include: ["//app/..."] });
@@ -2460,159 +2537,6 @@ test("stale open replies update core but not the selection", async () => {
   assert.equal(h.view.core?.revision, 5);
   assert.equal(h.view.state?.workspace, OTHER);
   assert.equal(lastPendingRequest(h, "refresh").args?.workspace, OTHER);
-});
-
-async function switchTo(h: ReturnType<typeof harness>, workspace: string) {
-  const switching = h.session.switchWorkspace(workspace);
-  lastPendingRequest(h, "select_workspace").reply.resolve(undefined);
-  assert.equal(await switching, true);
-}
-
-test("returning during a build restores the explorer until discovery prunes deleted targets", async () => {
-  const workspaces = [wsEntry(WS), wsEntry(OTHER)];
-  const h = harness(Promise.resolve(coreState({ workspaces })));
-  await initReady(h);
-  await loadSnapshot(h);
-  h.session.select({ kind: "package", path: "app" });
-  const selected = { kind: "target", label: "//app:first" } as const;
-  h.session.select(selected);
-  await applyFlags(h, "--config=opt");
-  h.session.setTargetTab("configured");
-  h.emit("app-state", coreState({ workspaces, revision: 2, invocations: [owned("build", WS)] }));
-  await switchTo(h, OTHER);
-  await loadSnapshot(h);
-  await switchTo(h, WS);
-  assert.equal(h.view.snapshot, SNAPSHOT);
-  assert.equal(h.view.snapshotLoading, true);
-  assert.deepEqual(h.view.selection, selected);
-  assert.equal(h.view.targetTab, "configured");
-  assert.equal(h.view.targetFlags, "--config=opt");
-  assert.equal(h.view.targetPhase, null);
-  h.emit("app-state", coreState({ workspaces, revision: 3 }));
-  const fresh = { ...SNAPSHOT, targets: SNAPSHOT.targets.slice(1) };
-  lastPendingRequest(h, "refresh").reply.resolve({ snapshot: fresh, error: null });
-  await settle();
-  assert.equal(h.view.snapshot, fresh);
-  assert.equal(h.view.selection, null);
-  h.session.navigateExplorer("back");
-  assert.deepEqual(h.view.selection, { kind: "package", path: "app" });
-});
-
-test("a restored tree refreshes when discovery becomes available again", async () => {
-  const workspaces = [wsEntry(WS), wsEntry(OTHER)];
-  const h = harness(Promise.resolve(coreState({ workspaces })));
-  await initReady(h);
-  await loadSnapshot(h);
-  await switchTo(h, OTHER);
-  h.emit("app-state", coreState({ revision: 2, workspaces, besEndpoint: null }));
-  await switchTo(h, WS);
-  assert.equal(h.view.snapshot, SNAPSHOT);
-  assert.equal(h.view.snapshotLoading, false);
-  h.emit("app-state", coreState({ revision: 3, workspaces }));
-  assert.equal(h.view.snapshotLoading, true);
-  assert.equal(lastPendingRequest(h, "refresh").args?.workspace, WS);
-});
-
-test("a scope change while away invalidates the previous tree", async () => {
-  const h = harness(Promise.resolve(coreState({ workspaces: [wsEntry(WS), wsEntry(OTHER)] })));
-  await initReady(h);
-  await loadSnapshot(h);
-  await switchTo(h, OTHER);
-  const changed = wsEntry(WS, { scope: { include: ["//other/..."] } });
-  h.emit("app-state", coreState({ revision: 2, workspaces: [changed, wsEntry(OTHER)] }));
-  await switchTo(h, WS);
-  assert.equal(h.view.snapshot, null);
-  assert.deepEqual(lastPendingRequest(h, "refresh").args?.scope, changed.scope);
-});
-
-test("a third workspace evicts the first tree", async () => {
-  const h = harness(
-    Promise.resolve(coreState({ workspaces: [wsEntry(WS), wsEntry(OTHER), wsEntry(THIRD)] })),
-  );
-  await initReady(h);
-  await loadSnapshot(h);
-  await switchTo(h, OTHER);
-  await loadSnapshot(h);
-  await switchTo(h, THIRD);
-  await switchTo(h, WS);
-  assert.equal(h.view.snapshot, null);
-});
-
-test("returning to Actions loads a new graph after releasing the previous one", async () => {
-  const h = harness(Promise.resolve(coreState({ workspaces: [wsEntry(WS), wsEntry(OTHER)] })));
-  await initReady(h);
-  await loadSnapshot(h);
-  h.session.select({ kind: "target", label: "//app:first" });
-  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
-  await settle();
-  h.session.setTargetTab("actions");
-  await resolveActions(h);
-  await switchTo(h, OTHER);
-  await switchTo(h, WS);
-  assert.equal(requestCount(h, "release_actions"), 1);
-  assert.equal(h.view.targetPhase, null);
-  await loadSnapshot(h);
-  lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
-  await settle();
-  assert.equal(phaseRequests(h, "actions").length, 2);
-});
-
-test("a registered switch needs only its acknowledgement and supersedes an open", async () => {
-  const h = harness(Promise.resolve(coreState({ workspaces: [wsEntry(WS), wsEntry(OTHER)] })));
-  await initReady(h);
-  const opening = h.session.openWorkspace(THIRD, { include: ["//..."] });
-  const switching = h.session.switchWorkspace(OTHER);
-  const request = pendingRequest(h, "select_workspace");
-  assert.deepEqual(request.args, { workspace: OTHER });
-  request.reply.resolve(undefined);
-  assert.equal(await switching, true);
-  assert.equal(h.view.state?.workspace, OTHER);
-
-  pendingRequest(h, "open_workspace").reply.resolve({
-    workspace: THIRD,
-    state: coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER), wsEntry(THIRD)] }),
-  });
-  assert.equal(await opening, false);
-  assert.equal(h.view.state?.workspace, OTHER);
-  assert.equal(h.view.core?.revision, 2);
-});
-
-test("a Scope save reply updates the original workspace without taking over a switch", async () => {
-  const h = harness(Promise.resolve(coreState({ workspaces: [wsEntry(WS), wsEntry(OTHER)] })));
-  await initReady(h);
-  const switching = h.session.switchWorkspace(OTHER);
-  const scope = { include: ["//new/..."] };
-  const saving = h.session.setWorkspaceScope(WS, scope);
-  const save = pendingRequest(h, "set_workspace_scope");
-  assert.deepEqual(save.args, { workspace: WS, scope });
-  pendingRequest(h, "select_workspace").reply.resolve(undefined);
-  assert.equal(await switching, true);
-
-  const updated = coreState({
-    revision: 2,
-    lastWorkspace: OTHER,
-    workspaces: [wsEntry(WS, { scope }), wsEntry(OTHER)],
-  });
-  save.reply.resolve(updated);
-  await saving;
-  assert.equal(h.view.state?.workspace, OTHER);
-  assert.deepEqual(h.view.core, updated);
-});
-
-test("saving Scope for the active workspace discovers targets using the returned scope", async () => {
-  const h = harness();
-  await initReady(h);
-  await loadSnapshot(h);
-
-  const scope = { include: ["//new/..."] };
-  const saving = h.session.setWorkspaceScope(WS, { include: [" //new/... "] });
-  pendingRequest(h, "set_workspace_scope").reply.resolve(
-    coreState({ revision: 2, workspaces: [wsEntry(WS, { scope })] }),
-  );
-  await saving;
-  await settle();
-  assert.equal(h.view.snapshot, null);
-  assert.deepEqual(lastPendingRequest(h, "refresh").args, { workspace: WS, scope });
 });
 
 test("explicit open intent blocks saved-workspace restore, even after failure", async () => {

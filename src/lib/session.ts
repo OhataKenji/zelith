@@ -193,8 +193,19 @@ function savedEligible(state: SessionState): boolean {
   );
 }
 
-function sameScope(left: WorkspaceState, right: WorkspaceState): boolean {
-  return JSON.stringify(left.scope.include) === JSON.stringify(right.scope.include);
+// Only the tree and navigation survive a switch. Native Actions IDs expire on departure.
+function rememberExplorer(ws: Workspace | null, core: AppState | null) {
+  if (!ws?.snapshot) return null;
+  const entry = wsEntry(core, ws.path);
+  const { snapshot, explorer, targetTab, targetFlags } = ws;
+  return entry && { entry, snapshot, explorer, targetTab, targetFlags };
+}
+
+function sameWorkspaceScope(left: WorkspaceState, right: WorkspaceState): boolean {
+  return (
+    left.workspace === right.workspace &&
+    JSON.stringify(left.scope.include) === JSON.stringify(right.scope.include)
+  );
 }
 
 /** Live executions in the current repository, even before BEP registration. */
@@ -349,8 +360,6 @@ export interface Session {
   start: (cmd: BazelCommand, pattern: string, argumentsText?: string) => void;
   stop: (id: string) => void;
   openWorkspace: (path: string, scope: TargetScope) => Promise<boolean>;
-  switchWorkspace: (workspace: string) => Promise<boolean>;
-  setWorkspaceScope: (workspace: string, scope: TargetScope) => Promise<void>;
   loadWorkspaceInfo: () => void;
   refresh: () => void;
   loadModules: () => Promise<void> | undefined;
@@ -573,7 +582,7 @@ export function createSession(
   ) {
     const ws = state.workspace;
     if (!ws) return;
-    if (before !== null && after !== null && sameScope(before, after)) {
+    if (before !== null && after !== null && sameWorkspaceScope(before, after)) {
       if (discoveryBecameReady && ws.refresh === null) refreshSnapshot();
       return;
     }
@@ -737,42 +746,26 @@ export function createSession(
     );
   }
 
-  // Retain one return point. Detail readers and native Actions IDs belong to
-  // the old visit and cannot be reused.
-  let previous: {
-    entry: WorkspaceState;
-    targets: Pick<Workspace, "snapshot" | "explorer" | "targetTab" | "targetFlags">;
-  } | null = null;
-
-  function invalidatePrevious(snapshot: AppState) {
-    if (previous) {
-      const entry = wsEntry(snapshot, previous.entry.workspace);
-      if (!entry || !sameScope(previous.entry, entry)) previous = null;
-    }
-  }
+  let previous: ReturnType<typeof rememberExplorer> = null;
 
   function selectWorkspace(path: string) {
     if (disposed || state.workspace?.path === path) return;
-    const restored = previous?.entry.workspace === path ? previous.targets : null;
-    const old = state.workspace;
-    const entry = wsEntry(state.core, old?.path ?? null);
-    previous = null;
-    if (old?.snapshot && entry) {
-      const { snapshot, explorer, targetTab, targetFlags } = old;
-      previous = { entry, targets: { snapshot, explorer, targetTab, targetFlags } };
-    }
-    old?.modules.dispose();
+    const entry = wsEntry(state.core, path);
+    const restored =
+      previous && entry && sameWorkspaceScope(previous.entry, entry) ? previous : null;
+    previous = rememberExplorer(state.workspace, state.core);
+    state.workspace?.modules.dispose();
     state.workspace = {
       path,
       info: reader(),
-      snapshot: null,
+      snapshot: restored?.snapshot ?? null,
       snapshotError: null,
       refresh: null,
       target: targetReaders(),
-      explorer: createExplorerHistory(),
+      explorer: restored?.explorer ?? createExplorerHistory(),
       targetBusy: false,
-      targetTab: "definition",
-      targetFlags: "",
+      targetTab: restored?.targetTab ?? "definition",
+      targetFlags: restored?.targetFlags ?? "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       invocationTab: "All",
       invocationFilter: DEFAULT_FILTER,
@@ -780,7 +773,6 @@ export function createSession(
       historyError: null,
       historyRead: "idle",
       diagnostics: [],
-      ...restored,
     };
     state.selectedInvocationId = null;
     state.startFeedback = null;
@@ -962,7 +954,6 @@ export function createSession(
     if (before !== null && snapshot.revision <= before.revision) return;
     const wsBefore = state.workspace;
     state.core = snapshot;
-    invalidatePrevious(snapshot);
     if (before === null) state.error = null;
 
     const restore = restorableWorkspace(snapshot);
@@ -1028,8 +1019,12 @@ export function createSession(
     }
   }
 
-  /** Only the latest explicit open or switch may change the active workspace. */
-  async function chooseWorkspace(resolvePath: () => Promise<string>): Promise<boolean> {
+  /**
+   * Opens a workspace. Resolves true when this request selected the canonical
+   * workspace, false when a newer request or disposal superseded it, and
+   * rejects only when the current request itself failed.
+   */
+  async function openWorkspace(path: string, scope: TargetScope): Promise<boolean> {
     if (disposed) return false;
     const request = {};
     workspaceRequest = request;
@@ -1039,43 +1034,22 @@ export function createSession(
       publish();
     }
     try {
-      const path = await resolvePath();
-      if (disposed || workspaceRequest !== request) return false;
-      selectWorkspace(path);
+      const result = await transport.invoke<OpenWorkspaceResult>(COMMANDS.openWorkspace, {
+        path,
+        scope,
+      });
+      if (disposed) return false;
+      // The embedded aggregate is revision-guarded, so even a stale reply may
+      // apply; only the latest request owns the selection.
+      applyState(result.state);
+      if (workspaceRequest !== request) return false;
+      selectWorkspace(result.workspace);
       publish();
       return true;
     } catch (error) {
       if (disposed || workspaceRequest !== request) return false;
       throw error;
     }
-  }
-
-  function openWorkspace(path: string, scope: TargetScope): Promise<boolean> {
-    return chooseWorkspace(async () => {
-      const result = await transport.invoke<OpenWorkspaceResult>(COMMANDS.openWorkspace, {
-        path,
-        scope,
-      });
-      // Registration is revision-guarded even if this pick was superseded.
-      applyState(result.state);
-      return result.workspace;
-    });
-  }
-
-  function switchWorkspace(workspace: string): Promise<boolean> {
-    return chooseWorkspace(async () => {
-      await transport.invoke<void>(COMMANDS.selectWorkspace, { workspace });
-      return workspace;
-    });
-  }
-
-  async function setWorkspaceScope(workspace: string, scope: TargetScope): Promise<void> {
-    if (disposed) return;
-    const snapshot = await transport.invoke<AppState>(COMMANDS.setWorkspaceScope, {
-      workspace,
-      scope,
-    });
-    applyState(snapshot);
   }
 
   function failInitialization(error: unknown) {
@@ -1172,8 +1146,6 @@ export function createSession(
       void start(cmd, pattern, argumentsText),
     stop: (id: string): void => void stop(id),
     openWorkspace,
-    switchWorkspace,
-    setWorkspaceScope,
     loadWorkspaceInfo,
     refresh: refreshSnapshot,
     loadModules: (): Promise<void> | undefined => state.workspace?.modules.load(),
