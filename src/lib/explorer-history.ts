@@ -1,3 +1,4 @@
+import { RingBuffer } from "./ring-buffer.ts";
 import type { ExplorerSelection } from "./types.ts";
 
 const EXPLORER_CAPACITY = 101; // Current selection plus 100 history entries.
@@ -18,12 +19,9 @@ export interface ExplorerHistory {
 }
 
 export function createExplorerHistory(): ExplorerHistory {
-  const entries: ExplorerSelection[] = Array.from({ length: EXPLORER_CAPACITY }, () => null);
-  // Logical positions in [start, end). Only array access wraps.
+  const entries = new RingBuffer<ExplorerSelection>(EXPLORER_CAPACITY);
   // With no selection, cursor is the gap before the next forward entry.
-  let start = 0;
   let cursor = 0;
-  let end = 0;
   let current: ExplorerSelection = null;
 
   function next() {
@@ -32,39 +30,37 @@ export function createExplorerHistory(): ExplorerHistory {
 
   return {
     get canGoBack() {
-      return cursor > start;
+      return cursor > 0;
     },
     get canGoForward() {
-      return next() < end;
+      return next() < entries.length;
     },
     visit(selection) {
       if (sameSelection(current, selection)) return;
-      cursor = next();
+      entries.truncate(next());
+      entries.push(selection);
+      cursor = entries.length - 1;
       current = selection;
-      if (selection) entries[cursor % EXPLORER_CAPACITY] = selection;
-      end = next();
-      start = Math.max(start, cursor - EXPLORER_CAPACITY + 1);
+      // An empty selection counts toward capacity but is never a destination.
+      if (!selection) entries.truncate(cursor);
     },
     move(direction) {
       const position = direction === "back" ? cursor - 1 : next();
-      if (position < start || position >= end) return null;
+      const destination = entries.at(position);
+      if (!destination) return null;
       cursor = position;
-      current = entries[cursor % EXPLORER_CAPACITY];
+      current = destination;
       return current;
     },
     retain(present) {
-      // Compact in logical order so writes never overtake unread entries.
-      let write = start;
       let keptBefore = 0;
-      for (let read = start; read < end; read++) {
-        const item = entries[read % EXPLORER_CAPACITY];
-        if (!item || !present(item)) continue;
-        if (read < cursor) keptBefore++;
-        entries[write++ % EXPLORER_CAPACITY] = item;
-      }
-      cursor = start + keptBefore;
-      end = write;
-      if (current && !present(current)) current = null;
+      entries.retain((item, index) => {
+        const keep = item !== null && present(item);
+        if (index < cursor && keep) keptBefore++;
+        if (index === cursor && !keep) current = null;
+        return keep;
+      });
+      cursor = keptBefore;
       return current;
     },
   };
