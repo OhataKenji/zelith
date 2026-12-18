@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { highlightBuild, type SourcePart } from "./build-source";
   import { SvelteSet } from "svelte/reactivity";
-  import { CaretDown, CaretUp } from "phosphor-svelte";
+  import { ArrowRight, Question } from "phosphor-svelte";
   import type {
     BazelCommand,
     TargetDetail,
+    TargetAttribute,
     TargetIndex,
+    TargetInput,
     TargetPhaseData,
     TargetTab,
   } from "./types";
@@ -12,9 +15,9 @@
     displayLabel,
     displayPath,
     isTestRule,
-    relations,
-    shortOutputPath,
   } from "./model";
+  import { isExternalTarget } from "./target";
+  import AttributeDoc from "./AttributeDoc.svelte";
   import { tabKeydown } from "./tabs";
   import ActionPair from "./ActionPair.svelte";
   import ActionsSection from "./TargetActions.svelte";
@@ -22,7 +25,9 @@
 
   let {
     index,
+    target,
     detail,
+    canLoadExternal = true,
     phaseData,
     phaseError,
     tab,
@@ -36,7 +41,9 @@
     onapply,
   }: {
     index: TargetIndex;
-    detail: TargetDetail;
+    target: TargetDetail["target"];
+    detail: TargetDetail | null;
+    canLoadExternal?: boolean;
     phaseData: TargetPhaseData | null;
     phaseError: string | null;
     tab: TargetTab;
@@ -49,20 +56,24 @@
     ontab: (tab: TargetTab) => void;
     onapply: (flags: string) => void;
   } = $props();
-  const rel = $derived(relations(detail));
   const configured = $derived(
     phaseData && "configured" in phaseData ? phaseData.configured : null,
   );
   const actions = $derived(
     phaseData && "actions" in phaseData ? phaseData.actions : null,
   );
+  let showSource = $state(false);
+  function centerDefinition(panel: HTMLElement) {
+    const mark = panel.querySelector("mark");
+    if (mark) panel.scrollTop = mark.offsetTop - (panel.clientHeight - mark.offsetHeight) / 2;
+  }
+
   const customFlags = $derived(flags.trim() !== "");
   const tabs = [
     { id: "definition" as const, label: "Definition" },
     { id: "configured" as const, label: "Configured" },
     { id: "actions" as const, label: "Actions" },
   ];
-  const target = $derived(rel.target);
   const primary = $derived.by((): { cmd: BazelCommand; label: string } => {
     if (isTestRule(target.ruleClass)) return { cmd: "test", label: "Test" };
     if (target.ruleClass.endsWith("_binary")) return { cmd: "run", label: "Run" };
@@ -71,13 +82,20 @@
   const targets = $derived(
     new Map(index.targets.map((target) => [target.label, target])),
   );
+  let showDefaults = $state(false);
+  const definitions = $derived(new Map(detail?.attributes.map((attr) => [attr.name, attr])));
   const expanded = new SvelteSet<string>();
+  function toggle(id: string) {
+    if (expanded.has(id)) expanded.delete(id);
+    else expanded.add(id);
+  }
   // The flags editor holds a nullable draft: null is the collapsed bar,
   // a string is the in-progress edit. Apply only fires from Enter or the
   // button; nothing runs on draft changes or blur.
   let flagsDraft = $state<string | null>(null);
-  function location(file: string, line: number) {
-    return `${file.startsWith(wsRoot + "/") ? file.slice(wsRoot.length + 1) : file}:${line}`;
+  const root = $derived(wsRoot.replace(/\/$/u, ""));
+  function absolutePath(path: string) {
+    return path.startsWith("/") ? path : `${root}/${path}`;
   }
   function applyFlags(event: SubmitEvent) {
     event.preventDefault();
@@ -95,60 +113,116 @@
   }
 </script>
 
-{#snippet labels(values: string[], id: string, pkg: string)}
-  <div class="chips">
-    {#each expanded.has(id) ? values : values.slice(0, 12) as value (value)}
-      {@const target = targets.get(value)}
-      {#if target}
-        <button class="chip" title={value} onclick={() => onselect(value)}>
-          <span>{displayLabel(value, pkg)}</span><small
-            >{target.ruleClass}</small
-          >
-        </button>
-      {:else}<span class="chip" title={value}>{displayLabel(value, pkg)}</span
-        >{/if}
-    {/each}
-    {#if values.length > 12}
-      <button
-        class="chip more"
-        aria-expanded={expanded.has(id)}
-        onclick={() =>
-          expanded.has(id) ? expanded.delete(id) : expanded.add(id)}
-      >
-        {#if expanded.has(id)}Show less <CaretUp
-            size={10}
-          />{:else}+{values.length - 12} more <CaretDown size={10} />{/if}
-      </button>
+{#snippet sourceLine(parts: SourcePart[])}
+  {#each parts as part}<span class="build-{part.color}">{part.text}</span>{/each}
+{/snippet}
+
+{#snippet targetLabel(value: string, pkg: string)}
+  {@const target = targets.get(value)}
+  {#if target || (canLoadExternal && isExternalTarget(value))}
+    <button class="chip" title={value} onclick={() => onselect(value)}>
+      <span>{displayLabel(value, pkg)}</span>
+      {#if target}<small>{target.ruleClass}</small>{/if}
+      <ArrowRight size={14} />
+    </button>
+  {:else}<span class="chip" title={value}>{displayLabel(value, pkg)}</span
+    >{/if}
+{/snippet}
+
+{#snippet attributes(rows: TargetAttribute[])}
+  {@const defaults = tab === "definition" && detail?.attributes.some((attr) => !attr.explicitlySpecified)}
+  {@const visible = Array.from(rows.entries()).filter(([, attr]) =>
+    !defaults || showDefaults || definitions.get(attr.name)?.explicitlySpecified
+  )}
+  <div class="row target-section-head">
+    <h2 class="caption grow">Attributes</h2>
+    {#if defaults}
+      <label class="row"><input type="checkbox" bind:checked={showDefaults} />Show defaults</label>
     {/if}
+  </div>
+  {#if visible.length}
+    <dl class="properties mono card relations">
+      {#each visible as [i, attr]}
+        {@const name = attr.name}
+        {@const metadata = definitions.get(name)}
+        {@const type = attr.type ?? metadata?.type}
+        {@const text = attr.doc ?? metadata?.doc}
+        {@const typeId = type && `attribute-type-${tab}-${i}`}
+        {@const docId = text && `attribute-doc-${tab}-${i}`}
+        {@const controls = [typeId, docId].filter(Boolean).join(" ")}
+        <dt>{name}{#if controls}
+            {@render help(name, controls)}
+          {/if}{#if typeId}
+            <small id={typeId} hidden={!expanded.has(controls)}>{type}</small>
+          {/if}</dt>
+        <dd>
+          {#if "inputs" in attr}
+            {@render inputs(attr.inputs, `${tab}-inputs-${i}`)}
+          {:else if attr.value === null}
+            <span class="dim">None</span>
+          {:else}
+            <code class="attribute-value">{JSON.stringify(attr.value)}</code>
+          {/if}
+          {#if docId && text}
+            <div id={docId} class="target-doc dim" hidden={!expanded.has(controls)}>
+              {#if expanded.has(controls)}<AttributeDoc {text} />{/if}
+            </div>
+          {/if}
+        </dd>
+      {/each}
+    </dl>
+  {:else}
+    <p class="dim">None</p>
+  {/if}
+{/snippet}
+
+{#snippet more(group: string, count: number, limit: number)}
+  {#if count > limit}
+    <button class="chip more" aria-expanded={expanded.has(group)} onclick={() => toggle(group)}>
+      {expanded.has(group) ? "Show less" : `+${count - limit} more`}
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet inputs(values: TargetInput[], group: string)}
+  <div class="chips">
+    {#each expanded.has(group) ? values : values.slice(0, 16) as item}
+      {#if "label" in item}
+        {@render targetLabel(item.label, target.pkg)}
+      {:else}
+        {@const path = item.file}
+        {@const caption = displayPath(path, target.pkg)}
+        {#if !isExternalTarget(path)}
+          {@const file = absolutePath(path)}
+          <CopyButton class="chip" text={file} label={`Copy absolute path ${file}`} {caption} />
+        {:else}
+          <span class="chip" title={path}>{caption}</span>
+        {/if}
+      {/if}
+    {:else}
+      <span class="dim">[]</span>
+    {/each}
+    {@render more(group, values.length, 16)}
   </div>
 {/snippet}
 
-{#snippet files(values: string[], group: string, pkg: string)}
-  <div class="chips">
-    {#each expanded.has(group) ? values : values.slice(0, 16) as path (path)}
-      <span class="chip file" title={path}
-        >{displayPath(path, pkg)}</span
-      >
-    {/each}
-    {#if values.length > 16}
-      <button
-        class="chip more"
-        aria-expanded={expanded.has(group)}
-        onclick={() =>
-          expanded.has(group) ? expanded.delete(group) : expanded.add(group)}
-      >
-        {expanded.has(group) ? "Show less" : `+${values.length - 16} more`}
-        <CaretDown size={10} />
-      </button>
-    {/if}
-    {#if values.length === 0}<span class="dim">None</span>{/if}
-  </div>
+{#snippet help(name: string, controls: string)}
+  <button
+    type="button"
+    class="button button-ghost doc-help"
+    aria-label={`Documentation for ${name}`}
+    aria-expanded={expanded.has(controls)}
+    aria-controls={controls}
+    onclick={() => toggle(controls)}
+  >
+    <Question size={14} />
+  </button>
 {/snippet}
 
 {#snippet flagsBar()}
   {#if flagsDraft === null}
-    <div class="flag-bar">
-      <span class="flag-bar-value mono">
+    <div class="row flag-bar">
+      <span class="truncate mono">
         <span class="dim">Config:</span>
         {#if customFlags}
           <span class="flag-flags" title={flags}>{flags}</span>
@@ -156,7 +230,7 @@
           <span class="dim">Default</span>
         {/if}
       </span>
-      <span class="flag-bar-actions">
+      <span class="row dense no-shrink">
         <button
           type="button"
           class="button button-ghost flag-button"
@@ -175,7 +249,7 @@
       </span>
     </div>
   {:else}
-    <form class="flag-bar flag-bar-edit" onsubmit={applyFlags}>
+    <form class="row wrap flag-bar flag-bar-edit" onsubmit={applyFlags}>
       <input
         class="input mono"
         value={flagsDraft}
@@ -202,29 +276,39 @@
   {/if}
 {/snippet}
 
-  <header class="target-head">
-    <h1>{target.label}</h1>
-    <div class="target-head-meta">
-      <span class="badge">{target.ruleClass}</span>
-      {#if target.location}
-        <span class="source-location" title={target.location.file}>
-          {location(target.location.file, target.location.line)}
-        </span>
-      {/if}
+  <header class="row wrap target-head">
+    <div class="grow">
+      <h1>{target.label}</h1>
+      <div class="row wrap target-head-meta">
+        <span class="rule-class">{target.ruleClass}{#if detail?.ruleDoc}
+            {@render help(target.ruleClass, "rule-doc")}
+          {/if}</span>
+        {#if target.location}
+          {@const file = absolutePath(target.location.file)}
+          <CopyButton
+            class="plain source-location"
+            text={file}
+            label={`Copy absolute path ${file}`}
+            caption={`${displayPath(file, root)}:${target.location.line}`}
+          />
+        {/if}
+      </div>
     </div>
     {#if onrun && onopenflags}
-      <div class="target-head-actions">
-        <ActionPair
-          primaryCmd={primary.cmd}
-          primaryLabel={primary.label}
-          target={target.label}
-          disabled={!canRun}
-          {onrun}
-          {onopenflags}
-        />
-      </div>
+      <ActionPair
+        primaryCmd={primary.cmd}
+        primaryLabel={primary.label}
+        target={target.label}
+        disabled={!canRun}
+        {onrun}
+        {onopenflags}
+      />
+    {/if}
+    {#if detail?.ruleDoc}
+      <div id="rule-doc" class="target-doc dim" hidden={!expanded.has("rule-doc")}>{detail.ruleDoc}</div>
     {/if}
   </header>
+{#if detail}
   <div class="tabs" role="tablist" aria-label="Target views">
     {#each tabs as t}
       <button
@@ -237,7 +321,7 @@
         onclick={() => ontab(t.id)}
         onkeydown={tabKeydown}>{t.label}{#if t.id === "actions" && actions}<span
             class="dim"
-            > ({actions.actions.length}{actions.truncated ? "+" : ""})</span
+            > ({actions.total})</span
           >{/if}{#if customFlags && t.id !== "definition"}<span
             class="tab-flag"
             aria-hidden="true">•</span
@@ -247,31 +331,30 @@
   </div>
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
     {#if tab === "definition"}
-      <h2 class="attributes-head">Attributes</h2>
-      <dl class="relations">
-        {#each rel.attributes as attribute (attribute.name)}
-          <dt>{attribute.name}</dt>
-          <dd>
-            {#if attribute.labels.length}
-              {@render labels(attribute.labels, `${attribute.name}-labels`, target.pkg)}
-            {/if}
-            {#if attribute.files.length}
-              {@render files(attribute.files, `${attribute.name}-files`, target.pkg)}
-            {/if}
-            {#if !attribute.labels.length && !attribute.files.length}
-              <span class="dim">None</span>
-            {/if}
-          </dd>
-        {/each}
-        <dt>outs</dt>
-        <dd>
-          {@render files(
-            [...new Set(rel.outputs.map((file) => file.path))],
-            "outs",
-            target.pkg,
-          )}
-        </dd>
-      </dl>
+      {@const source = target.location?.source}
+      {#if source !== undefined}
+        <div class="sub-switch definition-switch" role="group" aria-label="Definition view">
+          <button type="button" aria-pressed={!showSource} onclick={() => (showSource = false)}>Attributes</button>
+          <button type="button" aria-pressed={showSource} onclick={() => (showSource = true)}>Source</button>
+        </div>
+      {/if}
+      {#if showSource && source !== undefined && target.location}
+        {@const lines = highlightBuild(source)}
+        <div class="build-source card" use:centerDefinition>
+          <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
+          <pre>{#each lines as line, i}{#if i + 1 === target.location.line}<mark>{@render sourceLine(line)}</mark>{:else}{@render sourceLine(line)}{/if}{/each}</pre>
+        </div>
+      {:else}
+        {@render attributes(detail.attributes)}
+        <h2 class="caption target-section-head">Rules Output</h2>
+        <div class="chips card target-outputs">
+          {#each detail.ruleOutput as label}
+            <CopyButton class="chip" text={label} caption={label} label={`Copy output label ${label}`} />
+          {:else}
+            <span class="dim">None</span>
+          {/each}
+        </div>
+      {/if}
     {:else}
       {@render flagsBar()}
       {#if tab === "configured"}
@@ -280,82 +363,83 @@
         {:else if configured === null}
           <p class="dim">Loading configuration…</p>
         {:else}
-          <section class="configured-section">
-            <h2 class="configured-head">Config</h2>
-            {#if configured.configuration}
-              <div class="configured-config mono">
-                <span>{configured.configuration.mnemonic}</span>
-                <span class="dim">·</span>
-                <span title={configured.configuration.checksum}
-                  >{configured.configuration.checksum.slice(0, 12)}</span
-                >
-                <CopyButton
-                  text={configured.configuration.checksum}
-                  label={`Copy configuration hash ${configured.configuration.checksum}`}
-                />
-              </div>
-            {:else}
-              <p class="dim">No configuration</p>
-            {/if}
-          </section>
-          <section class="configured-section">
-            <h2 class="configured-head">
-              Resolved Outputs ({configured.outputs.paths.length}{configured.outputs.truncated
-                ? "+"
-                : ""})
-            </h2>
-            {#if configured.outputs.paths.length === 0}
-              <p class="dim">None</p>
-            {:else}
-              <div class="configured-rows">
-                {#each configured.outputs.paths as path}
-                  <div class="configured-row">
-                    <span class="configured-path mono" title={path}
-                      >{shortOutputPath(path)}</span
-                    >
-                    <CopyButton text={path} label={`Copy output path ${path}`} />
-                  </div>
-                {/each}
-              </div>
-            {/if}
-          </section>
-          <section class="configured-section">
-            <h2 class="configured-head">
-              Direct deps &amp; transitions ({configured.deps.length}{configured.depsTruncated
-                ? "+"
-                : ""})
-            </h2>
-            {#if configured.deps.length === 0}
-              <p class="dim">None</p>
-            {:else}
-              <div class="configured-rows">
-                {#each configured.deps as dep}
-                  <div class="configured-row">
-                    {#if targets.has(dep.label)}
-                      <button
-                        type="button"
-                        class="link configured-dep mono"
-                        title={dep.label}
-                        onclick={() => onselect(dep.label)}>{dep.label}</button
-                      >
+          <h2 class="caption target-section-head">Config</h2>
+          {#if configured.configuration}
+            {@const config = configured.configuration}
+            <dl class="properties mono card relations">
+              <dt>mnemonic</dt>
+              <dd><span class="chip">{config.mnemonic}</span></dd>
+              <dt>platformName</dt>
+              <dd>{config.platformName || "None"}</dd>
+              <dt>isTool</dt>
+              <dd>{String(config.isTool)}</dd>
+              <dt>checksum</dt>
+              <dd>
+                <div class="chips">
+                  <CopyButton
+                    class="chip"
+                    text={config.checksum}
+                    caption={config.checksum.slice(0, 12)}
+                    label={`Copy configuration hash ${config.checksum}`}
+                  />
+                </div>
+              </dd>
+            </dl>
+            {#if config.fragments.length || config.fragmentOptions.length}
+              <details class="config-options">
+                <summary>Configuration fragments and options</summary>
+                {#each config.fragments as fragment}
+                  <details>
+                    <summary>{fragment.name}</summary>
+                    {#each fragment.fragmentOptionNames as name}
+                      <code>{name}</code>
                     {:else}
-                      <span class="configured-dep configured-dep-static mono" title={dep.label}
-                        >{dep.label}</span
-                      >
-                    {/if}
-                    {#if dep.transition}
-                      <span class="badge dep-transition" title={dep.transition}
-                        >{dep.transition}</span
-                      >
-                    {/if}
-                  </div>
+                      <span class="dim">None</span>
+                    {/each}
+                  </details>
                 {/each}
-              </div>
+                {#each config.fragmentOptions as group}
+                  <details>
+                    <summary>{group.name} ({group.options.length})</summary>
+                    <dl class="properties mono card relations">
+                      {#each group.options as option}
+                        <dt>{option.name}</dt>
+                        <dd>{option.value ?? "None"}</dd>
+                      {/each}
+                    </dl>
+                  </details>
+                {/each}
+              </details>
             {/if}
-          </section>
+          {:else}
+            <p class="dim">No configuration</p>
+          {/if}
+          {@render attributes(configured.attributes)}
+          <h2 class="caption target-section-head">Resolved Outputs ({configured.outputs.length})</h2>
+          <div class="chips card target-outputs">
+            {#each expanded.has("outputs") ? configured.outputs : configured.outputs.slice(0, 10) as path}
+              <CopyButton class="chip" text={path} caption={path} label={`Copy output path ${path}`} />
+            {:else}
+              <span class="dim">None</span>
+            {/each}
+            {@render more("outputs", configured.outputs.length, 10)}
+          </div>
+          <h2 class="caption target-section-head">Direct deps &amp; transitions ({configured.deps.length})</h2>
+          {#if configured.deps.length}
+            <dl class="properties mono card relations configured-deps">
+              {#each expanded.has("transitions") ? configured.deps : configured.deps.slice(0, 20) as dep}
+                <dt class="chips">{dep.attribute} {@render targetLabel(dep.label, target.pkg)}</dt>
+                <dd>{dep.destination ? `${dep.transition} → ${dep.destination}` : dep.transition}</dd>
+              {/each}
+            </dl>
+            {@render more("transitions", configured.deps.length, 20)}
+          {:else}
+            <p class="dim">None</p>
+          {/if}
         {/if}
       {:else}
         <ActionsSection actions={actions} error={phaseError} showHeading={false} />
       {/if}
     {/if}
   </div>
+{/if}

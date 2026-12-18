@@ -1,4 +1,4 @@
-import type { FileEntry, Target, TargetDetail } from "./types";
+import type { Target } from "./types";
 
 /** Splits a Bazel label into package and target name. */
 export function splitLabel(label: string): { pkg: string; name: string } {
@@ -35,11 +35,6 @@ export function commandLine(action: { arguments: string[] }): string {
     .join(" ");
 }
 
-/** Drops the `bazel-out/<config>/bin/` prefix so output paths read short. */
-export function shortOutputPath(path: string): string {
-  return path.replace(/^bazel-out\/[^/]+\/bin\//, "");
-}
-
 // ---------------------------------------------------------------------------
 // Tree
 //
@@ -68,9 +63,14 @@ function compare(a: string, b: string): number {
  * package selection without another scan. Shared by the sidebar tree and
  * the package view.
  */
-export function buildTree(targets: readonly Target[]) {
+export function buildTree(targets: readonly Target[]): {
+  root: DirNode;
+  byPath: Map<string, DirNode>;
+} {
   const byPath = new Map<string, DirNode>();
+  const root: DirNode = { path: "", name: "", dirs: [], targets: [], count: 0 };
   function ensure(path: string): DirNode {
+    if (!path) return root;
     const existing = byPath.get(path);
     if (existing) return existing;
     const slash = path.lastIndexOf("/");
@@ -82,10 +82,9 @@ export function buildTree(targets: readonly Target[]) {
       count: 0,
     };
     byPath.set(path, node);
-    if (path) ensure(slash < 0 ? "" : path.slice(0, slash)).dirs.push(node);
+    ensure(slash < 0 ? "" : path.slice(0, slash)).dirs.push(node);
     return node;
   }
-  const root = ensure("");
   for (const target of targets) ensure(target.pkg).targets.push(target);
   // One bottom-up pass sorts each level and rolls child counts upward.
   const finish = (n: DirNode): number => {
@@ -104,13 +103,21 @@ export function isTestRule(ruleClass: string): boolean {
   return ruleClass.endsWith("_test") || ruleClass === "test_suite";
 }
 
+export interface PackageContents {
+  readonly dirs: DirNode[];
+  readonly targets: Target[];
+  readonly pattern: `//${string}:all`;
+  readonly primaryCmd: "test" | "build";
+}
+
 /** The package view's data: direct targets, the shared //path:all pattern, and primary command. */
-export function packageContents({ path, targets }: DirNode) {
+export function packageContents({ path, targets, dirs }: DirNode): PackageContents {
   return {
+    dirs,
     targets,
     pattern: `//${path}:all`,
     primaryCmd: targets.some((t) => isTestRule(t.ruleClass)) ? "test" : "build",
-  } as const;
+  };
 }
 
 /** Returns package ancestors from the root through the selected package. */
@@ -122,50 +129,4 @@ export function ancestorsOf(pkg: string): string[] {
     ancestors.push(parts.slice(0, index + 1).join("/"));
   }
   return ancestors;
-}
-
-// ---------------------------------------------------------------------------
-// Selected target attributes and outputs
-
-/** Direct attributes and outputs for a target. */
-export interface Relations {
-  target: Target;
-  attributes: Array<{ name: string; labels: string[]; files: string[] }>;
-  outputs: FileEntry[];
-}
-
-/** Returns direct relationships from the selected target's detail. */
-export function relations(detail: TargetDetail): Relations {
-  const { target } = detail;
-  const label = target.label;
-  const attributes = new Map<string, { labels: Set<string>; files: Set<string> }>();
-  function attribute(name: string) {
-    let value = attributes.get(name);
-    if (!value) {
-      value = { labels: new Set(), files: new Set() };
-      attributes.set(name, value);
-    }
-    return value;
-  }
-  for (const name of ["srcs", "data", "deps"]) attribute(name);
-  for (const e of detail.edges) {
-    if (e.from === label) {
-      attribute(e.attr).labels.add(e.to);
-    }
-  }
-  for (const file of detail.files) {
-    if (file.owner === label && file.role !== "out") {
-      attribute(file.role).files.add(file.path);
-    }
-  }
-
-  return {
-    target,
-    attributes: [...attributes].map(([name, value]) => ({
-      name,
-      labels: [...value.labels].sort(),
-      files: [...value.files].sort(),
-    })),
-    outputs: detail.files.filter((f) => f.owner === label && f.role === "out"),
-  };
 }

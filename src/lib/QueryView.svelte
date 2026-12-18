@@ -18,6 +18,7 @@
     DEFAULT_FLAGS,
     emptyQueryState,
     EXAMPLES,
+    highlightQuery,
     kindCandidates,
     parse,
     parseQuery,
@@ -55,11 +56,15 @@
     targetIndex ? createIndex(kindCandidates(targetIndex.targets)) : null,
   );
   const knownTargets = $derived(new Set((targetIndex?.targets ?? []).map((t) => t.label)));
-  let root = $state<Expr>(
-    parseQuery(EXAMPLES.query.Dependencies[0].expr, "query"),
-  );
+  const initialExpr = EXAMPLES.query.Dependencies[0].expr;
+  let root = $state<Expr>(parseQuery(initialExpr, "query"));
+  let highlights = $state<HTMLPreElement>();
+  let codeWidth = $state<number>();
   // The Builder tree survives code edits until a successful conversion.
-  let code = $state<{ draft: string; error: string | null } | null>(null);
+  let code = $state<{ draft: string; error: string | null } | null>({
+    draft: initialExpr,
+    error: null,
+  });
   let noImplicit = $state(DEFAULT_FLAGS.noImplicit);
   let noTool = $state(DEFAULT_FLAGS.noTool);
   let kind = $state<QueryKind>("query");
@@ -67,11 +72,6 @@
   let transitions = $state(false);
   let resultView = $state<ResultView>("raw");
   const outputFormat = $derived(outputFormatFor(kind, resultView, transitions));
-  const phases = {
-    query: "Loading — explore target dependencies before configuration.",
-    cquery: "Analysis — inspect targets and their configurations.",
-    aquery: "Action Graph — inspect build actions and trace their inputs.",
-  };
   const kinds: QueryKind[] = ["query", "cquery", "aquery"];
   let feedback = $state("");
   let fbTimer: ReturnType<typeof setTimeout> | undefined;
@@ -278,7 +278,7 @@
   // Loading an example only fills the editor; the user decides when to run.
   function loadExample(expr: string) {
     root = parseQuery(expr, kind);
-    code = null;
+    if (code) code = { draft: expr, error: null };
     noImplicit = DEFAULT_FLAGS.noImplicit;
     noTool = DEFAULT_FLAGS.noTool;
     transitions = false;
@@ -316,333 +316,335 @@
 
 <svelte:window onkeydown={onKey} />
 
-<section class="query-view" bind:this={viewEl}>
-  <div class="query-main">
-    <div class="query-content">
-      <div class="view-head">
-        <h1 class="view-title" id="query-heading">Query editor</h1>
+<section class="scroll query-view" bind:this={viewEl}>
+  <div class="row view-head">
+    <h1 class="view-title" id="query-heading">Query</h1>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Bazel graph">
+    {#each kinds as value}
+      <button type="button" role="tab" aria-selected={kind === value} onclick={() => { if (kind !== value) selectKind(value); }}>{value}</button>
+    {/each}
+  </div>
+  <section class="query-panel" aria-labelledby="query-heading">
+    <div class="row query-panel-head">
+      <div class="sub-switch" role="tablist" aria-label="Query mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={code !== null}
+          disabled={code === null && !builderOk}
+          onclick={toCode}>Code</button
+        >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={code === null}
+          onclick={toBuilder}>Builder</button
+        >
       </div>
-      <div class="tabs" role="tablist" aria-label="Bazel graph">
-        {#each kinds as value}
-          <button type="button" role="tab" aria-selected={kind === value} onclick={() => { if (kind !== value) selectKind(value); }}>{value}</button>
-        {/each}
-      </div>
-      <p class="dim">{phases[kind]}</p>
-      <section class="query-panel" aria-labelledby="query-heading">
-        <div class="query-panel-head">
-          <details
-            class="query-examples-wrap"
-            bind:this={detailsEl}
-            open={typeof location !== "undefined" &&
-              new URLSearchParams(location.search).has("examples")}
-          >
-            <summary class="query-examples-trigger">
-              <Bookmarks size={14} />
-              <span>Examples</span>
-              <span class="query-caret">
-                <CaretDown size={12} />
-              </span>
-            </summary>
-            <button
-              type="button"
-              class="query-examples-backdrop"
-              tabindex="-1"
-              aria-label="Close examples menu"
-              onclick={() => {
-                if (detailsEl) detailsEl.open = false;
-              }}
-            ></button>
-            <div class="query-examples-dropdown" role="menu" aria-label="Query examples">
-              {#each Object.entries(EXAMPLES[kind]) as [title, examples]}
-                <div class="query-examples-group">
-                  <div class="query-examples-group-title">{title}</div>
-                  {#each examples as example}
-                    <button
-                      type="button"
-                      class="query-example-item"
-                      role="menuitem"
-                      onclick={() => loadExample(example.expr)}
-                    >
-                      <code>{example.name}</code>
-                      <span class="query-ex-desc">{example.desc}</span>
-                    </button>
-                  {/each}
-                </div>
-              {/each}
-            </div>
-          </details>
-          <div class="sub-switch" role="tablist" aria-label="Query mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={code === null}
-              onclick={toBuilder}>Builder</button
-            >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={code !== null}
-              disabled={code === null && !builderOk}
-              onclick={toCode}>Code</button
-            >
-          </div>
-        </div>
-        {#if code === null}
-          <div class="query-builder">
-            <QueryExpr
-              bind:node={root}
-              queryKind={kind}
-              {errors}
-              searchIndex={targetIndex}
-              {kindIndex}
-              {attrIndex}
-              context="Root"
-            />
-          </div>
-        {:else}
-          <div class="query-code-body">
-            <textarea
-              id="query-code-input"
-              aria-label="Bazel query expression"
-              aria-invalid={!!code.error}
-              aria-describedby={codeWarning ? "query-code-message" : undefined}
-              spellcheck="false"
-              autocomplete="off"
-              value={code.draft}
-              oninput={(event) => (code = { draft: event.currentTarget.value, error: null })}
-            ></textarea>
-            {#if codeWarning}
-              <Notice id="query-code-message" tone={code.error ? "error" : "warning"}
-                onaction={revertToBuilder} actionLabel="Revert to last Builder"
-                >{code.error ?? "The edited query differs from the Builder expression."}</Notice
-              >
-            {/if}
-          </div>
-        {/if}
-        <div class="query-shared">
-          <div class="query-command">
-            <pre class="query-command-pre"><code>{command || "Invalid flags: check quoting and escapes."}</code></pre>
-            <CopyButton
-              text={command}
-              label="Copy command line"
-              disabled={!valid || command === ""}
-            />
-          </div>
-          <div class="query-flags">
-            {#if kind === "query"}
-            <label class="query-check">
-              <input type="checkbox" bind:checked={noImplicit} />
-              <code>--noimplicit_deps</code>
-            </label>
-            <label class="query-check">
-              <input type="checkbox" bind:checked={noTool} />
-              <code>--notool_deps</code>
-            </label>
-            {:else}
-              <label>Build flags <input type="text" maxlength={16 * 1024} placeholder="--config=opt (use --flag=value)" bind:value={buildFlags} /></label>
-              {#if kind === "cquery"}
-                <label class="query-check"><input type="checkbox" bind:checked={transitions} /> Transitions</label>
-              {/if}
-            {/if}
-            <div class="query-actions">
-              {#if runBlockReason}
-                <span class="query-busy dim">{runBlockReason}</span>
-              {/if}
-              <button
-                type="button"
-                class="button button-primary"
-                disabled={!canRun}
-                title={runBlockReason ?? "Execute query"}
-                onclick={run}
-                >{qstate.running ? "Executing…" : "Execute"}</button
-              >
-            </div>
-          </div>
-        </div>
-      </section>
-      <section class="query-panel" aria-labelledby="query-results-heading">
-        <div class="query-results-head">
-          <h2 id="query-results-heading">Results</h2>
-          <div class="sub-switch" role="tablist" aria-label="Result view">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={resultView === "raw"}
-              onclick={() => (resultView = "raw")}>Raw</button
-            >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={resultView !== "raw"}
-              onclick={() => (resultView = kind === "query" ? "graph" : "table")}>{kind === "query" ? "Graph" : "Table"}</button
-            >
-          </div>
-          <span class="query-results-count">{resultCount}</span>
-        </div>
-        {#if qstate.error}
-          <Notice tone="error">{qstate.error}</Notice>
-        {/if}
-        {#if failedOutput && !qstate.running}
-          <Notice tone="error">
-            <p>{failedOutput.summary}</p>
-            {#if failedOutput.tail}<pre>{failedOutput.tail}</pre>{/if}
-          </Notice>
-        {/if}
-        {#if graphWarn && !stored?.truncated}
-          <Notice tone="warning"><pre>{graphWarn}</pre></Notice>
-        {/if}
-        {#if stored && !failedOutput && !qstate.running &&
-          (resultView === "raw" ? stored.stdoutTruncated : stored.truncated)}
-          <Notice tone={resultView === "graph" ? "error" : "warning"}>
-            {#if resultView === "raw"}Showing a truncated preview of the output.{:else if resultView === "graph"}Bazel truncated the graph output — it
-              cannot be rendered.{:else if kind === "aquery"}Action data exceeds 32 MiB. Narrow the expression and execute again.{:else}Bazel truncated this output.{/if}
-          </Notice>
-        {/if}
-        {#if graph && "error" in graph}
-          <Notice tone="error">{graph.error}</Notice>
-        {/if}
-        <div class="query-results-body">
-          {#if qstate.running}
-            <p class="query-empty" role="status">Executing…</p>
-          {:else if stored && !failedOutput}
-            {#if resultView === "raw"}
-              {#if rawLines.length === 0}
-                <p class="query-empty">{kind === "aquery" ? "No actions matched." : "No targets matched."}</p>
-              {:else}
-                <div class="query-raw-wrap">
-                  <CopyButton
-                    text={stored.stdout}
-                    label="Copy output"
-                  />
-                  {#if kind === "query" && onselecttarget}
-                    <pre class="query-raw">{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{@const key = resolveTargetLink(line)}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
-                  {:else}
-                    <pre class="query-raw">{rawShown.join("\n")}</pre>
-                  {/if}
-                </div>
-                {#if rawMore > 0}
-                  <p class="query-empty">
-                    … {rawMore.toLocaleString()} more lines not shown.
-                  </p>
-                {/if}
-              {/if}
-            {:else if resultView === "table" && kind === "aquery"}
-              {#if stored.actions}
-                <TargetActions actions={stored.actions} error={null} oninputclick={traceArtifactProducer} showOwner />
-              {/if}
-            {:else if resultView === "table"}
-              {#if !rows.length}
-                <p class="query-empty">No configured targets matched.</p>
-              {:else}
-                <table class="lens-table">
-                  <thead><tr><th scope="col">Label</th><th scope="col">Configuration</th>{#if transitions}<th scope="col">Transitions</th>{/if}</tr></thead>
-                  <tbody>
-                    {#each rows.slice(0, RAW_LINE_CAP) as row}
-                      {@const key = resolveTargetLink(row.label)}
-                      <tr>
-                        <td>
-                          {#if key}
-                            <button type="button" class="table-link mono" onclick={() => onselecttarget?.(key)}>{row.label}</button>
-                          {:else}
-                            <code>{row.label}</code>
-                          {/if}
-                        </td>
-                        <td><code>{row.config}</code></td>
-                        {#if transitions}<td><pre>{row.transitions.join("\n")}</pre></td>{/if}
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-                {#if rows.length > RAW_LINE_CAP}<p class="query-empty">… {(rows.length - RAW_LINE_CAP).toLocaleString()} more rows not shown.</p>{/if}
-              {/if}
-            {:else if stored.truncated}
-              <p class="query-empty">No graph to render.</p>
-            {:else if graph && "error" in graph}
-              <pre class="query-raw">{stored.stdout}</pre>
-            {:else if graph && "url" in graph}
-              <div class="query-graph-actions">
+      <details
+        class="query-examples"
+        bind:this={detailsEl}
+        open={typeof location !== "undefined" &&
+          new URLSearchParams(location.search).has("examples")}
+      >
+        <summary class="custom-summary button query-examples-trigger">
+          <Bookmarks size={14} />
+          <span>Examples</span>
+          <span class="query-caret">
+            <CaretDown size={12} />
+          </span>
+        </summary>
+        <button
+          type="button"
+          class="plain query-examples-backdrop"
+          tabindex="-1"
+          aria-label="Close examples menu"
+          onclick={() => {
+            if (detailsEl) detailsEl.open = false;
+          }}
+        ></button>
+        <div class="dd-menu query-examples-dropdown" role="menu" aria-label="Query examples">
+          {#each Object.entries(EXAMPLES[kind]) as [title, examples]}
+            <div class="stack query-examples-group">
+              <div class="query-examples-group-title">{title}</div>
+              {#each examples as example}
                 <button
                   type="button"
-                  class="button"
-                  onclick={() => {
-                    graphZoom = 1;
-                    graphDialog?.showModal();
-                    graphCanvas?.focus();
-                  }}>Open viewer</button
+                  class="plain stack query-example-item"
+                  role="menuitem"
+                  onclick={() => loadExample(example.expr)}
                 >
-              </div>
+                  <code>{example.name}</code>
+                  <span class="label">{example.desc}</span>
+                </button>
+              {/each}
+            </div>
+          {/each}
+        </div>
+      </details>
+    </div>
+    {#if code === null}
+      <div class="query-builder">
+        <QueryExpr
+          bind:node={root}
+          queryKind={kind}
+          {errors}
+          searchIndex={targetIndex}
+          {kindIndex}
+          {attrIndex}
+          context="Root"
+        />
+      </div>
+    {:else}
+      <div class="query-code-body">
+        <pre
+          aria-hidden="true"
+          bind:this={highlights}
+          style:width={codeWidth ? `${codeWidth}px` : undefined}
+        >{#each highlightQuery(code.draft) as part}<span class="query-{part.color}">{part.text}</span>{/each}{"\u200b"}</pre>
+        <textarea
+          id="query-code-input"
+          bind:clientWidth={codeWidth}
+          onscroll={({ currentTarget }) => highlights?.scrollTo(currentTarget.scrollLeft, currentTarget.scrollTop)}
+          aria-label="Bazel query expression"
+          aria-invalid={!!code.error}
+          aria-describedby={codeWarning ? "query-code-message" : undefined}
+          spellcheck="false"
+          autocomplete="off"
+          value={code.draft}
+          oninput={(event) => (code = { draft: event.currentTarget.value, error: null })}
+        ></textarea>
+        {#if codeWarning}
+          <Notice id="query-code-message" tone={code.error ? "error" : "warning"}
+            onaction={revertToBuilder} actionLabel="Revert to last Builder"
+            >{code.error ?? "The edited query differs from the Builder expression."}</Notice
+          >
+        {/if}
+      </div>
+    {/if}
+    <div class="query-shared">
+      <div class="command-preview command">
+        <pre class="code-block"><code>{command || "Invalid flags: check quoting and escapes."}</code></pre>
+        <CopyButton
+          text={command}
+          label="Copy command line"
+          disabled={!valid || command === ""}
+        />
+      </div>
+      <div class="row wrap query-flags">
+        {#if kind === "query"}
+        <label class="query-check">
+          <input type="checkbox" bind:checked={noImplicit} />
+          <code>--noimplicit_deps</code>
+        </label>
+        <label class="query-check">
+          <input type="checkbox" bind:checked={noTool} />
+          <code>--notool_deps</code>
+        </label>
+        {:else}
+          <label>Build flags <input type="text" maxlength={16 * 1024} placeholder="--config=opt (use --flag=value)" bind:value={buildFlags} /></label>
+          {#if kind === "cquery"}
+            <label class="query-check"><input type="checkbox" bind:checked={transitions} /> Transitions</label>
+          {/if}
+        {/if}
+        <div class="row wrap">
+          {#if runBlockReason}
+            <span class="text-xs dim">{runBlockReason}</span>
+          {/if}
+          <button
+            type="button"
+            class="button button-primary"
+            disabled={!canRun}
+            title={runBlockReason ?? "Execute query"}
+            onclick={run}
+            >{qstate.running ? "Executing…" : "Execute"}</button
+          >
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="query-panel" aria-labelledby="query-results-heading">
+    <div class="row query-panel-head query-results-head">
+      <h2 id="query-results-heading">Results</h2>
+      <div class="sub-switch" role="tablist" aria-label="Result view">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={resultView === "raw"}
+          onclick={() => (resultView = "raw")}>Raw</button
+        >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={resultView !== "raw"}
+          onclick={() => (resultView = kind === "query" ? "graph" : "table")}>{kind === "query" ? "Graph" : "Table"}</button
+        >
+      </div>
+      <span class="push caption">{resultCount}</span>
+    </div>
+    {#if qstate.error}
+      <Notice tone="error">{qstate.error}</Notice>
+    {/if}
+    {#if failedOutput && !qstate.running}
+      <Notice tone="error">
+        <p>{failedOutput.summary}</p>
+        {#if failedOutput.tail}<pre>{failedOutput.tail}</pre>{/if}
+      </Notice>
+    {/if}
+    {#if graphWarn && !stored?.truncated}
+      <Notice tone="warning"><pre>{graphWarn}</pre></Notice>
+    {/if}
+    {#if stored && !failedOutput && !qstate.running &&
+      (resultView === "raw" ? stored.stdoutTruncated : stored.truncated)}
+      <Notice tone={resultView === "graph" ? "error" : "warning"}>
+        {#if resultView === "raw"}Showing a truncated preview of the output.{:else if resultView === "graph"}Bazel truncated the graph output — it
+          cannot be rendered.{:else if kind === "aquery"}Action data exceeds 32 MiB. Narrow the expression and execute again.{:else}Bazel truncated this output.{/if}
+      </Notice>
+    {/if}
+    {#if graph && "error" in graph}
+      <Notice tone="error">{graph.error}</Notice>
+    {/if}
+    <div class="scroll-x">
+      {#if qstate.running}
+        <p class="query-empty" role="status">Executing…</p>
+      {:else if stored && !failedOutput}
+        {#if resultView === "raw"}
+          {#if rawLines.length === 0}
+            <p class="query-empty">{kind === "aquery" ? "No actions matched." : "No targets matched."}</p>
+          {:else}
+            <div class="command-preview">
+              <CopyButton
+                text={stored.stdout}
+                label="Copy output"
+              />
+              {#if kind === "query" && onselecttarget}
+                <pre class="code-block raw-output">{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{@const key = resolveTargetLink(line)}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
+              {:else}
+                <pre class="code-block raw-output">{rawShown.join("\n")}</pre>
+              {/if}
+            </div>
+            {#if rawMore > 0}
+              <p class="query-empty">
+                … {rawMore.toLocaleString()} more lines not shown.
+              </p>
+            {/if}
+          {/if}
+        {:else if resultView === "table" && kind === "aquery"}
+          {#if stored.actions}
+            <TargetActions actions={stored.actions} error={null} oninputclick={traceArtifactProducer} showOwner />
+          {/if}
+        {:else if resultView === "table"}
+          {#if !rows.length}
+            <p class="query-empty">No configured targets matched.</p>
+          {:else}
+            <table class="lens-table">
+              <thead><tr><th scope="col">Label</th><th scope="col">Configuration</th>{#if transitions}<th scope="col">Transitions</th>{/if}</tr></thead>
+              <tbody>
+                {#each rows.slice(0, RAW_LINE_CAP) as row}
+                  {@const key = resolveTargetLink(row.label)}
+                  <tr>
+                    <td>
+                      {#if key}
+                        <button type="button" class="table-link mono" onclick={() => onselecttarget?.(key)}>{row.label}</button>
+                      {:else}
+                        <code>{row.label}</code>
+                      {/if}
+                    </td>
+                    <td><code>{row.config}</code></td>
+                    {#if transitions}<td><pre>{row.transitions.join("\n")}</pre></td>{/if}
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+            {#if rows.length > RAW_LINE_CAP}<p class="query-empty">… {(rows.length - RAW_LINE_CAP).toLocaleString()} more rows not shown.</p>{/if}
+          {/if}
+        {:else if stored.truncated}
+          <p class="query-empty">No graph to render.</p>
+        {:else if graph && "error" in graph}
+          <pre class="code-block raw-output">{stored.stdout}</pre>
+        {:else if graph && "url" in graph}
+          <div class="row">
+            <button
+              type="button"
+              class="button"
+              onclick={() => {
+                graphZoom = 1;
+                graphDialog?.showModal();
+                graphCanvas?.focus();
+              }}>Open viewer</button
+            >
+          </div>
+          <img
+            class="query-graph"
+            src={graph.url}
+            alt="Dependency graph for the query"
+          />
+          <dialog
+            class="query-graph-dialog"
+            aria-label="Query dependency graph viewer"
+            bind:this={graphDialog}
+          >
+            <div class="row query-graph-toolbar">
+              <span>Graph</span>
+              <button
+                type="button"
+                class="button"
+                aria-label="Zoom out"
+                disabled={graphZoom <= 0.25}
+                onclick={() => (graphZoom = Math.max(0.25, graphZoom - 0.25))}
+                >−</button
+              >
+              <button
+                type="button"
+                class="button"
+                title="Reset to original size"
+                onclick={() => (graphZoom = 1)}
+                >{Math.round(graphZoom * 100)}%</button
+              >
+              <button
+                type="button"
+                class="button"
+                aria-label="Zoom in"
+                disabled={graphZoom >= 4}
+                onclick={() => (graphZoom = Math.min(4, graphZoom + 0.25))}
+                >+</button
+              >
+              <button
+                type="button"
+                class="button"
+                onclick={() => graphDialog?.close()}>Close</button
+              >
+            </div>
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex (The scroll container needs focus for keyboard scrolling.) -->
+            <div
+              class="grow scroll query-graph-canvas"
+              role="region"
+              aria-label="Graph canvas"
+              tabindex="0"
+              bind:this={graphCanvas}
+            >
               <img
-                class="query-graph"
                 src={graph.url}
                 alt="Dependency graph for the query"
+                style:zoom={graphZoom}
               />
-              <dialog
-                class="query-graph-dialog"
-                aria-label="Query dependency graph viewer"
-                bind:this={graphDialog}
-              >
-                <div class="query-graph-toolbar">
-                  <span>Graph</span>
-                  <button
-                    type="button"
-                    class="button"
-                    aria-label="Zoom out"
-                    disabled={graphZoom <= 0.25}
-                    onclick={() => (graphZoom = Math.max(0.25, graphZoom - 0.25))}
-                    >−</button
-                  >
-                  <button
-                    type="button"
-                    class="button"
-                    title="Reset to original size"
-                    onclick={() => (graphZoom = 1)}
-                    >{Math.round(graphZoom * 100)}%</button
-                  >
-                  <button
-                    type="button"
-                    class="button"
-                    aria-label="Zoom in"
-                    disabled={graphZoom >= 4}
-                    onclick={() => (graphZoom = Math.min(4, graphZoom + 0.25))}
-                    >+</button
-                  >
-                  <button
-                    type="button"
-                    class="button"
-                    onclick={() => graphDialog?.close()}>Close</button
-                  >
-                </div>
-                <!-- svelte-ignore a11y_no_noninteractive_tabindex (The scroll container needs focus for keyboard scrolling.) -->
-                <div
-                  class="query-graph-canvas"
-                  role="region"
-                  aria-label="Graph canvas"
-                  tabindex="0"
-                  bind:this={graphCanvas}
-                >
-                  <img
-                    src={graph.url}
-                    alt="Dependency graph for the query"
-                    style:zoom={graphZoom}
-                  />
-                </div>
-              </dialog>
-            {:else if stored.stdout.trim() === ""}
-              <p class="query-empty">No graph output.</p>
-            {:else}
-              <p class="query-empty" role="status">Rendering graph…</p>
-            {/if}
-          {:else if failedOutput}
-            <p class="query-empty">The last query failed — see the error above.</p>
-          {:else if busyReason}
-            <p class="query-empty">Waiting — {busyReason}.</p>
-          {:else}
-            <p class="query-empty">Select Execute to fetch results.</p>
-          {/if}
-        </div>
-      </section>
+            </div>
+          </dialog>
+        {:else if stored.stdout.trim() === ""}
+          <p class="query-empty">No graph output.</p>
+        {:else}
+          <p class="query-empty" role="status">Rendering graph…</p>
+        {/if}
+      {:else if failedOutput}
+        <p class="query-empty">The last query failed — see the error above.</p>
+      {:else if busyReason}
+        <p class="query-empty">Waiting — {busyReason}.</p>
+      {:else}
+        <p class="query-empty">Select Execute to fetch results.</p>
+      {/if}
     </div>
-  </div>
+  </section>
 </section>
 <div role="status" aria-live="polite" class="query-feedback" class:visible={!!feedback}
   >{feedback}</div

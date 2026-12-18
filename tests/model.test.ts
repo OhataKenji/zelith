@@ -6,11 +6,10 @@ import {
   commandLine,
   isTestRule,
   packageContents,
-  relations,
   shellQuote,
   splitLabel,
 } from "../src/lib/model.ts";
-import type { Target, TargetDetail } from "../src/lib/types.ts";
+import type { Target } from "../src/lib/types.ts";
 
 function target(label: string, ruleClass = "cc_library"): Target {
   return { label, ...splitLabel(label), ruleClass, location: null };
@@ -31,7 +30,7 @@ function treeFixture(): Target[] {
 test("package tree sorts directories and targets and counts subtree totals", () => {
   const { root: tree, byPath } = buildTree(treeFixture());
   assert.equal(tree.count, 6);
-  assert.equal(byPath.get(""), tree);
+  assert.equal(byPath.has(""), false);
   assert.deepEqual(
     tree.dirs.map((d) => d.path),
     ["app", "zeta"],
@@ -72,42 +71,6 @@ test("isTestRule covers test rules and test suites only", () => {
   assert.equal(isTestRule("test_suite"), true);
   assert.equal(isTestRule("cc_library"), false);
   assert.equal(isTestRule("contest"), false);
-});
-
-test("forward attributes retain target and file inputs under their original names", () => {
-  const detail: TargetDetail = {
-    target: {
-      label: "//app:generated",
-      pkg: "app",
-      name: "generated",
-      ruleClass: "genrule",
-      location: null,
-    },
-    edges: [
-      { from: "//app:generated", to: "//app:inputs", attr: "srcs" },
-      { from: "//app:generated", to: "//app:inputs", attr: "srcs" },
-      { from: "//app:generated", to: "//tools:compiler", attr: "tools" },
-    ],
-    files: [
-      { owner: "//app:generated", path: "app/input.txt", role: "srcs" },
-      { owner: "//app:generated", path: "app/runtime.txt", role: "data" },
-      { owner: "//app:generated", path: "app/helper.sh", role: "tools" },
-      { owner: "//app:generated", path: "app/generated.txt", role: "out" },
-      { owner: "//other:target", path: "other/input.txt", role: "srcs" },
-    ],
-    status: "ok",
-  };
-  const result = relations(detail);
-  assert.deepEqual(result?.attributes, [
-    { name: "srcs", labels: ["//app:inputs"], files: ["app/input.txt"] },
-    { name: "data", labels: [], files: ["app/runtime.txt"] },
-    { name: "deps", labels: [], files: [] },
-    { name: "tools", labels: ["//tools:compiler"], files: ["app/helper.sh"] },
-  ]);
-  assert.deepEqual(
-    result?.outputs.map((file) => file.path),
-    ["app/generated.txt"],
-  );
 });
 
 test("shellQuote keeps safe arguments bare and quotes the rest", () => {

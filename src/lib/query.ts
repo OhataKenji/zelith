@@ -1,7 +1,7 @@
 import { COMMANDS } from "./commands.ts";
 import { shellQuote } from "./model.ts";
 import { labelTarget } from "./search.ts";
-import type { Target, TargetActions } from "./types.ts";
+import type { Target, ActionPage } from "./types.ts";
 
 export type QueryKind = "query" | "cquery" | "aquery";
 export type ResultView = "raw" | "graph" | "table";
@@ -397,7 +397,6 @@ export function commandLine(request: QueryInputs): string {
   if (user === null) return "";
   const argv = [
     "bazel",
-    "--noblock_for_lock",
     request.kind,
     ...user,
     `--output=${request.output}`,
@@ -406,6 +405,15 @@ export function commandLine(request: QueryInputs): string {
   if (request.noImplicitDeps) argv.push("--noimplicit_deps");
   if (request.noToolDeps) argv.push("--notool_deps");
   return [...argv, "--", request.expr].map(shellQuote).join(" ");
+}
+
+interface QueryInputs {
+  kind: QueryKind;
+  expr: string;
+  output: OutputFormat;
+  noImplicitDeps: boolean;
+  noToolDeps: boolean;
+  flags: string;
 }
 
 /**
@@ -417,7 +425,7 @@ export function queryInputs(
   expr: string,
   output: OutputFormat,
   flags: CommandFlags,
-) {
+): QueryInputs {
   return {
     kind,
     expr,
@@ -428,8 +436,37 @@ export function queryInputs(
   };
 }
 
-type QueryInputs = ReturnType<typeof queryInputs>;
 export type QueryRequest = QueryInputs & { workspace: string };
+
+const HIGHLIGHT_TOKENS = new RegExp(
+  [
+    /"[^"]*"?/, // Double-quoted strings, including unfinished ones.
+    /'[^']*'?/, // Single-quoted strings, including unfinished ones.
+    /[\s(),]+/, // Whitespace, parentheses and commas.
+    /[+^-]/, // Set operators at the start of a token.
+    /@@[^\s(),^'"]*/, // Canonical labels can contain "+".
+    /[^\s(),^+'"]+/, // Other words can contain "-" as in "//app:my-lib".
+  ]
+    .map((pattern) => pattern.source)
+    .join("|"),
+  "g",
+);
+
+export function highlightQuery(text: string): { text: string; color: string }[] {
+  return Array.from(text.matchAll(HIGHLIGHT_TOKENS), (match) => ({
+    text: match[0],
+    color: queryColor(match[0], text.slice(match.index + match[0].length)),
+  }));
+}
+
+function queryColor(token: string, rest: string) {
+  if (/^[\s(),]/.test(token)) return "plain";
+  if (/^['"]/.test(token)) return "string";
+  if (KEYWORDS.has(token) || /^[+^-]$/.test(token)) return "operator";
+  if (/^\d+$/.test(token)) return "number";
+  if (Object.hasOwn(FUNCTIONS, token) && /^\s*\(/.test(rest)) return "function";
+  return "target";
+}
 
 interface Token {
   type: string;
@@ -957,7 +994,7 @@ export interface QueryOutput {
   stdoutTruncated: boolean;
   truncated: boolean;
   stderrTail: string;
-  actions: TargetActions | null;
+  actions: ActionPage | null;
 }
 
 /** IPC boundary the query runner uses to call the core. */
@@ -986,20 +1023,35 @@ type QueryExecution =
   | { phase: "ready"; result: QueryOutput }
   | { phase: "failed"; error: string };
 
+interface QueryController {
+  select: (args: QueryInputs) => void;
+  run: (args: QueryInputs) => Promise<void>;
+  dispose: () => void;
+}
+
 /**
  * One editor owns its query result: `select` (the inputs changed) clears the
  * result and marks the in-flight reply stale, `run` publishes only the reply
  * that is still current, and `dispose` drops everything. The workspace-keyed
  * editor owns this controller, so results never cross workspaces.
  */
-export function createQuery(workspace: string, t: Transport, changed: (s: QueryState) => void) {
+export function createQuery(
+  workspace: string,
+  t: Transport,
+  changed: (s: QueryState) => void,
+): QueryController {
   let state: QueryExecution = { phase: "idle" };
   let selected: QueryInputs | null = null;
+  function release(result: QueryOutput) {
+    if (result.actions)
+      void t.invoke(COMMANDS.releaseActions, { id: result.actions.id }).catch(console.error);
+  }
   function inFlight() {
     return state.phase === "running" || state.phase === "draining";
   }
   function update(next: QueryExecution) {
     if (state.phase === "disposed") return;
+    if (state.phase === "ready") release(state.result);
     state = next;
     changed({
       running: inFlight(),
@@ -1028,10 +1080,12 @@ export function createQuery(workspace: string, t: Transport, changed: (s: QueryS
       );
       return;
     }
+    if (state.phase !== "running") release(result);
     update(state.phase === "running" ? { phase: "ready", result } : { phase: "idle" });
   }
 
   function dispose() {
+    if (state.phase === "ready") release(state.result);
     state = { phase: "disposed" };
   }
   return { select, run, dispose };

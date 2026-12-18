@@ -14,7 +14,7 @@ function nextIndex(key: string, index: number, count: number): number {
 }
 
 /** Arrow/Home/End on a tab: focus the target tab and activate it. */
-export function tabKeydown(event: KeyboardEvent) {
+export function tabKeydown(event: KeyboardEvent): void {
   const current = event.currentTarget;
   if (!(current instanceof HTMLElement)) return;
   const list = current.closest('[role="tablist"]');

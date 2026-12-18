@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createSvelteHarness } from "./svelte.ts";
 import { makeCall, target, validate } from "../src/lib/query.ts";
 
-test("QueryView blocks Execute only on Bazel availability", async (t) => {
+test("QueryView initial editor and Execute availability", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: QueryView } = await load("/src/lib/QueryView.svelte");
 
@@ -12,6 +12,12 @@ test("QueryView blocks Execute only on Bazel availability", async (t) => {
       props: { targetIndex: null, workspace: "/workspace", bazelAvailable },
     }).body;
   }
+
+  await t.test("Code starts selected before Builder and Examples", () => {
+    const html = output(true);
+    assert.match(html, /aria-selected="true">Code<.*aria-selected="false">Builder<.*>Examples</s);
+    assert.match(html, /<textarea[^>]*aria-label="Bazel query expression"/);
+  });
 
   await t.test("missing Bazel disables Execute and explains why", () => {
     const html = output(false);
@@ -25,8 +31,8 @@ test("QueryView blocks Execute only on Bazel availability", async (t) => {
     assert.doesNotMatch(html, /class="button button-primary"[^>]*disabled/);
     assert.doesNotMatch(html, /query-busy/);
     assert.equal(html.match(/<h1[\s>]/g)?.length, 1);
-    assert.match(html, /<h1[^>]*id="query-heading"[^>]*>Query editor<\/h1>/);
-    assert.doesNotMatch(html, /Bazel query/);
+    assert.match(html, /<h1[^>]*id="query-heading"[^>]*>Query<\/h1>/);
+    assert.doesNotMatch(html, />Bazel query</);
     assert.match(html, /aria-labelledby="query-heading"/);
     for (const kind of ["query", "cquery", "aquery"]) {
       assert.match(html, new RegExp(`role="tab"[^>]*>${kind}</button>`));

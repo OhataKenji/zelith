@@ -27,12 +27,12 @@
   const titleText = $derived(`${record.cmd ? `${record.cmd} ` : ""}${record.pattern ?? record.id}`);
 </script>
 
-<div class="invocation-header">
-  <div class="invocation-head-row">
+<div class="stack no-shrink invocation-header">
+  <div class="row invocation-head-row">
     <InvocationStatus {...status} />
-    <h1 class="invocation-title" title={titleText}>{titleText}</h1>
-    {#if execution}<p class="invocation-owner">Workspace {execution.workspace}</p>{/if}
-    <div class="invocation-head-actions">
+    <h1 class="truncate invocation-title" title={titleText}>{titleText}</h1>
+    {#if execution}<p class="flush no-shrink invocation-owner">Workspace {execution.workspace}</p>{/if}
+    <div class="row no-shrink" class:push={!execution && onrerun}>
       {#if execution?.stoppable}
         <button
           type="button"

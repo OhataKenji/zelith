@@ -28,16 +28,23 @@
 
 ### Step 1: Install
 
-#### Option 1: Download a release
+#### Option 1: Homebrew (macOS on Apple Silicon, Linux on ARM64 or AMD64)
+
+Register this repository as a [third-party tap](https://docs.brew.sh/Taps). Installing by full name [trusts only the Zelith cask](https://docs.brew.sh/Tap-Trust).
+
+```sh
+brew tap ohatakenji/zelith https://github.com/OhataKenji/zelith.git
+brew install --cask ohatakenji/zelith/zelith
+```
+
+To upgrade, run `brew update` followed by `brew upgrade --cask ohatakenji/zelith/zelith`.
+
+#### Option 2: Download a release
 
 Choose a package from [GitHub Releases](https://github.com/OhataKenji/zelith/releases):
 
 - macOS (Apple Silicon): DMG
 - Linux (x86_64 or ARM64): AppImage or `.deb`
-
-#### Option 2: Build from source
-
-Follow the [Development guide](docs/development.md#getting-started).
 
 ### Step 2: Open a workspace
 
@@ -62,7 +69,9 @@ Find your build output and test logs. Choose which packages Zelith scans. To rec
 
 ### Targets
 
-Browse packages or press `⌘K` / `Ctrl+K` to find a target. Build, test, or run it. Open **Definition** for rule attributes or **Configured** for resolved outputs and dependencies. **Actions** shows each action's command, inputs, and outputs.
+In **Targets** and **History**, press `⌘B` / `Ctrl+B` or use the sidebar button next to the workspace name to toggle the list. Drag its right edge to resize it, or focus the edge and press the left or right arrow key.
+
+Browse packages or press `⌘K` / `Ctrl+K` to find a target. Build, test, or run it. Click **?** beside the rule name to read its documentation. In **Definition**, click **?** beside an attribute to see its type and documentation when available. Attribute documentation renders Sphinx admonitions such as `.. note::` and MyST blocks such as `:::{warning}`. Open **Configured** for resolved outputs and dependencies. **Actions** shows each action's command, inputs, and outputs.
 
 Counts show targets discovered within your workspace's target patterns, and each package lists its direct targets under its `//path:all` heading. A note explains that Bazel may build or test targets the list doesn't show. To run just one target, select its row instead.
 
@@ -78,7 +87,7 @@ Select a Bzlmod module. Follow **Required by** to see what depends on it, or cho
 
 Use the visual query builder to write `query`, `cquery`, and `aquery` expressions without memorizing Bazel's query syntax.
 
-![The Query editor shows the selected deps function, the generated Bazel command, and a graph of platform dependencies](docs/screenshots/query-graph.png)
+![The Query builder shows the generated Bazel command and a graph of targets and their shared dependencies](docs/screenshots/query-graph.png)
 
 ### History
 

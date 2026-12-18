@@ -5,8 +5,7 @@
 \* all rows when the command palette selects a hidden invocation, opens a day
 \* from Analytics, and resets to default when the workspace changes.
 
-\* Days abstracts complete chart-day selections (date, workspace, BEP result,
-\* and target pattern). Clearing the day clears the whole chart constraint.
+\* Days abstracts the shared date range. Other shared fields are orthogonal.
 CONSTANTS Days, None
 
 VARIABLES status, commands, day
@@ -32,7 +31,7 @@ SetStatus(s) ==
   /\ UNCHANGED <<commands, day>>
 
 SetCommands(c) ==
-  /\ c \in {"core", "all"}
+  /\ c \in CommandScopes
   /\ commands' = c
   /\ UNCHANGED <<status, day>>
 

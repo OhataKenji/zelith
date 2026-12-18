@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { FolderOpen } from "phosphor-svelte";
   import { untrack } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import BesSetup from "./BesSetup.svelte";
@@ -77,7 +78,7 @@
   >
 {/if}
 <form
-  class="ws-prompt"
+  class="stack ws-prompt"
   onsubmit={(e) => {
     e.preventDefault();
     void submit();
@@ -89,11 +90,11 @@
       Choose a Bazel repository to explore its targets and build history.
     </p>
   </header>
-  <div class="workspace-folder">
+  <div class="stack-spaced">
     <label class="workspace-selection">
       <span>Workspace</span>
       <input
-        class="input workspace-path"
+        class="input mono workspace-path"
         type="text"
         bind:value={path}
         placeholder="/path/to/workspace"
@@ -102,15 +103,15 @@
         required
       />
     </label>
-    <button class="button" type="button" onclick={selectWorkspace} disabled={busy}>
-      Choose folder…
+    <button class="button workspace-folder" type="button" onclick={selectWorkspace} disabled={busy}>
+      <FolderOpen size={16} /> Choose folder…
     </button>
   </div>
   <Notice tone="warning">Do not open an untrusted repository.</Notice>
   <label>
     Target patterns
     <textarea
-      class="input scope-patterns"
+      class="input mono scope-patterns"
       bind:value={include}
       placeholder={"//services/payments/...\n//libs/money/...\n//tools:generator"}
       rows="4"
@@ -119,7 +120,7 @@
       required
     ></textarea>
   </label>
-  <p class="scope-help" id="scope-help">
+  <p class="caption flush scope-help" id="scope-help">
     One Bazel target pattern per line. Default: //... (all packages in the main
     repository). The target tree and search show matching rules.
   </p>
@@ -129,7 +130,7 @@
       Consider using a narrower scope, like //app/....
     </Notice>
   {/if}
-  <div class="ws-actions">
+  <div class="row">
     <button
       class="button button-primary"
       type="submit"

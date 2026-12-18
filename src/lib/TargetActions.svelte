@@ -1,6 +1,8 @@
 <script lang="ts">
-  import type { TargetAction, TargetActions } from "./types";
-  import { commandLine, shortOutputPath } from "./model";
+  import { COMMANDS } from "./commands";
+  import { invoke } from "@tauri-apps/api/core";
+  import type { ActionDetail, ActionKeyValue, ActionPage, ActionSummary, ArtifactPath } from "./types";
+  import { commandLine } from "./model";
   import { tick } from "svelte";
   import CopyButton from "./CopyButton.svelte";
 
@@ -11,200 +13,267 @@
     showHeading = true,
     showOwner = false,
   }: {
-    actions: TargetActions | null;
+    actions: ActionPage | null;
     error: string | null;
     oninputclick?: (path: string, owner: string) => void;
     showHeading?: boolean;
     showOwner?: boolean;
   } = $props();
 
+  let rows = $derived(actions?.rows ?? []);
+  let loading = $state(false);
+  let pageError = $state("");
   let open = $state<boolean[]>([]);
+  let inputsOpen = $state<boolean[]>([]);
   let highlighted = $state<number | null>(null);
   const details: HTMLDetailsElement[] = [];
 
   $effect.pre(() => {
     void actions;
+    loading = false;
+    pageError = "";
     open = [];
+    inputsOpen = [];
     highlighted = null;
   });
 
-  async function trace(path: string, owner: string) {
-    const producer = actions?.actions.findIndex((a) => a.outputs.includes(path)) ?? -1;
-    if (producer < 0) {
+  async function more(through = rows.length) {
+    const current = actions;
+    if (loading || !current) return;
+    loading = true;
+    pageError = "";
+    try {
+      while (rows.length <= Math.min(through, current.total - 1)) {
+        const next = await invoke<ActionSummary[]>(COMMANDS.actionPage, { id: current.id, offset: rows.length });
+        if (actions !== current || !next.length) return;
+        rows = rows.concat(next);
+      }
+    } catch (error) {
+      if (actions === current) pageError = String(error);
+    } finally {
+      if (actions === current) loading = false;
+    }
+  }
+
+  async function trace({ path, producer }: ArtifactPath, owner: string) {
+    if (producer === undefined) {
       oninputclick?.(path, owner);
       return;
     }
+    const current = actions;
+    if (producer >= rows.length) await more(producer);
+    if (actions !== current || producer >= rows.length) return;
     open[producer] = true;
     highlighted = producer;
-    const row = details[producer];
     await tick();
+    const row = details[producer];
     if (highlighted === producer && row?.isConnected) row.scrollIntoView({ block: "nearest" });
-  }
-
-  function actionMeta(action: TargetAction): { text: string; title: string } | null {
-    const parts: string[] = [];
-    // QueryView lists actions from many owners, so the owner stays visible
-    // there; in the target view the owner is already the selected target.
-    if (showOwner) parts.push(action.owner);
-    const mnemonic = action.configuration?.mnemonic;
-    if (mnemonic) parts.push(mnemonic);
-    const platform = action.executionPlatform || action.configuration?.platformName;
-    if (platform) parts.push(platform);
-    if (parts.length === 0) return null;
-    const text = parts.join(" · ");
-    const checksum = action.configuration?.checksum;
-    return { text, title: checksum ? `${text} · ${checksum}` : text };
   }
 </script>
 
-{#snippet inputList(action: TargetAction)}
+{#snippet pairs(title: string, values: ActionKeyValue[])}
+  {#if values.length}
+    <section class="action-section">
+      <h3 class="eyebrow">{title} ({values.length})</h3>
+      <ul class="action-paths">
+        {#each values as pair}
+          <li><code>{pair.key}={pair.value}</code></li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+{/snippet}
+
+{#snippet content(title: string, value: string)}
+  {#if value}
+    <section class="action-section">
+      <h3 class="eyebrow">{title}</h3>
+      <pre class="action-command">{value}</pre>
+    </section>
+  {/if}
+{/snippet}
+
+{#snippet inputList(paths: ArtifactPath[], owner: string)}
   <ul class="action-paths">
-    {#each action.inputs as path}
+    {#each paths as input}
+      {@const { path, tree } = input}
       <li>
         {#if oninputclick}
-          <button
-            type="button"
-            class="button button-ghost action-input"
-            title="Trace producer"
-            onclick={() => trace(path, action.owner)}
-            ><code title={path}>{shortOutputPath(path)}</code></button
-          >
+          <button type="button" class="button button-ghost action-input" title="Trace producer"
+            disabled={loading} onclick={() => trace(input, owner)}><code title={path}>{path}</code></button>
         {:else}
-          <code title={path}>{shortOutputPath(path)}</code>
+          <code title={path}>{path}</code>
         {/if}
+        {#if tree}<span class="badge">Tree</span>{/if}
       </li>
+    {:else}
+      <li class="dim">None</li>
     {/each}
   </ul>
 {/snippet}
 
 <section class="target-actions">
   {#if showHeading}
-    <h2>
+    <h2 class="row">
       Actions{#if actions}
         <span class="dim"
-          >{actions.actions.length}{actions.truncated ? "+" : ""}</span
+          >{actions.total}</span
         >{/if}
     </h2>
   {/if}
   {#if error}
     <p class="dim">Could not load actions: {error}</p>
-  {:else if actions === null}
+  {:else if !actions}
     <p class="dim">Loading actions…</p>
-  {:else if actions.actions.length === 0}
+  {:else if actions.total === 0}
     <p class="dim">None</p>
   {:else}
     {#key actions}
-      <div class="action-list">
-        {#each actions.actions as action, index}
-          {@const extraOutputs =
-            action.outputs.length -
-            (action.outputs.includes(action.output) ? 1 : 0)}
-          {@const meta = actionMeta(action)}
+      <div class="stack card">
+        {#each rows as { mnemonic, output, extraOutputs, isTool }, index}
           <details
             bind:this={details[index]}
             bind:open={open[index]}
             class="action-item"
             class:highlighted={highlighted === index}
           >
-            <summary class="action-summary">
-              <span class="action-mnemonic" title={action.mnemonic}
-                >{action.mnemonic}</span
+            <summary class="row mono custom-summary action-summary">
+              <span class="truncate action-mnemonic" title={mnemonic}
+                >{mnemonic}</span
               >
-              <span class="action-output" title={action.output}
-                >{shortOutputPath(action.output)}</span
+              <span class="truncate action-output" title={output}
+                >{output}</span
               >
               {#if extraOutputs > 0}
                 <span
-                  class="action-extra dim"
+                  class="no-shrink action-extra dim"
                   title="{extraOutputs} additional output{extraOutputs === 1
                     ? ''
                     : 's'}">+{extraOutputs}</span
                 >
               {/if}
-              {#if action.configuration?.isTool}
+              {#if isTool}
                 <span class="badge action-exec" title="Tool configuration">exec</span>
               {/if}
             </summary>
             {#if open[index]}
-              {@const command = commandLine(action)}
-              <div class="action-details">
-                <section class="action-section action-command-section">
-                  <div class="action-section-head">
-                    <h3>Command</h3>
+              {#await invoke<ActionDetail>(COMMANDS.actionDetail, { id: actions.id, index })}
+                <p class="dim">Loading action…</p>
+              {:then detail}
+                {@const { action, owner, ruleClass, configuration, outputs, inputs, aspects } = detail}
+                {@const command = commandLine(action)}
+                <div class="stack action-details">
+                  <section class="action-section">
+                    <div class="row action-section-head">
+                      <h3 class="eyebrow">Command</h3>
+                      {#if action.arguments.length > 0}
+                        <CopyButton
+                          text={command}
+                          label={`Copy ${action.mnemonic} command`}
+                        />
+                      {/if}
+                    </div>
                     {#if action.arguments.length > 0}
-                      <CopyButton
-                        text={command}
-                        label={`Copy ${action.mnemonic} command`}
-                      />
+                      <pre class="action-command">{command}</pre>
+                    {:else}
+                      <p class="dim">No command line provided</p>
                     {/if}
-                  </div>
-                  {#if action.arguments.length > 0}
-                    <pre class="action-command">{command}</pre>
-                  {:else}
-                    <p class="dim">No command line provided</p>
-                  {/if}
-                </section>
-                <section class="action-section">
-                  <h3>Outputs ({action.outputs.length})</h3>
-                  {#if action.outputs.length > 0}
-                    <ul class="action-paths">
-                      {#each action.outputs as path}<li
-                          ><code title={path}>{shortOutputPath(path)}</code></li
-                        >{/each}
-                    </ul>
-                  {:else}
-                    <p class="dim">None</p>
-                  {/if}
-                </section>
-                <section class="action-section">
-                  {#if action.inputs.length > 5}
-                    <details class="action-inputs">
-                      <summary class="action-inputs-summary"
-                        >Inputs ({action.inputs.length}{action.inputsTruncated
-                          ? "+"
-                          : ""})</summary
-                      >
-                      {@render inputList(action)}
-                    </details>
-                  {:else}
-                    <h3>
-                      Inputs ({action.inputs.length}{action.inputsTruncated ? "+" : ""})
-                    </h3>
-                    {#if action.inputs.length > 0}
-                      {@render inputList(action)}
-                    {:else if !action.inputsTruncated}
+                  </section>
+                  <section class="action-section">
+                    <h3 class="eyebrow">Outputs ({outputs.length})</h3>
+                    {#if outputs.length > 0}
+                      <ul class="action-paths">
+                        {#each outputs as { path, tree }}
+                          <li>
+                            <code title={path}>{path}</code>
+                            {#if tree}<span class="badge">Tree</span>{/if}
+                          </li>
+                        {/each}
+                      </ul>
+                    {:else}
                       <p class="dim">None</p>
                     {/if}
-                  {/if}
-                  {#if action.inputsTruncated}
-                    <p class="dim">Additional inputs not shown.</p>
-                  {/if}
-                </section>
-                {#if action.environmentVariables.length > 0}
-                  <section class="action-section">
-                    <h3>Env ({action.environmentVariables.length})</h3>
-                    <ul class="action-paths">
-                      {#each action.environmentVariables as pair}<li
-                          ><code title="{pair.key}={pair.value}"
-                            >{pair.key}={pair.value}</code
-                          ></li
-                        >{/each}
-                    </ul>
                   </section>
-                {/if}
-                {#if meta}
-                  <p class="action-meta mono dim" title={meta.title}>{meta.text}</p>
-                {/if}
-              </div>
+                  <section class="action-section">
+                    {#if !inputs.paths}
+                      <p>Could not resolve inputs: {inputs.error}</p>
+                    {:else if inputs.paths.length > 5}
+                      <details bind:open={inputsOpen[index]}>
+                        <summary class="eyebrow">Inputs ({inputs.paths.length})</summary>
+                        {#if inputsOpen[index]}
+                          {@render inputList(inputs.paths, owner)}
+                        {/if}
+                      </details>
+                    {:else}
+                      <h3 class="eyebrow">Inputs ({inputs.paths.length})</h3>
+                      {@render inputList(inputs.paths, owner)}
+                    {/if}
+                  </section>
+                  {@render pairs("Env", action.environmentVariables)}
+                  {@render pairs("Execution info", action.executionInfo)}
+                  {#each action.paramFiles as file}
+                    <section class="action-section">
+                      <h3 class="eyebrow">Param file</h3>
+                      <code>{file.execPath}</code>
+                      <pre class="action-command">{file.arguments.join("\n")}</pre>
+                    </section>
+                  {/each}
+                  {@render content("Template", action.templateContent)}
+                  {@render pairs("Substitutions", action.substitutions)}
+                  {@render content("File contents", action.fileContents)}
+                  {@render content("Symlink target", action.unresolvedSymlinkTarget)}
+                  {#each action.aspectDescriptorIds as id}
+                    {@const aspect = aspects.find((item) => item.id === id)}
+                    <section class="action-section">
+                      <h3 class="eyebrow">Aspect</h3>
+                      <code>{aspect?.name ?? id}</code>
+                      {#if aspect}{@render pairs("Parameters", aspect.parameters)}{/if}
+                    </section>
+                  {/each}
+                  <dl class="properties mono card relations">
+                    {#if showOwner || ruleClass}
+                      <dt>Owner</dt>
+                      <dd>{owner} {ruleClass ?? ""}</dd>
+                    {/if}
+                    {#if action.actionKey}
+                      <dt>Action key</dt>
+                      <dd>{action.actionKey}</dd>
+                    {/if}
+                    {#if configuration}
+                      <dt>Configuration</dt>
+                      <dd>{configuration.mnemonic} {configuration.platformName}</dd>
+                      <dt>Checksum</dt>
+                      <dd>{configuration.checksum}</dd>
+                    {/if}
+                    {#if action.executionPlatform}
+                      <dt>Execution platform</dt>
+                      <dd>{action.executionPlatform}</dd>
+                    {/if}
+                    <dt>Discovers inputs</dt>
+                    <dd>{String(action.discoversInputs)}</dd>
+                    <dt>Executable</dt>
+                    <dd>{String(action.isExecutable)}</dd>
+                  </dl>
+                </div>
+              {:catch reason}
+                <p class="dim">Could not load action: {String(reason)}</p>
+              {/await}
             {/if}
           </details>
         {/each}
       </div>
+      {#if rows.length < actions.total}
+        <div class="row action-pagination">
+          <button
+            type="button"
+            class="button button-ghost"
+            disabled={loading}
+            onclick={() => more()}
+          >Show more</button>
+          <span class="dim">{rows.length} of {actions.total}</span>
+        </div>
+        {#if pageError}<p class="dim">Could not load actions: {pageError}</p>{/if}
+      {/if}
     {/key}
-    {#if actions.truncated}
-      <p class="dim">
-        Showing first {actions.actions.length} actions; more actions not shown.
-      </p>
-    {/if}
   {/if}
 </section>

@@ -1,9 +1,12 @@
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { invocationStatus } from "../src/lib/invocation.ts";
+import { DEFAULT_FILTER, invocationStatus, localDay } from "../src/lib/invocation.ts";
 import { createSession, emptyView } from "../src/lib/session.ts";
 import type { AppState, OwnedInvocation, TargetIndex, WorkspaceState } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
+
+// Keep the dated fixtures inside the default 30-day window.
+mock.method(Date, "now", () => 1_700_000_000_000);
 
 const WS: WorkspaceState = {
   workspace: "/workspace",
@@ -38,12 +41,14 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   const session = renderSession();
 
   function output(startedAt: number | undefined): string {
+    const day = localDay(startedAt);
     const record = { id: "invocation", cmd: "build", pattern: "//app:app", startedAt };
     const view = Object.assign(emptyView("history"), {
       core: CORE,
       state: WS,
       invocations: [record],
       invocationRows: [{ record }],
+      invocationFilter: { ...DEFAULT_FILTER, start: day, end: day },
     });
     return render(AppView, { props: { view, session } }).body;
   }
@@ -147,9 +152,29 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     assert.match(html, />Workspace \/other\/workspace<\/p>/);
     assert.match(html, /<button[^>]*aria-label="Stop in \/other\/workspace"/);
   });
+
+  await t.test("uses shared inputs and displays active History filters", () => {
+    const invocationFilter = {
+      ...DEFAULT_FILTER,
+      cmd: "build",
+      status: "running" as const,
+      pattern: "//:app",
+    };
+    const view = { ...emptyView("history"), core: CORE, state: WS, invocationFilter };
+    const html = render(AppView, { props: { view, session } }).body.split(
+      'class="sidebar-body"',
+    )[0];
+    assert.match(html.replace(/<!--[\s\S]*?-->/g, ""), /Filters\s*\(3\)/);
+    assert.match(html, /title="[^"]*build[^"]*app"/);
+    assert.doesNotMatch(html, /Clear Command|Clear Target/);
+    assert.match(html, /Workspace path/);
+    assert.match(html, /Start date/);
+    assert.match(html, /<option[^>]*selected=""[^>]*>Running<\/option>/);
+    assert.doesNotMatch(html.split("<div popover")[0], /Status filter|>Running</);
+  });
 });
 
-test("AppView shows snapshot errors alongside retained targets", async (t) => {
+test("AppView renders the target tree and snapshot errors", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
@@ -186,6 +211,15 @@ test("AppView shows snapshot errors alongside retained targets", async (t) => {
     });
     return render(AppView, { props: { view, session } }).body;
   }
+
+  await t.test("no selection leaves the detail pane blank even with root targets", () => {
+    const html = output(CACHED, null).replace(/<!--.*?-->/gs, "");
+    assert.match(html, /aria-label="Go back"[^>]*disabled/);
+    assert.match(html, /aria-label="Go forward"[^>]*disabled/);
+    assert.ok(html.includes("//:cached"));
+    assert.match(html, /<h2>Targets<\/h2>/);
+    assert.match(html, /<div class="page-center">\s*<\/div>/);
+  });
 
   await t.test("a refresh error keeps the previous tree visible", () => {
     const html = output(CACHED, "refresh test failure");
@@ -241,7 +275,7 @@ test("AppView shows lookup states without invocation tabs when the record is una
   await t.test("a completed build drops out of Running details when its process exits", () => {
     const record = { id: "pending", cmd: "build", pattern: "//app:app", exitCode: 0 };
     const html = output({
-      historyFilter: { status: "running", commands: "core", day: null },
+      invocationFilter: { ...DEFAULT_FILTER, status: "running" },
       invocation: { record },
       invocationRows: [{ record }],
     });

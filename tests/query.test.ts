@@ -9,6 +9,7 @@ import {
   defaultNodeFor,
   emptyQueryState,
   EXAMPLES,
+  highlightQuery,
   KIND_GROUPS,
   attrCandidates,
   kindCandidates,
@@ -32,6 +33,31 @@ import {
   type QueryState,
 } from "../src/lib/query.ts";
 import type { Target } from "../src/lib/types.ts";
+
+test("Code highlights calls, labels, set operations and literals without changing input", () => {
+  const text = 'deps (//app:my-lib, 2) union kind("cc_.*", @@repo+ext//pkg:deps)';
+  const parts = highlightQuery(text);
+  assert.equal(parts.map((part) => part.text).join(""), text);
+  assert.deepEqual(
+    parts.filter((part) => part.color !== "plain"),
+    [
+      { color: "function", text: "deps" },
+      { color: "target", text: "//app:my-lib" },
+      { color: "number", text: "2" },
+      { color: "operator", text: "union" },
+      { color: "function", text: "kind" },
+      { color: "string", text: '"cc_.*"' },
+      { color: "target", text: "@@repo+ext//pkg:deps" },
+    ],
+  );
+});
+
+test("Code keeps incomplete queries visible while typing", () => {
+  const text = "let x = //app:日本語 in\n\t$x + kind('cc_.*\n";
+  const parts = highlightQuery(text);
+  assert.equal(parts.map((part) => part.text).join(""), text);
+  assert.deepEqual(parts.at(-1), { color: "string", text: "'cc_.*\n" });
+});
 
 const validate = (expr: Expr) => validateForKind(expr, "query");
 
@@ -482,24 +508,24 @@ test("commandLine puts managed output options after user flags, and the expressi
     queryInputs(kind, q, output, f);
   assert.equal(
     commandLine(inputs("query", "label")),
-    "bazel --noblock_for_lock query --output=label --noimplicit_deps -- 'deps(//a)'",
+    "bazel query --output=label --noimplicit_deps -- 'deps(//a)'",
   );
   assert.equal(
     commandLine(queryInputs("query", q, "graph", { ...DEFAULT_FLAGS, noTool: true })),
-    "bazel --noblock_for_lock query --output=graph --nograph:factored --noimplicit_deps --notool_deps -- 'deps(//a)'",
+    "bazel query --output=graph --nograph:factored --noimplicit_deps --notool_deps -- 'deps(//a)'",
   );
   const words = "--config=ci '--define=title=Bob'\\''s $HOME' '--copt=foo bar'";
   assert.equal(
     commandLine(inputs("cquery", "label", flags)),
-    `bazel --noblock_for_lock cquery ${words} --output=label --show_config_fragments=off -- 'deps(//a)'`,
+    `bazel cquery ${words} --output=label --show_config_fragments=off -- 'deps(//a)'`,
   );
   assert.equal(
     commandLine(inputs("cquery", "transitions", flags)),
-    `bazel --noblock_for_lock cquery ${words} --output=transitions --transitions=lite -- 'deps(//a)'`,
+    `bazel cquery ${words} --output=transitions --transitions=lite -- 'deps(//a)'`,
   );
   assert.equal(
     commandLine(queryInputs("aquery", "a'b", "jsonproto", flags)),
-    `bazel --noblock_for_lock aquery ${words} --output=jsonproto --include_commandline --include_artifacts -- 'a'\\''b'`,
+    `bazel aquery ${words} --output=jsonproto --include_commandline --include_artifacts -- 'a'\\''b'`,
   );
   assert.equal(commandLine(inputs("cquery", "label", { ...DEFAULT_FLAGS, flags: "--a='x" })), "");
 });
@@ -967,7 +993,7 @@ test("aquery Table and Raw share one in-flight invocation and its result", async
   const result: QueryOutput = {
     ...OUTPUT,
     stdout: "{}",
-    actions: { actions: [], truncated: false },
+    actions: { id: 7, total: 0, rows: [] },
   };
   h.calls[0].resolve(result);
   await pending;
@@ -975,4 +1001,18 @@ test("aquery Table and Raw share one in-flight invocation and its result", async
   h.runner.select(table);
   assert.equal(h.state.result, result);
   assert.equal(h.calls.length, 1);
+  h.runner.dispose();
+  assert.equal(h.calls[1].command, "release_actions");
+  assert.deepEqual(h.calls[1].args, { id: 7 });
+});
+
+test("a late aquery reply releases its graph after the expression changes", async () => {
+  const h = harness();
+  const pending = h.runner.run(queryInputs("aquery", "//a", "jsonproto", DEFAULT_FLAGS));
+  h.runner.select(loading("//b"));
+  h.calls[0].resolve({ ...OUTPUT, actions: { id: 42, total: 0, rows: [] } });
+  await pending;
+  assert.equal(h.state.result, null);
+  assert.equal(h.calls[1].command, "release_actions");
+  assert.deepEqual(h.calls[1].args, { id: 42 });
 });

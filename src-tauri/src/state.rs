@@ -214,12 +214,15 @@ pub struct CoreState {
     /// Workspaces with a `bazel mod` operation in flight; the modules page
     /// fails fast per workspace rather than queueing.
     pub modules_running: BTreeSet<PathBuf>,
+    /// Number of bounded Bazel operations (`info`, `mod`) in flight; joined
+    /// by `exit_stop`.
+    pub bounded_running: usize,
     /// Terminal completions retained for their metadata and bounded output
     /// tail, newest first. Saved history supersedes them in the projection.
     pub diagnostics: VecDeque<ProcessDiagnostic>,
-    /// The one shutdown fact: set at app exit, cloned into modules
-    /// operations so their bounded Bazel runs cancel, and read under the
-    /// same lock to reject new starts.
+    /// The one shutdown fact: set at app exit, cloned into bounded Bazel
+    /// operations (`info`, `mod`) so they cancel, and read under the same
+    /// lock to reject new starts.
     pub shutting_down: Arc<AtomicBool>,
     revision: u64,
 }
@@ -324,6 +327,7 @@ impl Core {
                 workspaces: BTreeMap::new(),
                 invocations: BTreeMap::new(),
                 modules_running: BTreeSet::new(),
+                bounded_running: 0,
                 diagnostics: VecDeque::new(),
                 shutting_down: Arc::new(AtomicBool::new(false)),
                 revision: 0,

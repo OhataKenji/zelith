@@ -1,5 +1,8 @@
-/** Interprets input for the preview's sample process, which doubles one number. */
-export function interpretConsoleInput(input: string, text: string) {
+/** Echoes terminal input without inventing output from a target. */
+export function interpretConsoleInput(
+  input: string,
+  text: string,
+): { input: string; output: string; exitCode: number | null } {
   let output = "";
   for (const ch of text) {
     switch (ch) {
@@ -12,7 +15,7 @@ export function interpretConsoleInput(input: string, text: string) {
         };
       case "\r":
       case "\n":
-        return { input, output: output + `\r\n${Number(input) * 2}\r\n`, exitCode: 0 };
+        return { input, output: output + "\r\n", exitCode: 0 };
       case "\x7f":
         input = input.slice(0, -1);
         output += "\b \b";

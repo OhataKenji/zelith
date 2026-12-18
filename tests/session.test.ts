@@ -1,4 +1,5 @@
-import { afterEach, test } from "node:test";
+import { DEFAULT_FILTER } from "../src/lib/invocation.ts";
+import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import {
@@ -19,13 +20,16 @@ import type {
   OpenWorkspaceResult,
   OwnedInvocation,
   ProcessDiagnostic,
-  TargetActions,
+  ActionPage,
   TargetDetail,
   TargetIndex,
   TargetPhaseData,
   TargetReadStep,
   WorkspaceState,
 } from "../src/lib/types.ts";
+
+// Keep the dated fixtures inside the default 30-day window.
+mock.method(Date, "now", () => 86400000);
 
 const WS = "/workspace";
 const OTHER = "/other";
@@ -146,16 +150,27 @@ function offWindowRecord(id = OFF_WINDOW_ID): InvocationRecord {
 function targetDetail(label: string): TargetDetail {
   const target = SNAPSHOT.targets.find((item) => item.label === label);
   assert.ok(target);
-  return { target, edges: [], files: [], status: "ok" };
+  return { target, ruleDoc: null, attributes: [], ruleOutput: [], status: "ok" };
 }
 
-const CONFIGURED: ConfiguredTarget = {
-  configuration: { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef" },
-  outputs: { paths: ["bazel-out/k8-fastbuild/bin/app/first"], truncated: false },
-  deps: [{ label: "//app:second", transition: null }],
-  depsTruncated: false,
+const RULE = {
+  configuration: {
+    id: 1,
+    mnemonic: "k8-fastbuild",
+    platformName: "k8",
+    checksum: "0123456789abcdef",
+    isTool: false,
+    fragments: [],
+    fragmentOptions: [],
+  },
+  attributes: [{ name: "stamp", value: -1, type: "int", doc: null }],
 };
-const ACTIONS: TargetActions = { actions: [], truncated: false };
+const CONFIGURED: ConfiguredTarget = {
+  ...RULE,
+  outputs: ["bazel-out/k8-fastbuild/bin/app/first"],
+  deps: [{ attribute: "deps", label: "//app:second", transition: "NoTransition", destination: "" }],
+};
+const ACTIONS: ActionPage = { id: 12, total: 0, rows: [] };
 const CONFIGURED_DATA: TargetPhaseData = { configured: CONFIGURED };
 const ACTIONS_DATA: TargetPhaseData = { actions: ACTIONS };
 
@@ -175,9 +190,14 @@ afterEach(() => {
 });
 
 function harness(initial = Promise.resolve(READY), page: Page = "targets") {
+  return sessionHarness(initial, page);
+}
+
+function sessionHarness(initial: Promise<AppState>, page?: Page) {
   let view = emptyView(page);
   const selections: Array<typeof view.selection> = [];
   const historyLoading: boolean[] = [];
+  const detailStatuses: Array<string | undefined> = [];
   let coreState = READY;
   let initialRequested = false;
   let stateReads = 0;
@@ -219,6 +239,7 @@ function harness(initial = Promise.resolve(READY), page: Page = "targets") {
       view = next;
       selections.push(next.selection);
       historyLoading.push(next.historyLoading);
+      detailStatuses.push(next.detail?.log.status);
     },
     page,
   );
@@ -227,6 +248,7 @@ function harness(initial = Promise.resolve(READY), page: Page = "targets") {
     session,
     selections,
     historyLoading,
+    detailStatuses,
     get view() {
       return view;
     },
@@ -292,12 +314,9 @@ async function resolveActions(h: ReturnType<typeof harness>) {
 
 /** Walk the Configured tab's three staged steps to the committed aggregate. */
 async function resolveConfigured(h: ReturnType<typeof harness>) {
-  lastRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
+  lastRead(h, "configuration").reply.resolve(RULE);
   await settle();
-  lastRead(h, "transitions").reply.resolve({
-    deps: CONFIGURED.deps,
-    depsTruncated: CONFIGURED.depsTruncated,
-  });
+  lastRead(h, "transitions").reply.resolve(CONFIGURED.deps);
   await settle();
   lastRead(h, "outputs").reply.resolve(CONFIGURED.outputs);
   await settle();
@@ -420,27 +439,13 @@ test("late app-state with an older revision is ignored", async () => {
   assert.equal(h.view.core?.besError, null);
 });
 
-test("an immediate build waits for every same-workspace discovery, including a later reload", async () => {
-  const h = harness();
+test("an immediate build dispatches without waiting for in-flight discovery reads", async () => {
+  const h = harness(Promise.resolve(READY), "workspace");
   await initReady(h);
-  const first = pendingRequest(h, "refresh");
+  assert.equal(requestCount(h, "refresh"), 1);
+  assert.equal(requestCount(h, "get_workspace_info"), 1);
   h.session.start("build", "//app:first", "--config=dev");
   assert.equal(h.view.starting, true);
-  assert.equal(requestCount(h, "start_invocation"), 0);
-
-  h.session.refresh();
-  const second = lastPendingRequest(h, "refresh");
-  h.session.refresh();
-  const third = lastPendingRequest(h, "refresh");
-  third.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
-  assert.equal(h.view.snapshotLoading, false);
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  first.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  second.reply.reject(new Error("query failed"));
-  await settle();
   assert.equal(requestCount(h, "start_invocation"), 1);
   assert.deepEqual(pendingRequest(h, "start_invocation").args, {
     workspace: WS,
@@ -453,8 +458,8 @@ test("an immediate build waits for every same-workspace discovery, including a l
 test("a workspace switch sends both starts and only the current reply routes", async () => {
   const h = harness();
   await initReady(h);
-  const original = pendingRequest(h, "refresh");
   h.session.start("build", "//app:first", "--config=a-only");
+  const firstStart = pendingRequest(h, "start_invocation");
   const opened = h.session.openWorkspace(OTHER, { include: ["//..."] });
   pendingRequest(h, "open_workspace").reply.resolve({
     workspace: OTHER,
@@ -462,68 +467,40 @@ test("a workspace switch sends both starts and only the current reply routes", a
   });
   await opened;
   h.session.start("test", "//app:second", "--config=b-only");
-  lastPendingRequest(h, "refresh").reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
-  pendingRequest(h, "start_invocation").reply.resolve({ id: "b-inv", state: READY });
-  await settle();
-  original.reply.resolve({ snapshot: SNAPSHOT, error: null });
+  const secondStart = lastPendingRequest(h, "start_invocation");
+  secondStart.reply.resolve({ id: "b-inv", state: READY });
   await settle();
   assert.deepEqual(
     h.pending.filter((call) => call.command === "start_invocation").map((call) => call.args),
     [
-      {
-        workspace: OTHER,
-        cmd: "test",
-        pattern: "//app:second",
-        arguments: "--config=b-only",
-      },
       {
         workspace: WS,
         cmd: "build",
         pattern: "//app:first",
         arguments: "--config=a-only",
       },
+      {
+        workspace: OTHER,
+        cmd: "test",
+        pattern: "//app:second",
+        arguments: "--config=b-only",
+      },
     ],
   );
-  lastPendingRequest(h, "start_invocation").reply.resolve({ id: "a-inv", state: READY });
+  firstStart.reply.resolve({ id: "a-inv", state: READY });
   await settle();
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, "b-inv");
   assert.equal(h.view.state?.workspace, OTHER);
 });
 
-test("returning to A waits for its abandoned discovery but not B's", async () => {
-  const h = harness();
-  await initReady(h);
-  const original = pendingRequest(h, "refresh");
-  for (const [index, path] of [OTHER, WS].entries()) {
-    const opened = h.session.openWorkspace(path, { include: ["//app/..."] });
-    lastPendingRequest(h, "open_workspace").reply.resolve({
-      workspace: path,
-      state: coreState({ revision: index + 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
-    });
-    await opened;
-  }
-  await loadSnapshot(h);
-  h.session.start("build", "//app:first");
-  await settle();
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  original.reply.resolve({ snapshot: null, error: null });
-  await settle();
-  assert.equal(requestCount(h, "start_invocation"), 1);
-  assert.equal(pendingRequest(h, "start_invocation").args?.workspace, WS);
-});
-
 test("navigation keeps an accepted start but drops its reply's routing", async () => {
   const h = harness();
   await initReady(h);
   await loadHistory(h, [RECORD]);
-  const refresh = pendingRequest(h, "refresh");
   h.session.start("build", "//app:first");
   h.session.showPage("history");
   h.session.selectInvocation(RECORD.id);
-  refresh.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
   assert.equal(requestCount(h, "start_invocation"), 1);
   pendingRequest(h, "start_invocation").reply.resolve({ id: "late-inv", state: READY });
   await settle();
@@ -545,8 +522,6 @@ test("tab navigation keeps an accepted start but drops its reply's routing", asy
   await settle();
   h.session.start("build", "//app:first");
   h.session.setTargetTab("definition");
-  pendingRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
-  await settle();
   assert.equal(requestCount(h, "start_invocation"), 1);
   assert.deepEqual(pendingRequest(h, "start_invocation").args, {
     workspace: WS,
@@ -562,45 +537,24 @@ test("tab navigation keeps an accepted start but drops its reply's routing", asy
   assert.equal(h.view.error, null);
 });
 
-test("disposal prevents a start that has not reached Bazel", async () => {
+test("disposal ignores a start reply after unmount", async () => {
   const h = harness();
   await initReady(h);
-  const refresh = pendingRequest(h, "refresh");
   h.session.start("build", "//app:first");
+  const start = pendingRequest(h, "start_invocation");
   h.session.dispose();
-  refresh.reply.resolve({ snapshot: SNAPSHOT, error: null });
+  start.reply.resolve({ id: "late-inv", state: READY });
   await settle();
-  assert.equal(requestCount(h, "start_invocation"), 0);
+  assert.equal(h.view.page, "targets");
+  assert.equal(h.view.selectedInvocationId, null);
 });
 
-test("starts wait for workspace info but not an existing user build in that workspace", async () => {
-  const running = owned("a-run", WS);
-  const h = harness(Promise.resolve(coreState({ invocations: [running] })), "workspace");
+test("startup opens Workspace and requests Bazel info by default", async () => {
+  const h = sessionHarness(Promise.resolve(READY));
+  assert.equal(h.view.page, "workspace");
   await initReady(h);
-  await loadSnapshot(h);
-  h.session.start("build", "//app:second");
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  pendingRequest(h, "get_workspace_info").reply.reject(new Error("info failed"));
-  await settle();
-  assert.equal(requestCount(h, "start_invocation"), 1);
-  assert.deepEqual(h.view.core?.invocations, [running]);
-});
-
-test("a reload's follow-up target read finishes before the queued start", async () => {
-  const h = harness();
-  await initReady(h);
-  await loadSnapshot(h);
-  h.session.select({ kind: "target", label: "//app:first" });
-  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
-  await settle();
-  h.session.refresh();
-  h.session.start("build", "//app:first");
-  await loadSnapshot(h);
-  assert.equal(requestCount(h, "get_target_detail"), 2);
-  assert.equal(requestCount(h, "start_invocation"), 0);
-  lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
-  await settle();
-  assert.equal(requestCount(h, "start_invocation"), 1);
+  assert.equal(h.view.page, "workspace");
+  assert.equal(requestCount(h, "get_workspace_info"), 1);
 });
 
 test("opening B succeeds while A runs; B requests name B and A stays in core", async () => {
@@ -741,15 +695,12 @@ test("same-workspace navigation after start is not overridden by the reply", asy
   assert.equal(h.view.page, "analytics");
 });
 
-test("a rejected start during discovery reports its origin without echoing arguments", async () => {
+test("a rejected start reports its origin without echoing arguments", async () => {
   const h = harness();
   await initReady(h);
   await loadHistory(h, [RECORD]);
-  const refresh = pendingRequest(h, "refresh");
   h.session.start("build", "//app:first", "--config='debug");
   h.session.showPage("history");
-  refresh.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  await settle();
   assert.equal(requestCount(h, "start_invocation"), 1);
   pendingRequest(h, "start_invocation").reply.reject(
     new Error("Unclosed quote or trailing escape in arguments"),
@@ -827,7 +778,7 @@ test("the start reply navigates; the app-state event supplies the owned entry", 
     "//:app",
     `--config=dev --define='message=hello world' -- "two words" '$HOME; echo'`,
   );
-  // With discovery drained, dispatch precedes any later refresh synchronously.
+  // Dispatch sends start_invocation synchronously before any later refresh.
   const start = pendingRequest(h, "start_invocation");
   h.session.refresh();
   assert.ok(h.pending.indexOf(start) < h.pending.indexOf(lastPendingRequest(h, "refresh")));
@@ -1295,6 +1246,24 @@ test("a stale history reply cannot leak one workspace's diagnostics into another
   assert.equal(h.view.invocationsError, null);
 });
 
+test("external targets load on demand without changing the workspace index", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  assert.equal(requestCount(h, "get_target_detail"), 0);
+  for (const label of ["@other//:lib", "@@other+//:lib"]) {
+    h.session.select({ kind: "target", label });
+    await settle();
+    const request = lastPendingRequest(h, "get_target_detail");
+    assert.deepEqual(request.args, { workspace: WS, label });
+    const detail = targetDetail("//app:first");
+    request.reply.resolve({ ...detail, target: { ...detail.target, label, pkg: "", name: "lib" } });
+    await settle();
+    assert.equal(h.view.targetDetail?.target.label, label);
+    assert.deepEqual(h.view.snapshot, SNAPSHOT);
+  }
+});
+
 test("scope change invalidates stale target results and readers name the workspace", async () => {
   const h = harness();
   await initReady(h);
@@ -1331,12 +1300,7 @@ test("scope change invalidates stale target results and readers name the workspa
   // Late replies cannot publish: neither the old-scope refresh nor the old
   // detail may replace the new snapshot or restart the old target chain.
   oldScopeRefresh.reply.resolve({ snapshot: SNAPSHOT, error: null });
-  detail.reply.resolve({
-    target: SNAPSHOT.targets[0],
-    edges: [],
-    files: [],
-    status: "ok",
-  } satisfies TargetDetail);
+  detail.reply.resolve(targetDetail(SNAPSHOT.targets[0].label));
   await settle();
   assert.equal(h.view.snapshot?.meta.fetchedAt, 2);
   assert.equal(h.view.snapshot?.targets.length, 0);
@@ -1544,11 +1508,61 @@ test("outstanding refresh replies cannot overwrite the latest workspace's snapsh
   assert.equal(h.view.snapshotError, null);
 });
 
+test("explorer history skips repeats and drops forward entries on a new selection", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  const pkg = { kind: "package", path: "app" } as const;
+  const first = { kind: "target", label: "//app:first" } as const;
+  h.session.select(pkg);
+  assert.equal(h.view.canGoBack, false);
+  h.session.select(first);
+  h.session.select({ ...first });
+  h.session.navigateExplorer("back");
+  assert.deepEqual(h.view.selection, pkg);
+  assert.equal(h.view.canGoBack, false);
+  assert.equal(h.view.canGoForward, true);
+  h.session.select({ ...pkg });
+  h.session.navigateExplorer("forward");
+  assert.deepEqual(h.view.selection, first);
+  h.session.navigateExplorer("back");
+  h.session.select({ kind: "target", label: "//app:second" });
+  assert.equal(h.view.canGoForward, false);
+  h.session.navigateExplorer("forward");
+  assert.deepEqual(h.view.selection, { kind: "target", label: "//app:second" });
+});
+
+test("refresh removes a missing selection between back and forward entries", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  const pkg = { kind: "package", path: "app" } as const;
+  const first = { kind: "target", label: "//app:first" } as const;
+  h.session.select(pkg);
+  h.session.select({ kind: "target", label: "//app:second" });
+  h.session.select(first);
+  h.session.navigateExplorer("back");
+  h.session.refresh();
+  lastPendingRequest(h, "refresh").reply.resolve({
+    snapshot: { ...SNAPSHOT, targets: SNAPSHOT.targets.slice(0, 1) },
+    error: null,
+  });
+  await settle();
+  assert.equal(h.view.selection, null);
+  assert.equal(h.view.canGoBack, true);
+  assert.equal(h.view.canGoForward, true);
+  h.session.navigateExplorer("forward");
+  assert.deepEqual(h.view.selection, first);
+  h.session.navigateExplorer("back");
+  assert.deepEqual(h.view.selection, pkg);
+});
+
 test("reload keeps an existing package selected, including a grouping directory", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
   const selection = { kind: "package", path: "app" } as const;
+  h.session.select({ kind: "target", label: "//app:first" });
   h.session.select(selection);
   const beforeRefresh = h.selections.length;
   h.session.refresh();
@@ -1570,7 +1584,9 @@ test("reload keeps an existing package selected, including a grouping directory"
     });
     await settle();
   }
+  assert.equal(h.view.canGoBack, true);
   await replaceTargets("app/lib");
+  assert.equal(h.view.canGoBack, false);
   assert.deepEqual(h.view.selection, selection);
   await replaceTargets("apple");
   assert.equal(h.view.selection, null);
@@ -1580,6 +1596,7 @@ test("a workspace switch drops the package even if the new workspace contains it
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
   h.session.select({ kind: "package", path: "app" });
   h.session.refresh();
   const abandoned = lastPendingRequest(h, "refresh");
@@ -1590,6 +1607,7 @@ test("a workspace switch drops the package even if the new workspace contains it
   });
   await settle();
   assert.equal(h.view.selection, null);
+  assert.equal(h.view.canGoBack, false);
   await loadSnapshot(h);
   abandoned.reply.resolve({ snapshot: SNAPSHOT, error: null });
   await settle();
@@ -1776,8 +1794,17 @@ test("rapid target selection queues the newest target without concurrent detail 
   await settle();
   // The newest selection waits; no second detail call runs concurrently.
   assert.equal(requestCount(h, "get_target_detail"), 1);
-  first.reply.resolve(targetDetail("//app:first"));
+  const stale = targetDetail("//app:first");
+  stale.attributes.push({
+    name: "srcs",
+    inputs: [],
+    type: null,
+    explicitlySpecified: true,
+    doc: "Stale docs",
+  });
+  first.reply.resolve(stale);
   await settle();
+  assert.equal(h.view.targetDetail, null);
   // The stale detail never launches phase reads for the old context.
   assert.equal(phaseRequests(h, "configured").length, 0);
   assert.equal(phaseRequests(h, "actions").length, 0);
@@ -1789,7 +1816,8 @@ test("rapid target selection queues the newest target without concurrent detail 
   // configured/actions read runs until its tab activates.
   assert.equal(phaseRequests(h, "configured").length, 0);
   assert.equal(phaseRequests(h, "actions").length, 0);
-  assert.equal(h.view.targetDetail?.target.label, "//app:first");
+  assert.deepEqual(h.view.targetDetail, targetDetail("//app:first"));
+  assert.equal(requestCount(h, "get_target_detail"), 2);
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
 });
 
@@ -1845,6 +1873,33 @@ test("definition loads only static detail; each tab reads only its own phase", a
   await resolveActions(h);
   assert.deepEqual(h.view.targetPhase, ACTIONS_DATA);
   assert.equal(phaseRequests(h, "configured").length, 3);
+});
+
+test("discarded and late Actions results release only their own native graph", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
+  await settle();
+  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+  h.session.setTargetTab("actions");
+  await settle();
+  await resolveActions(h);
+  await applyFlags(h, "--config=opt");
+  const released = () =>
+    h.pending.filter((r) => r.command === "release_actions").map((r) => r.args?.id);
+  assert.deepEqual(released(), [ACTIONS.id]);
+  h.session.setTargetTab("definition");
+  lastRead(h, "actions").reply.resolve({ ...ACTIONS, id: 13 });
+  await settle();
+  assert.deepEqual(released(), [ACTIONS.id, 13]);
+  h.session.setTargetTab("actions");
+  await settle();
+  lastRead(h, "actions").reply.resolve({ ...ACTIONS, id: 14 });
+  await settle();
+  h.session.dispose();
+  assert.deepEqual(released(), [ACTIONS.id, 13, 14]);
 });
 
 test("applyTargetFlags reloads the active phase, even for unchanged flags", async () => {
@@ -1966,7 +2021,7 @@ test("a stale phase reply after a tab or flag change is dropped", async () => {
   // Switching tabs orphans the in-flight read; its reply cannot land.
   h.session.setTargetTab("actions");
   await applyFlags(h, "--config=opt");
-  stale.reply.resolve(CONFIGURED.configuration);
+  stale.reply.resolve(RULE);
   await settle();
   // The stale configured reply never reached the shared phase slot; the
   // actions read is still in flight.
@@ -2049,7 +2104,7 @@ test("configured steps carry flags and label and stop on reselection", async () 
   h.session.setTargetTab("configured");
   await settle();
   // configuration -> transitions -> outputs, each under flags.
-  pendingRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
+  pendingRead(h, "configuration").reply.resolve(RULE);
   await settle();
   const transitions = pendingRead(h, "transitions");
   assert.equal(transitions.args?.flags, "");
@@ -2057,7 +2112,7 @@ test("configured steps carry flags and label and stop on reselection", async () 
   // Reselecting another target orphans the staged read before outputs.
   h.session.select({ kind: "target", label: "//app:second" });
   await settle();
-  transitions.reply.resolve({ deps: [], depsTruncated: false });
+  transitions.reply.resolve([]);
   await settle();
   lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:second"));
   await settle();
@@ -2077,12 +2132,12 @@ test("leaving the targets page mid-read aborts before the next step and resumes"
   await settle();
   h.session.setTargetTab("configured");
   await settle();
-  pendingRead(h, "configuration").reply.resolve(CONFIGURED.configuration);
+  pendingRead(h, "configuration").reply.resolve(RULE);
   await settle();
   const transitions = pendingRead(h, "transitions");
   // Leaving the page aborts the staged read at the next step boundary.
   h.session.showPage("query");
-  transitions.reply.resolve({ deps: [], depsTruncated: false });
+  transitions.reply.resolve([]);
   await settle();
   assert.equal(readRequests(h).filter((call) => call.args?.step === "outputs").length, 0);
   assert.equal(h.view.targetPhase, null);
@@ -2171,7 +2226,7 @@ test("history notifications coalesce and owned-state pushes do not refetch", asy
   assert.equal(requestCount(h, "refresh"), refreshes);
 });
 
-test("a history record change refreshes the saved detail; retries stay scoped", async () => {
+test("a matching saved publication refreshes detail independently of history; retries stay scoped", async () => {
   const h = harness();
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD]);
@@ -2180,10 +2235,7 @@ test("a history record change refreshes the saved detail; retries stay scoped", 
   pendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
   await settle();
   assert.equal(h.view.detail?.record.exitCode, 0);
-  // The selected record changes: the saved detail refetches, targets do not.
-  h.emit("invocations-changed", null);
-  await settle();
-  await loadHistory(h, [{ ...COMPLETED_RECORD, exitCode: 1 }]);
+  h.emit("invocations-changed", { id: RECORD.id });
   await settle();
   const detailRefresh = lastPendingRequest(h, "get_invocation");
   detailRefresh.reply.reject(new Error("detail refresh failed"));
@@ -2204,72 +2256,105 @@ test("a history record change refreshes the saved detail; retries stay scoped", 
   await settle();
 });
 
-test("an identical history row refreshes details as events arrive", async () => {
+test("saved publications match only the selected saved ID, even when history and log disagree", async () => {
   const h = harness();
   await initReady(h);
-  await loadHistory(h, [COMPLETED_RECORD]);
+  const siblingRow = { ...COMPLETED_RECORD, workspace: OTHER };
+  await loadHistory(h, [siblingRow]);
   h.session.selectInvocation(COMPLETED_RECORD.id);
   await settle();
-  const pendingDetail = { ...PENDING_DETAIL, record: COMPLETED_RECORD };
-  const partialDetail = { ...PARTIAL_DETAIL, record: COMPLETED_RECORD };
-  const completeDetail = { ...COMPLETED, record: COMPLETED_RECORD };
-  pendingRequest(h, "get_invocation").reply.resolve(pendingDetail);
+  pendingRequest(h, "get_invocation").reply.resolve({ ...PARTIAL_DETAIL, record: siblingRow });
   await settle();
-  assert.equal(h.view.detail?.log.status, "pending");
+  assert.equal(h.view.detail?.log.status, "incomplete");
 
-  // The receipt keeps flushing without touching the row — even though it
-  // already carries a result: pending, then incomplete, then ok.
-  for (const [detail, status] of [
-    [partialDetail, "incomplete"],
-    [completeDetail, "ok"],
-  ] as const) {
-    const reads = requestCount(h, "get_invocation");
-    h.emit("invocations-changed", null);
-    await settle();
-    await loadHistory(h, [COMPLETED_RECORD]);
-    await settle();
-    assert.equal(requestCount(h, "get_invocation"), reads + 1);
-    lastPendingRequest(h, "get_invocation").reply.resolve(detail);
-    await settle();
-    assert.equal(h.view.detail?.log.status, status);
+  for (const publication of [null, { id: "other" }]) {
+    h.emit("invocations-changed", publication);
+    await loadHistory(h, [{ ...siblingRow, exitCode: 1 }]);
+    assert.equal(requestCount(h, "get_invocation"), 1);
   }
 
-  // A settled ok detail does not refetch on the next identical row.
-  const settled = requestCount(h, "get_invocation");
-  h.emit("invocations-changed", null);
+  // Final publication changes the artifact, not History's record.
+  h.emit("invocations-changed", { id: RECORD.id });
+  assert.equal(requestCount(h, "get_invocation"), 2);
+  assert.equal(h.view.detail?.log.status, "incomplete");
+  lastPendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: siblingRow });
   await settle();
-  await loadHistory(h, [COMPLETED_RECORD]);
-  await settle();
-  assert.equal(requestCount(h, "get_invocation"), settled);
+  assert.equal(h.view.detail?.log.status, "ok");
 });
 
-test("a history note orphans an in-flight detail read for a recorded result", async () => {
+test("saved publications during a read queue one follow-up without showing the superseded reply", async () => {
   const h = harness();
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD]);
   h.session.selectInvocation(COMPLETED_RECORD.id);
   await settle();
-  // The first detail read is still in flight when the flush notification lands.
-  h.emit("invocations-changed", null);
+  const publication = { id: RECORD.id };
+  h.emit("invocations-changed", publication);
+  h.emit("invocations-changed", publication);
+  h.emit("invocations-changed", publication);
+  h.session.loadDetail();
   await settle();
-  await loadHistory(h, [COMPLETED_RECORD]);
+  assert.equal(requestCount(h, "get_invocation"), 1);
+
+  pendingRequest(h, "get_invocation").reply.reject(new Error("superseded"));
   await settle();
   assert.equal(requestCount(h, "get_invocation"), 2);
-
-  // The superseded read's late reply is discarded; the fresh read wins.
-  pendingRequest(h, "get_invocation").reply.resolve({
-    ...PENDING_DETAIL,
-    record: COMPLETED_RECORD,
-  });
-  await settle();
-  const landed = h.view.detail;
-  assert.equal(landed, null);
+  assert.equal(h.view.detail?.record.id, undefined);
+  assert.equal(h.view.detailError, null);
+  assert.equal(h.view.detailLoading, true);
   lastPendingRequest(h, "get_invocation").reply.resolve({
     ...PARTIAL_DETAIL,
     record: COMPLETED_RECORD,
   });
   await settle();
   assert.equal(h.view.detail?.log.status, "incomplete");
+  assert.equal(requestCount(h, "get_invocation"), 2);
+});
+
+test("a superseded success never replaces the cached detail, even for one frame", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  pendingRequest(h, "get_invocation").reply.resolve(PENDING_DETAIL);
+  await settle();
+
+  const publication = { id: RECORD.id };
+  h.emit("invocations-changed", publication);
+  const refresh = lastPendingRequest(h, "get_invocation");
+  h.emit("invocations-changed", publication);
+  refresh.reply.resolve(PARTIAL_DETAIL);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "pending");
+  assert.equal(requestCount(h, "get_invocation"), 3);
+
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+  assert.ok(!h.detailStatuses.includes("incomplete"));
+});
+
+test("reselecting the first saved row does not revive its retired read or queued refresh", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [COMPLETED_RECORD, OTHER_RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  const first = pendingRequest(h, "get_invocation");
+  h.emit("invocations-changed", { id: RECORD.id });
+  h.session.selectInvocation(OTHER_RECORD.id);
+  const other = lastPendingRequest(h, "get_invocation");
+  h.session.selectInvocation(RECORD.id);
+  assert.equal(requestCount(h, "get_invocation"), 3);
+
+  first.reply.resolve(PENDING_DETAIL);
+  other.reply.reject(new Error("retired read"));
+  await settle();
+  assert.equal(h.view.detail?.record.id, undefined);
+  assert.equal(h.view.detailError, null);
+  assert.equal(requestCount(h, "get_invocation"), 3);
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
 });
 
 test("a failed refresh retains the snapshot and selection and exposes the error", async () => {
@@ -2538,20 +2623,58 @@ test("a stop failure surfaces only while its invocation is displayed", async () 
   assert.match(h.view.error ?? "", /stop failed/);
 });
 
-test("returning to history reloads detail when the selected record changed off-page", async () => {
+test("returning to History recovers a missed save without a list change", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [COMPLETED_RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  pendingRequest(h, "get_invocation").reply.resolve({
+    ...PARTIAL_DETAIL,
+    record: COMPLETED_RECORD,
+  });
+  await settle();
+
+  h.session.showPage("analytics");
+  h.session.showPage("history");
+  h.session.showPage("history");
+  assert.equal(requestCount(h, "get_invocation"), 2);
+  assert.equal(h.view.detail?.log.status, "incomplete");
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+});
+
+test("reopening the same invocation during a read queues one fresh read", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [COMPLETED_RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  const first = pendingRequest(h, "get_invocation");
+  h.session.showPage("targets");
+  h.session.selectInvocation(RECORD.id);
+  assert.equal(requestCount(h, "get_invocation"), 1);
+  first.reply.resolve(PENDING_DETAIL);
+  await settle();
+  const interim = h.view;
+  assert.equal(interim.detail, null);
+  assert.equal(requestCount(h, "get_invocation"), 2);
+  lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
+  await settle();
+  assert.equal(h.view.detail?.log.status, "ok");
+});
+
+test("returning to History refreshes cached detail invalidated while off-page", async () => {
   const h = harness();
   await initReady(h);
   pendingRequest(h, "list_invocations").reply.resolve(history([RECORD]));
   await settle();
   h.session.selectInvocation(RECORD.id);
+  pendingRequest(h, "get_invocation").reply.resolve(PENDING_DETAIL);
   await settle();
-  pendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: RECORD });
-  await settle();
-  assert.equal(h.view.detail?.record.exitCode, undefined);
+  assert.equal(h.view.detail?.log.status, "pending");
 
   h.session.showPage("targets");
-  await settle();
-  h.emit("invocations-changed", { workspace: WS });
+  h.emit("invocations-changed", { id: RECORD.id });
   await settle();
   lastPendingRequest(h, "list_invocations").reply.resolve(history([COMPLETED_RECORD]));
   await settle();
@@ -2560,6 +2683,8 @@ test("returning to history reloads detail when the selected record changed off-p
   h.session.showPage("history");
   await settle();
   assert.equal(requestCount(h, "get_invocation"), 2);
+  assert.equal(h.view.detail?.log.status, "pending");
+  assert.equal(h.view.detailLoading, true);
   lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
   await settle();
   assert.equal(h.view.detail?.record.exitCode, 0);
@@ -2656,12 +2781,11 @@ test("an empty chart day clears a pinned lookup before opening History", async (
   h.session.selectInvocation(OFF_WINDOW_ID);
   await loadHistory(h, [COMPLETED_RECORD]);
   h.session.showPage("analytics");
-  const day = { date: "1999-01-01", workspace: null, outcome: null, pattern: null };
-  h.session.openHistoryDay({ ...h.view.historyFilter, day });
+  h.session.openHistoryDay("1999-01-01");
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, null);
   assert.equal(requestCount(h, "get_invocation"), 0);
-  h.session.setHistoryFilter({ ...h.view.historyFilter, day: null });
+  h.session.setInvocationFilter({ ...h.view.invocationFilter, start: null, end: null });
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
 });
 
@@ -2674,9 +2798,18 @@ test("a chart day selects the longest matching build even when a shorter one was
   await loadHistory(h, [short, long]);
   h.session.selectInvocation(short.id);
   h.session.showPage("analytics");
-  h.session.openHistoryDay({
-    ...h.view.historyFilter,
-    day: { date: "2026-11-01", workspace: WS, outcome: "ok", pattern: null },
+  h.session.setInvocationFilter({
+    ...DEFAULT_FILTER,
+    workspace: { path: WS, id: "ws" },
+    outcome: "ok",
+  });
+  h.session.openHistoryDay("2026-11-01");
+  assert.deepEqual(h.view.invocationFilter, {
+    ...DEFAULT_FILTER,
+    start: "2026-11-01",
+    end: "2026-11-01",
+    workspace: { id: "ws", path: WS },
+    outcome: "ok",
   });
   assert.equal(h.view.selectedInvocationId, long.id);
   assert.equal(lastPendingRequest(h, "get_invocation").args?.id, long.id);
@@ -2688,7 +2821,7 @@ test("a start reply displays its live row even before the state event arrives", 
     await initReady(h);
     await loadSnapshot(h);
     await loadHistory(h, []);
-    h.session.setHistoryFilter({ status, commands: "all", day: null });
+    h.session.setInvocationFilter({ ...DEFAULT_FILTER, status, cmd: "*" });
     h.session.start("build", "//app:first");
     await settle();
     pendingRequest(h, "start_invocation").reply.resolve({
@@ -2698,10 +2831,8 @@ test("a start reply displays its live row even before the state event arrives", 
     await settle();
     assert.equal(h.view.invocation?.execution?.id, "new");
     assert.deepEqual(
-      h.view.historyFilter,
-      status === "failed"
-        ? { status: "all", commands: "core", day: null }
-        : { status, commands: "all", day: null },
+      h.view.invocationFilter,
+      status === "failed" ? DEFAULT_FILTER : { ...DEFAULT_FILTER, status, cmd: "*" },
     );
     h.emit("app-state", coreState({ revision: 2, invocations: [owned("sibling", WS)] }));
     h.session.loadInvocations();
@@ -2718,7 +2849,7 @@ test("Running follows a remaining build after exit arrives before the launch rep
   await loadSnapshot(h);
   await loadHistory(h, []);
   h.session.showPage("history");
-  h.session.setHistoryFilter({ status: "running", commands: "all", day: null });
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, status: "running", cmd: "*" });
   h.session.start("build", "//app:first");
   await settle();
   const sibling = owned("other", WS);
@@ -2745,10 +2876,12 @@ test("opening the same saved build from Analytics retries failed detail", async 
   pendingRequest(h, "get_invocation").reply.reject(new Error("temporary"));
   await settle();
   h.session.showPage("analytics");
-  h.session.openHistoryDay({
-    ...h.view.historyFilter,
-    day: { date: "2026-11-01", workspace: WS, outcome: null, pattern: null },
+  h.session.setInvocationFilter({
+    ...DEFAULT_FILTER,
+    workspace: { path: WS, id: "ws" },
+    outcome: null,
   });
+  h.session.openHistoryDay("2026-11-01");
   assert.equal(requestCount(h, "get_invocation"), 2);
   assert.equal(h.view.detailError, null);
   lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
@@ -2785,11 +2918,11 @@ test("History selects a matching invocation when filters change and waits on an 
   h.session.showPage("history");
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
 
-  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "failed" });
+  h.session.setInvocationFilter({ ...h.view.invocationFilter, status: "failed" });
   assert.equal(h.view.selectedInvocationId, failed.id);
   assert.equal(h.view.invocation?.record.id, failed.id);
 
-  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "running" });
+  h.session.setInvocationFilter({ ...h.view.invocationFilter, status: "running" });
   assert.equal(h.view.selectedInvocationId, null);
   h.session.showPage("targets");
   h.session.showPage("history");
@@ -2804,7 +2937,7 @@ test("Running selects the remaining execution after the selected process exits",
   const first = owned(RECORD.id, WS);
   const second = owned("other-build", WS);
   h.emit("app-state", coreState({ revision: 2, invocations: [first, second] }));
-  h.session.setHistoryFilter({ ...h.view.historyFilter, status: "running" });
+  h.session.setInvocationFilter({ ...h.view.invocationFilter, status: "running" });
   assert.equal(h.view.selectedInvocationId, first.id);
 
   h.emit("app-state", coreState({ revision: 3, invocations: [second] }));
@@ -2825,8 +2958,7 @@ test("history updates on the history page claim the first row once", async () =>
   assert.equal(h.view.selectedInvocationId, RECORD.id);
   assert.equal(requestCount(h, "get_invocation"), 1);
 
-  // A settled reader keeps the cached detail; only an in-flight or pending
-  // read would be orphaned by the identical row below.
+  // A list refresh alone does not invalidate the selected detail.
   pendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: RECORD });
   await settle();
 

@@ -1,21 +1,25 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { isTauri } from "@tauri-apps/api/core";
+  import { tick, untrack } from "svelte";
   import {
     ArrowClockwise,
+    ArrowLeft,
+    ArrowRight,
     ChartBar,
     ClockCounterClockwise,
     Folders,
     HardDrives,
     MagnifyingGlass,
     Package,
+    SidebarSimple,
     TreeStructure,
   } from "phosphor-svelte";
   import { canSend } from "./lib/session";
-  import type { createSession, SessionView } from "./lib/session";
+  import type { Session, SessionView } from "./lib/session";
   import {
     filterInvocations,
     historyEmptyMessage,
-    matchesHistoryFilter,
+    matchesInvocationFilter,
     rowStatus,
     type InvocationRow,
   } from "./lib/invocation";
@@ -25,6 +29,7 @@
   import { pages, type Page } from "./lib/pages";
   import { createIndex } from "./lib/search";
   import { isMacPlatform, matchAppShortcut } from "./lib/shortcuts";
+  import ResizableSidebar from "./lib/ResizableSidebar.svelte";
   import Tree from "./lib/Tree.svelte";
   import PackageView from "./lib/PackageView.svelte";
   import TargetView from "./lib/TargetView.svelte";
@@ -34,6 +39,7 @@
   import InvocationStatus from "./lib/InvocationStatus.svelte";
   import Notice from "./lib/Notice.svelte";
   import InvocationView from "./lib/InvocationView.svelte";
+  import InvocationFilters from "./lib/InvocationFilters.svelte";
   import AnalyticsView from "./lib/AnalyticsView.svelte";
   import QueryView from "./lib/QueryView.svelte";
   import ModulesView from "./lib/ModulesView.svelte";
@@ -46,7 +52,7 @@
     return (consoleComponent ??= import("./lib/ConsoleView.svelte"));
   }
 
-  let { view, session }: { view: SessionView; session: ReturnType<typeof createSession> } =
+  let { view, session }: { view: SessionView; session: Session } =
     $props();
 
   const st = $derived(view.state);
@@ -57,15 +63,16 @@
   const selection = $derived(view.selection);
   const selectedTarget = $derived(selection?.kind === "target" ? selection.label : null);
   const pkg = $derived.by(() => {
-    if (view.page !== "targets" || selectedTarget !== null || !tree) return null;
-    const node = selection?.kind === "package" ? tree.byPath.get(selection.path) : tree.root;
+    if (view.page !== "targets" || selection?.kind !== "package") return null;
+    const node = tree?.byPath.get(selection.path);
     return node ? packageContents(node) : null;
   });
   const invocation = $derived(view.invocation);
 
+  let pageContentElement = $state<HTMLElement>();
   let opening = $state(false);
   let switchError = $state<string | null>(null);
-  const historyFilter = $derived(view.historyFilter);
+  const invocationFilter = $derived(view.invocationFilter);
 
   // One surface owns the overlay layer at a time: the workspace prompt, the
   // command palette, or the run dialog. `opening` stays independent.
@@ -82,6 +89,19 @@
   const promptInitial = $derived(promptPath ?? st?.workspace ?? core?.lastWorkspace ?? "");
 
   const isMac = isMacPlatform();
+  const sidebars = $state({
+    targets: { width: 210, hidden: false },
+    history: { width: 210, hidden: false },
+  });
+  const sidebar = $derived(
+    view.page === "targets" || view.page === "history" ? sidebars[view.page] : null,
+  );
+
+  function toggleSidebar(event: Event) {
+    if (!st || !sidebar || surface || event.defaultPrevented) return;
+    event.preventDefault();
+    sidebar.hidden = !sidebar.hidden;
+  }
 
   const pageIcons = {
     workspace: HardDrives,
@@ -92,15 +112,15 @@
     analytics: ChartBar,
   } satisfies Record<Page, typeof Folders>;
 
-  const filteredInvocations = $derived(filterInvocations(view.invocationRows, historyFilter));
-  const historyEmpty = $derived(historyEmptyMessage(historyFilter));
+  const filteredInvocations = $derived(filterInvocations(view.invocationRows, invocationFilter));
+  const historyEmpty = $derived(historyEmptyMessage(invocationFilter));
   // A selected id may still be waiting for its pinned record. Keep its lookup
   // state visible unless the day filter already has an empty result.
   const showHistorySelection = $derived(
     view.selectedInvocationId !== null &&
       (invocation
-        ? matchesHistoryFilter(invocation, historyFilter)
-        : historyFilter.day === null || filteredInvocations.length > 0),
+        ? matchesInvocationFilter(invocation, invocationFilter)
+        : (!invocationFilter.start && !invocationFilter.end) || filteredInvocations.length > 0),
   );
 
   function startWithZelithFlags(cmd: BazelCommand, pattern: string) {
@@ -190,6 +210,9 @@
         event.preventDefault();
         openRunShortcut();
         break;
+      case "toggle-sidebar":
+        toggleSidebar(event);
+        break;
       case "palette":
         if (!canOpenPalette) return;
         event.preventDefault();
@@ -198,7 +221,7 @@
     }
   }
 
-  function onPaletteSelect(action: PaletteAction) {
+  async function onPaletteSelect(action: PaletteAction) {
     switch (action.kind) {
       case "page":
         selectPage(action.page);
@@ -214,6 +237,10 @@
         break;
       case "target":
         selectTarget(action.label);
+        await tick();
+        if (surface === null && view.page === "targets" && selectedTarget === action.label) {
+          pageContentElement?.focus();
+        }
         break;
       case "invocation":
         session.selectInvocation(action.id);
@@ -242,14 +269,14 @@
   {@const workspace = owner ?? record.workspace}
   <li>
     <button
-      class="invocation-row"
+      class="selectable invocation-row"
       title={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id} — ${status.label}${workspace ? ` — ${workspace}` : ""}`}
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
       aria-current={active ? "true" : undefined}
       onclick={() => session.selectInvocation(record.id)}
     >
-      <span class="invocation-label">
+      <span class="row invocation-label">
         <InvocationStatus {...status} compact />
         <span class="invocation-command">{record.cmd ?? "?"}</span>
         {#if Number.isFinite(startedAt.getTime())}
@@ -273,26 +300,71 @@
   </li>
 {/snippet}
 
-<div class="win">
+<div class="stack win">
   <header class="toolbar">
-    <WorkspaceSwitcher
-      workspace={st?.workspace ?? null}
-      {opening}
-      onswitch={switchWorkspace}
-      onopennew={() => openWorkspacePrompt()}
-      onreturn={st && surface?.kind === "workspace" ? closeWorkspacePrompt : undefined}
-    />
+    <div class="toolbar-context">
+      <div class="app-brand">
+        <img src="{import.meta.env.BASE_URL}favicon.svg" width="22" height="22" alt="Zelith" />
+      </div>
+      <div class="sidebar-toggle-slot">
+        {#if st && sidebar && surface?.kind !== "workspace"}
+          {@const action = sidebar.hidden ? "Show sidebar" : "Hide sidebar"}
+          <button
+            type="button"
+            class="button button-ghost icon-button dim"
+            aria-label={action}
+            aria-controls="workspace-sidebar"
+            aria-expanded={!sidebar.hidden}
+            title={`${action} (${isMac ? "⌘B" : "Ctrl+B"})`}
+            onclick={toggleSidebar}
+          >
+            <SidebarSimple size={17} />
+          </button>
+        {/if}
+      </div>
+      <WorkspaceSwitcher
+        workspace={st?.workspace ?? null}
+        {opening}
+        onswitch={switchWorkspace}
+        onopennew={() => openWorkspacePrompt()}
+        onreturn={st && surface?.kind === "workspace" ? closeWorkspacePrompt : undefined}
+      />
+      {#if st && view.page === "targets" && surface?.kind !== "workspace"}
+        <div class="explorer-navigation">
+          <button
+            type="button"
+            class="button button-ghost icon-button"
+            aria-label="Go back"
+            title="Go back"
+            disabled={!view.canGoBack}
+            onclick={() => session.navigateExplorer("back")}
+          >
+            <ArrowLeft size={17} />
+          </button>
+          <button
+            type="button"
+            class="button button-ghost icon-button"
+            aria-label="Go forward"
+            title="Go forward"
+            disabled={!view.canGoForward}
+            onclick={() => session.navigateExplorer("forward")}
+          >
+            <ArrowRight size={17} />
+          </button>
+        </div>
+      {/if}
+    </div>
     {#if st !== null}
       <button
         type="button"
-        class="toolbar-search"
+        class="row caption toolbar-search"
         aria-label="Search targets, invocations, commands"
         disabled={!canOpenPalette}
         onclick={() => (surface = { kind: "palette" })}
       >
-        <MagnifyingGlass size={13} />
-        <span class="toolbar-search-label">Search targets, invocations, commands…</span>
-        <span class="toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</span>
+        <MagnifyingGlass size={15} />
+        <span class="truncate grow">Search targets, invocations, commands…</span>
+        <kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
       </button>
     {/if}
   </header>
@@ -321,140 +393,78 @@
     </div>
   {:else}
     <div class="lens-workspace">
-      <nav class="rail" aria-label="Workspace domains">
+      <nav class="stack rail" aria-label="Workspace domains">
         {#each pages as { id, label } (id)}
           {@const Icon = pageIcons[id]}
           <button
             type="button"
-            class="rail-btn"
-            class:active={view.page === id}
+            class="button button-ghost rail-btn"
+            title={label}
+            aria-label={label}
             aria-current={view.page === id ? "page" : undefined}
             onclick={() => selectPage(id)}
           >
-            <Icon size={16} />
+            <Icon size={19} />
             <span class="rail-lbl">{label}</span>
           </button>
         {/each}
       </nav>
 
-      {#if view.page === "targets"}
-        <aside class="sidebar">
-          <div class="sidebar-head">
-            <button
-              type="button"
-              class="sidebar-root"
-              title="Show root package"
-              onclick={() => session.select(null)}>Targets</button
-            >
-            <button
-              type="button"
-              class="button button-ghost icon-button"
-              aria-label="Reload targets"
-              title="Reload targets"
-              onclick={session.refresh}
-              disabled={view.snapshotLoading}
-            >
-              <ArrowClockwise size={14} />
-            </button>
-          </div>
-          <div class="sidebar-body">
-            {#if view.snapshotError}
-              <Notice tone={snap ? "warning" : "error"} onaction={session.refresh}>
-                {view.snapshotError}
-              </Notice>
-            {/if}
-            {#if snap && tree}
-              <Tree root={tree.root} {selection} onselect={session.select} />
-            {:else if view.snapshotLoading}
-              <p class="dim">Loading targets…</p>
-            {:else}
-              <p class="dim">—</p>
-            {/if}
-          </div>
-        </aside>
-      {:else if view.page === "history"}
-        <aside class="sidebar">
-          <div class="sidebar-head">
-            <span>Invocations</span>
-            {#if historyFilter.day}
+      {#if sidebar}
+        <ResizableSidebar hidden={sidebar.hidden} bind:preferred={sidebar.width}>
+          {#if view.page === "targets"}
+            <div class="row wrap sidebar-head">
+              <h2>Targets</h2>
               <button
                 type="button"
-                class="day-chip"
-                title="Clear date, workspace, result and target filters"
-                aria-label={`Clear Analytics day and filters for ${historyFilter.day.date}`}
-                onclick={() => session.setHistoryFilter({ ...historyFilter, day: null })}
-                >{historyFilter.day.date} ×</button
+                class="button button-ghost icon-button"
+                aria-label="Reload targets"
+                title="Reload targets"
+                onclick={session.refresh}
+                disabled={view.snapshotLoading}
               >
-            {/if}
-          </div>
-          <div class="sidebar-filters">
-            {#if historyFilter.day?.workspace}
-              <div class="sidebar-filter chart-filter"><span class="dim">Workspace</span> {historyFilter.day.workspace}</div>
-            {/if}
-            {#if historyFilter.day?.outcome}
-              <div class="sidebar-filter chart-filter"><span class="dim">Result</span> {historyFilter.day.outcome}</div>
-            {/if}
-            {#if historyFilter.day?.pattern}
-              <div class="sidebar-filter chart-filter"><span class="dim">Target</span> {historyFilter.day.pattern}</div>
-            {/if}
-            {#if typeof historyFilter.commands === "object"}
-              <div class="sidebar-filter chart-filter"><span class="dim">Command</span> {historyFilter.commands.exact}</div>
-            {/if}
-            <div class="sidebar-filter">
-              <span class="dim">Cmd</span>
-              <div class="sub-switch">
-                <button
-                  type="button"
-                  class:active={historyFilter.commands === "core"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "core" })}
-                  >build/test/run</button
-                >
-                <button
-                  type="button"
-                  class:active={historyFilter.commands === "all"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, commands: "all" })}
-                  >All</button
-                >
-              </div>
+                <ArrowClockwise size={14} />
+              </button>
             </div>
-            <div class="sidebar-filter">
-              <span class="dim">Filter</span>
-              <div class="sub-switch">
-                <button
-                  type="button"
-                  class:active={historyFilter.status === "all"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, status: "all" })}>All</button
-                >
-                <button
-                  type="button"
-                  class:active={historyFilter.status === "failed"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, status: "failed" })}
-                  >Failed</button
-                >
-                <button
-                  type="button"
-                  class:active={historyFilter.status === "running"}
-                  onclick={() => session.setHistoryFilter({ ...historyFilter, status: "running" })}
-                  >Running</button
-                >
-              </div>
-            </div>
-          </div>
-          <div class="sidebar-body">
-            <ul class="list">
-              {#each filteredInvocations as row (row.record.id)}
-                {@render invocationRow(row)}
+            <div class="sidebar-body">
+              {#if view.snapshotError}
+                <Notice tone={snap ? "warning" : "error"} onaction={session.refresh}>
+                  {view.snapshotError}
+                </Notice>
+              {/if}
+              {#if snap && tree}
+                <Tree root={tree.root} {selection} onselect={session.select} />
+              {:else if view.snapshotLoading}
+                <p class="dim">Loading targets…</p>
               {:else}
-                <li class="dim empty-row">{historyEmpty}</li>
-              {/each}
-            </ul>
-            {#if view.invocationsError}
-              <Notice tone="error" onaction={session.loadInvocations}>
-                {view.invocationsError}
-              </Notice>
-            {/if}
-          </div>
-        </aside>
+                <p class="dim">—</p>
+              {/if}
+            </div>
+          {:else}
+            {#key st.workspace}
+              <InvocationFilters
+                compact
+                workspace={st.workspace}
+                value={invocationFilter}
+                onchange={session.setInvocationFilter}
+              />
+            {/key}
+            <div class="sidebar-body">
+              <ul class="list">
+                {#each filteredInvocations as row (row.record.id)}
+                  {@render invocationRow(row)}
+                {:else}
+                  <li class="caption empty-row">{historyEmpty}</li>
+                {/each}
+              </ul>
+              {#if view.invocationsError}
+                <Notice tone="error" onaction={session.loadInvocations}>
+                  {view.invocationsError}
+                </Notice>
+              {/if}
+            </div>
+          {/if}
+        </ResizableSidebar>
       {/if}
 
       {#snippet pageContent()}
@@ -475,7 +485,7 @@
           </div>
         {:else if view.page === "targets"}
           {#if snap?.meta.status === "partial"}
-            <Notice tone="warning">
+            <Notice tone="warning" onaction={view.snapshotLoading ? undefined : session.refresh}>
               Partial target list{view.snapshotError ? ` — ${view.snapshotError}` : ""}
             </Notice>
           {:else if snap && view.snapshotError}
@@ -488,14 +498,18 @@
           {#if snap}
             <div class="page-center">
               {#if selectedTarget !== null}
-                {#if view.targetDetail?.target.label === selectedTarget}
-                  {#if view.targetDetail.status === "partial"}
+                {@const detail = view.targetDetail?.target.label === selectedTarget ? view.targetDetail : null}
+                {@const target = detail?.target ?? snap.targets.find((item) => item.label === selectedTarget)}
+                {#if target}
+                  {#if detail?.status === "partial"}
                     <Notice tone="warning">Some target details could not be loaded.</Notice>
                   {/if}
                   {#key `${selectedTarget}:${snap.meta.fetchedAt}`}
                     <TargetView
                       index={snap}
-                      detail={view.targetDetail}
+                      {target}
+                      {detail}
+                      canLoadExternal={isTauri()}
                       phaseData={view.targetPhase}
                       phaseError={view.targetPhaseError}
                       tab={view.targetTab}
@@ -509,21 +523,23 @@
                       onapply={session.applyTargetFlags}
                     />
                   {/key}
-                {:else if view.targetDetailError}
+                {/if}
+                {#if !detail && view.targetDetailError}
                   <Notice
                     tone="error"
                     onaction={() =>
-                      view.snapshotError ? session.refresh() : session.select(selection)}
+                      view.snapshotError ? session.refresh() : selectTarget(selectedTarget)}
                   >
                     Could not load target details: {view.targetDetailError}
                   </Notice>
-                {:else}
+                {:else if !detail}
                   <p class="dim">Loading target details…</p>
                 {/if}
               {:else if pkg}
                 {#key pkg.pattern}
                   <PackageView
                     {pkg}
+                    onfolder={(path) => session.select({ kind: "package", path })}
                     canRun={canSend(view, pkg.pattern)}
                     onselect={selectTarget}
                     onrun={startWithZelithFlags}
@@ -582,6 +598,8 @@
               workspace={st.workspace}
               active={view.page === "analytics"}
               invocations={view.invocations}
+              value={invocationFilter}
+              onchange={session.setInvocationFilter}
               onselectday={session.openHistoryDay}
             />
           {/key}
@@ -600,8 +618,11 @@
         {/key}
       {/if}
       <main
+        bind:this={pageContentElement}
         class="content"
         class:invocation-content={view.page === "history"}
+        tabindex="-1"
+        aria-label={view.page === "targets" ? (selectedTarget ?? "Targets") : undefined}
         hidden={view.page === "modules" && Boolean(view.modules)}
       >
         {@render pageContent()}
@@ -623,6 +644,7 @@
     />
     {#if surface?.kind === "run"}
       <RunDialog
+        workspace={st.workspace}
         cmd={surface.cmd}
         pattern={surface.pattern}
         flags={surface.flags}

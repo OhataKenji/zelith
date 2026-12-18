@@ -146,13 +146,13 @@
 {#if node.kind === "target"}
   {@const target = node as Extract<Expr, { kind: "target" }>}
   <div
-    class="query-atom-row"
+    class="row wrap tight query-atom-row"
     data-node-id={node.id}
     data-kind="target"
     bind:this={wrap}
   >
     {@render kindSelect()}
-    <div class="query-arg">
+    <div class="stack query-arg">
       <label class="sr-only" for={fieldId("text")}>Target pattern</label>
       <SearchInput
         id={fieldId("text")}
@@ -171,16 +171,16 @@
   {@const schema = FUNCTIONS[node.fn]}
   {@const call = node as Extract<Expr, { kind: "call" }>}
   <div
-    class="query-expr-card"
+    class="card query-expr-card"
     data-node-id={node.id}
     data-kind="call"
     bind:this={wrap}
   >
-    <div class="query-comp-head">{@render kindSelect()}</div>
-    <div class="query-call-args">
+    <div class="row wrap tight query-comp-head">{@render kindSelect()}</div>
+    <div class="wrap query-comp-body query-call-args">
       {#each schema.args as arg, i (i)}
         <div
-          class="query-call-arg"
+          class="stack query-call-arg"
           class:is-wide={arg.type === "expr" &&
             exprArg(call, i).kind !== "target"}
           class:is-expr-simple={arg.type === "expr" &&
@@ -189,11 +189,11 @@
           class:is-int={arg.type === "int"}
         >
           {#if arg.type === "expr"}
-            <div class="query-arg-head">
-              <span class="query-field-label">{arg.name}</span>
+            <div class="row">
+              <span class="label query-field-label">{arg.name}</span>
               {#if node.fn === "rdeps" && arg.name === "universe"}
                 <details class="query-hint-details">
-                  <summary aria-label="About {arg.name}">?</summary>
+                  <summary class="custom-summary" aria-label="About {arg.name}">?</summary>
                   <p>{UNIVERSE_HELP}</p>
                 </details>
               {/if}
@@ -213,7 +213,7 @@
           {:else}
             {@const argError = fieldError(i)}
             {@const idx = argIndex(node.fn, arg)}
-            <div class="query-arg">
+            <div class="stack query-arg">
               <label for={fieldId(i)}
                 >{arg.name}{arg.optional ? " (optional)" : ""}</label
               >
@@ -259,38 +259,36 @@
 {:else}
   {@const binary = node}
   <div
-    class="query-expr-card"
+    class="card query-expr-card"
     data-node-id={node.id}
     data-kind="binary"
     bind:this={wrap}
   >
-    <div class="query-comp-head">{@render kindSelect()}</div>
-    <div class="query-comp-body">
-      <div class="query-binary-fields">
-        <div class="query-expr-field">
-          <span class="query-field-label">left</span>
-          <QueryExpr
-            bind:node={binary.left}
-            {queryKind}
-            {errors}
-            {searchIndex}
-            {attrIndex}
-            {kindIndex}
-            context="left"
-          />
-        </div>
-        <div class="query-expr-field">
-          <span class="query-field-label">right</span>
-          <QueryExpr
-            bind:node={binary.right}
-            {queryKind}
-            {errors}
-            {searchIndex}
-            {attrIndex}
-            {kindIndex}
-            context="right"
-          />
-        </div>
+    <div class="row wrap tight query-comp-head">{@render kindSelect()}</div>
+    <div class="stack query-comp-body">
+      <div class="query-expr-field">
+        <span class="label query-field-label">left</span>
+        <QueryExpr
+          bind:node={binary.left}
+          {queryKind}
+          {errors}
+          {searchIndex}
+          {attrIndex}
+          {kindIndex}
+          context="left"
+        />
+      </div>
+      <div class="query-expr-field">
+        <span class="label query-field-label">right</span>
+        <QueryExpr
+          bind:node={binary.right}
+          {queryKind}
+          {errors}
+          {searchIndex}
+          {attrIndex}
+          {kindIndex}
+          context="right"
+        />
       </div>
     </div>
   </div>

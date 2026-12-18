@@ -12,18 +12,18 @@ test("preview console accumulates and echoes input across writes", () => {
   });
 });
 
-test("preview console edits the input before submitting a number", () => {
+test("preview console edits the input without fabricating program output", () => {
   assert.deepEqual(interpretConsoleInput("12", "\x7f3\r\nignored"), {
     input: "13",
-    output: "\b \b3\r\n26\r\n",
+    output: "\b \b3\r\n",
     exitCode: 0,
   });
 });
 
-test("preview console accepts a newline and doubles an empty input as zero", () => {
+test("preview console accepts a newline on an empty line", () => {
   assert.deepEqual(interpretConsoleInput("", "\n"), {
     input: "",
-    output: "\r\n0\r\n",
+    output: "\r\n",
     exitCode: 0,
   });
 });

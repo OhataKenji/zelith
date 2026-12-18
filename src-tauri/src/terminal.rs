@@ -150,6 +150,7 @@ pub fn spawn(command: &mut Command, log: &File) -> io::Result<(Child, Control, C
     let worker = thread::Builder::new()
         .name("pty-output".into())
         .spawn(move || {
+            let mut saved = Ok(());
             let result = (|| {
                 let mut buffer = [0; 64 * 1024];
                 let mut draining = None;
@@ -163,7 +164,9 @@ pub fn spawn(command: &mut Command, log: &File) -> io::Result<(Child, Control, C
                     }
                     match reader.read(&mut buffer) {
                         Ok(0) => break,
-                        Ok(count) => log.write_all(&buffer[..count])?,
+                        Ok(count) if saved.is_ok() => saved = log.write_all(&buffer[..count]),
+                        // Keep draining the PTY even when the log cannot accept more output.
+                        Ok(_) => (),
                         Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                         Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                             if draining.is_some() {
@@ -184,7 +187,7 @@ pub fn spawn(command: &mut Command, log: &File) -> io::Result<(Child, Control, C
                 Ok(())
             })();
             failed_worker.store(result.is_err(), Ordering::Release);
-            result
+            result.and(saved)
         });
     match worker {
         Ok(worker) => Ok((

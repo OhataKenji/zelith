@@ -18,16 +18,17 @@ pub fn parse_arguments(input: &str) -> Result<Vec<String>, String> {
 }
 
 /// Builds the Bazel command line for one invocation (`build`/`test`/`run` or
-/// internal `query`). Only `--noblock_for_lock` (startup lock guard) and
-/// `--invocation_id={id}` (live-console/BES correlation) are always placed
-/// before any `--` separator; pass `endpoint = Some(...)` only for internal
-/// queries that must attach Zelith's BES observation flags.
+/// internal `query`). Only `--invocation_id={id}` (live-console/BES
+/// correlation) is always placed before any `--` separator; pass
+/// `endpoint = Some(...)` only for internal queries that must attach Zelith's
+/// BES observation flags. Bazel's default `--block_for_lock` lets concurrent
+/// commands queue on the server instead of failing with exit code 9.
 pub fn argv(cmd: &str, arguments: &[String], endpoint: Option<&str>, id: &str) -> Vec<String> {
     let split = arguments
         .iter()
         .position(|a| a == "--")
         .unwrap_or(arguments.len());
-    let mut args = vec!["--noblock_for_lock".into(), cmd.into()];
+    let mut args = vec![cmd.into()];
     args.extend_from_slice(&arguments[..split]);
     if let Some(endpoint) = endpoint {
         args.extend([
@@ -137,14 +138,13 @@ mod tests {
     }
 
     #[test]
-    fn user_argv_adds_only_lock_and_invocation_id_before_separator() {
+    fn user_argv_adds_only_invocation_id_before_separator() {
         let arguments =
             parse_arguments("--invocation_id=app //:app --config dev -- 'two words'").unwrap();
         let args = argv("run", &arguments, None, "id");
         assert_eq!(
             args,
             [
-                "--noblock_for_lock",
                 "run",
                 "--invocation_id=app",
                 "//:app",
@@ -164,7 +164,6 @@ mod tests {
         assert_eq!(
             args,
             [
-                "--noblock_for_lock",
                 "query",
                 "//:app",
                 "--bes_backend=grpc://127.0.0.1:12345",

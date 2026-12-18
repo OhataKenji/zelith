@@ -67,13 +67,8 @@ async fn get_workspace_info(
     core: State<'_, Arc<Core>>,
     workspace: String,
 ) -> Result<workspace::WorkspaceInfo, String> {
-    let (bazel, ws_path) = {
-        let st = core.state.lock().expect("application state lock poisoned");
-        let ws_path = st.workspace_path(&workspace)?;
-        let bazel = st.bazel.clone().ok_or_else(|| "no bazel".to_string())?;
-        (bazel, ws_path)
-    };
-    tauri::async_runtime::spawn_blocking(move || workspace::fetch_info(&bazel, &ws_path))
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || workspace::fetch_info(&core, &workspace))
         .await
         .map_err(|_| "workspace info worker failed".to_string())?
 }
@@ -152,8 +147,9 @@ async fn read_target(
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
+    let request = app.state::<actions::Graphs>().target.begin();
     match tauri::async_runtime::spawn_blocking(move || {
-        ingest::read_target(app, core, &workspace, &label, &flags, step)
+        ingest::read_target(app, request, core, &workspace, &label, &flags, step)
     })
     .await
     {
@@ -337,7 +333,9 @@ async fn run_query(
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
-    match tauri::async_runtime::spawn_blocking(move || query::run(app, core, &request)).await {
+    let graph = app.state::<actions::Graphs>().editor.begin();
+    match tauri::async_runtime::spawn_blocking(move || query::run(app, core, &request, graph)).await
+    {
         Ok(result) => result,
         // A panicked worker released its slot without emitting (Drop skips
         // emit while unwinding); tell the UI the query state changed here.
@@ -659,8 +657,8 @@ fn restore_workspace(app: &tauri::App, core: Arc<Core>) {
     }
 }
 
-fn emit_invocations_changed(app: &AppHandle) {
-    if let Err(error) = app.emit("invocations-changed", ()) {
+fn emit_invocations_changed(app: &AppHandle, publication: Option<store::events::Publication>) {
+    if let Err(error) = app.emit("invocations-changed", publication) {
         log::warn!("emit invocations-changed failed: {error}");
     }
 }
@@ -668,6 +666,14 @@ fn emit_invocations_changed(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(actions::Graphs::default())
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main"
+                && payload.event() == tauri::webview::PageLoadEvent::Started
+            {
+                webview.state::<actions::Graphs>().reset();
+            }
+        })
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("perfetto", |context, request, responder| {
             let app = context.app_handle().clone();
@@ -691,13 +697,15 @@ pub fn run() {
             let data = app.path().app_data_dir().map_err(|error| error.to_string());
             let receiver_core = core.clone();
             let handle = app.handle().clone();
+            let invocations_handle = handle.clone();
+            let invocations_changed =
+                move |publication| emit_invocations_changed(&invocations_handle, Some(publication));
             tauri::async_runtime::spawn(async move {
-                let invocations_handle = handle.clone();
                 bes::start(
                     data,
                     receiver_core.clone(),
                     || receiver_core.emit(&handle),
-                    move || emit_invocations_changed(&invocations_handle),
+                    invocations_changed,
                 )
                 .await;
             });
@@ -711,6 +719,9 @@ pub fn run() {
             explain_module,
             get_target_detail,
             read_target,
+            actions::action_page,
+            actions::action_detail,
+            actions::release_actions,
             read_console,
             write_console,
             resize_console,

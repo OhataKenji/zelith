@@ -6,6 +6,10 @@ fetched data and calls IPC. Forms, Query, Analytics, comparison, and Console
 keep their state in their views.
 
 - Rust owns processes by workspace and invocation ID.
+- History and Analytics share the session’s invocation filter. History alone applies
+  process status. The Filters button counts changes including status and counts
+  the date range once. Selecting a specific status clears the recorded result
+  and vice versa. Reset filters restores all defaults.
 - History shows saved records and live executions across workspaces with the
   same Git origin. Console and Stop use the individual execution's owner.
   Without a BEP record, the owning workspace can show a bounded in-memory
@@ -13,23 +17,25 @@ keep their state in their views.
   failures without implying a BEP result. A matching BEP record supersedes it.
 - Async responses must match their captured owner and a live session, including
   A→B→A navigation. Core snapshots must have a newer revision.
-- A build, test, or run waits for Zelith's outstanding target and workspace-info
-  reads in that canonical workspace, including superseded reloads. Navigation
-  or opening another workspace drops the automatic Console transition, not
-  the submitted command. A rejected launch is reported with its original
-  workspace, not as an invocation. Disposing the session cancels unsent
-  starts. User invocations do not wait for other user invocations: Bazel
-  still rejects output-base lock contention immediately.
 - Opening a directory registers it. Switching and saving scope require the
   same canonical Bazel root, without registering it again. Scope saves only
-  update discovery metadata, not selection. Either explicit pick blocks
-  session restoration even after failure.
+  update discovery metadata, not selection. An explicit open or switch blocks saved-workspace
+  restoration even after failure.
+- A build, test, or run dispatches immediately; Bazel's default output-base lock
+  queues concurrent commands on the server. Navigation or opening another
+  workspace drops the automatic Console transition, not the submitted command.
+  A rejected launch is reported with its original workspace, not as an
+  invocation.
 - The target explorer builds one package tree per snapshot: the sidebar tree
   walks the nodes while `packageContents` projects a selection into the
   package table's direct targets, its `//path:all` heading and action
   pattern, and primary command — a scope note explains that Bazel may match
-  unlisted targets. Selection and target reads live in the session;
-  expansion stays local to the views.
+  unlisted targets. The session owns target reads and the views own tree
+  expansion. Explorer history derives the selection from a cursor in a
+  fixed ring buffer. Back and Forward share up to 100 other selections.
+  Switching workspaces clears the buffer.
+  Folders with no direct targets link
+  to child folders and show their subtree counts.
   Run, Query, and the command palette share the target search index derived
   once per snapshot.
 - Target reads have two lifetimes: static detail once per selection, then one
@@ -39,12 +45,17 @@ keep their state in their views.
   transitions, outputs — each a `config(label, target)` cquery scoped to the
   selected target's own configuration, so a tab, flag, or
   selection change can stop between them; each step is one Bazel process and
-  `--noblock_for_lock` applies per process, never across them. Applied
+  Bazel's default output-base lock applies per process, never across them. Applied
   flags persist verbatim; `read_target` rejects malformed or reserved
   flags before spawning Bazel and the diagnostic surfaces as the phase
   error. Tab and flag changes replace the phase reader, so
   stale replies cannot land. Other workspaces do not wait. History notifications
   coalesce into one follow-up.
+- Saved detail follows the selected saved invocation ID, not the history list
+  or log status. A publication for that ID invalidates the
+  detail; notices during a read coalesce into one follow-up. Off-page updates
+  wait until History reopens. Returning always refreshes the selected saved
+  detail, so a missed notice can recover even if the list looks unchanged.
 - The Timing tab loads the profile on demand; the session does not cache it.
 - Comparison's transient fetch/input state stays in `ComparisonPanel`; manually
   chosen baseline IDs are kept in `session.ts` in a bounded LRU cache keyed by
@@ -59,3 +70,8 @@ keep their state in their views.
   feedback.
 
 See [tests](../tests) for behavior and [development](../docs/development.md) for checks.
+
+## Styling
+
+Shared colors and typography live in `styles/base.css`. Use the button and
+input classes in `styles/controls.css`. The interface uses the operating system’s default UI font.

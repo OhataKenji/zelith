@@ -204,7 +204,7 @@ pub fn start(
         }
         let data = app.path().app_data_dir().ok();
         match remember_diagnostic(&core, data.as_deref(), &id, retain_wait_result(&waited)) {
-            Ok(true) => crate::emit_invocations_changed(&app),
+            Ok(true) => crate::emit_invocations_changed(&app, None),
             Ok(false) => {}
             Err(error) => log::warn!("Failed to retain invocation diagnostics: {error}"),
         }
@@ -275,7 +275,7 @@ fn remember_diagnostic(
     Ok(true)
 }
 
-/// A capture failure must stop the still-owned child before its output blocks.
+/// A PTY read failure must stop the still-owned child before its output blocks.
 fn poll_capture(
     child: &mut std::process::Child,
     capture: &crate::terminal::Capture,
@@ -465,11 +465,15 @@ fn revoke_unconfirmed_groups(st: &mut CoreState) {
     }
 }
 
+fn all_stopped(st: &CoreState) -> bool {
+    st.invocations.is_empty() && st.bounded_running == 0
+}
+
 /// Bound process stopping to the short exit grace, shared across every owned
-/// invocation and in-flight modules operation: one common deadline, not one
-/// per child. Children already reaped have nothing left to signal; their
-/// in-progress saves and modules guards are joined through the condvar. New
-/// starts are rejected by `shutting_down`.
+/// invocation and in-flight bounded Bazel operation (`info`, `mod`): one
+/// common deadline, not one per child. Children already reaped have nothing
+/// left to signal; their in-progress saves and operation guards are joined
+/// through the condvar. New starts are rejected by `shutting_down`.
 pub fn exit_stop(core: &Core) {
     {
         let mut st = core.state.lock().expect("application state lock poisoned");
@@ -477,7 +481,7 @@ pub fn exit_stop(core: &Core) {
         for invocation in st.invocations.values_mut() {
             interrupt(&mut invocation.process);
         }
-        if st.invocations.is_empty() && st.modules_running.is_empty() {
+        if all_stopped(&st) {
             return;
         }
     }
@@ -486,7 +490,7 @@ pub fn exit_stop(core: &Core) {
     let mut killed = false;
     loop {
         let mut st = core.state.lock().expect("application state lock poisoned");
-        if st.invocations.is_empty() && st.modules_running.is_empty() {
+        if all_stopped(&st) {
             return;
         }
         let now = Instant::now();
@@ -761,43 +765,31 @@ mod tests {
         );
     }
 
-    fn capture_failure_exit(revoked: bool) -> i32 {
+    #[test]
+    fn unwritable_log_does_not_block_or_stop_the_child() {
         let core = Core::new();
-        let dir = LogDir::new();
-        let release = dir.0.join("release");
-        let (mut child, _terminal, capture) = crate::terminal::spawn(
-            Command::new("sh").current_dir(&dir.0).args([
+        let (mut child, _terminal, mut capture) = crate::terminal::spawn(
+            Command::new("sh").args([
                 "-c",
-                "echo ready; while [ ! -f release ]; do sleep 0.05; done; exit 7",
+                "dd if=/dev/zero bs=65536 count=16 2>/dev/null && exit 7",
             ]),
-            &File::open("/dev/null").unwrap(), // Read-only: capture cannot write the output.
+            &File::open("/dev/null").unwrap(),
         )
         .unwrap();
         let pgid = child.id() as i32;
         let _guard = GroupGuard(pgid);
         hold_process(&core, Path::new(WS), "invocation", Some(pgid));
-        if revoked {
-            revoke_unconfirmed_groups(&mut core.state.lock().unwrap());
-        }
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !capture.failed() {
-            assert!(Instant::now() < deadline, "capture did not fail");
-            thread::sleep(Duration::from_millis(10));
-        }
-        wait(&core, "invocation", |pgid| {
+        let exit = wait(&core, "invocation", |pgid| {
             assert!(Instant::now() < deadline, "child did not exit");
-            let status = poll_capture(&mut child, &capture, pgid)?;
-            // After polling, let an unsignalled shell complete normally.
-            File::create(&release)?;
-            Ok(status)
+            poll_capture(&mut child, &capture, pgid)
         })
-        .unwrap()
-    }
-
-    #[test]
-    fn capture_failure_kills_only_a_still_owned_group() {
-        assert_eq!(capture_failure_exit(false), -1);
-        assert_eq!(capture_failure_exit(true), 7);
+        .unwrap();
+        assert_eq!(exit, 7);
+        assert_eq!(
+            capture.finish().unwrap_err().raw_os_error(),
+            Some(libc::EBADF)
+        );
     }
 
     #[test]
@@ -1085,6 +1077,47 @@ mod tests {
         fn command(&self, cmd: &str, pattern: &str, id: &str) -> Command {
             self.command_at(&self.ws, &self.temp.0.join("bazel"), cmd, pattern, id)
         }
+        fn server_command(&self, cmd: &str, pattern: &str, id: &str) -> Command {
+            let mut command = Command::new(&self.bazel);
+            command
+                .current_dir(&self.ws)
+                .args(["--nosystem_rc", "--nohome_rc"])
+                .arg(format!(
+                    "--output_user_root={}",
+                    self.temp.0.join("bazel").display()
+                ))
+                .args(argv(cmd, &[pattern.into()], Some(&self.endpoint), id));
+            command
+        }
+        fn server_pid(&self) -> String {
+            let output = Command::new(&self.bazel)
+                .current_dir(&self.ws)
+                .args(["--nosystem_rc", "--nohome_rc"])
+                .arg(format!(
+                    "--output_user_root={}",
+                    self.temp.0.join("bazel").display()
+                ))
+                .args(["info", "server_pid"])
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "info server_pid: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8_lossy(&output.stdout).trim().to_string()
+        }
+        fn shutdown_server(&self) {
+            let _ = Command::new(&self.bazel)
+                .current_dir(&self.ws)
+                .args(["--nosystem_rc", "--nohome_rc"])
+                .arg(format!(
+                    "--output_user_root={}",
+                    self.temp.0.join("bazel").display()
+                ))
+                .arg("shutdown")
+                .output();
+        }
         fn command_at(
             &self,
             ws: &Path,
@@ -1100,6 +1133,13 @@ mod tests {
                 .arg(format!("--output_user_root={}", root.display()))
                 .args(argv(cmd, &[pattern.into()], Some(&self.endpoint), id));
             command
+        }
+    }
+
+    struct ServerGuard<'a>(&'a GuiBazelFixture);
+    impl Drop for ServerGuard<'_> {
+        fn drop(&mut self) {
+            self.0.shutdown_server();
         }
     }
 
@@ -1359,7 +1399,7 @@ mod tests {
         pattern: &str,
     ) -> (String, tokio::task::JoinHandle<i32>) {
         let id = uuid::Uuid::new_v4().to_string();
-        let mut command = fixture.command("build", pattern, &id);
+        let mut command = fixture.server_command("build", pattern, &id);
         let (child, capture, _log) = spawn_gui_child(
             core,
             &mut command,
@@ -1422,8 +1462,31 @@ mod tests {
         );
     }
 
-    /// The lock contender left the invocation map while the owner kept its
-    /// entry, and only the contender gained a diagnostic.
+    /// Wait until a queued contender's console reports Bazel's lock wait.
+    async fn wait_for_lock_wait(
+        core: &Core,
+        ws: &Path,
+        contender: &tokio::task::JoinHandle<i32>,
+        contender_id: &str,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !console_text(core, ws, contender_id).contains("Another command") {
+            assert!(
+                !contender.is_finished(),
+                "contender exited before waiting on the lock: {}",
+                console_text(core, ws, contender_id)
+            );
+            assert!(
+                Instant::now() < deadline,
+                "contender never reported lock wait: {}",
+                console_text(core, ws, contender_id)
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    /// A stopped lock contender left the invocation map while the owner kept
+    /// its entry, and only the stopped contender gained a diagnostic.
     fn assert_contender_diagnostic(core: &Core, ws: &Path, owner_id: &str, contender_id: &str) {
         let st = core.state.lock().unwrap();
         assert!(
@@ -1435,74 +1498,106 @@ mod tests {
         let diagnostic = diagnostics
             .iter()
             .find(|diagnostic| diagnostic.id == contender_id)
-            .expect("rejected contender must retain a diagnostic");
-        assert_eq!(diagnostic.process_exit_code, Some(9));
+            .expect("stopped contender must retain a diagnostic");
+        assert_eq!(diagnostic.process_exit_code, Some(8));
         assert!(
             diagnostic.output.contains("Another command"),
-            "diagnostic must keep the lock rejection: {}",
+            "diagnostic must keep the lock wait notice: {}",
             diagnostic.output
         );
     }
 
-    /// A contender rejected by the output-base lock exits without a build
-    /// event record: its terminal facts stay readable as a diagnostic while
-    /// the lock owner keeps running and finishes with its own record.
+    /// Same-output-base contenders queue on Bazel's default lock: stopping a
+    /// queued contender retains its diagnostic without affecting the owner,
+    /// the shared Bazel server, or running after lock release, while a
+    /// non-cancelled contender runs and records its own build once the owner
+    /// finishes.
     #[tokio::test]
     #[ignore = "set ZELITH_TEST_BAZEL to an installed Bazel 8.x binary"]
-    async fn real_bazel_same_output_base_lock_contention_keeps_a_diagnostic() {
+    async fn real_bazel_same_output_base_queues_and_stops_contenders() {
         let fixture = GuiBazelFixture::new().await;
+        let _server_guard = ServerGuard(&fixture);
         // A genrule that reports its start, then blocks on a gate file with a
         // bounded wait so a stuck test cannot hold the output base forever.
         let marker = fixture.temp.0.join("action-started");
         let gate = fixture.temp.0.join("release-gate");
+        let cancelled_marker = fixture.temp.0.join("cancelled-ran");
         let mut build = fs::read_to_string(fixture.ws.join("BUILD")).unwrap();
         build.push_str(&format!(
-            "genrule(\n    name='blocker',\n    outs=['blocker.txt'],\n    cmd=\"touch '{}' ; i=0; while [ ! -f '{}' ] && [ $$i -lt 900 ]; do sleep 0.2; i=$$((i+1)); done; [ -f '{}' ] && echo done > $@ || exit 1\",\n)\n",
+            "genrule(\n    name='blocker',\n    outs=['blocker.txt'],\n    cmd=\"touch '{}' ; i=0; while [ ! -f '{}' ] && [ $$i -lt 900 ]; do sleep 0.2; i=$$((i+1)); done; [ -f '{}' ] && echo done > $@ || exit 1\",\n)\n\
+             genrule(\n    name='cancelled',\n    outs=['cancelled.txt'],\n    cmd=\"touch '{}' && echo ran > $@\",\n    tags=['local'],\n)\n",
             marker.display(),
             gate.display(),
             gate.display(),
+            cancelled_marker.display(),
         ));
         fs::write(fixture.ws.join("BUILD"), build).unwrap();
+        let server_pid_before = fixture.server_pid();
         let core = Arc::new(Core::new());
         let (owner_id, owner) = start_gui_build(&fixture, &core, "//:blocker");
-        // The contender may start only once the owner holds the output base.
+        // Contenders start only once the owner holds the output base.
         wait_for_action_marker(&core, &fixture.ws, &owner, &owner_id, &marker).await;
-        let (contender_id, contender) = start_gui_build(&fixture, &core, "//:double");
-        let contender_code = tokio::time::timeout(Duration::from_secs(90), contender)
+
+        // 1. Stopping a queued contender ends it promptly with a diagnostic
+        //    and leaves the owner and shared Bazel server untouched.
+        let (stopped_id, stopped) = start_gui_build(&fixture, &core, "//:cancelled");
+        wait_for_lock_wait(&core, &fixture.ws, &stopped, &stopped_id).await;
+        begin_stop(&mut core.state.lock().unwrap(), &fixture.ws, &stopped_id).unwrap();
+        let stopped_code = tokio::time::timeout(Duration::from_secs(30), stopped)
             .await
-            .expect("contender must be rejected promptly")
+            .expect("stopped contender must exit promptly")
             .unwrap();
         assert_eq!(
-            contender_code, 9,
-            "contender did not exit with Bazel's lock refusal"
+            stopped_code, 8,
+            "stopped contender did not exit interrupted"
         );
-        // The rejection left no record; its bounded output rides on the
-        // diagnostic instead of a console.
         assert_eq!(
-            store::read_record(&fixture.data, &fixture.ws, &contender_id)
+            store::read_record(&fixture.data, &fixture.ws, &stopped_id)
                 .unwrap_err()
                 .kind,
             store::ErrorKind::Missing
         );
-        assert_contender_diagnostic(&core, &fixture.ws, &owner_id, &contender_id);
-        // Releasing the gate lets the owner finish with its own record; the
-        // owner's matching record means it never gains a diagnostic.
+        assert_contender_diagnostic(&core, &fixture.ws, &owner_id, &stopped_id);
+
+        // 2. A second contender queues until the gate opens, then both finish
+        //    with exit 0 and their own BEP records on the same Bazel server
+        //    while the cancelled target never runs.
+        let (queued_id, queued) = start_gui_build(&fixture, &core, "//:double");
+        wait_for_lock_wait(&core, &fixture.ws, &queued, &queued_id).await;
         fs::write(&gate, "").unwrap();
         let owner_code = tokio::time::timeout(Duration::from_secs(120), owner)
             .await
             .expect("owner must finish after the gate opens")
             .unwrap();
         assert_eq!(owner_code, 0);
+        let queued_code = tokio::time::timeout(Duration::from_secs(120), queued)
+            .await
+            .expect("queued contender must finish after the owner")
+            .unwrap();
+        assert_eq!(queued_code, 0);
+        assert_eq!(
+            fixture.server_pid(),
+            server_pid_before,
+            "stopping a queued contender must not kill or restart the shared Bazel server"
+        );
+        assert!(
+            !cancelled_marker.exists(),
+            "stopped contender must not execute after the owner releases the lock"
+        );
         assert_gui_record(&fixture, "build", "//:blocker", &owner_id);
+        assert_gui_record(&fixture, "build", "//:double", &queued_id);
         let st = core.state.lock().unwrap();
         assert!(
             !st.diagnostics_for(&fixture.ws)
                 .iter()
-                .any(|diagnostic| diagnostic.id == owner_id),
+                .any(|diagnostic| diagnostic.id == owner_id || diagnostic.id == queued_id),
             "a recorded invocation must not keep a diagnostic"
         );
         drop(st);
-        assert_drained(&core, &[owner_id.as_str(), contender_id.as_str()]);
+        assert_drained(
+            &core,
+            &[owner_id.as_str(), stopped_id.as_str(), queued_id.as_str()],
+        );
     }
 
     /// A released invocation's console is gone with its entry: reads and
@@ -1612,7 +1707,7 @@ mod tests {
             "//a:\u{ad}b",
         ] {
             assert!(validate_pattern(pattern).is_ok(), "{pattern:?}");
-            assert_eq!(argv("build", &[pattern.into()], None, "abc")[2], pattern);
+            assert_eq!(argv("build", &[pattern.into()], None, "abc")[1], pattern);
         }
     }
 

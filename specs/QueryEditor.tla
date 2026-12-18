@@ -10,7 +10,7 @@ VARIABLES tree, draft, error, kind, view, options, buildFlags
 Options == {"noImplicit","noTool","transitions"}
 Fields == <<tree,draft,error,kind,view>>
 vars == <<tree,draft,error,kind,view,options,buildFlags>>
-Init == tree = "A" /\ draft = "none" /\ error = FALSE /\ kind = "query" /\ view = "raw"
+Init == tree = "A" /\ draft = "A" /\ error = FALSE /\ kind = "query" /\ view = "raw"
         /\ options = {"noImplicit"} /\ buildFlags = "blank"
 EditTree(v) == draft = "none" /\ tree' = v /\ UNCHANGED <<draft,error,kind,view>>
 ToCode == draft = "none" /\ tree # "bad" /\ draft' = tree /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
@@ -19,7 +19,8 @@ ToBuilder == draft # "none" /\ UNCHANGED <<kind,view>>
              /\ IF draft = "bad" THEN error' = TRUE /\ UNCHANGED <<tree,draft>>
                 ELSE tree' = draft /\ draft' = "none" /\ error' = FALSE
 Revert == draft # "none" /\ draft' = "none" /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
-Example(v) == tree' = v /\ draft' = "none" /\ error' = FALSE /\ UNCHANGED <<kind,view>>
+Example(v) == tree' = v /\ draft' = (IF draft = "none" THEN "none" ELSE v)
+              /\ error' = FALSE /\ UNCHANGED <<kind,view>>
 TraceProducer == draft' = "B" /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
 SelectKind(k) == kind # k /\ kind' = k /\ error' = FALSE
                  /\ view' = (IF k = "query" THEN "raw" ELSE "table")
@@ -42,5 +43,6 @@ ValidEditor == tree \in Texts /\ draft \in Texts \cup {"none"} /\ view \in Views
 FailedConversionPreservesBoth == [][ToBuilder /\ draft = "bad" => UNCHANGED <<tree,draft>>]_vars
 ChangeKindPreservesWork == [][kind' # kind => UNCHANGED <<tree,draft>>]_vars
 ExampleKeepsBuildFlags == [][(\E v \in {"A","B"} : LoadExample(v)) => UNCHANGED buildFlags]_vars
-EditingCodePreservesBuilder == [][draft' # "none" => tree' = tree]_vars
+EditingCodePreservesBuilder == [][draft' # "none" /\ ~(\E v \in {"A","B"} : LoadExample(v))
+                                 => tree' = tree]_vars
 =============================================================================

@@ -6,6 +6,10 @@
     "correctness": "error"
   },
   "rules": {
+    "typescript/explicit-module-boundary-types": [
+      "error",
+      { "allowHigherOrderFunctions": false, "allowDirectConstAssertionInArrowFunctions": false }
+    ],
     "sonarjs/cognitive-complexity": ["warn", 8]
   },
   "env": {

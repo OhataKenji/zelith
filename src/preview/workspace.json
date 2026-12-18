@@ -326,28 +326,12 @@
         "value": "/demo/cache/bazel/output-base/execroot/_main/bazel-out/darwin_arm64-fastbuild/testlogs"
       },
       {
-        "key": "character-encoding",
-        "value": "(not retained in preview)"
-      },
-      {
         "key": "command_log",
         "value": "/demo/cache/bazel/output-base/command.log"
       },
       {
-        "key": "committed-heap-size",
-        "value": "(not retained in preview)"
-      },
-      {
         "key": "execution_root",
         "value": "/demo/cache/bazel/output-base/execroot/_main"
-      },
-      {
-        "key": "gc-count",
-        "value": "(not retained in preview)"
-      },
-      {
-        "key": "gc-time",
-        "value": "(not retained in preview)"
       },
       {
         "key": "install_base",
@@ -356,22 +340,6 @@
       {
         "key": "java-home",
         "value": "/demo/cache/bazel/install-base/embedded_tools/jdk"
-      },
-      {
-        "key": "java-runtime",
-        "value": "(not retained in preview)"
-      },
-      {
-        "key": "java-vm",
-        "value": "(not retained in preview)"
-      },
-      {
-        "key": "local_resources",
-        "value": "(not retained in preview)"
-      },
-      {
-        "key": "max-heap-size",
-        "value": "(not retained in preview)"
       },
       {
         "key": "output_base",
@@ -396,14 +364,6 @@
       {
         "key": "server_log",
         "value": "/demo/cache/bazel/output-base/java.log"
-      },
-      {
-        "key": "server_pid",
-        "value": "(not retained in preview)"
-      },
-      {
-        "key": "used-heap-size",
-        "value": "(not retained in preview)"
       },
       {
         "key": "workspace",
@@ -1338,15 +1298,15 @@
   "actions": [
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/protobuf~/protoc",
-        "--plugin=protoc-gen-PLUGIN=bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/grpc~/src/compiler/grpc_cpp_plugin",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/protoc",
+        "--plugin=protoc-gen-PLUGIN=bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/grpc~/src/compiler/grpc_cpp_plugin",
         "--PLUGIN_out=bazel-out/darwin_arm64-fastbuild/bin",
         "--proto_path=.",
         "--proto_path=bazel-out/darwin_arm64-fastbuild/bin",
         "api/rates.proto"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1355,9 +1315,9 @@
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
         "api/rates.proto",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/grpc~/src/compiler/grpc_cpp_plugin",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/protobuf~/protoc",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Sprotobuf~_Sprotoc-runfiles"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/grpc~/src/compiler/grpc_cpp_plugin",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/protoc",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Sprotobuf~_Sprotoc-runfiles"
       ],
       "inputsTruncated": false,
       "mnemonic": "Action",
@@ -1370,8 +1330,8 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/python/private/python3",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/tools/precompiler/precompiler",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/python/private/python3",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/tools/precompiler/precompiler",
         "--invalidation_mode",
         "checked_hash",
         "--src",
@@ -1386,7 +1346,7 @@
         "3.12"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1395,10 +1355,10 @@
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
         "api/__init__.py",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/python/private/python3",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Srules_Upython~_Spython_Sprivate_Spython3-runfiles",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/tools/precompiler/precompiler",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Srules_Upython~_Stools_Sprecompiler_Sprecompiler-runfiles"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/python/private/python3",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/tools/precompiler/precompiler",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Srules_Upython~_Spython_Sprivate_Spython3-runfiles",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Srules_Upython~_Stools_Sprecompiler_Sprecompiler-runfiles"
       ],
       "inputsTruncated": false,
       "mnemonic": "PyCompile",
@@ -1408,7 +1368,7 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp",
         "-D_FORTIFY_SOURCE=1",
         "-fstack-protector",
         "-fcolor-diagnostics",
@@ -1443,7 +1403,7 @@
         "bazel-out/darwin_arm64-fastbuild/bin/api/_objs/rates_cc_grpc/rates.grpc.pb.o"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1452,10 +1412,10 @@
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
         "bazel-out/darwin_arm64-fastbuild/bin/api/rates.grpc.pb.cc",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/cc_wrapper.sh",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/libtool",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/cc_wrapper.sh",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/libtool",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp"
       ],
       "inputsTruncated": false,
       "mnemonic": "CppCompile",
@@ -1469,7 +1429,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1485,7 +1445,7 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/libtool",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/libtool",
         "-D",
         "-no_warning_for_no_symbols",
         "-static",
@@ -1494,7 +1454,7 @@
         "bazel-out/darwin_arm64-fastbuild/bin/api/_objs/rates_cc_grpc/rates.grpc.pb.o"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1504,10 +1464,10 @@
       "inputs": [
         "bazel-out/darwin_arm64-fastbuild/bin/api/_objs/rates_cc_grpc/rates.grpc.pb.o",
         "bazel-out/darwin_arm64-fastbuild/bin/api/librates_cc_grpc.a-2.params",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/cc_wrapper.sh",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/libtool",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/cc_wrapper.sh",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/libtool",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp"
       ],
       "inputsTruncated": false,
       "mnemonic": "CppArchive",
@@ -1517,7 +1477,7 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/protobuf~/protoc",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/protoc",
         "--descriptor_set_out=bazel-out/darwin_arm64-fastbuild/bin/api/rates_proto-descriptor-set.proto.bin",
         "-I.",
         "api/rates.proto",
@@ -1527,7 +1487,7 @@
         "--direct_dependencies_violation_msg=%s is imported, but //api:rates_proto doesn't directly depend on a proto_library that 'srcs' it."
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1536,8 +1496,8 @@
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
         "api/rates.proto",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/protobuf~/protoc",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Sprotobuf~_Sprotoc-runfiles"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/protoc",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Sprotobuf~_Sprotoc-runfiles"
       ],
       "inputsTruncated": false,
       "mnemonic": "GenProtoDescriptorSet",
@@ -1547,13 +1507,13 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/protobuf~/protoc",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/protoc",
         "--cpp_out=bazel-out/darwin_arm64-fastbuild/bin",
         "-I.",
         "api/rates.proto"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1562,8 +1522,8 @@
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
         "api/rates.proto",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/protobuf~/protoc",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Sprotobuf~_Sprotoc-runfiles"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/protoc",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Sprotobuf~_Sprotoc-runfiles"
       ],
       "inputsTruncated": false,
       "mnemonic": "GenProto",
@@ -1576,7 +1536,7 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp",
         "-D_FORTIFY_SOURCE=1",
         "-fstack-protector",
         "-fcolor-diagnostics",
@@ -1611,7 +1571,7 @@
         "bazel-out/darwin_arm64-fastbuild/bin/api/_objs/rates_proto/rates.pb.o"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1620,10 +1580,10 @@
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
         "bazel-out/darwin_arm64-fastbuild/bin/api/rates.pb.cc",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/cc_wrapper.sh",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/libtool",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/cc_wrapper.sh",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/libtool",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp"
       ],
       "inputsTruncated": false,
       "mnemonic": "CppCompile",
@@ -1637,7 +1597,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1653,7 +1613,7 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/libtool",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/libtool",
         "-D",
         "-no_warning_for_no_symbols",
         "-static",
@@ -1662,7 +1622,7 @@
         "bazel-out/darwin_arm64-fastbuild/bin/api/_objs/rates_proto/rates.pb.o"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1672,10 +1632,10 @@
       "inputs": [
         "bazel-out/darwin_arm64-fastbuild/bin/api/_objs/rates_proto/rates.pb.o",
         "bazel-out/darwin_arm64-fastbuild/bin/api/librates_proto.a-2.params",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/cc_wrapper.sh",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/libtool",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/cc_wrapper.sh",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/libtool",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp"
       ],
       "inputsTruncated": false,
       "mnemonic": "CppArchive",
@@ -1685,7 +1645,7 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/protobuf~/protoc",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/protoc",
         "--python_out=bazel-out/darwin_arm64-fastbuild/bin",
         "--pyi_out=bazel-out/darwin_arm64-fastbuild/bin",
         "--proto_path=.",
@@ -1693,7 +1653,7 @@
         "api/rates.proto"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1702,8 +1662,8 @@
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
         "api/rates.proto",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/protobuf~/protoc",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Sprotobuf~_Sprotoc-runfiles"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/protoc",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Sprotobuf~_Sprotoc-runfiles"
       ],
       "inputsTruncated": false,
       "mnemonic": "ProtocInvocation",
@@ -1716,15 +1676,15 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/protobuf~/protoc",
-        "--plugin=protoc-gen-PLUGIN=bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/grpc~/src/compiler/grpc_python_plugin",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/protoc",
+        "--plugin=protoc-gen-PLUGIN=bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/grpc~/src/compiler/grpc_python_plugin",
         "--PLUGIN_out=grpc_2_0:bazel-out/darwin_arm64-fastbuild/bin",
         "--proto_path=.",
         "--proto_path=bazel-out/darwin_arm64-fastbuild/bin",
         "api/rates.proto"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1733,9 +1693,9 @@
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
         "api/rates.proto",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/grpc~/src/compiler/grpc_python_plugin",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/protobuf~/protoc",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Sprotobuf~_Sprotoc-runfiles"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/grpc~/src/compiler/grpc_python_plugin",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/protoc",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Sprotobuf~_Sprotoc-runfiles"
       ],
       "inputsTruncated": false,
       "mnemonic": "ProtocInvocation",
@@ -1745,8 +1705,8 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/python/private/python3",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/tools/precompiler/precompiler",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/python/private/python3",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/tools/precompiler/precompiler",
         "--invalidation_mode",
         "checked_hash",
         "--src",
@@ -1761,7 +1721,7 @@
         "3.12"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1769,11 +1729,11 @@
       "environmentVariables": [],
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
-        "dispatch/__init__.py",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/python/private/python3",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Srules_Upython~_Spython_Sprivate_Spython3-runfiles",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/tools/precompiler/precompiler",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Srules_Upython~_Stools_Sprecompiler_Sprecompiler-runfiles"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/python/private/python3",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/tools/precompiler/precompiler",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Srules_Upython~_Spython_Sprivate_Spython3-runfiles",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Srules_Upython~_Stools_Sprecompiler_Sprecompiler-runfiles",
+        "dispatch/__init__.py"
       ],
       "inputsTruncated": false,
       "mnemonic": "PyCompile",
@@ -1785,8 +1745,8 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/python/private/python3",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/tools/precompiler/precompiler",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/python/private/python3",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/tools/precompiler/precompiler",
         "--invalidation_mode",
         "checked_hash",
         "--src",
@@ -1801,7 +1761,7 @@
         "3.12"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1809,11 +1769,11 @@
       "environmentVariables": [],
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
-        "dispatch/quote.py",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/python/private/python3",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Srules_Upython~_Spython_Sprivate_Spython3-runfiles",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/tools/precompiler/precompiler",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Srules_Upython~_Stools_Sprecompiler_Sprecompiler-runfiles"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/python/private/python3",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/tools/precompiler/precompiler",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Srules_Upython~_Spython_Sprivate_Spython3-runfiles",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Srules_Upython~_Stools_Sprecompiler_Sprecompiler-runfiles",
+        "dispatch/quote.py"
       ],
       "inputsTruncated": false,
       "mnemonic": "PyCompile",
@@ -1825,8 +1785,8 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/python/private/python3",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/tools/precompiler/precompiler",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/python/private/python3",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/tools/precompiler/precompiler",
         "--invalidation_mode",
         "checked_hash",
         "--src",
@@ -1841,7 +1801,7 @@
         "3.12"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1849,11 +1809,11 @@
       "environmentVariables": [],
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
-        "dispatch/quote.py",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/python/private/python3",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Srules_Upython~_Spython_Sprivate_Spython3-runfiles",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/tools/precompiler/precompiler",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Srules_Upython~_Stools_Sprecompiler_Sprecompiler-runfiles"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/python/private/python3",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/tools/precompiler/precompiler",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Srules_Upython~_Spython_Sprivate_Spython3-runfiles",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Srules_Upython~_Stools_Sprecompiler_Sprecompiler-runfiles",
+        "dispatch/quote.py"
       ],
       "inputsTruncated": false,
       "mnemonic": "PyCompile",
@@ -1866,7 +1826,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1883,7 +1843,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1934,7 +1894,7 @@
         "runfiles/_repo_mapping=bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote.zip.repo_mapping"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1942,22 +1902,38 @@
       "environmentVariables": [],
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
-        "external/bazel_tools/tools/zip/zipper/zipper",
-        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote.temp",
-        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote.zip.repo_mapping",
+        "api/__init__.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/_solib_darwin_arm64/_U_A_Arules_Upython~~python~python_U3_U12_Uaarch64-apple-darwin_S_S_Clibpython___Ulib/libpython3.12.dylib",
         "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2.py",
         "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2.pyi",
-        "external/protobuf~/python/google/protobuf/__init__.py",
-        "external/protobuf~/python/google/protobuf/any.py",
-        "external/protobuf~/python/google/protobuf/compiler/__init__.py",
-        "external/protobuf~/python/google/protobuf/descriptor.py",
-        "external/protobuf~/python/google/protobuf/descriptor_database.py",
-        "external/protobuf~/python/google/protobuf/descriptor_pool.py",
-        "external/protobuf~/python/google/protobuf/duration.py",
-        "external/protobuf~/python/google/protobuf/internal/__init__.py",
-        "external/protobuf~/python/google/protobuf/internal/_parameterized.py",
-        "external/protobuf~/python/google/protobuf/internal/api_implementation.py",
-        "external/protobuf~/python/google/protobuf/internal/builder.py"
+        "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2_grpc.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote.temp",
+        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote.zip.repo_mapping",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/libgrpc.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/python/grpcio/grpc/_cython/_credentials/roots.pem",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/python/grpcio/grpc/_cython/cygrpc.so",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/any_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/api_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/compiler/plugin_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/descriptor_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/duration_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/empty_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/field_mask_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/internal/python_edition_defaults.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/source_context_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/struct_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/timestamp_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/type_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/wrappers_pb2.py",
+        "dispatch/__init__.py",
+        "dispatch/quote.py",
+        "external/bazel_tools/tools/zip/zipper/zipper",
+        "external/grpc~/src/python/grpcio/grpc/__init__.py",
+        "external/grpc~/src/python/grpcio/grpc/_auth.py",
+        "external/grpc~/src/python/grpcio/grpc/_channel.py",
+        "external/grpc~/src/python/grpcio/grpc/_common.py",
+        "external/grpc~/src/python/grpcio/grpc/_compression.py",
+        "external/grpc~/src/python/grpcio/grpc/_cython/__init__.py"
       ],
       "inputsTruncated": true,
       "mnemonic": "PythonZipper",
@@ -1968,7 +1944,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -1985,7 +1961,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2002,7 +1978,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2019,7 +1995,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2036,7 +2012,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2044,22 +2020,38 @@
       "environmentVariables": [],
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
-        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote.runfiles/MANIFEST",
-        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote.repo_mapping",
-        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote",
-        "dispatch/quote.py",
-        "dispatch/__init__.py",
         "api/__init__.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/_solib_darwin_arm64/_U_A_Arules_Upython~~python~python_U3_U12_Uaarch64-apple-darwin_S_S_Clibpython___Ulib/libpython3.12.dylib",
         "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2.py",
         "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2.pyi",
-        "external/protobuf~/python/google/protobuf/__init__.py",
-        "external/protobuf~/python/google/protobuf/any.py",
-        "external/protobuf~/python/google/protobuf/compiler/__init__.py",
-        "external/protobuf~/python/google/protobuf/descriptor.py",
-        "external/protobuf~/python/google/protobuf/descriptor_database.py",
-        "external/protobuf~/python/google/protobuf/descriptor_pool.py",
-        "external/protobuf~/python/google/protobuf/duration.py",
-        "external/protobuf~/python/google/protobuf/internal/__init__.py"
+        "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2_grpc.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote",
+        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote.repo_mapping",
+        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote.runfiles/MANIFEST",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/libgrpc.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/python/grpcio/grpc/_cython/_credentials/roots.pem",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/python/grpcio/grpc/_cython/cygrpc.so",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/any_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/api_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/compiler/plugin_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/descriptor_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/duration_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/empty_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/field_mask_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/internal/python_edition_defaults.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/source_context_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/struct_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/timestamp_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/type_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/wrappers_pb2.py",
+        "dispatch/__init__.py",
+        "dispatch/quote.py",
+        "external/grpc~/src/python/grpcio/grpc/__init__.py",
+        "external/grpc~/src/python/grpcio/grpc/_auth.py",
+        "external/grpc~/src/python/grpcio/grpc/_channel.py",
+        "external/grpc~/src/python/grpcio/grpc/_common.py",
+        "external/grpc~/src/python/grpcio/grpc/_compression.py",
+        "external/grpc~/src/python/grpcio/grpc/_cython/__init__.py"
       ],
       "inputsTruncated": true,
       "mnemonic": "Middleman",
@@ -2069,8 +2061,8 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/python/private/python3",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/tools/precompiler/precompiler",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/python/private/python3",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/tools/precompiler/precompiler",
         "--invalidation_mode",
         "checked_hash",
         "--src",
@@ -2085,7 +2077,7 @@
         "3.12"
       ],
       "configuration": {
-        "checksum": "8e4ab22e89843aa348ba782be25eadb5bae40f2ae62dec3edd2cdaf809e8d7b1",
+        "checksum": "c0ffee2000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2093,11 +2085,11 @@
       "environmentVariables": [],
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
-        "dispatch/quote_contract_test.py",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/python/private/python3",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Srules_Upython~_Spython_Sprivate_Spython3-runfiles",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/rules_python~/tools/precompiler/precompiler",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/internal/_middlemen/external_Srules_Upython~_Stools_Sprecompiler_Sprecompiler-runfiles"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/python/private/python3",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/rules_python~/tools/precompiler/precompiler",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Srules_Upython~_Spython_Sprivate_Spython3-runfiles",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/internal/_middlemen/external_Srules_Upython~_Stools_Sprecompiler_Sprecompiler-runfiles",
+        "dispatch/quote_contract_test.py"
       ],
       "inputsTruncated": false,
       "mnemonic": "PyCompile",
@@ -2110,7 +2102,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "8e4ab22e89843aa348ba782be25eadb5bae40f2ae62dec3edd2cdaf809e8d7b1",
+        "checksum": "c0ffee2000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2127,7 +2119,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "8e4ab22e89843aa348ba782be25eadb5bae40f2ae62dec3edd2cdaf809e8d7b1",
+        "checksum": "c0ffee2000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2180,7 +2172,7 @@
         "runfiles/_repo_mapping=bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote_contract_test.zip.repo_mapping"
       ],
       "configuration": {
-        "checksum": "8e4ab22e89843aa348ba782be25eadb5bae40f2ae62dec3edd2cdaf809e8d7b1",
+        "checksum": "c0ffee2000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2188,22 +2180,38 @@
       "environmentVariables": [],
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
-        "external/bazel_tools/tools/zip/zipper/zipper",
-        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote_contract_test.temp",
-        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote_contract_test.zip.repo_mapping",
+        "api/__init__.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/_solib_darwin_arm64/_U_A_Arules_Upython~~python~python_U3_U12_Uaarch64-apple-darwin_S_S_Clibpython___Ulib/libpython3.12.dylib",
         "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2.py",
         "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2.pyi",
-        "external/protobuf~/python/google/protobuf/__init__.py",
-        "external/protobuf~/python/google/protobuf/any.py",
-        "external/protobuf~/python/google/protobuf/compiler/__init__.py",
-        "external/protobuf~/python/google/protobuf/descriptor.py",
-        "external/protobuf~/python/google/protobuf/descriptor_database.py",
-        "external/protobuf~/python/google/protobuf/descriptor_pool.py",
-        "external/protobuf~/python/google/protobuf/duration.py",
-        "external/protobuf~/python/google/protobuf/internal/__init__.py",
-        "external/protobuf~/python/google/protobuf/internal/_parameterized.py",
-        "external/protobuf~/python/google/protobuf/internal/api_implementation.py",
-        "external/protobuf~/python/google/protobuf/internal/builder.py"
+        "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2_grpc.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote_contract_test.temp",
+        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote_contract_test.zip.repo_mapping",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/libgrpc.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/python/grpcio/grpc/_cython/_credentials/roots.pem",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/python/grpcio/grpc/_cython/cygrpc.so",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/any_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/api_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/compiler/plugin_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/descriptor_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/duration_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/empty_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/field_mask_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/internal/python_edition_defaults.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/source_context_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/struct_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/timestamp_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/type_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/wrappers_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/rates/rate_server",
+        "dispatch/__init__.py",
+        "dispatch/quote.py",
+        "dispatch/quote_contract_test.py",
+        "external/bazel_tools/tools/zip/zipper/zipper",
+        "external/grpc~/src/python/grpcio/grpc/__init__.py",
+        "external/grpc~/src/python/grpcio/grpc/_auth.py",
+        "external/grpc~/src/python/grpcio/grpc/_channel.py",
+        "external/grpc~/src/python/grpcio/grpc/_common.py"
       ],
       "inputsTruncated": true,
       "mnemonic": "PythonZipper",
@@ -2214,7 +2222,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "8e4ab22e89843aa348ba782be25eadb5bae40f2ae62dec3edd2cdaf809e8d7b1",
+        "checksum": "c0ffee2000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2231,7 +2239,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "8e4ab22e89843aa348ba782be25eadb5bae40f2ae62dec3edd2cdaf809e8d7b1",
+        "checksum": "c0ffee2000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2248,7 +2256,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "8e4ab22e89843aa348ba782be25eadb5bae40f2ae62dec3edd2cdaf809e8d7b1",
+        "checksum": "c0ffee2000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2267,7 +2275,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "8e4ab22e89843aa348ba782be25eadb5bae40f2ae62dec3edd2cdaf809e8d7b1",
+        "checksum": "c0ffee2000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2288,7 +2296,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "8e4ab22e89843aa348ba782be25eadb5bae40f2ae62dec3edd2cdaf809e8d7b1",
+        "checksum": "c0ffee2000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2296,22 +2304,38 @@
       "environmentVariables": [],
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
-        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote_contract_test.runfiles/MANIFEST",
-        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote_contract_test.repo_mapping",
-        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote_contract_test",
-        "dispatch/quote_contract_test.py",
-        "dispatch/__init__.py",
-        "dispatch/quote.py",
         "api/__init__.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/_solib_darwin_arm64/_U_A_Arules_Upython~~python~python_U3_U12_Uaarch64-apple-darwin_S_S_Clibpython___Ulib/libpython3.12.dylib",
         "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2.py",
         "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2.pyi",
-        "external/protobuf~/python/google/protobuf/__init__.py",
-        "external/protobuf~/python/google/protobuf/any.py",
-        "external/protobuf~/python/google/protobuf/compiler/__init__.py",
-        "external/protobuf~/python/google/protobuf/descriptor.py",
-        "external/protobuf~/python/google/protobuf/descriptor_database.py",
-        "external/protobuf~/python/google/protobuf/descriptor_pool.py",
-        "external/protobuf~/python/google/protobuf/duration.py"
+        "bazel-out/darwin_arm64-fastbuild/bin/api/rates_pb2_grpc.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote_contract_test",
+        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote_contract_test.repo_mapping",
+        "bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote_contract_test.runfiles/MANIFEST",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/libgrpc.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/python/grpcio/grpc/_cython/_credentials/roots.pem",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/python/grpcio/grpc/_cython/cygrpc.so",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/any_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/api_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/compiler/plugin_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/descriptor_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/duration_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/empty_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/field_mask_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/internal/python_edition_defaults.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/source_context_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/struct_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/timestamp_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/type_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/protobuf~/python/google/protobuf/wrappers_pb2.py",
+        "bazel-out/darwin_arm64-fastbuild/bin/rates/rate_server",
+        "dispatch/__init__.py",
+        "dispatch/quote.py",
+        "dispatch/quote_contract_test.py",
+        "external/grpc~/src/python/grpcio/grpc/__init__.py",
+        "external/grpc~/src/python/grpcio/grpc/_auth.py",
+        "external/grpc~/src/python/grpcio/grpc/_channel.py",
+        "external/grpc~/src/python/grpcio/grpc/_common.py"
       ],
       "inputsTruncated": true,
       "mnemonic": "Middleman",
@@ -2327,7 +2351,7 @@
         "dispatch/quote_contract_test"
       ],
       "configuration": {
-        "checksum": "8e4ab22e89843aa348ba782be25eadb5bae40f2ae62dec3edd2cdaf809e8d7b1",
+        "checksum": "c0ffee2000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2336,8 +2360,8 @@
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
         "bazel-out/darwin_arm64-fastbuild/internal/_middlemen/dispatch_Squote_Ucontract_Utest-runfiles",
-        "external/bazel_tools/tools/test/test-setup.sh",
-        "external/bazel_tools/tools/test/generate-xml.sh"
+        "external/bazel_tools/tools/test/generate-xml.sh",
+        "external/bazel_tools/tools/test/test-setup.sh"
       ],
       "inputsTruncated": false,
       "mnemonic": "TestRunner",
@@ -2351,7 +2375,7 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp",
         "-D_FORTIFY_SOURCE=1",
         "-fstack-protector",
         "-fcolor-diagnostics",
@@ -2386,7 +2410,7 @@
         "bazel-out/darwin_arm64-fastbuild/bin/rates/_objs/rate_server/rate_server.o"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2394,11 +2418,11 @@
       "environmentVariables": [],
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
-        "rates/rate_server.cc",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/cc_wrapper.sh",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/libtool",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/cc_wrapper.sh",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/libtool",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp",
+        "rates/rate_server.cc"
       ],
       "inputsTruncated": false,
       "mnemonic": "CppCompile",
@@ -2412,7 +2436,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2428,7 +2452,7 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/cc_wrapper.sh",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/cc_wrapper.sh",
         "-lc++",
         "-Wl,-oso_prefix,__BAZEL_EXECUTION_ROOT__/",
         "STRIP_DEBUG_SYMBOLS",
@@ -2454,7 +2478,7 @@
         "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/core/libgrpc_lb_policy_round_robin.a",
         "[1061 arguments omitted from preview]",
         "-target",
-        "arm64-apple-macosx27.2",
+        "arm64-apple-macosx",
         "-fobjc-link-runtime",
         "-Xlinker",
         "-no_deduplicate",
@@ -2463,7 +2487,7 @@
         "-Wl,-no_warn_duplicate_libraries"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2471,22 +2495,38 @@
       "environmentVariables": [],
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
-        "bazel-out/darwin_arm64-fastbuild/bin/rates/rate_server-2.params",
-        "bazel-out/darwin_arm64-fastbuild/bin/rates/_objs/rate_server/rate_server.o",
-        "bazel-out/darwin_arm64-fastbuild/bin/rates/libtariff.a",
         "bazel-out/darwin_arm64-fastbuild/bin/api/librates_cc_grpc.a",
         "bazel-out/darwin_arm64-fastbuild/bin/api/librates_proto.a",
-        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/libgrpc++_xds_client.a",
-        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/libgrpc++_xds_server.a",
-        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/libgrpc++_base.a",
-        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/libgrpc.a",
-        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/libcensus.a",
-        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/core/libgrpc_backend_metric_filter.a",
-        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/core/libgrpc_client_authority_filter.a",
-        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/core/libgrpc_lb_policy_grpclb.a",
-        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/proto/grpc/lb/v1/libload_balancer_proto.upb.a",
-        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/proto/grpc/lb/v1/libload_balancer_proto.upb_minitable.a",
-        "bazel-out/darwin_arm64-fastbuild/bin/external/grpc~/src/core/libgrpc_lb_policy_outlier_detection.a"
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/base/libbase.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/base/liblog_severity.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/base/libmalloc_internal.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/base/libraw_logging_internal.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/base/libspinlock_wait.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/base/libstrerror.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/base/libthrow_delegate.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/container/libhashtablez_sampler.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/container/libraw_hash_set.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/crc/libcpu_detect.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/crc/libcrc32c.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/crc/libcrc_cord_state.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/crc/libcrc_internal.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/debugging/libdebugging_internal.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/debugging/libdecode_rust_punycode.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/debugging/libdemangle_internal.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/debugging/libdemangle_rust.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/debugging/libexamine_stack.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/debugging/libstacktrace.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/debugging/libsymbolize.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/debugging/libutf8_for_code_point.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/flags/libcommandlineflag.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/flags/libcommandlineflag_internal.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/flags/libconfig.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/flags/libflag_internal.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/flags/libmarshalling.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/flags/libprivate_handle_accessor.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/flags/libprogram_name.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/flags/libreflection.a",
+        "bazel-out/darwin_arm64-fastbuild/bin/external/abseil-cpp~/absl/hash/libcity.a"
       ],
       "inputsTruncated": true,
       "mnemonic": "CppLink",
@@ -2496,14 +2536,14 @@
     },
     {
       "arguments": [
-        "/usr/bin/strip",
+        "strip",
         "-S",
         "-o",
         "bazel-out/darwin_arm64-fastbuild/bin/rates/rate_server.stripped",
         "bazel-out/darwin_arm64-fastbuild/bin/rates/rate_server"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2512,10 +2552,10 @@
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
         "bazel-out/darwin_arm64-fastbuild/bin/rates/rate_server",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/cc_wrapper.sh",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/libtool",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/cc_wrapper.sh",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/libtool",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp"
       ],
       "inputsTruncated": false,
       "mnemonic": "CcStrip",
@@ -2526,7 +2566,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2543,7 +2583,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2560,7 +2600,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2577,7 +2617,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2594,7 +2634,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2603,8 +2643,8 @@
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
         "bazel-out/darwin_arm64-fastbuild/bin/rates/rate_server",
-        "bazel-out/darwin_arm64-fastbuild/bin/rates/rate_server.runfiles/MANIFEST",
-        "bazel-out/darwin_arm64-fastbuild/bin/rates/rate_server.repo_mapping"
+        "bazel-out/darwin_arm64-fastbuild/bin/rates/rate_server.repo_mapping",
+        "bazel-out/darwin_arm64-fastbuild/bin/rates/rate_server.runfiles/MANIFEST"
       ],
       "inputsTruncated": false,
       "mnemonic": "Middleman",
@@ -2616,7 +2656,7 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp",
         "-D_FORTIFY_SOURCE=1",
         "-fstack-protector",
         "-fcolor-diagnostics",
@@ -2651,7 +2691,7 @@
         "bazel-out/darwin_arm64-fastbuild/bin/rates/_objs/tariff/tariff.o"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2659,11 +2699,11 @@
       "environmentVariables": [],
       "executionPlatform": "@@platforms//host:host",
       "inputs": [
-        "rates/tariff.cc",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/cc_wrapper.sh",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/libtool",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/cc_wrapper.sh",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/libtool",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp",
+        "rates/tariff.cc"
       ],
       "inputsTruncated": false,
       "mnemonic": "CppCompile",
@@ -2677,7 +2717,7 @@
     {
       "arguments": [],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2693,7 +2733,7 @@
     },
     {
       "arguments": [
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/libtool",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/libtool",
         "-D",
         "-no_warning_for_no_symbols",
         "-static",
@@ -2702,7 +2742,7 @@
         "bazel-out/darwin_arm64-fastbuild/bin/rates/_objs/tariff/tariff.o"
       ],
       "configuration": {
-        "checksum": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+        "checksum": "c0ffee1000000000000000000000000000000000000000000000000000000000",
         "isTool": false,
         "mnemonic": "darwin_arm64-fastbuild",
         "platformName": "darwin_arm64"
@@ -2712,10 +2752,10 @@
       "inputs": [
         "bazel-out/darwin_arm64-fastbuild/bin/rates/_objs/tariff/tariff.o",
         "bazel-out/darwin_arm64-fastbuild/bin/rates/libtariff.a-2.params",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/cc_wrapper.sh",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/libtool",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang",
-        "bazel-out/darwin_arm64-opt-exec-ST-d57f47055a04/bin/external/apple_support~/crosstool/wrapped_clang_pp"
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/cc_wrapper.sh",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/libtool",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang",
+        "bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/apple_support~/crosstool/wrapped_clang_pp"
       ],
       "inputsTruncated": false,
       "mnemonic": "CppArchive",
@@ -3240,5 +3280,72 @@
         "transition": null
       }
     ]
+  },
+  "explanations": {
+    "apple_support@1.24.5": "<root> (parcel_desk@0.1.0)\n├───apple_support@1.24.5\n├───grpc@1.71.0\n│   ├───apple_support@1.24.5 (*) (was 1.17.1, cause <root>)\n│   ├───re2@2024-07-02\n│   │   ├───apple_support@1.24.5 (*) (was 1.15.1, cause <root>)\n│   ├───rules_apple@3.16.0\n│   │   ├───apple_support@1.24.5 (*) (was 1.15.1, cause <root>)\n│   │   └───rules_swift@2.1.1\n│   │       ├───apple_support@1.24.5 (*) (was 1.15.1, cause <root>)\n│   │       └───swift_argument_parser@1.3.1.1\n│   │           └───apple_support@1.24.5 (*) (was 1.11.1, cause <root>)\n",
+    "grpc@1.71.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n",
+    "protobuf@29.0": "<root> (parcel_desk@0.1.0)\n├───apple_support@1.24.5\n│   └───rules_cc@0.2.13\n│       └───protobuf@29.0 (*) (was 27.0, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n├───grpc@1.71.0\n│   ├───protobuf@29.0 (*)\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───protobuf@29.0 (*)\n│   │   ├───gazelle@0.37.0 (was 0.36.0, cause protoc-gen-validate@1.2.1.bcr.1)\n│   │   │   ├───protobuf@29.0 (*) (was 3.19.6, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │   ├───opencensus-proto@0.4.1\n│   │   │   ├───protobuf@29.0 (*) (was 21.7, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │   ├───opentelemetry-proto@1.5.0 (was 1.4.0.bcr.1, cause opentelemetry-cpp@1.19.0)\n│   │   │   ├───protobuf@29.0 (*)\n│   │   └───rules_go@0.50.1 (was 0.48.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │       ├───protobuf@29.0 (*) (was 3.19.2, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   ├───protobuf@29.0 (*) (was 21.7, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───protobuf@29.0 (*) (was 23.1, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │       └───grpc-proto@0.0.0-20240627-ec30f58\n│   │           ├───protobuf@29.0 (*) (was 23.1, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───protobuf@29.0 (*)\n│   ├───opentelemetry-cpp@1.19.0\n│   │   ├───protobuf@29.0 (*) (was 26.0, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───protoc-gen-validate@1.2.1.bcr.1 (was 1.2.1, cause single_version_override)\n│   │   ├───protobuf@29.0 (*)\n│   ├───rules_apple@3.16.0\n│   │   └───rules_swift@2.1.1\n│   │       ├───protobuf@29.0 (*) (was 21.7, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   ├───protobuf@29.0 (*) (was 27.0-rc2, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │   └───cel-spec@0.15.0\n│   │       ├───protobuf@29.0 (*) (was 21.7, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n├───protobuf@29.0\n├───rules_proto@7.0.2\n│   ├───protobuf@29.0 (*) (was 27.1, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n└───rules_python@0.40.0\n    ├───protobuf@29.0 (*) (was 29.0-rc2, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9, grpc@1.69.0, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n",
+    "rules_proto@7.0.2": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───rules_proto@7.0.2 (*)\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───rules_proto@7.0.2 (*)\n│   │   ├───gazelle@0.37.0 (was 0.36.0, cause protoc-gen-validate@1.2.1.bcr.1)\n│   │   │   └───rules_proto@7.0.2 (*) (was 4.0.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   │   ├───opencensus-proto@0.4.1\n│   │   │   └───rules_proto@7.0.2 (*) (was 5.3.0-21.7, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   │   ├───opentelemetry-proto@1.5.0 (was 1.4.0.bcr.1, cause opentelemetry-cpp@1.19.0)\n│   │   │   ├───rules_proto@7.0.2 (*) (was 6.0.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   │   └───rules_go@0.50.1 (was 0.48.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │       └───rules_proto@7.0.2 (*) (was 6.0.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   ├───rules_proto@7.0.2 (*) (was 5.3.0-21.7, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───rules_proto@7.0.2 (*) (was 5.3.0-21.7, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   │       └───grpc-proto@0.0.0-20240627-ec30f58\n│   │           └───rules_proto@7.0.2 (*) (was 4.0.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   ├───opentelemetry-cpp@1.19.0\n│   │   ├───rules_proto@7.0.2 (*) (was 5.3.0-21.7, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   ├───protoc-gen-validate@1.2.1.bcr.1 (was 1.2.1, cause single_version_override)\n│   │   ├───rules_proto@7.0.2 (*) (was 6.0.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   ├───rules_apple@3.16.0\n│   │   └───rules_swift@2.1.1\n│   │       ├───rules_proto@7.0.2 (*) (was 5.3.0-21.7, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   ├───rules_proto@7.0.2 (*) (was 6.0.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   │   └───cel-spec@0.15.0\n│   │       ├───rules_proto@7.0.2 (*) (was 5.3.0-21.7, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n├───protobuf@29.0\n│   ├───rules_java@7.12.2\n│   │   └───rules_proto@7.0.2 (*) (was 6.0.2, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n│   ├───rules_kotlin@1.9.6\n│   │   ├───rules_proto@7.0.2 (*) (was 5.3.0-21.7, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, <root>, grpc@1.71.0, envoy_api@0.0.0-20241214-918efc9)\n├───rules_proto@7.0.2\n└───rules_python@0.40.0\n    ├───rules_proto@7.0.2 (*)\n",
+    "rules_python@0.40.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───rules_python@0.40.0 (*) (was 0.37.1, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, <root>, envoy_api@0.0.0-20241214-918efc9, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───cython@3.0.11-1\n│   │   └───rules_python@0.40.0 (*) (was 0.37.1, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, <root>, envoy_api@0.0.0-20241214-918efc9, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───rules_python@0.40.0 (*)\n│   │   ├───opentelemetry-proto@1.5.0 (was 1.4.0.bcr.1, cause opentelemetry-cpp@1.19.0)\n│   │   │   └───rules_python@0.40.0 (*)\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   ├───rules_python@0.40.0 (*) (was 0.31.0, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, <root>, envoy_api@0.0.0-20241214-918efc9, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───google_benchmark@1.8.5 (was 1.8.4, cause grpc@1.69.0)\n│   │   │   └───rules_foreign_cc@0.10.1\n│   │   │       └───rules_python@0.40.0 (*) (was 0.20.0, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, <root>, envoy_api@0.0.0-20241214-918efc9, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───protoc-gen-validate@1.2.1.bcr.1 (was 1.2.1, cause single_version_override)\n│   │   └───rules_python@0.40.0 (*)\n│   ├───re2@2024-07-02\n│   │   ├───rules_python@0.40.0 (*) (was 0.33.2, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, <root>, envoy_api@0.0.0-20241214-918efc9, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │   └───pybind11_bazel@2.12.0\n│   │       └───rules_python@0.40.0 (*) (was 0.31.0, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, <root>, envoy_api@0.0.0-20241214-918efc9, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   └───cel-spec@0.15.0\n│   │       └───rules_python@0.40.0 (*) (was 0.22.1, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, <root>, envoy_api@0.0.0-20241214-918efc9, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n├───protobuf@29.0\n│   ├───rules_python@0.40.0 (*) (was 0.28.0, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, <root>, envoy_api@0.0.0-20241214-918efc9, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───rules_fuzzing@0.5.2\n│   │   └───rules_python@0.40.0 (*) (was 0.28.0, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, <root>, envoy_api@0.0.0-20241214-918efc9, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───rules_kotlin@1.9.6\n│   │   └───rules_python@0.40.0 (*) (was 0.23.1, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, <root>, envoy_api@0.0.0-20241214-918efc9, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───rules_pkg@1.0.1\n│   │   └───rules_python@0.40.0 (*) (was 0.31.0, cause protoc-gen-validate@1.2.1.bcr.1, envoy_api@0.0.0-20250128-4de3c74, <root>, envoy_api@0.0.0-20241214-918efc9, opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n└───rules_python@0.40.0\n",
+    "abseil-cpp@20240722.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───abseil-cpp@20240722.0\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───abseil-cpp@20240722.0 (*) (was 20240116.2, cause opencensus-cpp@0.0.0-20230502-50eb5de, grpc@1.71.0, grpc@1.69.0)\n│   ├───googletest@1.15.2\n│   │   ├───abseil-cpp@20240722.0 (*) (was 20240116.2, cause opencensus-cpp@0.0.0-20230502-50eb5de, grpc@1.71.0, grpc@1.69.0)\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───abseil-cpp@20240722.0 (*)\n│   ├───opentelemetry-cpp@1.19.0\n│   │   ├───abseil-cpp@20240722.0 (*) (was 20240116.1, cause opencensus-cpp@0.0.0-20230502-50eb5de, grpc@1.71.0, grpc@1.69.0)\n│   ├───re2@2024-07-02\n│   │   ├───abseil-cpp@20240722.0 (*) (was 20240116.2, cause opencensus-cpp@0.0.0-20230502-50eb5de, grpc@1.71.0, grpc@1.69.0)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   └───cel-spec@0.15.0\n│   │       ├───abseil-cpp@20240722.0 (*) (was 20230802.1, cause opencensus-cpp@0.0.0-20230502-50eb5de, grpc@1.71.0, grpc@1.69.0)\n├───protobuf@29.0\n│   ├───abseil-cpp@20240722.0 (*) (was 20230802.0.bcr.1, cause opencensus-cpp@0.0.0-20230502-50eb5de, grpc@1.71.0, grpc@1.69.0)\n│   ├───rules_fuzzing@0.5.2\n│   │   ├───abseil-cpp@20240722.0 (*) (was 20240116.1, cause opencensus-cpp@0.0.0-20230502-50eb5de, grpc@1.71.0, grpc@1.69.0)\n│   ├───rules_java@7.12.2\n│   │   ├───abseil-cpp@20240722.0 (*) (was 20230802.1, cause opencensus-cpp@0.0.0-20230502-50eb5de, grpc@1.71.0, grpc@1.69.0)\n",
+    "bazel_features@1.28.0": "<root> (parcel_desk@0.1.0)\n├───apple_support@1.24.5\n│   ├───bazel_features@1.28.0 (was 1.27.0, cause rules_cc@0.2.13)\n│   └───rules_cc@0.2.13\n│       ├───bazel_features@1.28.0 (*)\n├───grpc@1.71.0\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───gazelle@0.37.0 (was 0.36.0, cause protoc-gen-validate@1.2.1.bcr.1)\n│   │   │   ├───bazel_features@1.28.0 (*) (was 1.9.1, cause rules_cc@0.2.13)\n│   │   └───rules_go@0.50.1 (was 0.48.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │       ├───bazel_features@1.28.0 (*) (was 1.9.1, cause rules_cc@0.2.13)\n│   ├───rules_apple@3.16.0\n│   │   └───rules_swift@2.1.1\n│   │       ├───bazel_features@1.28.0 (*) (was 1.3.0, cause rules_cc@0.2.13)\n├───protobuf@29.0\n│   ├───bazel_features@1.28.0 (*) (was 1.17.0, cause rules_cc@0.2.13)\n│   ├───rules_java@7.12.2\n│   │   ├───bazel_features@1.28.0 (*) (was 1.11.0, cause rules_cc@0.2.13)\n│   ├───rules_jvm_external@6.3\n│   │   ├───bazel_features@1.28.0 (*) (was 1.15.0, cause rules_cc@0.2.13)\n│   └───rules_shell@0.2.0\n│       ├───bazel_features@1.28.0 (*) (was 1.18.0, cause rules_cc@0.2.13)\n└───rules_python@0.40.0\n    ├───bazel_features@1.28.0 (*) (was 1.9.1, cause rules_cc@0.2.13)\n",
+    "bazel_skylib@1.7.1": "<root> (parcel_desk@0.1.0)\n├───apple_support@1.24.5\n│   ├───bazel_features@1.28.0 (was 1.27.0, cause rules_cc@0.2.13)\n│   │   └───bazel_skylib@1.7.1 (*) (was 1.6.1, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───bazel_skylib@1.7.1 (was 1.3.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   └───rules_cc@0.2.13\n│       ├───bazel_skylib@1.7.1 (*)\n├───grpc@1.71.0\n│   ├───bazel_skylib@1.7.1 (*)\n│   ├───abseil-cpp@20240722.0\n│   │   ├───bazel_skylib@1.7.1 (*) (was 1.5.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───c-ares@1.19.1\n│   │   ├───bazel_skylib@1.7.1 (*) (was 1.0.3, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───bazel_skylib@1.7.1 (*)\n│   │   ├───gazelle@0.37.0 (was 0.36.0, cause protoc-gen-validate@1.2.1.bcr.1)\n│   │   │   ├───bazel_skylib@1.7.1 (*) (was 1.5.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   │   └───rules_go@0.50.1 (was 0.48.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │       ├───bazel_skylib@1.7.1 (*) (was 1.2.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───bazel_skylib@1.7.1 (*)\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───bazel_skylib@1.7.1 (*)\n│   │   ├───curl@8.8.0 (was 8.7.1, cause opentelemetry-cpp@1.19.0)\n│   │   │   ├───bazel_skylib@1.7.1 (*)\n│   │   ├───google_benchmark@1.8.5 (was 1.8.4, cause grpc@1.69.0)\n│   │   │   ├───bazel_skylib@1.7.1 (*) (was 1.5.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   │   │   └───rules_foreign_cc@0.10.1\n│   │   │       ├───bazel_skylib@1.7.1 (*) (was 1.1.1, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───opentelemetry-cpp@1.19.0\n│   │   ├───bazel_skylib@1.7.1 (*) (was 1.5.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───protoc-gen-validate@1.2.1.bcr.1 (was 1.2.1, cause single_version_override)\n│   │   ├───bazel_skylib@1.7.1 (*) (was 1.4.2, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───re2@2024-07-02\n│   │   └───pybind11_bazel@2.12.0\n│   │       ├───bazel_skylib@1.7.1 (*) (was 1.5.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───rules_apple@3.16.0\n│   │   ├───bazel_skylib@1.7.1 (*) (was 1.3.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   │   └───rules_swift@2.1.1\n│   │       ├───bazel_skylib@1.7.1 (*) (was 1.3.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   ├───bazel_skylib@1.7.1 (*) (was 1.5.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   │   └───cel-spec@0.15.0\n│   │       ├───bazel_skylib@1.7.1 (*) (was 1.4.1, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n├───protobuf@29.0\n│   ├───bazel_skylib@1.7.1 (*) (was 1.7.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───rules_fuzzing@0.5.2\n│   │   ├───bazel_skylib@1.7.1 (*) (was 1.5.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───rules_java@7.12.2\n│   │   ├───bazel_skylib@1.7.1 (*) (was 1.6.1, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───rules_jvm_external@6.3\n│   │   ├───bazel_skylib@1.7.1 (*)\n│   ├───rules_kotlin@1.9.6\n│   │   ├───bazel_skylib@1.7.1 (*) (was 1.6.1, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   ├───rules_pkg@1.0.1\n│   │   ├───bazel_skylib@1.7.1 (*) (was 1.4.2, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   └───rules_shell@0.2.0\n│       ├───bazel_skylib@1.7.1 (*) (was 1.6.1, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n├───rules_proto@7.0.2\n│   ├───bazel_skylib@1.7.1 (*) (was 1.3.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n└───rules_python@0.40.0\n    ├───bazel_skylib@1.7.1 (*)\n    └───stardoc@0.7.1\n        ├───bazel_skylib@1.7.1 (*) (was 1.6.1, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n",
+    "boringssl@0.20241024.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───boringssl@0.20241024.0\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───boringssl@0.20241024.0 (*) (was 0.20240913.0, cause grpc@1.71.0, grpc@1.69.0)\n│   │   ├───prometheus-cpp@1.3.0\n│   │   │   ├───boringssl@0.20241024.0 (*) (was 0.0.0-20240530-2db0eb3, cause grpc@1.71.0, grpc@1.69.0)\n│   │   │   └───civetweb@1.16\n│   │   │       ├───boringssl@0.20241024.0 (*) (was 0.0.0-20230215-5c22014, cause grpc@1.71.0, grpc@1.69.0)\n",
+    "c-ares@1.19.1": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───c-ares@1.19.1\n",
+    "cel-spec@0.15.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───cel-spec@0.15.0 (*)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   └───cel-spec@0.15.0\n",
+    "civetweb@1.16": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───prometheus-cpp@1.3.0\n│   │   │   └───civetweb@1.16\n",
+    "curl@8.8.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───curl@8.8.0 (was 8.7.1, cause opentelemetry-cpp@1.19.0)\n│   │   ├───prometheus-cpp@1.3.0\n│   │   │   ├───curl@8.8.0 (*) (was 8.7.1, cause opentelemetry-cpp@1.19.0)\n│   ├───opentelemetry-cpp@1.19.0\n│   │   ├───curl@8.8.0 (*)\n",
+    "cython@3.0.11-1": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───cython@3.0.11-1\n",
+    "envoy_api@0.0.0-20250128-4de3c74": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───envoy_api@0.0.0-20250128-4de3c74 (*) (was 0.0.0-20241214-918efc9, cause grpc@1.71.0)\n",
+    "gazelle@0.37.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───gazelle@0.37.0 (was 0.36.0, cause protoc-gen-validate@1.2.1.bcr.1)\n│   │   └───rules_go@0.50.1 (was 0.48.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │       ├───gazelle@0.37.0 (*) (was 0.36.0, cause protoc-gen-validate@1.2.1.bcr.1)\n│   ├───protoc-gen-validate@1.2.1.bcr.1 (was 1.2.1, cause single_version_override)\n│   │   ├───gazelle@0.37.0 (*)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   ├───gazelle@0.37.0 (*) (was 0.36.0, cause protoc-gen-validate@1.2.1.bcr.1)\n│   │   └───cel-spec@0.15.0\n│   │       ├───gazelle@0.37.0 (*) (was 0.34.0, cause protoc-gen-validate@1.2.1.bcr.1)\n",
+    "google_benchmark@1.8.5": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───google_benchmark@1.8.5 (was 1.8.4, cause grpc@1.69.0)\n",
+    "googleapis@0.0.0-20240819-fe8ba054a": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───googleapis@0.0.0-20240819-fe8ba054a (*) (was 0.0.0-20240326-1c8d509c5, cause opencensus-cpp@0.0.0-20230502-50eb5de, grpc-java@1.69.0, grpc@1.71.0, grpc@1.66.0.bcr.2, grpc@1.66.0.bcr.3, grpc@1.69.0)\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───googleapis@0.0.0-20240819-fe8ba054a (*)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   ├───googleapis@0.0.0-20240819-fe8ba054a (*) (was 0.0.0-20240326-1c8d509c5, cause opencensus-cpp@0.0.0-20230502-50eb5de, grpc-java@1.69.0, grpc@1.71.0, grpc@1.66.0.bcr.2, grpc@1.66.0.bcr.3, grpc@1.69.0)\n",
+    "googletest@1.15.2": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───abseil-cpp@20240722.0\n│   │   ├───googletest@1.15.2 (*)\n│   ├───boringssl@0.20241024.0\n│   │   ├───googletest@1.15.2 (*)\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───googletest@1.15.2 (*) (was 1.14.0.bcr.1, cause rapidjson@1.1.0.bcr.20241007, boringssl@0.20241024.0, opencensus-cpp@0.0.0-20230502-50eb5de, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, grpc@1.69.0)\n│   ├───googletest@1.15.2\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───googletest@1.15.2 (*)\n│   │   └───rapidjson@1.1.0.bcr.20241007\n│   │       ├───googletest@1.15.2 (*)\n",
+    "grpc-java@1.69.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n",
+    "grpc-proto@0.0.0-20240627-ec30f58": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       └───grpc-proto@0.0.0-20240627-ec30f58\n",
+    "jsoncpp@1.9.5": "<root> (parcel_desk@0.1.0)\n├───protobuf@29.0\n│   ├───jsoncpp@1.9.5\n",
+    "libpfm@4.11.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───google_benchmark@1.8.5 (was 1.8.4, cause grpc@1.69.0)\n│   │   │   ├───libpfm@4.11.0\n",
+    "mbedtls@3.6.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───curl@8.8.0 (was 8.7.1, cause opentelemetry-cpp@1.19.0)\n│   │   │   └───mbedtls@3.6.0\n",
+    "nlohmann_json@3.11.3": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opentelemetry-cpp@1.19.0\n│   │   ├───nlohmann_json@3.11.3\n│   ├───rules_apple@3.16.0\n│   │   └───rules_swift@2.1.1\n│   │       ├───nlohmann_json@3.11.3 (*) (was 3.6.1, cause opentelemetry-cpp@1.14.2, opentelemetry-cpp@1.16.0, opentelemetry-cpp@1.19.0)\n",
+    "opencensus-cpp@0.0.0-20230502-50eb5de": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n",
+    "opencensus-proto@0.4.1": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───opencensus-proto@0.4.1\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───opencensus-proto@0.4.1 (*)\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───opencensus-proto@0.4.1 (*)\n",
+    "opentelemetry-cpp@1.19.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opentelemetry-cpp@1.19.0\n",
+    "opentelemetry-proto@1.5.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───opentelemetry-proto@1.5.0 (was 1.4.0.bcr.1, cause opentelemetry-cpp@1.19.0)\n│   ├───opentelemetry-cpp@1.19.0\n│   │   ├───opentelemetry-proto@1.5.0 (*)\n",
+    "opentracing-cpp@1.6.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opentelemetry-cpp@1.19.0\n│   │   └───opentracing-cpp@1.6.0\n",
+    "platforms@0.0.10": "<root> (parcel_desk@0.1.0)\n├───apple_support@1.24.5\n│   ├───bazel_skylib@1.7.1 (was 1.3.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   │   ├───platforms@0.0.10 (*) (was 0.0.4, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   ├───platforms@0.0.10 (was 0.0.9, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   └───rules_cc@0.2.13\n│       ├───platforms@0.0.10 (*)\n├───grpc@1.71.0\n│   ├───platforms@0.0.10 (*)\n│   ├───abseil-cpp@20240722.0\n│   │   └───platforms@0.0.10 (*)\n│   ├───boringssl@0.20241024.0\n│   │   ├───platforms@0.0.10 (*)\n│   ├───c-ares@1.19.1\n│   │   └───platforms@0.0.10 (*) (was 0.0.4, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   └───rules_go@0.50.1 (was 0.48.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │       ├───platforms@0.0.10 (*)\n│   ├───googletest@1.15.2\n│   │   ├───platforms@0.0.10 (*)\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───curl@8.8.0 (was 8.7.1, cause opentelemetry-cpp@1.19.0)\n│   │   │   ├───platforms@0.0.10 (*)\n│   │   │   └───mbedtls@3.6.0\n│   │   │       └───platforms@0.0.10 (*) (was 0.0.9, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   │   ├───google_benchmark@1.8.5 (was 1.8.4, cause grpc@1.69.0)\n│   │   │   ├───platforms@0.0.10 (*) (was 0.0.8, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   │   │   ├───libpfm@4.11.0\n│   │   │   │   ├───platforms@0.0.10 (*) (was 0.0.6, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   │   │   └───rules_foreign_cc@0.10.1\n│   │   │       ├───platforms@0.0.10 (*) (was 0.0.5, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   │   ├───prometheus-cpp@1.3.0\n│   │   │   ├───platforms@0.0.10 (*)\n│   │   │   └───civetweb@1.16\n│   │   │       └───platforms@0.0.10 (*) (was 0.0.8, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   ├───opentelemetry-cpp@1.19.0\n│   │   ├───platforms@0.0.10 (*) (was 0.0.8, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   ├───re2@2024-07-02\n│   │   ├───platforms@0.0.10 (*)\n│   │   └───pybind11_bazel@2.12.0\n│   │       ├───platforms@0.0.10 (*) (was 0.0.9, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   ├───rules_apple@3.16.0\n│   │   ├───platforms@0.0.10 (*) (was 0.0.9, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   │   └───rules_swift@2.1.1\n│   │       ├───platforms@0.0.10 (*) (was 0.0.9, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   └───zlib@1.3.1.bcr.3\n│       ├───platforms@0.0.10 (*) (was 0.0.7, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n├───protobuf@29.0\n│   ├───platforms@0.0.10 (*) (was 0.0.8, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   ├───rules_fuzzing@0.5.2\n│   │   ├───platforms@0.0.10 (*) (was 0.0.8, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   ├───rules_java@7.12.2\n│   │   ├───platforms@0.0.10 (*) (was 0.0.4, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   ├───rules_jvm_external@6.3\n│   │   ├───platforms@0.0.10 (*)\n│   ├───rules_kotlin@1.9.6\n│   │   ├───platforms@0.0.10 (*) (was 0.0.6, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   └───rules_shell@0.2.0\n│       └───platforms@0.0.10 (*)\n└───rules_python@0.40.0\n    ├───platforms@0.0.10 (*) (was 0.0.4, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n",
+    "prometheus-cpp@1.3.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───prometheus-cpp@1.3.0\n│   ├───opentelemetry-cpp@1.19.0\n│   │   ├───prometheus-cpp@1.3.0 (*)\n",
+    "protoc-gen-validate@1.2.1.bcr.1": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───protoc-gen-validate@1.2.1.bcr.1 (*) (was 1.0.4.bcr.2, cause single_version_override)\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───protoc-gen-validate@1.2.1.bcr.1 (*) (was 1.0.4.bcr.2, cause single_version_override)\n│   ├───protoc-gen-validate@1.2.1.bcr.1 (was 1.2.1, cause single_version_override)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   ├───protoc-gen-validate@1.2.1.bcr.1 (*) (was 1.0.4, cause single_version_override)\n",
+    "pybind11_bazel@2.12.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───re2@2024-07-02\n│   │   └───pybind11_bazel@2.12.0\n",
+    "rapidjson@1.1.0.bcr.20241007": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   └───rapidjson@1.1.0.bcr.20241007\n",
+    "re2@2024-07-02": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───re2@2024-07-02 (*) (was 2024-05-01, cause grpc@1.71.0, googletest@1.15.2, grpc@1.69.0)\n│   ├───googletest@1.15.2\n│   │   └───re2@2024-07-02 (*)\n│   ├───protoc-gen-validate@1.2.1.bcr.1 (was 1.2.1, cause single_version_override)\n│   │   ├───re2@2024-07-02 (*) (was 2021-09-01, cause grpc@1.71.0, googletest@1.15.2, grpc@1.69.0)\n│   ├───re2@2024-07-02\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   ├───re2@2024-07-02 (*) (was 2024-05-01, cause grpc@1.71.0, googletest@1.15.2, grpc@1.69.0)\n",
+    "rules_android@0.1.1": "<root> (parcel_desk@0.1.0)\n├───protobuf@29.0\n│   ├───rules_jvm_external@6.3\n│   │   └───rules_android@0.1.1\n",
+    "rules_apple@3.16.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───rules_apple@3.16.0\n",
+    "rules_cc@0.2.13": "<root> (parcel_desk@0.1.0)\n├───apple_support@1.24.5\n│   └───rules_cc@0.2.13\n├───grpc@1.71.0\n│   ├───rules_cc@0.2.13 (*) (was 0.0.17, cause apple_support@1.24.5)\n│   ├───boringssl@0.20241024.0\n│   │   ├───rules_cc@0.2.13 (*) (was 0.0.10, cause apple_support@1.24.5)\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───rules_cc@0.2.13 (*) (was 0.0.9, cause apple_support@1.24.5)\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───google_benchmark@1.8.5 (was 1.8.4, cause grpc@1.69.0)\n│   │   │   ├───rules_cc@0.2.13 (*) (was 0.0.9, cause apple_support@1.24.5)\n│   │   ├───prometheus-cpp@1.3.0\n│   │   │   ├───rules_cc@0.2.13 (*) (was 0.0.9, cause apple_support@1.24.5)\n│   │   └───rapidjson@1.1.0.bcr.20241007\n│   │       └───rules_cc@0.2.13 (*) (was 0.0.5, cause apple_support@1.24.5)\n│   ├───protoc-gen-validate@1.2.1.bcr.1 (was 1.2.1, cause single_version_override)\n│   │   ├───rules_cc@0.2.13 (*) (was 0.0.9, cause apple_support@1.24.5)\n│   ├───re2@2024-07-02\n│   │   ├───rules_cc@0.2.13 (*) (was 0.0.9, cause apple_support@1.24.5)\n│   │   └───pybind11_bazel@2.12.0\n│   │       ├───rules_cc@0.2.13 (*) (was 0.0.9, cause apple_support@1.24.5)\n│   ├───rules_apple@3.16.0\n│   │   ├───rules_cc@0.2.13 (*) (was 0.0.2, cause apple_support@1.24.5)\n│   │   └───rules_swift@2.1.1\n│   │       ├───rules_cc@0.2.13 (*) (was 0.0.2, cause apple_support@1.24.5)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   └───cel-spec@0.15.0\n│   │       ├───rules_cc@0.2.13 (*) (was 0.0.9, cause apple_support@1.24.5)\n│   └───zlib@1.3.1.bcr.3\n│       └───rules_cc@0.2.13 (*) (was 0.0.8, cause apple_support@1.24.5)\n├───protobuf@29.0\n│   ├───rules_cc@0.2.13 (*) (was 0.0.16, cause apple_support@1.24.5)\n│   ├───rules_java@7.12.2\n│   │   ├───rules_cc@0.2.13 (*) (was 0.0.10, cause apple_support@1.24.5)\n│   ├───rules_kotlin@1.9.6\n│   │   ├───rules_cc@0.2.13 (*) (was 0.0.8, cause apple_support@1.24.5)\n├───rules_proto@7.0.2\n│   ├───rules_cc@0.2.13 (*) (was 0.0.15, cause apple_support@1.24.5)\n└───rules_python@0.40.0\n    ├───rules_cc@0.2.13 (*) (was 0.0.14, cause apple_support@1.24.5)\n",
+    "rules_foreign_cc@0.10.1": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───google_benchmark@1.8.5 (was 1.8.4, cause grpc@1.69.0)\n│   │   │   ├───libpfm@4.11.0\n│   │   │   │   └───rules_foreign_cc@0.10.1 (*) (was 0.9.0, cause google_benchmark@1.8.5, google_benchmark@1.8.4)\n│   │   │   └───rules_foreign_cc@0.10.1\n",
+    "rules_fuzzing@0.5.2": "<root> (parcel_desk@0.1.0)\n├───protobuf@29.0\n│   ├───rules_fuzzing@0.5.2\n",
+    "rules_go@0.50.1": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───gazelle@0.37.0 (was 0.36.0, cause protoc-gen-validate@1.2.1.bcr.1)\n│   │   │   ├───rules_go@0.50.1 (*) (was 0.46.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │   ├───opencensus-proto@0.4.1\n│   │   │   ├───rules_go@0.50.1 (*) (was 0.45.1, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │   ├───opentelemetry-proto@1.5.0 (was 1.4.0.bcr.1, cause opentelemetry-cpp@1.19.0)\n│   │   │   ├───rules_go@0.50.1 (*)\n│   │   └───rules_go@0.50.1 (was 0.48.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   ├───rules_go@0.50.1 (*) (was 0.46.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───rules_go@0.50.1 (*) (was 0.46.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───protoc-gen-validate@1.2.1.bcr.1 (was 1.2.1, cause single_version_override)\n│   │   ├───rules_go@0.50.1 (*) (was 0.48.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   ├───rules_go@0.50.1 (*) (was 0.48.0, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n│   │   └───cel-spec@0.15.0\n│   │       ├───rules_go@0.50.1 (*) (was 0.45.1, cause opentelemetry-proto@1.4.0.bcr.1, opentelemetry-proto@1.5.0)\n",
+    "rules_java@7.12.2": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───rules_java@7.12.2 (*) (was 5.3.5, cause protobuf@29.0-rc2, grpc@1.69.0, protobuf@29.0)\n│   ├───protoc-gen-validate@1.2.1.bcr.1 (was 1.2.1, cause single_version_override)\n│   │   ├───rules_java@7.12.2 (*) (was 5.5.0, cause protobuf@29.0-rc2, grpc@1.69.0, protobuf@29.0)\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   └───cel-spec@0.15.0\n│   │       ├───rules_java@7.12.2 (*) (was 6.0.0, cause protobuf@29.0-rc2, grpc@1.69.0, protobuf@29.0)\n├───protobuf@29.0\n│   ├───rules_fuzzing@0.5.2\n│   │   ├───rules_java@7.12.2 (*) (was 6.5.2, cause protobuf@29.0-rc2, grpc@1.69.0, protobuf@29.0)\n│   ├───rules_java@7.12.2\n│   ├───rules_jvm_external@6.3\n│   │   ├───rules_java@7.12.2 (*) (was 7.10.0, cause protobuf@29.0-rc2, grpc@1.69.0, protobuf@29.0)\n│   ├───rules_kotlin@1.9.6\n│   │   ├───rules_java@7.12.2 (*) (was 7.2.0, cause protobuf@29.0-rc2, grpc@1.69.0, protobuf@29.0)\n└───rules_python@0.40.0\n    └───stardoc@0.7.1\n        ├───rules_java@7.12.2 (*) (was 7.6.1, cause protobuf@29.0-rc2, grpc@1.69.0, protobuf@29.0)\n",
+    "rules_jvm_external@6.3": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───rules_jvm_external@6.3 (*) (was 6.0, cause protobuf@29.0-rc2, protobuf@29.0)\n├───protobuf@29.0\n│   ├───rules_jvm_external@6.3\n└───rules_python@0.40.0\n    └───stardoc@0.7.1\n        ├───rules_jvm_external@6.3 (*) (was 6.1, cause protobuf@29.0-rc2, protobuf@29.0)\n",
+    "rules_kotlin@1.9.6": "<root> (parcel_desk@0.1.0)\n├───protobuf@29.0\n│   ├───rules_jvm_external@6.3\n│   │   ├───rules_kotlin@1.9.6 (*)\n│   ├───rules_kotlin@1.9.6\n",
+    "rules_license@1.0.0": "<root> (parcel_desk@0.1.0)\n├───apple_support@1.24.5\n│   ├───bazel_skylib@1.7.1 (was 1.3.0, cause rules_python@0.40.0, envoy_api@0.0.0-20250128-4de3c74, opencensus-cpp@0.0.0-20230502-50eb5de, rules_cc@0.2.13, rules_jvm_external@6.3, grpc-java@1.69.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, envoy_api@0.0.0-20241214-918efc9, curl@8.8.0, grpc@1.69.0)\n│   │   └───rules_license@1.0.0 (*) (was 0.0.7, cause boringssl@0.20241024.0, rules_jvm_external@6.3, protobuf@29.0-rc2, boringssl@0.20240913.0, protobuf@29.0)\n│   ├───platforms@0.0.10 (was 0.0.9, cause re2@2024-07-02, rules_go@0.50.1, boringssl@0.20241024.0, rules_cc@0.2.13, rules_jvm_external@6.3, boringssl@0.20240913.0, abseil-cpp@20240722.0, grpc@1.71.0, rules_cc@0.0.13, rules_cc@0.0.10, grpc@1.66.0.bcr.2, rules_cc@0.0.16, rules_cc@0.0.17, rules_cc@0.0.14, rules_cc@0.0.15, prometheus-cpp@1.3.0, grpc@1.66.0.bcr.3, googletest@1.15.2, curl@8.8.0, grpc@1.69.0, rules_shell@0.2.0, re2@2024-05-01)\n│   │   └───rules_license@1.0.0 (*) (was 0.0.7, cause boringssl@0.20241024.0, rules_jvm_external@6.3, protobuf@29.0-rc2, boringssl@0.20240913.0, protobuf@29.0)\n├───grpc@1.71.0\n│   ├───boringssl@0.20241024.0\n│   │   └───rules_license@1.0.0 (*)\n├───protobuf@29.0\n│   ├───rules_java@7.12.2\n│   │   ├───rules_license@1.0.0 (*) (was 0.0.3, cause boringssl@0.20241024.0, rules_jvm_external@6.3, protobuf@29.0-rc2, boringssl@0.20240913.0, protobuf@29.0)\n│   ├───rules_jvm_external@6.3\n│   │   ├───rules_license@1.0.0 (*)\n│   ├───rules_license@1.0.0\n│   ├───rules_pkg@1.0.1\n│   │   ├───rules_license@1.0.0 (*) (was 0.0.7, cause boringssl@0.20241024.0, rules_jvm_external@6.3, protobuf@29.0-rc2, boringssl@0.20240913.0, protobuf@29.0)\n├───rules_proto@7.0.2\n│   └───rules_license@1.0.0 (*) (was 0.0.7, cause boringssl@0.20241024.0, rules_jvm_external@6.3, protobuf@29.0-rc2, boringssl@0.20240913.0, protobuf@29.0)\n└───rules_python@0.40.0\n    └───stardoc@0.7.1\n        └───rules_license@1.0.0 (*) (was 0.0.7, cause boringssl@0.20241024.0, rules_jvm_external@6.3, protobuf@29.0-rc2, boringssl@0.20240913.0, protobuf@29.0)\n",
+    "rules_pkg@1.0.1": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───xds@0.0.0-20240423-555b57e\n│   │   └───cel-spec@0.15.0\n│   │       ├───rules_pkg@1.0.1 (*) (was 0.7.0, cause protobuf@29.0-rc2, protobuf@29.0)\n├───protobuf@29.0\n│   ├───rules_pkg@1.0.1\n",
+    "rules_shell@0.2.0": "<root> (parcel_desk@0.1.0)\n├───protobuf@29.0\n│   └───rules_shell@0.2.0\n",
+    "rules_swift@2.1.1": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───rules_apple@3.16.0\n│   │   └───rules_swift@2.1.1\n",
+    "stardoc@0.7.1": "<root> (parcel_desk@0.1.0)\n└───rules_python@0.40.0\n    └───stardoc@0.7.1\n",
+    "swift_argument_parser@1.3.1.1": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───rules_apple@3.16.0\n│   │   └───rules_swift@2.1.1\n│   │       └───swift_argument_parser@1.3.1.1\n",
+    "xds@0.0.0-20240423-555b57e": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───envoy_api@0.0.0-20250128-4de3c74\n│   │   ├───xds@0.0.0-20240423-555b57e (*)\n│   ├───googleapis@0.0.0-20240819-fe8ba054a\n│   │   └───grpc-java@1.69.0 (was 1.66.0, cause single_version_override)\n│   │       ├───xds@0.0.0-20240423-555b57e (*)\n│   ├───xds@0.0.0-20240423-555b57e\n",
+    "zlib@1.3.1.bcr.3": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───opencensus-cpp@0.0.0-20230502-50eb5de\n│   │   ├───zlib@1.3.1.bcr.3 (*)\n│   │   ├───prometheus-cpp@1.3.0\n│   │   │   ├───zlib@1.3.1.bcr.3 (*) (was 1.3.1, cause bazel_tools@_, opencensus-cpp@0.0.0-20230502-50eb5de, grpc@1.71.0, grpc@1.66.0.bcr.3, grpc@1.69.0)\n│   ├───opentelemetry-cpp@1.19.0\n│   │   ├───zlib@1.3.1.bcr.3 (*) (was 1.3.1.bcr.1, cause bazel_tools@_, opencensus-cpp@0.0.0-20230502-50eb5de, grpc@1.71.0, grpc@1.66.0.bcr.3, grpc@1.69.0)\n│   └───zlib@1.3.1.bcr.3\n├───protobuf@29.0\n│   ├───zlib@1.3.1.bcr.3 (*) (was 1.3.1, cause bazel_tools@_, opencensus-cpp@0.0.0-20230502-50eb5de, grpc@1.71.0, grpc@1.66.0.bcr.3, grpc@1.69.0)\n"
+  },
+  "attributeTypes": {
+    "plugin": "label",
+    "srcs": "label_list",
+    "data": "label_list",
+    "deps": "label_list",
+    "hdrs": "label_list",
+    "grpc_library": "label",
+    "py_deps": "label_list",
+    "main": "label",
+    "link_extra_lib": "label",
+    "malloc": "label"
   }
 }

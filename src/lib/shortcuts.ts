@@ -1,4 +1,4 @@
-export type AppShortcut = "open-workspace" | "run" | "palette";
+export type AppShortcut = "open-workspace" | "run" | "palette" | "toggle-sidebar";
 
 export type ShortcutEvent = Pick<
   KeyboardEvent,
@@ -34,6 +34,7 @@ function isEditable(target: EventTarget | null): boolean {
 const UNSHIFTED = new Map<string, AppShortcut>([
   ["o", "open-workspace"],
   ["k", "palette"],
+  ["b", "toggle-sidebar"],
 ]);
 
 /** Matches global shortcuts without hijacking Unix Ctrl+* text editing. */

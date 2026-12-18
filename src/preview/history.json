@@ -11,6 +11,8 @@
     "profile": {
       "lanes": [
         {
+          "tid": 1,
+          "name": "Main Thread",
           "events": [
             {
               "name": "Launch Blaze",
@@ -105,208 +107,12 @@
               "cat": "build phase marker",
               "ph": "i",
               "ts": 3246430
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1681,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 201681,
-              "args": {
-                "action": 0.010000000000000007
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 401681,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 601681,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 801681,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1001681,
-              "args": {
-                "local action cache": 0.27999999999999975
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1201681,
-              "args": {
-                "action": 0.995,
-                "local action cache": 0.5450000000000003
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1401681,
-              "args": {
-                "action": 1.115,
-                "local action cache": 0.4900000000000001
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1601681,
-              "args": {
-                "action": 2.16,
-                "local action cache": 0.395
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1801681,
-              "args": {
-                "action": 2.865,
-                "local action cache": 0.06499999999999995
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2001681,
-              "args": {
-                "action": 2.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2201681,
-              "args": {
-                "action": 2.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2401681,
-              "args": {
-                "action": 2.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2601681,
-              "args": {
-                "action": 1.325
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2801681,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 3001681,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 3201681,
-              "args": {
-                "action": 0.16000000000000003
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 1917,
-              "args": {
-                "memory": 422.109875289917
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 1001917,
-              "args": {
-                "memory": 555.0016205215454
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 2001917,
-              "args": {
-                "memory": 676.402131149292
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 3001917,
-              "args": {
-                "memory": 44.653720687866176
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 1917,
-              "args": {
-                "cpu": 5.593817629016542
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 1001917,
-              "args": {
-                "cpu": 5.003080121912293
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 2001917,
-              "args": {
-                "cpu": 0.9235776267663788
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 3001917,
-              "args": {
-                "cpu": 0.00010554949945582856
-              }
             }
-          ],
-          "name": "Main Thread",
-          "tid": 39
+          ]
         },
         {
+          "tid": 2,
+          "name": "Bazel worker 2",
           "events": [
             {
               "name": "actuallyCompleteAction",
@@ -350,11 +156,11 @@
               "ts": 1586731,
               "dur": 1158
             }
-          ],
-          "name": "skyframe-evaluator-execution-0",
-          "tid": 1267
+          ]
         },
         {
+          "tid": 3,
+          "name": "Bazel worker 3",
           "events": [
             {
               "name": "_cc_library_impl",
@@ -405,11 +211,11 @@
               "ts": 1147172,
               "dur": 71506
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-8",
-          "tid": 1278
+          ]
         },
         {
+          "tid": 4,
+          "name": "Bazel worker 4",
           "events": [
             {
               "name": "_tokenize",
@@ -439,11 +245,11 @@
               "ts": 778822,
               "dur": 124103
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-4",
-          "tid": 1274
+          ]
         },
         {
+          "tid": 5,
+          "name": "Bazel worker 5",
           "events": [
             {
               "name": "compile",
@@ -487,11 +293,11 @@
               "ts": 942401,
               "dur": 55864
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-6",
-          "tid": 1276
+          ]
         },
         {
+          "tid": 6,
+          "name": "Bazel worker 6",
           "events": [
             {
               "name": "_cc_library_impl",
@@ -556,11 +362,11 @@
               "ts": 1149360,
               "dur": 84591
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-1",
-          "tid": 1271
+          ]
         },
         {
+          "tid": 7,
+          "name": "Bazel worker 7",
           "events": [
             {
               "name": "compile",
@@ -604,11 +410,11 @@
               "ts": 1155595,
               "dur": 70354
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-5",
-          "tid": 1275
+          ]
         },
         {
+          "tid": 8,
+          "name": "Bazel worker 8",
           "events": [
             {
               "name": "_cc_library_impl",
@@ -708,11 +514,11 @@
               "ts": 1315399,
               "dur": 50729
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-3",
-          "tid": 1273
+          ]
         },
         {
+          "tid": 9,
+          "name": "Bazel worker 9",
           "events": [
             {
               "name": "sandbox.createInputs",
@@ -756,11 +562,11 @@
               "ts": 1767730,
               "dur": 1466086
             }
-          ],
-          "name": "skyframe-evaluator-execution-5",
-          "tid": 1320
+          ]
         },
         {
+          "tid": 10,
+          "name": "Bazel worker 10",
           "events": [
             {
               "name": "actuallyCompleteAction",
@@ -818,11 +624,11 @@
               "ts": 1603744,
               "dur": 371388
             }
-          ],
-          "name": "skyframe-evaluator-execution-1",
-          "tid": 1316
+          ]
         },
         {
+          "tid": 11,
+          "name": "Bazel worker 11",
           "events": [
             {
               "name": "subprocess.run",
@@ -852,11 +658,11 @@
               "ts": 1253405,
               "dur": 1413560
             }
-          ],
-          "name": "skyframe-evaluator-execution-7",
-          "tid": 1322
+          ]
         },
         {
+          "tid": 12,
+          "name": "Bazel worker 12",
           "events": [
             {
               "name": "_cc_library_impl",
@@ -865,11 +671,11 @@
               "ts": 1158532,
               "dur": 58826
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-7",
-          "tid": 1277
+          ]
         },
         {
+          "tid": 13,
+          "name": "Bazel worker 13",
           "events": [
             {
               "name": "_check_no_repeated_srcs",
@@ -906,11 +712,11 @@
               "ts": 1297678,
               "dur": 78980
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-9",
-          "tid": 1279
+          ]
         },
         {
+          "tid": 14,
+          "name": "Bazel worker 14",
           "events": [
             {
               "name": "_cc_library_impl",
@@ -975,11 +781,11 @@
               "ts": 1315322,
               "dur": 59900
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-2",
-          "tid": 1272
+          ]
         },
         {
+          "tid": 15,
+          "name": "Critical Path",
           "events": [
             {
               "name": "action 'Symlinking virtual headers for protobuf_lite [for tool]'",
@@ -1051,9 +857,7 @@
               "ts": 3237638,
               "dur": 1760
             }
-          ],
-          "name": "Critical Path",
-          "tid": 0
+          ]
         }
       ],
       "phases": [
@@ -1087,13 +891,11 @@
     "bep": {
       "options": {
         "cmdLine": [
-          "--jobs=8",
           "--per_file_copt=^rates/.*@-DPARCEL_DESK_PROFILE",
           "--experimental_build_event_upload_strategy=local",
           "--bes_timeout=5s"
         ],
         "explicitCmdLine": [
-          "--jobs=8",
           "--per_file_copt=^rates/.*@-DPARCEL_DESK_PROFILE",
           "--experimental_build_event_upload_strategy=local",
           "--bes_timeout=5s"
@@ -1103,76 +905,76 @@
       },
       "runnerCounts": [
         {
-          "count": 8,
-          "name": "total"
+          "name": "total",
+          "count": 8
         },
         {
-          "count": 5,
-          "name": "internal"
+          "name": "internal",
+          "count": 5
         },
         {
-          "count": 3,
-          "name": "darwin-sandbox"
+          "name": "darwin-sandbox",
+          "count": 3
         }
       ],
       "targets": [
         {
-          "configuration": "649e317f85b501c7ffde86f9cb39642273d0d05ac87409562d0b0279da91d5b1",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
           "label": "//api:rates_cc_proto",
           "ok": true
         },
         {
-          "configuration": "649e317f85b501c7ffde86f9cb39642273d0d05ac87409562d0b0279da91d5b1",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
           "label": "//api:rates_py_pb2",
           "ok": true
         },
         {
-          "configuration": "649e317f85b501c7ffde86f9cb39642273d0d05ac87409562d0b0279da91d5b1",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
           "label": "//api:rates_proto",
           "ok": true
         },
         {
-          "configuration": "649e317f85b501c7ffde86f9cb39642273d0d05ac87409562d0b0279da91d5b1",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
           "label": "//api:_rates_cc_grpc_grpc_codegen",
           "ok": true
         },
         {
-          "configuration": "649e317f85b501c7ffde86f9cb39642273d0d05ac87409562d0b0279da91d5b1",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
           "label": "//api:rates_cc_grpc",
           "ok": true
         },
         {
-          "configuration": "649e317f85b501c7ffde86f9cb39642273d0d05ac87409562d0b0279da91d5b1",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
           "label": "//api:python",
           "ok": true
         },
         {
-          "configuration": "649e317f85b501c7ffde86f9cb39642273d0d05ac87409562d0b0279da91d5b1",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
           "label": "//dispatch:dispatch_lib",
           "ok": true
         },
         {
-          "configuration": "649e317f85b501c7ffde86f9cb39642273d0d05ac87409562d0b0279da91d5b1",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
           "label": "//api:rates_py_pb2_grpc",
           "ok": true
         },
         {
-          "configuration": "649e317f85b501c7ffde86f9cb39642273d0d05ac87409562d0b0279da91d5b1",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
           "label": "//dispatch:quote",
           "ok": true
         },
         {
-          "configuration": "649e317f85b501c7ffde86f9cb39642273d0d05ac87409562d0b0279da91d5b1",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
           "label": "//rates:tariff",
           "ok": true
         },
         {
-          "configuration": "649e317f85b501c7ffde86f9cb39642273d0d05ac87409562d0b0279da91d5b1",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
           "label": "//rates:rate_server",
           "ok": true
         },
         {
-          "configuration": "1b040624a37f1b535ddc279116197b195178c885674b637c76d9cfe49271614e",
+          "configuration": "c0ffee6000000000000000000000000000000000000000000000000000000000",
           "label": "//dispatch:quote_contract_test",
           "ok": true
         }
@@ -1222,6 +1024,8 @@
     "profile": {
       "lanes": [
         {
+          "tid": 1,
+          "name": "Main Thread",
           "events": [
             {
               "name": "Launch Blaze",
@@ -1330,177 +1134,12 @@
               "cat": "build phase marker",
               "ph": "i",
               "ts": 2918367
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 5071,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 205071,
-              "args": {
-                "action": 0.010000000000000037
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 405071,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 605071,
-              "args": {
-                "action": 0.22499999999999992
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 805071,
-              "args": {
-                "action": 1.15
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1005071,
-              "args": {
-                "action": 1.27,
-                "local action cache": 0.17999999999999994
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1205071,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1405071,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1605071,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1805071,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2005071,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2205071,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2405071,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2605071,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2805071,
-              "args": {
-                "action": 0.525
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 5746,
-              "args": {
-                "memory": 397.4785825347901
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 1005746,
-              "args": {
-                "memory": 467.2680123596191
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 2005746,
-              "args": {
-                "memory": 395.99011573791506
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 5746,
-              "args": {
-                "cpu": 5.780742022377164
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 1005746,
-              "args": {
-                "cpu": 0.9741414987457728
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 2005746,
-              "args": {
-                "cpu": 0.004511658169317507
-              }
             }
-          ],
-          "name": "Main Thread",
-          "tid": 39
+          ]
         },
         {
+          "tid": 2,
+          "name": "Bazel worker 2",
           "events": [
             {
               "name": "actuallyCompleteAction",
@@ -1558,11 +1197,11 @@
               "ts": 814311,
               "dur": 265627
             }
-          ],
-          "name": "skyframe-evaluator-execution-0",
-          "tid": 929
+          ]
         },
         {
+          "tid": 3,
+          "name": "Bazel worker 3",
           "events": [
             {
               "name": "define_hermetic_runtime_toolchain_impl",
@@ -1585,11 +1224,11 @@
               "ts": 557636,
               "dur": 50761
             }
-          ],
-          "name": "skyframe-evaluator-3",
-          "tid": 934
+          ]
         },
         {
+          "tid": 4,
+          "name": "Bazel worker 4",
           "events": [
             {
               "name": "actuallyCompleteAction",
@@ -1605,11 +1244,11 @@
               "ts": 767270,
               "dur": 2203
             }
-          ],
-          "name": "skyframe-evaluator-execution-3",
-          "tid": 1000
+          ]
         },
         {
+          "tid": 5,
+          "name": "Bazel worker 5",
           "events": [
             {
               "name": "actuallyCompleteAction",
@@ -1625,11 +1264,11 @@
               "ts": 972529,
               "dur": 44211
             }
-          ],
-          "name": "skyframe-evaluator-execution-2",
-          "tid": 999
+          ]
         },
         {
+          "tid": 6,
+          "name": "Bazel worker 6",
           "events": [
             {
               "name": "actuallyCompleteAction",
@@ -1645,11 +1284,11 @@
               "ts": 801018,
               "dur": 7342
             }
-          ],
-          "name": "skyframe-evaluator-execution-4",
-          "tid": 1001
+          ]
         },
         {
+          "tid": 7,
+          "name": "Bazel worker 7",
           "events": [
             {
               "name": "Action.execute",
@@ -1672,11 +1311,11 @@
               "ts": 1003093,
               "dur": 52045
             }
-          ],
-          "name": "skyframe-evaluator-execution-5",
-          "tid": 1002
+          ]
         },
         {
+          "tid": 8,
+          "name": "Bazel worker 8",
           "events": [
             {
               "name": "sandbox.createInputs",
@@ -1720,11 +1359,11 @@
               "ts": 1086893,
               "dur": 1823797
             }
-          ],
-          "name": "skyframe-evaluator-execution-6",
-          "tid": 1003
+          ]
         },
         {
+          "tid": 9,
+          "name": "Critical Path",
           "events": [
             {
               "name": "action 'Creating source manifest for //dispatch:quote_contract_test'",
@@ -1754,9 +1393,7 @@
               "ts": 1086434,
               "dur": 1824147
             }
-          ],
-          "name": "Critical Path",
-          "tid": 0
+          ]
         }
       ],
       "phases": [
@@ -1790,13 +1427,11 @@
     "bep": {
       "options": {
         "cmdLine": [
-          "--jobs=8",
           "--cache_test_results=no",
           "--experimental_build_event_upload_strategy=local",
           "--bes_timeout=5s"
         ],
         "explicitCmdLine": [
-          "--jobs=8",
           "--cache_test_results=no",
           "--experimental_build_event_upload_strategy=local",
           "--bes_timeout=5s"
@@ -1806,21 +1441,21 @@
       },
       "runnerCounts": [
         {
-          "count": 8,
-          "name": "total"
+          "name": "total",
+          "count": 8
         },
         {
-          "count": 4,
-          "name": "internal"
+          "name": "internal",
+          "count": 4
         },
         {
-          "count": 4,
-          "name": "darwin-sandbox"
+          "name": "darwin-sandbox",
+          "count": 4
         }
       ],
       "targets": [
         {
-          "configuration": "92e4ea7faa0167dc60b155ef863887801c396664d3b4f1f6d48984cf9d714716",
+          "configuration": "c0ffee7000000000000000000000000000000000000000000000000000000000",
           "label": "//dispatch:quote_contract_test",
           "ok": true
         }
@@ -1859,7 +1494,10 @@
         }
       }
     },
-    "log": "Computing main repo mapping: \nLoading: \nLoading: 0 packages loaded\nAnalyzing: target //dispatch:quote_contract_test (1 packages loaded, 0 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (1 packages loaded, 0 targets configured)\n\nINFO: Analyzed target //dispatch:quote_contract_test (21 packages loaded, 2403 targets configured).\n[6,887 / 6,888] Testing //dispatch:quote_contract_test; 0s darwin-sandbox\nINFO: Found 1 test target...\nTarget //dispatch:quote_contract_test up-to-date:\n  bazel-bin/dispatch/quote_contract_test\nINFO: Elapsed time: 2.942s, Critical Path: 2.13s\nINFO: 8 processes: 4 internal, 4 darwin-sandbox.\nINFO: Build completed successfully, 8 total actions\nINFO: \n//dispatch:quote_contract_test                                           PASSED in 1.5s\n\nExecuted 1 out of 1 test: 1 test passes.\nThere were tests whose specified size is too big. Use the --test_verbose_timeout_warnings command line option to see which ones these are.\n"
+    "log": "Computing main repo mapping: \nLoading: \nLoading: 0 packages loaded\nAnalyzing: target //dispatch:quote_contract_test (1 packages loaded, 0 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (1 packages loaded, 0 targets configured)\n\nINFO: Analyzed target //dispatch:quote_contract_test (21 packages loaded, 2403 targets configured).\n[6,887 / 6,888] Testing //dispatch:quote_contract_test; 0s darwin-sandbox\nINFO: Found 1 test target...\nTarget //dispatch:quote_contract_test up-to-date:\n  bazel-bin/dispatch/quote_contract_test\nINFO: Elapsed time: 2.942s, Critical Path: 2.13s\nINFO: 8 processes: 4 internal, 4 darwin-sandbox.\nINFO: Build completed successfully, 8 total actions\nINFO: \n//dispatch:quote_contract_test                                           PASSED in 1.5s\n\nExecuted 1 out of 1 test: 1 test passes.\nThere were tests whose specified size is too big. Use the --test_verbose_timeout_warnings command line option to see which ones these are.\n",
+    "testLogs": {
+      "//dispatch:quote_contract_test": "Executing tests from //dispatch:quote_contract_test\n-----------------------------------------------------------------------------\n"
+    }
   },
   {
     "record": {
@@ -1873,6 +1511,8 @@
     "profile": {
       "lanes": [
         {
+          "tid": 1,
+          "name": "Main Thread",
           "events": [
             {
               "name": "Launch Blaze",
@@ -1995,847 +1635,12 @@
               "cat": "build phase marker",
               "ph": "i",
               "ts": 17039287
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 66907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 1866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 2866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 3066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 3266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 3466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 3666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 3866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 4066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 4266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 4466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 4666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 4866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 5066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 5266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 5466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 5666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 5866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 6066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 6266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 6466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 6666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 6866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 7066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 7266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 7466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 7666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 7866907,
-              "args": {
-                "action": 0.14500000000000002
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 8066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 8266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 8466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 8666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 8866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 9066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 9266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 9466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 9666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 9866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 10066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 10266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 10466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 10666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 10866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 11066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 11266907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 11466907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 11666907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 11866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 12066907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 12266907,
-              "args": {
-                "action": 0.46
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 12466907,
-              "args": {
-                "local action cache": 0.10499999999999989
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 12666907,
-              "args": {
-                "local action cache": 0.2650000000000001
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 12866907,
-              "args": {}
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 13066907,
-              "args": {
-                "local action cache": 0.04999999999999996
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 13266907,
-              "args": {
-                "local action cache": 0.4850000000000003
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 13466907,
-              "args": {
-                "action": 1.245,
-                "local action cache": 0.45000000000000007
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 13666907,
-              "args": {
-                "action": 2.505,
-                "local action cache": 0.455
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 13866907,
-              "args": {
-                "action": 3.0,
-                "local action cache": 1.1650000000000005
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 14066907,
-              "args": {
-                "action": 3.0,
-                "local action cache": 1.5249999999999997
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 14266907,
-              "args": {
-                "action": 3.77,
-                "local action cache": 0.765
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 14466907,
-              "args": {
-                "action": 4.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 14666907,
-              "args": {
-                "action": 4.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 14866907,
-              "args": {
-                "action": 4.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 15066907,
-              "args": {
-                "action": 4.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 15266907,
-              "args": {
-                "action": 4.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 15466907,
-              "args": {
-                "action": 4.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 15666907,
-              "args": {
-                "action": 3.935
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 15866907,
-              "args": {
-                "action": 2.08
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 16066907,
-              "args": {
-                "action": 1.96
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 16266907,
-              "args": {
-                "action": 0.99
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 16466907,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 16666907,
-              "args": {
-                "action": 1.0
-              }
-            },
-            {
-              "name": "action count",
-              "ph": "C",
-              "ts": 16866907,
-              "args": {
-                "action": 0.7150000000000001
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 70052,
-              "args": {
-                "memory": 100.81368405914309
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 1070052,
-              "args": {
-                "memory": 107.67028604888915
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 2070052,
-              "args": {
-                "memory": 116.31854192352296
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 3070052,
-              "args": {
-                "memory": 121.088201171875
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 4070052,
-              "args": {
-                "memory": 105.266137802124
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 5070052,
-              "args": {
-                "memory": 115.432886138916
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 6070052,
-              "args": {
-                "memory": 122.904854637146
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 7070052,
-              "args": {
-                "memory": 142.22668128967285
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 8070052,
-              "args": {
-                "memory": 187.55189147949216
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 9070052,
-              "args": {
-                "memory": 256.7789867706299
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 10070052,
-              "args": {
-                "memory": 265.2959962463379
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 11070052,
-              "args": {
-                "memory": 320.1959076919556
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 12070052,
-              "args": {
-                "memory": 327.84048454284664
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 13070052,
-              "args": {
-                "memory": 402.56772534179686
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 14070052,
-              "args": {
-                "memory": 476.18533139801025
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 15070052,
-              "args": {
-                "memory": 480.34853081512455
-              }
-            },
-            {
-              "name": "Memory usage (Bazel)",
-              "ph": "C",
-              "ts": 16070052,
-              "args": {
-                "memory": 481.1484867706299
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 70052,
-              "args": {
-                "cpu": 1.5858781967904665
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 1070052,
-              "args": {
-                "cpu": 0.4832382119926053
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 2070052,
-              "args": {
-                "cpu": 0.33126404303859625
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 3070052,
-              "args": {
-                "cpu": 0.3783987371204018
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 4070052,
-              "args": {
-                "cpu": 0.2322692614274846
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 5070052,
-              "args": {
-                "cpu": 0.2649382095307701
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 6070052,
-              "args": {
-                "cpu": 0.22334697124516031
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 7070052,
-              "args": {
-                "cpu": 3.4152271567434447
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 8070052,
-              "args": {
-                "cpu": 5.824904634878022
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 9070052,
-              "args": {
-                "cpu": 5.279057246619148
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 10070052,
-              "args": {
-                "cpu": 4.559773650852213
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 11070052,
-              "args": {
-                "cpu": 3.641426973365382
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 12070052,
-              "args": {
-                "cpu": 5.749662112086693
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 13070052,
-              "args": {
-                "cpu": 4.071793040449729
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 14070052,
-              "args": {
-                "cpu": 1.2231106123628102
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 15070052,
-              "args": {
-                "cpu": 0.1439911041408094
-              }
-            },
-            {
-              "name": "CPU usage (Bazel)",
-              "ph": "C",
-              "ts": 16070052,
-              "args": {
-                "cpu": 0.3153964424509452
-              }
             }
-          ],
-          "name": "Main Thread",
-          "tid": 39
+          ]
         },
         {
+          "tid": 2,
+          "name": "Bazel worker 2",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/apple_support/1.24.5/MODULE.bazel",
@@ -2935,11 +1740,11 @@
               "ts": 6164163,
               "dur": 998527
             }
-          ],
-          "name": "skyframe-evaluator-1",
-          "tid": 69
+          ]
         },
         {
+          "tid": 3,
+          "name": "Bazel worker 3",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_proto/7.0.2/MODULE.bazel",
@@ -3053,11 +1858,11 @@
               "ts": 6164101,
               "dur": 997410
             }
-          ],
-          "name": "skyframe-evaluator-0",
-          "tid": 68
+          ]
         },
         {
+          "tid": 4,
+          "name": "Bazel worker 4",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/opencensus-cpp/0.0.0-20230502-50eb5de/MODULE.bazel",
@@ -3143,11 +1948,11 @@
               "ts": 6164138,
               "dur": 998488
             }
-          ],
-          "name": "skyframe-evaluator-6",
-          "tid": 74
+          ]
         },
         {
+          "tid": 5,
+          "name": "Bazel worker 5",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/re2/2024-07-02/MODULE.bazel",
@@ -3233,11 +2038,11 @@
               "ts": 6164205,
               "dur": 996467
             }
-          ],
-          "name": "skyframe-evaluator-5",
-          "tid": 73
+          ]
         },
         {
+          "tid": 6,
+          "name": "Bazel worker 6",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/envoy_api/0.0.0-20250128-4de3c74/MODULE.bazel",
@@ -3323,11 +2128,11 @@
               "ts": 6164058,
               "dur": 996464
             }
-          ],
-          "name": "skyframe-evaluator-4",
-          "tid": 72
+          ]
         },
         {
+          "tid": 7,
+          "name": "Bazel worker 7",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/platforms/0.0.10/MODULE.bazel",
@@ -3413,11 +2218,11 @@
               "ts": 6164065,
               "dur": 997414
             }
-          ],
-          "name": "skyframe-evaluator-3",
-          "tid": 71
+          ]
         },
         {
+          "tid": 8,
+          "name": "Bazel worker 8",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/protoc-gen-validate/1.2.1.bcr.1/MODULE.bazel",
@@ -3503,11 +2308,11 @@
               "ts": 6164053,
               "dur": 996303
             }
-          ],
-          "name": "skyframe-evaluator-2",
-          "tid": 70
+          ]
         },
         {
+          "tid": 9,
+          "name": "Bazel worker 9",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/grpc/1.71.0/MODULE.bazel",
@@ -3621,11 +2426,11 @@
               "ts": 6164224,
               "dur": 998414
             }
-          ],
-          "name": "skyframe-evaluator-7",
-          "tid": 75
+          ]
         },
         {
+          "tid": 10,
+          "name": "Bazel worker 10",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/googleapis/0.0.0-20240819-fe8ba054a/MODULE.bazel",
@@ -3725,11 +2530,11 @@
               "ts": 6164196,
               "dur": 997826
             }
-          ],
-          "name": "skyframe-evaluator-13",
-          "tid": 81
+          ]
         },
         {
+          "tid": 11,
+          "name": "Bazel worker 11",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/c-ares/1.19.1/MODULE.bazel",
@@ -3815,11 +2620,11 @@
               "ts": 6164130,
               "dur": 998469
             }
-          ],
-          "name": "skyframe-evaluator-10",
-          "tid": 78
+          ]
         },
         {
+          "tid": 12,
+          "name": "Bazel worker 12",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/protobuf/29.0/MODULE.bazel",
@@ -3919,11 +2724,11 @@
               "ts": 6164172,
               "dur": 998650
             }
-          ],
-          "name": "skyframe-evaluator-11",
-          "tid": 79
+          ]
         },
         {
+          "tid": 13,
+          "name": "Bazel worker 13",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_python/0.40.0/MODULE.bazel",
@@ -4065,11 +2870,11 @@
               "ts": 6164121,
               "dur": 997807
             }
-          ],
-          "name": "skyframe-evaluator-12",
-          "tid": 80
+          ]
         },
         {
+          "tid": 14,
+          "name": "Bazel worker 14",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/googletest/1.15.2/MODULE.bazel",
@@ -4155,11 +2960,11 @@
               "ts": 6164154,
               "dur": 998327
             }
-          ],
-          "name": "skyframe-evaluator-8",
-          "tid": 76
+          ]
         },
         {
+          "tid": 15,
+          "name": "Bazel worker 15",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/opentelemetry-cpp/1.19.0/MODULE.bazel",
@@ -4245,11 +3050,11 @@
               "ts": 6164188,
               "dur": 998197
             }
-          ],
-          "name": "skyframe-evaluator-9",
-          "tid": 77
+          ]
         },
         {
+          "tid": 16,
+          "name": "Bazel worker 16",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_apple/3.16.0/MODULE.bazel",
@@ -4335,11 +3140,11 @@
               "ts": 6164095,
               "dur": 998004
             }
-          ],
-          "name": "skyframe-evaluator-14",
-          "tid": 89
+          ]
         },
         {
+          "tid": 17,
+          "name": "Bazel worker 17",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_cc/0.0.17/MODULE.bazel",
@@ -4425,11 +3230,11 @@
               "ts": 6163916,
               "dur": 996390
             }
-          ],
-          "name": "skyframe-evaluator-15",
-          "tid": 90
+          ]
         },
         {
+          "tid": 18,
+          "name": "Bazel worker 18",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/xds/0.0.0-20240423-555b57e/MODULE.bazel",
@@ -4515,11 +3320,11 @@
               "ts": 6163966,
               "dur": 996634
             }
-          ],
-          "name": "skyframe-evaluator-16",
-          "tid": 91
+          ]
         },
         {
+          "tid": 19,
+          "name": "Bazel worker 19",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/zlib/1.3.1.bcr.3/MODULE.bazel",
@@ -4605,11 +3410,11 @@
               "ts": 6164031,
               "dur": 996593
             }
-          ],
-          "name": "skyframe-evaluator-17",
-          "tid": 92
+          ]
         },
         {
+          "tid": 20,
+          "name": "Bazel worker 20",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/abseil-cpp/20230802.0.bcr.1/MODULE.bazel",
@@ -4695,11 +3500,11 @@
               "ts": 6163940,
               "dur": 996445
             }
-          ],
-          "name": "skyframe-evaluator-20",
-          "tid": 95
+          ]
         },
         {
+          "tid": 21,
+          "name": "Bazel worker 21",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/bazel_skylib/1.7.0/MODULE.bazel",
@@ -4785,11 +3590,11 @@
               "ts": 6164016,
               "dur": 996404
             }
-          ],
-          "name": "skyframe-evaluator-21",
-          "tid": 96
+          ]
         },
         {
+          "tid": 22,
+          "name": "Bazel worker 22",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/jsoncpp/1.9.5/MODULE.bazel",
@@ -4875,11 +3680,11 @@
               "ts": 6163904,
               "dur": 996559
             }
-          ],
-          "name": "skyframe-evaluator-22",
-          "tid": 97
+          ]
         },
         {
+          "tid": 23,
+          "name": "Bazel worker 23",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/cython/3.0.11-1/MODULE.bazel",
@@ -4965,11 +3770,11 @@
               "ts": 6163984,
               "dur": 996628
             }
-          ],
-          "name": "skyframe-evaluator-19",
-          "tid": 94
+          ]
         },
         {
+          "tid": 24,
+          "name": "Bazel worker 24",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_cc/0.0.16/MODULE.bazel",
@@ -5055,11 +3860,11 @@
               "ts": 6163951,
               "dur": 996726
             }
-          ],
-          "name": "skyframe-evaluator-23",
-          "tid": 98
+          ]
         },
         {
+          "tid": 25,
+          "name": "Bazel worker 25",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_python/0.37.1/MODULE.bazel",
@@ -5145,11 +3950,11 @@
               "ts": 6164024,
               "dur": 996559
             }
-          ],
-          "name": "skyframe-evaluator-18",
-          "tid": 93
+          ]
         },
         {
+          "tid": 26,
+          "name": "Bazel worker 26",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_fuzzing/0.5.2/MODULE.bazel",
@@ -5235,11 +4040,11 @@
               "ts": 6163924,
               "dur": 996867
             }
-          ],
-          "name": "skyframe-evaluator-24",
-          "tid": 99
+          ]
         },
         {
+          "tid": 27,
+          "name": "Bazel worker 27",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_kotlin/1.9.6/MODULE.bazel",
@@ -5325,11 +4130,11 @@
               "ts": 6163980,
               "dur": 997362
             }
-          ],
-          "name": "skyframe-evaluator-27",
-          "tid": 102
+          ]
         },
         {
+          "tid": 28,
+          "name": "Bazel worker 28",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_java/7.12.2/MODULE.bazel",
@@ -5394,11 +4199,11 @@
               "ts": 6162141,
               "dur": 998706
             }
-          ],
-          "name": "skyframe-evaluator-25",
-          "tid": 100
+          ]
         },
         {
+          "tid": 29,
+          "name": "Bazel worker 29",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_jvm_external/6.3/MODULE.bazel",
@@ -5456,11 +4261,11 @@
               "ts": 6161804,
               "dur": 1000988
             }
-          ],
-          "name": "skyframe-evaluator-26",
-          "tid": 101
+          ]
         },
         {
+          "tid": 30,
+          "name": "Bazel worker 30",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_license/1.0.0/MODULE.bazel",
@@ -5490,11 +4295,11 @@
               "ts": 1696093,
               "dur": 556181
             }
-          ],
-          "name": "skyframe-evaluator-28",
-          "tid": 103
+          ]
         },
         {
+          "tid": 31,
+          "name": "Bazel worker 31",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_python/0.28.0/MODULE.bazel",
@@ -5524,11 +4329,11 @@
               "ts": 1696070,
               "dur": 545000
             }
-          ],
-          "name": "skyframe-evaluator-30",
-          "tid": 105
+          ]
         },
         {
+          "tid": 32,
+          "name": "Bazel worker 32",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_pkg/1.0.1/MODULE.bazel",
@@ -5558,11 +4363,11 @@
               "ts": 1696041,
               "dur": 469002
             }
-          ],
-          "name": "skyframe-evaluator-29",
-          "tid": 104
+          ]
         },
         {
+          "tid": 33,
+          "name": "Bazel worker 33",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/platforms/0.0.8/MODULE.bazel",
@@ -5592,11 +4397,11 @@
               "ts": 1696034,
               "dur": 460106
             }
-          ],
-          "name": "skyframe-evaluator-31",
-          "tid": 106
+          ]
         },
         {
+          "tid": 34,
+          "name": "Bazel worker 34",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/zlib/1.3.1/MODULE.bazel",
@@ -5654,11 +4459,11 @@
               "ts": 6162176,
               "dur": 1000518
             }
-          ],
-          "name": "skyframe-evaluator-32",
-          "tid": 107
+          ]
         },
         {
+          "tid": 35,
+          "name": "Bazel worker 35",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/bazel_features/1.17.0/MODULE.bazel",
@@ -5688,11 +4493,11 @@
               "ts": 1695977,
               "dur": 432895
             }
-          ],
-          "name": "skyframe-evaluator-33",
-          "tid": 108
+          ]
         },
         {
+          "tid": 36,
+          "name": "Bazel worker 36",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_shell/0.2.0/MODULE.bazel",
@@ -5722,11 +4527,11 @@
               "ts": 1695946,
               "dur": 460041
             }
-          ],
-          "name": "skyframe-evaluator-34",
-          "tid": 109
+          ]
         },
         {
+          "tid": 37,
+          "name": "Bazel worker 37",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/protobuf/27.1/MODULE.bazel",
@@ -5756,11 +4561,11 @@
               "ts": 1695946,
               "dur": 436217
             }
-          ],
-          "name": "skyframe-evaluator-35",
-          "tid": 110
+          ]
         },
         {
+          "tid": 38,
+          "name": "Bazel worker 38",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/bazel_skylib/1.3.0/MODULE.bazel",
@@ -5790,11 +4595,11 @@
               "ts": 1695919,
               "dur": 322816
             }
-          ],
-          "name": "skyframe-evaluator-36",
-          "tid": 111
+          ]
         },
         {
+          "tid": 39,
+          "name": "Bazel worker 39",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_cc/0.0.15/MODULE.bazel",
@@ -5824,11 +4629,11 @@
               "ts": 1695914,
               "dur": 424736
             }
-          ],
-          "name": "skyframe-evaluator-37",
-          "tid": 112
+          ]
         },
         {
+          "tid": 40,
+          "name": "Bazel worker 40",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/bazel_features/1.9.1/MODULE.bazel",
@@ -5858,11 +4663,11 @@
               "ts": 1695903,
               "dur": 318087
             }
-          ],
-          "name": "skyframe-evaluator-39",
-          "tid": 114
+          ]
         },
         {
+          "tid": 41,
+          "name": "Bazel worker 41",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_cc/0.0.14/MODULE.bazel",
@@ -5892,11 +4697,11 @@
               "ts": 1695905,
               "dur": 432511
             }
-          ],
-          "name": "skyframe-evaluator-40",
-          "tid": 115
+          ]
         },
         {
+          "tid": 42,
+          "name": "Bazel worker 42",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_license/0.0.7/MODULE.bazel",
@@ -5926,11 +4731,11 @@
               "ts": 1695856,
               "dur": 429126
             }
-          ],
-          "name": "skyframe-evaluator-38",
-          "tid": 113
+          ]
         },
         {
+          "tid": 43,
+          "name": "Bazel worker 43",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/platforms/0.0.4/MODULE.bazel",
@@ -5960,11 +4765,11 @@
               "ts": 1695624,
               "dur": 291131
             }
-          ],
-          "name": "skyframe-evaluator-41",
-          "tid": 116
+          ]
         },
         {
+          "tid": 44,
+          "name": "Bazel worker 44",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/stardoc/0.7.1/MODULE.bazel",
@@ -5994,11 +4799,11 @@
               "ts": 1695849,
               "dur": 305980
             }
-          ],
-          "name": "skyframe-evaluator-43",
-          "tid": 118
+          ]
         },
         {
+          "tid": 45,
+          "name": "Bazel worker 45",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/bazel_features/1.27.0/MODULE.bazel",
@@ -6028,11 +4833,11 @@
               "ts": 1695623,
               "dur": 275426
             }
-          ],
-          "name": "skyframe-evaluator-44",
-          "tid": 119
+          ]
         },
         {
+          "tid": 46,
+          "name": "Bazel worker 46",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/protobuf/29.0-rc2/MODULE.bazel",
@@ -6062,11 +4867,11 @@
               "ts": 1695331,
               "dur": 283975
             }
-          ],
-          "name": "skyframe-evaluator-42",
-          "tid": 117
+          ]
         },
         {
+          "tid": 47,
+          "name": "Bazel worker 47",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/platforms/0.0.9/MODULE.bazel",
@@ -6096,11 +4901,11 @@
               "ts": 1695307,
               "dur": 181045
             }
-          ],
-          "name": "skyframe-evaluator-45",
-          "tid": 120
+          ]
         },
         {
+          "tid": 48,
+          "name": "Bazel worker 48",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_cc/0.2.13/MODULE.bazel",
@@ -6130,11 +4935,11 @@
               "ts": 1695022,
               "dur": 145456
             }
-          ],
-          "name": "skyframe-evaluator-46",
-          "tid": 121
+          ]
         },
         {
+          "tid": 49,
+          "name": "Bazel worker 49",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_cc/0.0.9/MODULE.bazel",
@@ -6164,11 +4969,11 @@
               "ts": 1694952,
               "dur": 301294
             }
-          ],
-          "name": "skyframe-evaluator-47",
-          "tid": 122
+          ]
         },
         {
+          "tid": 50,
+          "name": "Bazel worker 50",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_license/0.0.3/MODULE.bazel",
@@ -6198,11 +5003,11 @@
               "ts": 1694804,
               "dur": 145906
             }
-          ],
-          "name": "skyframe-evaluator-49",
-          "tid": 124
+          ]
         },
         {
+          "tid": 51,
+          "name": "Bazel worker 51",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_java/7.6.5/MODULE.bazel",
@@ -6232,11 +5037,11 @@
               "ts": 1694857,
               "dur": 138027
             }
-          ],
-          "name": "skyframe-evaluator-48",
-          "tid": 123
+          ]
         },
         {
+          "tid": 52,
+          "name": "Bazel worker 52",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_proto/4.0.0/MODULE.bazel",
@@ -6266,11 +5071,11 @@
               "ts": 1694779,
               "dur": 294129
             }
-          ],
-          "name": "skyframe-evaluator-50",
-          "tid": 125
+          ]
         },
         {
+          "tid": 53,
+          "name": "Bazel worker 53",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_python/0.22.1/MODULE.bazel",
@@ -6300,11 +5105,11 @@
               "ts": 1694774,
               "dur": 141843
             }
-          ],
-          "name": "skyframe-evaluator-51",
-          "tid": 126
+          ]
         },
         {
+          "tid": 54,
+          "name": "Bazel worker 54",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/buildozer/7.1.2/MODULE.bazel",
@@ -6334,11 +5139,11 @@
               "ts": 1694774,
               "dur": 188525
             }
-          ],
-          "name": "skyframe-evaluator-52",
-          "tid": 127
+          ]
         },
         {
+          "tid": 55,
+          "name": "Bazel worker 55",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/protobuf/3.19.6/MODULE.bazel",
@@ -6368,11 +5173,11 @@
               "ts": 1694774,
               "dur": 174569
             }
-          ],
-          "name": "skyframe-evaluator-53",
-          "tid": 128
+          ]
         },
         {
+          "tid": 56,
+          "name": "Bazel worker 56",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/apple_support/1.5.0/MODULE.bazel",
@@ -6402,11 +5207,11 @@
               "ts": 1695010,
               "dur": 150450
             }
-          ],
-          "name": "skyframe-evaluator-54",
-          "tid": 129
+          ]
         },
         {
+          "tid": 57,
+          "name": "Bazel worker 57",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/googletest/1.14.0/MODULE.bazel",
@@ -6520,11 +5325,11 @@
               "ts": 6164088,
               "dur": 997724
             }
-          ],
-          "name": "skyframe-evaluator-55",
-          "tid": 137
+          ]
         },
         {
+          "tid": 58,
+          "name": "Bazel worker 58",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_java/6.5.2/MODULE.bazel",
@@ -6582,11 +5387,11 @@
               "ts": 6163865,
               "dur": 996918
             }
-          ],
-          "name": "skyframe-evaluator-56",
-          "tid": 138
+          ]
         },
         {
+          "tid": 59,
+          "name": "Bazel worker 59",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_proto/6.0.2/MODULE.bazel",
@@ -6644,11 +5449,11 @@
               "ts": 6163837,
               "dur": 996506
             }
-          ],
-          "name": "skyframe-evaluator-58",
-          "tid": 140
+          ]
         },
         {
+          "tid": 60,
+          "name": "Bazel worker 60",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/bazel_features/1.11.0/MODULE.bazel",
@@ -6706,11 +5511,11 @@
               "ts": 6163774,
               "dur": 996722
             }
-          ],
-          "name": "skyframe-evaluator-57",
-          "tid": 139
+          ]
         },
         {
+          "tid": 61,
+          "name": "Bazel worker 61",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/bazel_features/1.15.0/MODULE.bazel",
@@ -6768,11 +5573,11 @@
               "ts": 6163822,
               "dur": 996786
             }
-          ],
-          "name": "skyframe-evaluator-61",
-          "tid": 143
+          ]
         },
         {
+          "tid": 62,
+          "name": "Bazel worker 62",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/abseil-cpp/20230802.1/MODULE.bazel",
@@ -6830,11 +5635,11 @@
               "ts": 6163799,
               "dur": 996763
             }
-          ],
-          "name": "skyframe-evaluator-59",
-          "tid": 141
+          ]
         },
         {
+          "tid": 63,
+          "name": "Bazel worker 63",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_android/0.1.1/MODULE.bazel",
@@ -6899,11 +5704,11 @@
               "ts": 7366229,
               "dur": 70306
             }
-          ],
-          "name": "skyframe-evaluator-60",
-          "tid": 142
+          ]
         },
         {
+          "tid": 64,
+          "name": "Bazel worker 64",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/platforms/0.0.6/MODULE.bazel",
@@ -6961,11 +5766,11 @@
               "ts": 6163756,
               "dur": 996769
             }
-          ],
-          "name": "skyframe-evaluator-63",
-          "tid": 145
+          ]
         },
         {
+          "tid": 65,
+          "name": "Bazel worker 65",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_java/7.10.0/MODULE.bazel",
@@ -7023,11 +5828,11 @@
               "ts": 6163645,
               "dur": 998123
             }
-          ],
-          "name": "skyframe-evaluator-62",
-          "tid": 144
+          ]
         },
         {
+          "tid": 66,
+          "name": "Bazel worker 66",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_java/7.2.0/MODULE.bazel",
@@ -7085,11 +5890,11 @@
               "ts": 6163725,
               "dur": 997187
             }
-          ],
-          "name": "skyframe-evaluator-64",
-          "tid": 146
+          ]
         },
         {
+          "tid": 67,
+          "name": "Bazel worker 67",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/bazel_features/1.1.1/MODULE.bazel",
@@ -7147,11 +5952,11 @@
               "ts": 6163711,
               "dur": 996748
             }
-          ],
-          "name": "skyframe-evaluator-66",
-          "tid": 148
+          ]
         },
         {
+          "tid": 68,
+          "name": "Bazel worker 68",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_python/0.23.1/MODULE.bazel",
@@ -7209,11 +6014,11 @@
               "ts": 6163462,
               "dur": 998401
             }
-          ],
-          "name": "skyframe-evaluator-65",
-          "tid": 147
+          ]
         },
         {
+          "tid": 69,
+          "name": "Bazel worker 69",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/bazel_features/1.18.0/MODULE.bazel",
@@ -7271,11 +6076,11 @@
               "ts": 6163533,
               "dur": 998457
             }
-          ],
-          "name": "skyframe-evaluator-67",
-          "tid": 149
+          ]
         },
         {
+          "tid": 70,
+          "name": "Bazel worker 70",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_jvm_external/5.1/MODULE.bazel",
@@ -7333,11 +6138,11 @@
               "ts": 6163603,
               "dur": 996828
             }
-          ],
-          "name": "skyframe-evaluator-69",
-          "tid": 151
+          ]
         },
         {
+          "tid": 71,
+          "name": "Bazel worker 71",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_java/5.3.5/MODULE.bazel",
@@ -7395,11 +6200,11 @@
               "ts": 6163604,
               "dur": 998072
             }
-          ],
-          "name": "skyframe-evaluator-68",
-          "tid": 150
+          ]
         },
         {
+          "tid": 72,
+          "name": "Bazel worker 72",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_pkg/0.7.0/MODULE.bazel",
@@ -7457,11 +6262,11 @@
               "ts": 6163430,
               "dur": 998639
             }
-          ],
-          "name": "skyframe-evaluator-70",
-          "tid": 152
+          ]
         },
         {
+          "tid": 73,
+          "name": "Bazel worker 73",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/zlib/1.2.11/MODULE.bazel",
@@ -7519,11 +6324,11 @@
               "ts": 6163644,
               "dur": 997807
             }
-          ],
-          "name": "skyframe-evaluator-72",
-          "tid": 154
+          ]
         },
         {
+          "tid": 74,
+          "name": "Bazel worker 74",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_cc/0.0.13/MODULE.bazel",
@@ -7581,11 +6386,11 @@
               "ts": 6163054,
               "dur": 999402
             }
-          ],
-          "name": "skyframe-evaluator-74",
-          "tid": 156
+          ]
         },
         {
+          "tid": 75,
+          "name": "Bazel worker 75",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_python/0.10.2/MODULE.bazel",
@@ -7643,11 +6448,11 @@
               "ts": 6163334,
               "dur": 998837
             }
-          ],
-          "name": "skyframe-evaluator-71",
-          "tid": 153
+          ]
         },
         {
+          "tid": 76,
+          "name": "Bazel worker 76",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_java/7.6.1/MODULE.bazel",
@@ -7705,11 +6510,11 @@
               "ts": 6162875,
               "dur": 999984
             }
-          ],
-          "name": "skyframe-evaluator-73",
-          "tid": 155
+          ]
         },
         {
+          "tid": 77,
+          "name": "Bazel worker 77",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_jvm_external/6.1/MODULE.bazel",
@@ -7767,11 +6572,11 @@
               "ts": 6163414,
               "dur": 998897
             }
-          ],
-          "name": "skyframe-evaluator-75",
-          "tid": 157
+          ]
         },
         {
+          "tid": 78,
+          "name": "Bazel worker 78",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/zlib/1.2.12/MODULE.bazel",
@@ -7829,11 +6634,11 @@
               "ts": 6162752,
               "dur": 999764
             }
-          ],
-          "name": "skyframe-evaluator-78",
-          "tid": 160
+          ]
         },
         {
+          "tid": 79,
+          "name": "Bazel worker 79",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_cc/0.0.1/MODULE.bazel",
@@ -7891,11 +6696,11 @@
               "ts": 6161804,
               "dur": 1000793
             }
-          ],
-          "name": "skyframe-evaluator-77",
-          "tid": 159
+          ]
         },
         {
+          "tid": 80,
+          "name": "Bazel worker 80",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/bazel_features/1.28.0/MODULE.bazel",
@@ -7953,11 +6758,11 @@
               "ts": 6162740,
               "dur": 999635
             }
-          ],
-          "name": "skyframe-evaluator-76",
-          "tid": 158
+          ]
         },
         {
+          "tid": 81,
+          "name": "Bazel worker 81",
           "events": [
             {
               "name": "download file: https://bcr.bazel.build/modules/rules_python/0.4.0/MODULE.bazel",
@@ -8015,11 +6820,11 @@
               "ts": 6163603,
               "dur": 997308
             }
-          ],
-          "name": "skyframe-evaluator-79",
-          "tid": 161
+          ]
         },
         {
+          "tid": 82,
+          "name": "Bazel worker 82",
           "events": [
             {
               "name": "actuallyCompleteAction",
@@ -8063,11 +6868,11 @@
               "ts": 12289433,
               "dur": 3922
             }
-          ],
-          "name": "skyframe-evaluator-execution-0",
-          "tid": 340
+          ]
         },
         {
+          "tid": 83,
+          "name": "Bazel worker 83",
           "events": [
             {
               "name": "<toplevel>",
@@ -8083,11 +6888,11 @@
               "ts": 8916686,
               "dur": 132333
             }
-          ],
-          "name": "skyframe-evaluator-1",
-          "tid": 342
+          ]
         },
         {
+          "tid": 84,
+          "name": "Bazel worker 84",
           "events": [
             {
               "name": "Go through actions",
@@ -8103,11 +6908,11 @@
               "ts": 12135029,
               "dur": 89674
             }
-          ],
-          "name": "skyframe-evaluator-5",
-          "tid": 352
+          ]
         },
         {
+          "tid": 85,
+          "name": "Bazel worker 85",
           "events": [
             {
               "name": "@@local_jdk",
@@ -8130,11 +6935,11 @@
               "ts": 9168734,
               "dur": 55441
             }
-          ],
-          "name": "skyframe-evaluator-2",
-          "tid": 343
+          ]
         },
         {
+          "tid": 86,
+          "name": "Bazel worker 86",
           "events": [
             {
               "name": "<toplevel>",
@@ -8150,11 +6955,11 @@
               "ts": 8523553,
               "dur": 66515
             }
-          ],
-          "name": "skyframe-evaluator-0",
-          "tid": 339
+          ]
         },
         {
+          "tid": 87,
+          "name": "Bazel worker 87",
           "events": [
             {
               "name": "glob",
@@ -8184,11 +6989,11 @@
               "ts": 8832753,
               "dur": 110560
             }
-          ],
-          "name": "skyframe-evaluator-7",
-          "tid": 354
+          ]
         },
         {
+          "tid": 88,
+          "name": "Bazel worker 88",
           "events": [
             {
               "name": "<toplevel>",
@@ -8211,11 +7016,11 @@
               "ts": 9168692,
               "dur": 51686
             }
-          ],
-          "name": "skyframe-evaluator-8",
-          "tid": 355
+          ]
         },
         {
+          "tid": 89,
+          "name": "Bazel worker 89",
           "events": [
             {
               "name": "cc_library",
@@ -8245,11 +7050,11 @@
               "ts": 9107214,
               "dur": 430574
             }
-          ],
-          "name": "skyframe-evaluator-6",
-          "tid": 353
+          ]
         },
         {
+          "tid": 90,
+          "name": "Bazel worker 90",
           "events": [
             {
               "name": "<toplevel>",
@@ -8265,11 +7070,11 @@
               "ts": 8326444,
               "dur": 100824
             }
-          ],
-          "name": "skyframe-evaluator-4",
-          "tid": 351
+          ]
         },
         {
+          "tid": 91,
+          "name": "Bazel worker 91",
           "events": [
             {
               "name": "OutputGroupInfo",
@@ -8341,11 +7146,11 @@
               "ts": 10913973,
               "dur": 92227
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-0",
-          "tid": 341
+          ]
         },
         {
+          "tid": 92,
+          "name": "Bazel worker 92",
           "events": [
             {
               "name": "run",
@@ -8480,11 +7285,11 @@
               "ts": 10984508,
               "dur": 56883
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-9",
-          "tid": 450
+          ]
         },
         {
+          "tid": 93,
+          "name": "Bazel worker 93",
           "events": [
             {
               "name": "_cc_library_impl",
@@ -8542,11 +7347,11 @@
               "ts": 10474218,
               "dur": 79328
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-5",
-          "tid": 446
+          ]
         },
         {
+          "tid": 94,
+          "name": "Bazel worker 94",
           "events": [
             {
               "name": "_check_file_extensions",
@@ -8653,11 +7458,11 @@
               "ts": 10578568,
               "dur": 90827
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-3",
-          "tid": 360
+          ]
         },
         {
+          "tid": 95,
+          "name": "Bazel worker 95",
           "events": [
             {
               "name": "_cc_library_impl",
@@ -8771,11 +7576,11 @@
               "ts": 11485173,
               "dur": 314247
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-7",
-          "tid": 448
+          ]
         },
         {
+          "tid": 96,
+          "name": "Bazel worker 96",
           "events": [
             {
               "name": "_compute_public_headers",
@@ -8924,11 +7729,11 @@
               "ts": 11875549,
               "dur": 78509
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-8",
-          "tid": 449
+          ]
         },
         {
+          "tid": 97,
+          "name": "Bazel worker 97",
           "events": [
             {
               "name": "_cc_library_impl",
@@ -9077,11 +7882,11 @@
               "ts": 11450729,
               "dur": 348626
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-6",
-          "tid": 447
+          ]
         },
         {
+          "tid": 98,
+          "name": "Bazel worker 98",
           "events": [
             {
               "name": "_cc_library_impl",
@@ -9153,11 +7958,11 @@
               "ts": 11572805,
               "dur": 215436
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-2",
-          "tid": 359
+          ]
         },
         {
+          "tid": 99,
+          "name": "Bazel worker 99",
           "events": [
             {
               "name": "_compute_public_headers",
@@ -9271,11 +8076,11 @@
               "ts": 11484381,
               "dur": 245749
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-1",
-          "tid": 357
+          ]
         },
         {
+          "tid": 100,
+          "name": "Bazel worker 100",
           "events": [
             {
               "name": "create_linking_context_from_compilation_outputs",
@@ -9354,11 +8159,11 @@
               "ts": 11475969,
               "dur": 312726
             }
-          ],
-          "name": "skyframe-evaluator-cpu-heavy-4",
-          "tid": 445
+          ]
         },
         {
+          "tid": 101,
+          "name": "Bazel worker 101",
           "events": [
             {
               "name": "actuallyCompleteAction",
@@ -9423,11 +8228,11 @@
               "ts": 15841116,
               "dur": 42011
             }
-          ],
-          "name": "skyframe-evaluator-execution-1",
-          "tid": 587
+          ]
         },
         {
+          "tid": 102,
+          "name": "Bazel worker 102",
           "events": [
             {
               "name": "actuallyCompleteAction",
@@ -9471,11 +8276,11 @@
               "ts": 12313601,
               "dur": 977
             }
-          ],
-          "name": "skyframe-evaluator-execution-3",
-          "tid": 589
+          ]
         },
         {
+          "tid": 103,
+          "name": "Bazel worker 103",
           "events": [
             {
               "name": "actuallyCompleteAction",
@@ -9582,11 +8387,11 @@
               "ts": 15802820,
               "dur": 56672
             }
-          ],
-          "name": "skyframe-evaluator-execution-7",
-          "tid": 593
+          ]
         },
         {
+          "tid": 104,
+          "name": "Bazel worker 104",
           "events": [
             {
               "name": "Linking external/grpc~/libgrpc_base.a",
@@ -9595,11 +8400,11 @@
               "ts": 13954584,
               "dur": 63527
             }
-          ],
-          "name": "skyframe-evaluator-execution-6",
-          "tid": 592
+          ]
         },
         {
+          "tid": 105,
+          "name": "Bazel worker 105",
           "events": [
             {
               "name": "subprocess.run",
@@ -9685,11 +8490,11 @@
               "ts": 16223030,
               "dur": 37001
             }
-          ],
-          "name": "skyframe-evaluator-execution-2",
-          "tid": 588
+          ]
         },
         {
+          "tid": 106,
+          "name": "Bazel worker 106",
           "events": [
             {
               "name": "sandbox.createInputs",
@@ -9768,11 +8573,11 @@
               "ts": 16400988,
               "dur": 608994
             }
-          ],
-          "name": "skyframe-evaluator-execution-4",
-          "tid": 590
+          ]
         },
         {
+          "tid": 107,
+          "name": "Critical Path",
           "events": [
             {
               "name": "action 'Symlinking virtual headers for lite [for tool]'",
@@ -9844,9 +8649,7 @@
               "ts": 17011495,
               "dur": 57
             }
-          ],
-          "name": "Critical Path",
-          "tid": 0
+          ]
         }
       ],
       "phases": [
@@ -9879,36 +8682,28 @@
     },
     "bep": {
       "options": {
-        "cmdLine": [
-          "--jobs=8",
-          "--experimental_build_event_upload_strategy=local",
-          "--bes_timeout=5s"
-        ],
-        "explicitCmdLine": [
-          "--jobs=8",
-          "--experimental_build_event_upload_strategy=local",
-          "--bes_timeout=5s"
-        ],
+        "cmdLine": ["--experimental_build_event_upload_strategy=local", "--bes_timeout=5s"],
+        "explicitCmdLine": ["--experimental_build_event_upload_strategy=local", "--bes_timeout=5s"],
         "explicitStartupOptions": [],
         "startupOptions": []
       },
       "runnerCounts": [
         {
-          "count": 18,
-          "name": "total"
+          "name": "total",
+          "count": 18
         },
         {
-          "count": 8,
-          "name": "internal"
+          "name": "internal",
+          "count": 8
         },
         {
-          "count": 10,
-          "name": "darwin-sandbox"
+          "name": "darwin-sandbox",
+          "count": 10
         }
       ],
       "targets": [
         {
-          "configuration": "096dcc84165363e69a851ebe8131b032f5448c94ddc4951775429dc78e79f898",
+          "configuration": "c0ffee1000000000000000000000000000000000000000000000000000000000",
           "label": "//rates:rate_server",
           "ok": true
         }
@@ -9941,5 +8736,3313 @@
       }
     },
     "log": "Computing main repo mapping: \nComputing main repo mapping: \nComputing main repo mapping: \nComputing main repo mapping: \nComputing main repo mapping: \nComputing main repo mapping: \nComputing main repo mapping: \nComputing main repo mapping: \nLoading: \nLoading: 0 packages loaded\nAnalyzing: target //rates:rate_server (1 packages loaded, 0 targets configured)\nAnalyzing: target //rates:rate_server (1 packages loaded, 0 targets configured)\n\nWARNING: external/grpc~/src/compiler/BUILD:87:18: target 'grpc_cpp_plugin' is both a rule and a file; please choose another name for the rule\nWARNING: external/grpc~/src/compiler/BUILD:93:18: target 'grpc_csharp_plugin' is both a rule and a file; please choose another name for the rule\nWARNING: external/grpc~/src/compiler/BUILD:99:18: target 'grpc_node_plugin' is both a rule and a file; please choose another name for the rule\nWARNING: external/grpc~/src/compiler/BUILD:105:18: target 'grpc_objective_c_plugin' is both a rule and a file; please choose another name for the rule\nWARNING: external/grpc~/src/compiler/BUILD:111:18: target 'grpc_php_plugin' is both a rule and a file; please choose another name for the rule\nWARNING: external/grpc~/src/compiler/BUILD:117:18: target 'grpc_python_plugin' is both a rule and a file; please choose another name for the rule\nWARNING: external/grpc~/src/compiler/BUILD:123:18: target 'grpc_ruby_plugin' is both a rule and a file; please choose another name for the rule\nAnalyzing: target //rates:rate_server (119 packages loaded, 3735 targets configured)\n\nAnalyzing: target //rates:rate_server (236 packages loaded, 11647 targets configured)\n\nAnalyzing: target //rates:rate_server (246 packages loaded, 13730 targets configured)\n\nAnalyzing: target //rates:rate_server (250 packages loaded, 14468 targets configured)\n\nINFO: Analyzed target //rates:rate_server (250 packages loaded, 14468 targets configured).\n[4,331 / 6,799] checking cached actions\n[6,716 / 6,799] Compiling rates/tariff.cc; 0s darwin-sandbox ... (3 actions running)\n[6,791 / 6,799] Compiling rates/tariff.cc; 1s darwin-sandbox ... (4 actions running)\n[6,797 / 6,799] Compiling rates/rate_server.cc; 1s darwin-sandbox\nINFO: Found 1 target...\nTarget //rates:rate_server up-to-date:\n  bazel-bin/rates/rate_server\nINFO: Elapsed time: 17.824s, Critical Path: 3.36s\nINFO: 18 processes: 8 internal, 10 darwin-sandbox.\nINFO: Build completed successfully, 18 total actions\nINFO: \n"
+  },
+  {
+    "record": {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "cmd": "build",
+      "pattern": "//dispatch:quote",
+      "startedAt": 2073600000,
+      "finishedAt": 2073613990,
+      "exitCode": 36
+    },
+    "timing": {
+      "analysisMs": 3824,
+      "executionMs": 144
+    },
+    "profile": {
+      "lanes": [
+        {
+          "tid": 1,
+          "name": "Critical Path",
+          "events": [
+            {
+              "name": "action 'Creating source manifest for //dispatch:quote'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 11762474,
+              "dur": 85374
+            }
+          ]
+        },
+        {
+          "tid": 2,
+          "name": "Main Thread",
+          "events": [
+            {
+              "name": "Launch Blaze",
+              "cat": "build phase marker",
+              "ph": "X",
+              "ts": -2081000,
+              "dur": 2081000
+            },
+            {
+              "name": "Initialize command",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 0
+            },
+            {
+              "name": "MemoryPressureModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 178706,
+              "dur": 2549
+            },
+            {
+              "name": "RemoteModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 182172,
+              "dur": 3675
+            },
+            {
+              "name": "BazelRepositoryModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 185881,
+              "dur": 3917
+            },
+            {
+              "name": "BazelBuildEventServiceModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 193537,
+              "dur": 8829
+            },
+            {
+              "name": "PackageMetricsModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 203257,
+              "dur": 2020
+            },
+            {
+              "name": "MetricsModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 205294,
+              "dur": 6950
+            },
+            {
+              "name": "setup event handler",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 214407,
+              "dur": 5834
+            },
+            {
+              "name": "CommandEnv.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 220866,
+              "dur": 10799
+            },
+            {
+              "name": "preparePackageLoading",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 232846,
+              "dur": 5281
+            },
+            {
+              "name": "handleDiffs",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 238440,
+              "dur": 21022
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 245727,
+              "dur": 8371
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 247567,
+              "dur": 6484
+            },
+            {
+              "name": "handleDiffsWithMissingDiffInformation",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 255593,
+              "dur": 3093
+            },
+            {
+              "name": "fsvc.getDirtyKeys",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 256978,
+              "dur": 1555
+            },
+            {
+              "name": "compute main repo mapping",
+              "cat": "bazel module processing",
+              "ph": "X",
+              "ts": 261113,
+              "dur": 7371306
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 263652,
+              "dur": 7368690
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 263701,
+              "dur": 7368622
+            },
+            {
+              "name": "reparse options with main repo mapping",
+              "cat": "bazel module processing",
+              "ph": "X",
+              "ts": 7632427,
+              "dur": 4139
+            },
+            {
+              "name": "BuildRequest.create",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7638625,
+              "dur": 1654
+            },
+            {
+              "name": "buildTargets",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7641297,
+              "dur": 4267381
+            },
+            {
+              "name": "createBuildOptions",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7641316,
+              "dur": 3367
+            },
+            {
+              "name": "BuildStartingEvent",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7644690,
+              "dur": 63546
+            },
+            {
+              "name": "Evaluate target patterns",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 7708487
+            },
+            {
+              "name": "evaluateTargetPatterns",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7708502,
+              "dur": 95529
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7710178,
+              "dur": 93697
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 7710255,
+              "dur": 93592
+            },
+            {
+              "name": "RemoteModule.registerActionContexts",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7807736,
+              "dur": 11624
+            },
+            {
+              "name": "RemoteModule.registerSpawnStrategies",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7819374,
+              "dur": 2390
+            },
+            {
+              "name": "WorkerModule.registerSpawnStrategies",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7822058,
+              "dur": 1544
+            },
+            {
+              "name": "CacheFileDigestsModule.executorInit",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7823615,
+              "dur": 2280
+            },
+            {
+              "name": "SandboxModule.registerSpawnStrategies",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7827237,
+              "dur": 38961
+            },
+            {
+              "name": "BuildSummaryStatsModule.executorInit",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7866213,
+              "dur": 1514
+            },
+            {
+              "name": "IncludeScanningModule.executorInit",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7868159,
+              "dur": 1276
+            },
+            {
+              "name": "Load, analyze dependencies and build artifacts",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 7871981
+            },
+            {
+              "name": "runAnalysisAndExecutionPhase",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7872028,
+              "dur": 4000817
+            },
+            {
+              "name": "createConfigurations",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7874534,
+              "dur": 17657
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7874992,
+              "dur": 1106
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 7875025,
+              "dur": 1065
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7878053,
+              "dur": 13818
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 7878097,
+              "dur": 13762
+            },
+            {
+              "name": "preparingExecroot",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7895783,
+              "dur": 2607
+            },
+            {
+              "name": "Loading action cache",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7898738,
+              "dur": 1997
+            },
+            {
+              "name": "createBuilder",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7901359,
+              "dur": 1729
+            },
+            {
+              "name": "detectModifiedOutputFiles",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7903741,
+              "dur": 1642
+            },
+            {
+              "name": "configureResourceManager",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7906939,
+              "dur": 1119
+            },
+            {
+              "name": "SkyframeExecutor.getWorkspaceStatusArtifact",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7908246,
+              "dur": 2399
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7908472,
+              "dur": 2148
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 7908519,
+              "dur": 2073
+            },
+            {
+              "name": "skyframeExecutor.evaluateBuildDriverKeys",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7913886,
+              "dur": 3954816
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7916955,
+              "dur": 3951702
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 7917033,
+              "dur": 3951587
+            },
+            {
+              "name": "ExecutionTool.handleConvenienceSymlinks",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11872932,
+              "dur": 29669
+            },
+            {
+              "name": "OutputDirectoryLinksUtils.createOutputDirectoryLinks",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11899687,
+              "dur": 2898
+            },
+            {
+              "name": "Saving action cache",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11905270,
+              "dur": 1598
+            },
+            {
+              "name": "Show results",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11907151,
+              "dur": 1382
+            },
+            {
+              "name": "Complete build",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 11908826
+            }
+          ]
+        },
+        {
+          "tid": 3,
+          "name": "Bazel worker 3",
+          "events": [
+            {
+              "name": "BazelWorkspaceStatusAction stable-status.txt",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 7923379,
+              "dur": 14531
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7925593,
+              "dur": 5767
+            },
+            {
+              "name": "actuallyCompleteAction",
+              "cat": "complete action execution",
+              "ph": "X",
+              "ts": 7931371,
+              "dur": 4833
+            },
+            {
+              "name": "Writing file external/abseil-cpp~/absl/base/liblog_severity.a-2.params [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11765006,
+              "dur": 11454
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11765558,
+              "dur": 10529
+            },
+            {
+              "name": "Writing file external/abseil-cpp~/absl/types/libbad_optional_access.a-2.params [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11779916,
+              "dur": 7429
+            },
+            {
+              "name": "postprocessing.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11816195,
+              "dur": 3691
+            },
+            {
+              "name": "Writing file external/abseil-cpp~/absl/debugging/libdecode_rust_punycode.a-2.params [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11826142,
+              "dur": 3001
+            }
+          ]
+        },
+        {
+          "tid": 4,
+          "name": "Bazel worker 4",
+          "events": [
+            {
+              "name": "_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 8678835,
+              "dur": 89018
+            },
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10108174,
+              "dur": 74695
+            },
+            {
+              "name": "_get_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10108512,
+              "dur": 70701
+            },
+            {
+              "name": "_expand_make_variables_for_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10108531,
+              "dur": 70672
+            },
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10294289,
+              "dur": 52309
+            }
+          ]
+        },
+        {
+          "tid": 5,
+          "name": "Bazel worker 5",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 8868312,
+              "dur": 92877
+            },
+            {
+              "name": "_py_binary_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10826480,
+              "dur": 63278
+            },
+            {
+              "name": "py_executable_bazel_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10826483,
+              "dur": 63274
+            },
+            {
+              "name": "py_executable_base_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10826501,
+              "dur": 63247
+            },
+            {
+              "name": "_create_executable",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10828725,
+              "dur": 60168
+            },
+            {
+              "name": "_create_zip_file",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10830324,
+              "dur": 58126
+            }
+          ]
+        },
+        {
+          "tid": 6,
+          "name": "Bazel worker 6",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 9123499,
+              "dur": 67775
+            },
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 9335246,
+              "dur": 68148
+            }
+          ]
+        },
+        {
+          "tid": 7,
+          "name": "Bazel worker 7",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 9265136,
+              "dur": 64399
+            },
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 9371354,
+              "dur": 234533
+            },
+            {
+              "name": "_compile",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 9469344,
+              "dur": 95794
+            },
+            {
+              "name": "compile",
+              "cat": "Starlark builtin function call",
+              "ph": "X",
+              "ts": 9469425,
+              "dur": 95688
+            },
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10049302,
+              "dur": 55637
+            },
+            {
+              "name": "_get_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10049822,
+              "dur": 51909
+            },
+            {
+              "name": "_expand_make_variables_for_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10049840,
+              "dur": 51883
+            },
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10120821,
+              "dur": 50727
+            }
+          ]
+        },
+        {
+          "tid": 8,
+          "name": "Bazel worker 8",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10055181,
+              "dur": 59281
+            },
+            {
+              "name": "_get_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10055574,
+              "dur": 56000
+            },
+            {
+              "name": "_expand_make_variables_for_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10055588,
+              "dur": 55965
+            }
+          ]
+        },
+        {
+          "tid": 9,
+          "name": "Bazel worker 9",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10102248,
+              "dur": 70722
+            }
+          ]
+        },
+        {
+          "tid": 10,
+          "name": "Bazel worker 10",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10118587,
+              "dur": 74981
+            },
+            {
+              "name": "_get_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10119456,
+              "dur": 71385
+            },
+            {
+              "name": "_expand_make_variables_for_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 10119473,
+              "dur": 71210
+            }
+          ]
+        },
+        {
+          "tid": 11,
+          "name": "Bazel worker 11",
+          "events": [
+            {
+              "name": "_upb_minitable_proto_library_aspect_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 11257913,
+              "dur": 59879
+            },
+            {
+              "name": "upb_proto_aspect_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 11257915,
+              "dur": 59850
+            },
+            {
+              "name": "_compile_upb_protos",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 11258373,
+              "dur": 59301
+            },
+            {
+              "name": "cc_library_func",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 11258394,
+              "dur": 59244
+            },
+            {
+              "name": "_create_linking_context_from_compilation_outputs",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 11259352,
+              "dur": 58204
+            },
+            {
+              "name": "create_linking_context_from_compilation_outputs",
+              "cat": "Starlark builtin function call",
+              "ph": "X",
+              "ts": 11259357,
+              "dur": 57982
+            }
+          ]
+        },
+        {
+          "tid": 12,
+          "name": "Bazel worker 12",
+          "events": [
+            {
+              "name": "Writing repo mapping manifest for //dispatch:quote",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11761711,
+              "dur": 13692
+            },
+            {
+              "name": "action.prepare",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11761827,
+              "dur": 37
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11762204,
+              "dur": 12813
+            },
+            {
+              "name": "actuallyCompleteAction",
+              "cat": "complete action execution",
+              "ph": "X",
+              "ts": 11775021,
+              "dur": 295
+            },
+            {
+              "name": "checkOutputs",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11775043,
+              "dur": 221
+            },
+            {
+              "name": "postprocessing.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11775411,
+              "dur": 73148
+            }
+          ]
+        },
+        {
+          "tid": 13,
+          "name": "Bazel worker 13",
+          "events": [
+            {
+              "name": "Expanding template dispatch/quote",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11762378,
+              "dur": 1955
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11762505,
+              "dur": 1140
+            },
+            {
+              "name": "actuallyCompleteAction",
+              "cat": "complete action execution",
+              "ph": "X",
+              "ts": 11763647,
+              "dur": 610
+            },
+            {
+              "name": "postprocessing.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11764341,
+              "dur": 406
+            },
+            {
+              "name": "Executing apple_genrule @@apple_support~//crosstool:exec_libtool.target_config [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11775088,
+              "dur": 47578
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11775532,
+              "dur": 45039
+            },
+            {
+              "name": "context.prefetchInputs",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11777667,
+              "dur": 1510
+            },
+            {
+              "name": "AbstractSpawnStrategy.getInputMapping",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11777684,
+              "dur": 256
+            }
+          ]
+        },
+        {
+          "tid": 14,
+          "name": "Bazel worker 14",
+          "events": [
+            {
+              "name": "Creating source manifest for //dispatch:quote",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11762695,
+              "dur": 85233
+            },
+            {
+              "name": "action.prepare",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11762793,
+              "dur": 33
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11762852,
+              "dur": 83759
+            },
+            {
+              "name": "actuallyCompleteAction",
+              "cat": "complete action execution",
+              "ph": "X",
+              "ts": 11846619,
+              "dur": 1223
+            },
+            {
+              "name": "checkOutputs",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11846663,
+              "dur": 1130
+            },
+            {
+              "name": "postprocessing.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11847937,
+              "dur": 9636
+            }
+          ]
+        },
+        {
+          "tid": 15,
+          "name": "Bazel worker 15",
+          "events": [
+            {
+              "name": "Writing file external/protobuf~/python/copied_wkt_proto_files_copy.sh",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11764654,
+              "dur": 10771
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11765039,
+              "dur": 9893
+            },
+            {
+              "name": "postprocessing.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11778953,
+              "dur": 11932
+            },
+            {
+              "name": "Creating source manifest for @@protobuf~//:protoc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11791157,
+              "dur": 1917
+            },
+            {
+              "name": "Creating runfiles tree bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/protoc.runfiles [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11793513,
+              "dur": 22205
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11793695,
+              "dur": 21559
+            },
+            {
+              "name": "Create symlink tree out-of-process",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11794171,
+              "dur": 21067
+            },
+            {
+              "name": "Writing file external/abseil-cpp~/absl/numeric/libint128.a-2.params [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11819071,
+              "dur": 1660
+            }
+          ]
+        },
+        {
+          "tid": 16,
+          "name": "Bazel worker 16",
+          "events": [
+            {
+              "name": "Writing file external/abseil-cpp~/absl/flags/libreflection.a-2.params [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11788935,
+              "dur": 2031
+            },
+            {
+              "name": "Writing file external/abseil-cpp~/absl/flags/libflag_internal.a-2.params [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11797424,
+              "dur": 1752
+            },
+            {
+              "name": "Writing file external/protobuf~/editions/internal_defaults_escape-2.params [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11817570,
+              "dur": 4581
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11818790,
+              "dur": 2941
+            },
+            {
+              "name": "postprocessing.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11822156,
+              "dur": 1727
+            },
+            {
+              "name": "Creating runfiles tree bazel-out/darwin_arm64-opt-exec-ST-000000000001/bin/external/protobuf~/editions/internal_defaults_escape.runfiles [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11826406,
+              "dur": 7185
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11826650,
+              "dur": 6790
+            },
+            {
+              "name": "Create symlink tree out-of-process",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11826693,
+              "dur": 6731
+            }
+          ]
+        },
+        {
+          "tid": 17,
+          "name": "Bazel worker 17",
+          "events": [
+            {
+              "name": "Writing file external/grpc~/third_party/address_sorting/libaddress_sorting.a-2.params",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11781646,
+              "dur": 1711
+            },
+            {
+              "name": "Writing file external/abseil-cpp~/absl/base/liblog_severity.a-2.params",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11783948,
+              "dur": 1354
+            },
+            {
+              "name": "postprocessing.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11785310,
+              "dur": 9996
+            },
+            {
+              "name": "Writing file external/abseil-cpp~/absl/base/libraw_logging_internal.a-2.params",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11802937,
+              "dur": 4997
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11803191,
+              "dur": 4427
+            },
+            {
+              "name": "Writing file external/abseil-cpp~/absl/time/internal/cctz/libcivil_time.a-2.params",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11810115,
+              "dur": 2017
+            },
+            {
+              "name": "Writing file external/abseil-cpp~/absl/base/libspinlock_wait.a-2.params",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 11821648,
+              "dur": 3219
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 11823244,
+              "dur": 1376
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "endUs": 0,
+          "name": "Launch Blaze",
+          "startUs": -2081000
+        },
+        {
+          "endUs": 7708487,
+          "name": "Initialize command",
+          "startUs": 0
+        },
+        {
+          "endUs": 7871981,
+          "name": "Evaluate target patterns",
+          "startUs": 7708487
+        },
+        {
+          "endUs": 11908826,
+          "name": "Load, analyze dependencies and build artifacts",
+          "startUs": 7871981
+        },
+        {
+          "endUs": 11908826,
+          "name": "Complete build",
+          "startUs": 11908826
+        }
+      ]
+    },
+    "bep": {
+      "options": {
+        "cmdLine": [],
+        "explicitCmdLine": [],
+        "explicitStartupOptions": [],
+        "startupOptions": []
+      },
+      "runnerCounts": [
+        {
+          "name": "total",
+          "count": 62
+        },
+        {
+          "name": "internal",
+          "count": 62
+        }
+      ],
+      "targets": [
+        {
+          "label": "//dispatch:quote",
+          "configuration": "c0ffee1000000000000000000000000000000000000000000000000000000000",
+          "ok": false
+        }
+      ],
+      "tests": [],
+      "truncated": false,
+      "cacheMetrics": {
+        "localActionCache": {
+          "hits": 0,
+          "misses": 62,
+          "missReasons": [
+            {
+              "name": "NOT_CACHED",
+              "count": 61
+            },
+            {
+              "name": "UNCONDITIONAL_EXECUTION",
+              "count": 1
+            }
+          ]
+        },
+        "reusedArtifacts": {
+          "files": 0,
+          "bytes": 0
+        }
+      }
+    },
+    "log": "Analyzing: target //dispatch:quote (1 packages loaded, 0 targets configured)\nAnalyzing: target //dispatch:quote (153 packages loaded, 4611 targets configured)\nAnalyzing: target //dispatch:quote (252 packages loaded, 12496 targets configured)\nAnalyzing: target //dispatch:quote (266 packages loaded, 15842 targets configured)\nINFO: Analyzed target //dispatch:quote (270 packages loaded, 16479 targets configured).\nERROR: /demo/cache/bazel/output-base/external/apple_support~/crosstool/BUILD:31:20: Executing apple_genrule @@apple_support~//crosstool:exec_libtool.target_config [for tool] failed: I/O exception during sandboxed execution: Running '/demo/cache/bazel/install-base/xcode-locator [redacted]' failed with code 1.\nThis most likely indicates that Xcode version [redacted] is not available on the host machine.\nProcess exited with status 1\nTarget //dispatch:quote failed to build\nUse --verbose_failures to see the command lines of failed build steps.\nINFO: Elapsed time: 13.990s, Critical Path: 0.09s\nINFO: 62 processes: 62 internal.\nERROR: Build did NOT complete successfully\nFAILED: \n"
+  },
+  {
+    "record": {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "cmd": "test",
+      "pattern": "//dispatch:quote_contract_test",
+      "startedAt": 2073656678,
+      "finishedAt": 2074329255,
+      "exitCode": 0
+    },
+    "timing": {
+      "analysisMs": 7442,
+      "executionMs": 662884
+    },
+    "profile": {
+      "lanes": [
+        {
+          "tid": 1,
+          "name": "Critical Path",
+          "events": [
+            {
+              "name": "action 'Executing apple_genrule @@apple_support~//crosstool:exec_libtool.target_config [for tool]'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 8876497,
+              "dur": 4353669
+            },
+            {
+              "name": "action 'Compiling src/google/protobuf/compiler/cpp/message.cc [for tool]'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 129767217,
+              "dur": 14846215
+            },
+            {
+              "name": "action 'Linking external/protobuf~/src/google/protobuf/compiler/cpp/libcpp.a [for tool]'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 145193098,
+              "dur": 244187
+            },
+            {
+              "name": "action 'Linking external/protobuf~/protoc [for tool]'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 152666282,
+              "dur": 533697
+            },
+            {
+              "name": "runfiles for @@protobuf~//:protoc",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 153200877,
+              "dur": 58
+            },
+            {
+              "name": "action 'Generating proto_library @@protobuf~//src/google/protobuf:source_context_proto [for tool]'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 320349360,
+              "dur": 266175
+            },
+            {
+              "name": "action 'Symlinking virtual headers for source_context_proto [for tool]'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 320615860,
+              "dur": 792
+            },
+            {
+              "name": "action 'Compiling src/google/protobuf/json/internal/unparser.cc [for tool]'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 479013632,
+              "dur": 11873745
+            },
+            {
+              "name": "action 'Linking external/protobuf~/src/google/protobuf/json/libunparser.a [for tool]'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 490888557,
+              "dur": 235278
+            },
+            {
+              "name": "action 'Linking external/grpc~/src/compiler/grpc_cpp_plugin_native [for tool]'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 509610141,
+              "dur": 349224
+            },
+            {
+              "name": "action 'AppleLipo external/grpc~/src/compiler/grpc_cpp_plugin_universal [for tool]'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 509960407,
+              "dur": 155413
+            },
+            {
+              "name": "action 'Executing genrule @@grpc~//src/compiler:grpc_cpp_plugin [for tool]'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 510116213,
+              "dur": 75868
+            },
+            {
+              "name": "action 'Action api/rates.grpc.pb.h'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 510192361,
+              "dur": 1070474
+            },
+            {
+              "name": "action 'Compiling api/rates.grpc.pb.cc'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 511263152,
+              "dur": 7671416
+            },
+            {
+              "name": "action 'Linking api/librates_cc_grpc.a'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 518936450,
+              "dur": 105106
+            },
+            {
+              "name": "action 'Linking rates/rate_server'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 667468854,
+              "dur": 703806
+            },
+            {
+              "name": "runfiles for //dispatch:quote_contract_test",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 668175083,
+              "dur": 1545
+            },
+            {
+              "name": "action 'Testing //dispatch:quote_contract_test'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 668190807,
+              "dur": 3547514
+            }
+          ]
+        },
+        {
+          "tid": 2,
+          "name": "Main Thread",
+          "events": [
+            {
+              "name": "Launch Blaze",
+              "cat": "build phase marker",
+              "ph": "X",
+              "ts": -814000,
+              "dur": 814000
+            },
+            {
+              "name": "Initialize command",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 0
+            },
+            {
+              "name": "MemoryPressureModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 183619,
+              "dur": 2623
+            },
+            {
+              "name": "RemoteModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 187295,
+              "dur": 3346
+            },
+            {
+              "name": "BazelRepositoryModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 190673,
+              "dur": 3971
+            },
+            {
+              "name": "BazelBuildEventServiceModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 198452,
+              "dur": 7760
+            },
+            {
+              "name": "PackageMetricsModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 207109,
+              "dur": 2176
+            },
+            {
+              "name": "MetricsModule.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 209304,
+              "dur": 7753
+            },
+            {
+              "name": "setup event handler",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 219168,
+              "dur": 6141
+            },
+            {
+              "name": "CommandEnv.beforeCommand",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 226096,
+              "dur": 9607
+            },
+            {
+              "name": "BazelRepositoryModule.injectExtraPrecomputedValues",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 235840,
+              "dur": 1018
+            },
+            {
+              "name": "preparePackageLoading",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 237422,
+              "dur": 5029
+            },
+            {
+              "name": "handleDiffs",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 242772,
+              "dur": 21611
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 250573,
+              "dur": 8589
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 252484,
+              "dur": 6635
+            },
+            {
+              "name": "handleDiffsWithMissingDiffInformation",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 260610,
+              "dur": 3048
+            },
+            {
+              "name": "fsvc.getDirtyKeys",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 261982,
+              "dur": 1519
+            },
+            {
+              "name": "compute main repo mapping",
+              "cat": "bazel module processing",
+              "ph": "X",
+              "ts": 265598,
+              "dur": 444915
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 268245,
+              "dur": 442158
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 268292,
+              "dur": 442063
+            },
+            {
+              "name": "reparse options with main repo mapping",
+              "cat": "bazel module processing",
+              "ph": "X",
+              "ts": 710533,
+              "dur": 4465
+            },
+            {
+              "name": "buildTargets",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 722955,
+              "dur": 671038547
+            },
+            {
+              "name": "createBuildOptions",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 722980,
+              "dur": 2786
+            },
+            {
+              "name": "BuildStartingEvent",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 725777,
+              "dur": 44517
+            },
+            {
+              "name": "Evaluate target patterns",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 770523
+            },
+            {
+              "name": "evaluateTargetPatterns",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 770556,
+              "dur": 526416
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 771984,
+              "dur": 524751
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 772046,
+              "dur": 524670
+            },
+            {
+              "name": "RemoteModule.registerActionContexts",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1306680,
+              "dur": 13056
+            },
+            {
+              "name": "RemoteModule.registerSpawnStrategies",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1319755,
+              "dur": 2581
+            },
+            {
+              "name": "WorkerModule.registerSpawnStrategies",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1322633,
+              "dur": 1478
+            },
+            {
+              "name": "CacheFileDigestsModule.executorInit",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1324123,
+              "dur": 1852
+            },
+            {
+              "name": "SandboxModule.registerSpawnStrategies",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1326965,
+              "dur": 36098
+            },
+            {
+              "name": "BuildSummaryStatsModule.executorInit",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1363080,
+              "dur": 1411
+            },
+            {
+              "name": "Load, analyze dependencies and build artifacts",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 1368645
+            },
+            {
+              "name": "runAnalysisAndExecutionPhase",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1368792,
+              "dur": 670375261
+            },
+            {
+              "name": "createConfigurations",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1371536,
+              "dur": 15198
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1371993,
+              "dur": 1041
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1374932,
+              "dur": 11538
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 1374971,
+              "dur": 11487
+            },
+            {
+              "name": "preparingExecroot",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1390355,
+              "dur": 1928
+            },
+            {
+              "name": "Loading action cache",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1392589,
+              "dur": 2207
+            },
+            {
+              "name": "createBuilder",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1395376,
+              "dur": 1412
+            },
+            {
+              "name": "detectModifiedOutputFiles",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1397312,
+              "dur": 1206
+            },
+            {
+              "name": "configureResourceManager",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1399892,
+              "dur": 1196
+            },
+            {
+              "name": "SkyframeExecutor.getWorkspaceStatusArtifact",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1401279,
+              "dur": 2865
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1401484,
+              "dur": 2642
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 1401529,
+              "dur": 2580
+            },
+            {
+              "name": "skyframeExecutor.evaluateBuildDriverKeys",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1407303,
+              "dur": 670332338
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1410742,
+              "dur": 670328781
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 1410825,
+              "dur": 670328616
+            },
+            {
+              "name": "merged 8 events",
+              "cat": "Unknown event",
+              "ph": "X",
+              "ts": 671740382,
+              "dur": 20955
+            },
+            {
+              "name": "Complete build",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 671761703
+            }
+          ]
+        },
+        {
+          "tid": 3,
+          "name": "Bazel worker 3",
+          "events": [
+            {
+              "name": "Compiling src/compiler/python_generator.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 349175943,
+              "dur": 17868090
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 349176171,
+              "dur": 17866669
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 349443674,
+              "dur": 17595220
+            },
+            {
+              "name": "Compiling src/compiler/node_generator.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 393030036,
+              "dur": 22634667
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 393030194,
+              "dur": 22633784
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 393423611,
+              "dur": 22237042
+            },
+            {
+              "name": "Compiling src/compiler/csharp_generator.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 415668268,
+              "dur": 16649590
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 415668384,
+              "dur": 16648673
+            }
+          ]
+        },
+        {
+          "tid": 4,
+          "name": "Bazel worker 4",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 5704721,
+              "dur": 53923
+            }
+          ]
+        },
+        {
+          "tid": 5,
+          "name": "Bazel worker 5",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 5702569,
+              "dur": 58541
+            }
+          ]
+        },
+        {
+          "tid": 6,
+          "name": "Bazel worker 6",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 5868862,
+              "dur": 56269
+            },
+            {
+              "name": "_get_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 5869224,
+              "dur": 52212
+            },
+            {
+              "name": "_expand_make_variables_for_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 5869264,
+              "dur": 52127
+            }
+          ]
+        },
+        {
+          "tid": 7,
+          "name": "Bazel worker 7",
+          "events": [
+            {
+              "name": "_py_library_impl_with_semantics",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 5840889,
+              "dur": 130554
+            },
+            {
+              "name": "py_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 5840899,
+              "dur": 130513
+            },
+            {
+              "name": "maybe_precompile",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 5840951,
+              "dur": 101807
+            }
+          ]
+        },
+        {
+          "tid": 8,
+          "name": "Bazel worker 8",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 6163371,
+              "dur": 66707
+            },
+            {
+              "name": "_compile",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 6169225,
+              "dur": 59627
+            },
+            {
+              "name": "compile",
+              "cat": "Starlark builtin function call",
+              "ph": "X",
+              "ts": 6169260,
+              "dur": 59582
+            },
+            {
+              "name": "_init_cc_compilation_context",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 6169355,
+              "dur": 59459
+            },
+            {
+              "name": "_compute_public_headers",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 6169444,
+              "dur": 57389
+            }
+          ]
+        },
+        {
+          "tid": 9,
+          "name": "Bazel worker 9",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 6224626,
+              "dur": 87081
+            },
+            {
+              "name": "_get_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 6224895,
+              "dur": 69186
+            },
+            {
+              "name": "_expand_make_variables_for_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 6224912,
+              "dur": 69127
+            }
+          ]
+        },
+        {
+          "tid": 10,
+          "name": "Bazel worker 10",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 6224475,
+              "dur": 86194
+            },
+            {
+              "name": "_get_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 6224771,
+              "dur": 79614
+            },
+            {
+              "name": "_expand_make_variables_for_copts",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 6224788,
+              "dur": 79433
+            }
+          ]
+        },
+        {
+          "tid": 11,
+          "name": "Bazel worker 11",
+          "events": [
+            {
+              "name": "_cc_library_impl",
+              "cat": "Starlark user function call",
+              "ph": "X",
+              "ts": 6382225,
+              "dur": 50342
+            }
+          ]
+        },
+        {
+          "tid": 12,
+          "name": "Bazel worker 12",
+          "events": [
+            {
+              "name": "Compiling src/google/protobuf/compiler/php/php_generator.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 344133022,
+              "dur": 18241498
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 344133275,
+              "dur": 18240317
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 344180577,
+              "dur": 18189708
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/helpers.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 382159081,
+              "dur": 19107083
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 382159233,
+              "dur": 19105910
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 382183992,
+              "dur": 19078139
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/lite/message_field.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 416851638,
+              "dur": 17270665
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 416851745,
+              "dur": 17269500
+            }
+          ]
+        },
+        {
+          "tid": 13,
+          "name": "Bazel worker 13",
+          "events": [
+            {
+              "name": "Compiling src/google/protobuf/compiler/objectivec/names.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 348088731,
+              "dur": 13760880
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 348089015,
+              "dur": 13759127
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/doc_comment.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 382772498,
+              "dur": 15380323
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 382772606,
+              "dur": 15379414
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 382825651,
+              "dur": 15323426
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/lite/string_field.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 413197002,
+              "dur": 18351115
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 413197585,
+              "dur": 18347981
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 413260651,
+              "dur": 18278682
+            }
+          ]
+        },
+        {
+          "tid": 14,
+          "name": "Bazel worker 14",
+          "events": [
+            {
+              "name": "Compiling src/google/protobuf/compiler/cpp/parse_function_generator.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 347740158,
+              "dur": 15989791
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 347740263,
+              "dur": 15988705
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/csharp/csharp_doc_comment.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 386470191,
+              "dur": 16594799
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 386471169,
+              "dur": 16593053
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 386529494,
+              "dur": 16531639
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/csharp/csharp_enum.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 403078650,
+              "dur": 18041410
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 403078778,
+              "dur": 18040727
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 403155237,
+              "dur": 17961736
+            }
+          ]
+        },
+        {
+          "tid": 15,
+          "name": "Bazel worker 15",
+          "events": [
+            {
+              "name": "Compiling src/google/protobuf/compiler/cpp/message.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 129767569,
+              "dur": 14845995
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 129767618,
+              "dur": 14840860
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/lite/primitive_field.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 413246773,
+              "dur": 18745645
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 413247004,
+              "dur": 18744321
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 413363600,
+              "dur": 18623950
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/lite/enum_field.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 432031246,
+              "dur": 18109713
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 432031392,
+              "dur": 18108082
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 432093362,
+              "dur": 18042654
+            }
+          ]
+        },
+        {
+          "tid": 16,
+          "name": "Bazel worker 16",
+          "events": [
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/full/service.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 384147577,
+              "dur": 17486179
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 384148190,
+              "dur": 17484380
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 384203246,
+              "dur": 17426552
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/lite/map_field.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 418771474,
+              "dur": 17719413
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 418771862,
+              "dur": 17718053
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 418826604,
+              "dur": 17660240
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/full/string_field.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 448737003,
+              "dur": 14896020
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 448737366,
+              "dur": 14894913
+            }
+          ]
+        },
+        {
+          "tid": 17,
+          "name": "Bazel worker 17",
+          "events": [
+            {
+              "name": "Compiling src/google/protobuf/compiler/objectivec/file.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 366350854,
+              "dur": 16660374
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 366351041,
+              "dur": 16658149
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 366409206,
+              "dur": 16596684
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/field_common.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 383161159,
+              "dur": 16866133
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 383161410,
+              "dur": 16865308
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 383211763,
+              "dur": 16812696
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/internal_helpers.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 405920808,
+              "dur": 14764608
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 405921061,
+              "dur": 14763611
+            }
+          ]
+        },
+        {
+          "tid": 18,
+          "name": "Bazel worker 18",
+          "events": [
+            {
+              "name": "Compiling src/google/protobuf/compiler/python/generator.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 339354840,
+              "dur": 16636527
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 339354938,
+              "dur": 16634878
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 339410559,
+              "dur": 16574927
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/objectivec/message.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 356770068,
+              "dur": 17699158
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 356770198,
+              "dur": 17697786
+            },
+            {
+              "name": "subprocess.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 356938817,
+              "dur": 17525399
+            },
+            {
+              "name": "Compiling src/google/protobuf/compiler/java/full/primitive_field.cc [for tool]",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 449364002,
+              "dur": 15785230
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 449364109,
+              "dur": 15784076
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "endUs": 0,
+          "name": "Launch Blaze",
+          "startUs": -814000
+        },
+        {
+          "endUs": 770523,
+          "name": "Initialize command",
+          "startUs": 0
+        },
+        {
+          "endUs": 1368645,
+          "name": "Evaluate target patterns",
+          "startUs": 770523
+        },
+        {
+          "endUs": 671761703,
+          "name": "Load, analyze dependencies and build artifacts",
+          "startUs": 1368645
+        },
+        {
+          "endUs": 671761703,
+          "name": "Complete build",
+          "startUs": 671761703
+        }
+      ]
+    },
+    "bep": {
+      "options": {
+        "cmdLine": ["--cache_test_results=0"],
+        "explicitCmdLine": ["--cache_test_results=0"],
+        "explicitStartupOptions": [],
+        "startupOptions": []
+      },
+      "runnerCounts": [
+        {
+          "name": "total",
+          "count": 6882
+        },
+        {
+          "name": "internal",
+          "count": 2435
+        },
+        {
+          "name": "darwin-sandbox",
+          "count": 4447
+        }
+      ],
+      "targets": [
+        {
+          "label": "//dispatch:quote_contract_test",
+          "configuration": "c0ffee7000000000000000000000000000000000000000000000000000000000",
+          "ok": true
+        }
+      ],
+      "tests": [
+        {
+          "label": "//dispatch:quote_contract_test",
+          "status": "PASSED",
+          "totalNumCached": 0,
+          "totalRunCount": 1
+        }
+      ],
+      "truncated": false,
+      "cacheMetrics": {
+        "localActionCache": {
+          "hits": 0,
+          "misses": 6892,
+          "missReasons": [
+            {
+              "name": "DIFFERENT_DEPS",
+              "count": 10
+            },
+            {
+              "name": "NOT_CACHED",
+              "count": 6880
+            },
+            {
+              "name": "UNCONDITIONAL_EXECUTION",
+              "count": 2
+            }
+          ]
+        },
+        "reusedArtifacts": {
+          "files": 10,
+          "bytes": 0
+        }
+      }
+    },
+    "log": "Analyzing: target //dispatch:quote_contract_test (1 packages loaded, 0 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (88 packages loaded, 11 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (118 packages loaded, 4468 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (121 packages loaded, 6334 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (197 packages loaded, 11059 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (265 packages loaded, 15561 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (267 packages loaded, 15868 targets configured)\nINFO: Analyzed target //dispatch:quote_contract_test (271 packages loaded, 16871 targets configured).\n[3,564 / 6,881] Compiling rates/tariff.cc; 1s darwin-sandbox ... (9 actions, 8 running)\n[6,829 / 6,881] Compiling rates/rate_server.cc; 2s darwin-sandbox ... (8 actions running)\n[6,880 / 6,881] Linking rates/rate_server; 0s darwin-sandbox\n[6,881 / 6,882] Testing //dispatch:quote_contract_test; 0s darwin-sandbox\n[6,881 / 6,882] Testing //dispatch:quote_contract_test; 3s darwin-sandbox\nINFO: Found 1 test target...\nTarget //dispatch:quote_contract_test up-to-date:\n  bazel-bin/dispatch/quote_contract_test\nINFO: Elapsed time: 672.577s, Critical Path: 46.03s\nINFO: 6882 processes: 2435 internal, 4447 darwin-sandbox.\nINFO: Build completed successfully, 6882 total actions\n//dispatch:quote_contract_test                                           PASSED in 3.2s\nExecuted 1 out of 1 test: 1 test passes.\n",
+    "testLogs": {
+      "//dispatch:quote_contract_test": "Executing tests from //dispatch:quote_contract_test\n-----------------------------------------------------------------------------\n"
+    }
+  },
+  {
+    "record": {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "cmd": "build",
+      "pattern": "//dispatch:quote",
+      "startedAt": 2074329375,
+      "finishedAt": 2074330826,
+      "exitCode": 0
+    },
+    "timing": {
+      "analysisMs": 194,
+      "executionMs": 324
+    },
+    "profile": {
+      "lanes": [
+        {
+          "tid": 1,
+          "name": "Critical Path",
+          "events": [
+            {
+              "name": "action 'Creating source manifest for //dispatch:quote'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 1089149,
+              "dur": 20462
+            },
+            {
+              "name": "action 'Creating runfiles tree bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote.runfiles'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 1112796,
+              "dur": 291446
+            },
+            {
+              "name": "runfiles for //dispatch:quote",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 1405972,
+              "dur": 1398
+            }
+          ]
+        },
+        {
+          "tid": 2,
+          "name": "Main Thread",
+          "events": [
+            {
+              "name": "Launch Blaze",
+              "cat": "build phase marker",
+              "ph": "X",
+              "ts": -33000,
+              "dur": 33000
+            },
+            {
+              "name": "Initialize command",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 0
+            },
+            {
+              "name": "handleDiffs",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 15888,
+              "dur": 86880
+            },
+            {
+              "name": "handleDiffsWithMissingDiffInformation",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 19050,
+              "dur": 83410
+            },
+            {
+              "name": "fsvc.getDirtyKeys",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 19328,
+              "dur": 82533
+            },
+            {
+              "name": "compute main repo mapping",
+              "cat": "bazel module processing",
+              "ph": "X",
+              "ts": 103103,
+              "dur": 2429
+            },
+            {
+              "name": "reparse options with main repo mapping",
+              "cat": "bazel module processing",
+              "ph": "X",
+              "ts": 105537,
+              "dur": 3184
+            },
+            {
+              "name": "buildTargets",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 109276,
+              "dur": 1308947
+            },
+            {
+              "name": "BuildStartingEvent",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 109782,
+              "dur": 3607
+            },
+            {
+              "name": "Evaluate target patterns",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 117242
+            },
+            {
+              "name": "evaluateTargetPatterns",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 117265,
+              "dur": 2511
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 117687,
+              "dur": 2057
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 117806,
+              "dur": 1925
+            },
+            {
+              "name": "SandboxModule.registerSpawnStrategies",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 121735,
+              "dur": 15353
+            },
+            {
+              "name": "Load, analyze dependencies and build artifacts",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 138237
+            },
+            {
+              "name": "runAnalysisAndExecutionPhase",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 138278,
+              "dur": 1273700
+            },
+            {
+              "name": "createConfigurations",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 138838,
+              "dur": 77185
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 210544,
+              "dur": 5407
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 210581,
+              "dur": 5359
+            },
+            {
+              "name": "preparingExecroot",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 217799,
+              "dur": 4309
+            },
+            {
+              "name": "detectModifiedOutputFiles",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 814440,
+              "dur": 68582
+            },
+            {
+              "name": "getDirtyActionValues.filter_actions",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 814714,
+              "dur": 15385
+            },
+            {
+              "name": "getDirtyActionValues.stat_files",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 834876,
+              "dur": 47917
+            },
+            {
+              "name": "skyframeExecutor.evaluateBuildDriverKeys",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 883485,
+              "dur": 527789
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 883896,
+              "dur": 527327
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 883949,
+              "dur": 527239
+            },
+            {
+              "name": "Saving action cache",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1412717,
+              "dur": 3655
+            },
+            {
+              "name": "Complete build",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 1418278
+            }
+          ]
+        },
+        {
+          "tid": 3,
+          "name": "Bazel worker 3",
+          "events": [
+            {
+              "name": "BazelWorkspaceStatusAction stable-status.txt",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 884800,
+              "dur": 2197
+            },
+            {
+              "name": "action.prepare",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 885109,
+              "dur": 162
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 885410,
+              "dur": 1219
+            },
+            {
+              "name": "actuallyCompleteAction",
+              "cat": "complete action execution",
+              "ph": "X",
+              "ts": 886634,
+              "dur": 271
+            },
+            {
+              "name": "checkOutputs",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 886639,
+              "dur": 209
+            },
+            {
+              "name": "Expanding template dispatch/quote",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 1088853,
+              "dur": 2460
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1089100,
+              "dur": 1948
+            },
+            {
+              "name": "actuallyCompleteAction",
+              "cat": "complete action execution",
+              "ph": "X",
+              "ts": 1091053,
+              "dur": 215
+            }
+          ]
+        },
+        {
+          "tid": 4,
+          "name": "Bazel worker 4",
+          "events": [
+            {
+              "name": "Writing repo mapping manifest for //dispatch:quote",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 1089006,
+              "dur": 2966
+            },
+            {
+              "name": "action.prepare",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1089158,
+              "dur": 31
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1089208,
+              "dur": 2479
+            },
+            {
+              "name": "actuallyCompleteAction",
+              "cat": "complete action execution",
+              "ph": "X",
+              "ts": 1091689,
+              "dur": 221
+            },
+            {
+              "name": "checkOutputs",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1091705,
+              "dur": 181
+            },
+            {
+              "name": "postprocessing.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1091978,
+              "dur": 5945
+            }
+          ]
+        },
+        {
+          "tid": 5,
+          "name": "Bazel worker 5",
+          "events": [
+            {
+              "name": "Creating source manifest for //dispatch:quote",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 1089181,
+              "dur": 20511
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1089251,
+              "dur": 19442
+            },
+            {
+              "name": "actuallyCompleteAction",
+              "cat": "complete action execution",
+              "ph": "X",
+              "ts": 1108701,
+              "dur": 906
+            },
+            {
+              "name": "postprocessing.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1109699,
+              "dur": 2956
+            },
+            {
+              "name": "Creating runfiles tree bazel-out/darwin_arm64-fastbuild/bin/dispatch/quote.runfiles",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 1112843,
+              "dur": 291467
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1113069,
+              "dur": 290261
+            },
+            {
+              "name": "Create symlink tree out-of-process",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 1113128,
+              "dur": 289879
+            },
+            {
+              "name": "actuallyCompleteAction",
+              "cat": "complete action execution",
+              "ph": "X",
+              "ts": 1403336,
+              "dur": 902
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "endUs": 0,
+          "name": "Launch Blaze",
+          "startUs": -33000
+        },
+        {
+          "endUs": 117242,
+          "name": "Initialize command",
+          "startUs": 0
+        },
+        {
+          "endUs": 138237,
+          "name": "Evaluate target patterns",
+          "startUs": 117242
+        },
+        {
+          "endUs": 1418278,
+          "name": "Load, analyze dependencies and build artifacts",
+          "startUs": 138237
+        },
+        {
+          "endUs": 1418278,
+          "name": "Complete build",
+          "startUs": 1418278
+        }
+      ]
+    },
+    "bep": {
+      "options": {
+        "cmdLine": [],
+        "explicitCmdLine": [],
+        "explicitStartupOptions": [],
+        "startupOptions": []
+      },
+      "runnerCounts": [
+        {
+          "name": "total",
+          "count": 5
+        },
+        {
+          "name": "internal",
+          "count": 5
+        }
+      ],
+      "targets": [
+        {
+          "label": "//dispatch:quote",
+          "configuration": "c0ffee1000000000000000000000000000000000000000000000000000000000",
+          "ok": true
+        }
+      ],
+      "tests": [],
+      "truncated": false,
+      "cacheMetrics": {
+        "localActionCache": {
+          "hits": 0,
+          "misses": 6,
+          "missReasons": [
+            {
+              "name": "DIFFERENT_DEPS",
+              "count": 1
+            },
+            {
+              "name": "NOT_CACHED",
+              "count": 4
+            },
+            {
+              "name": "UNCONDITIONAL_EXECUTION",
+              "count": 1
+            }
+          ]
+        },
+        "reusedArtifacts": {
+          "files": 1,
+          "bytes": 0
+        }
+      }
+    },
+    "log": "Analyzing: target //dispatch:quote (0 packages loaded, 0 targets configured)\nINFO: Analyzed target //dispatch:quote (0 packages loaded, 2 targets configured).\nINFO: Found 1 target...\nTarget //dispatch:quote up-to-date:\n  bazel-bin/dispatch/quote\nINFO: Elapsed time: 1.451s, Critical Path: 0.31s\nINFO: 5 processes: 5 internal.\nINFO: Build completed successfully, 5 total actions\n"
+  },
+  {
+    "record": {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "cmd": "run",
+      "pattern": "//dispatch:quote",
+      "startedAt": 2074331644,
+      "finishedAt": 2074331988,
+      "exitCode": 0
+    },
+    "timing": {
+      "analysisMs": 5,
+      "executionMs": 1
+    },
+    "profile": {
+      "lanes": [
+        {
+          "tid": 1,
+          "name": "Critical Path",
+          "events": [
+            {
+              "name": "action 'BazelWorkspaceStatusAction stable-status.txt'",
+              "cat": "critical path component",
+              "ph": "X",
+              "ts": 302776,
+              "dur": 1390
+            }
+          ]
+        },
+        {
+          "tid": 2,
+          "name": "Main Thread",
+          "events": [
+            {
+              "name": "Launch Blaze",
+              "cat": "build phase marker",
+              "ph": "X",
+              "ts": -34000,
+              "dur": 34000
+            },
+            {
+              "name": "Initialize command",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 0
+            },
+            {
+              "name": "handleDiffs",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 7083,
+              "dur": 221078
+            },
+            {
+              "name": "handleDiffsWithMissingDiffInformation",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 184705,
+              "dur": 43255
+            },
+            {
+              "name": "fsvc.getDirtyKeys",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 184852,
+              "dur": 42920
+            },
+            {
+              "name": "compute main repo mapping",
+              "cat": "bazel module processing",
+              "ph": "X",
+              "ts": 228449,
+              "dur": 1011
+            },
+            {
+              "name": "reparse options with main repo mapping",
+              "cat": "bazel module processing",
+              "ph": "X",
+              "ts": 229466,
+              "dur": 1588
+            },
+            {
+              "name": "buildTargets",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 232253,
+              "dur": 77339
+            },
+            {
+              "name": "BuildStartingEvent",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 232601,
+              "dur": 2078
+            },
+            {
+              "name": "Evaluate target patterns",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 234753
+            },
+            {
+              "name": "SandboxModule.registerSpawnStrategies",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 236077,
+              "dur": 12477
+            },
+            {
+              "name": "Load, analyze dependencies and build artifacts",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 249377
+            },
+            {
+              "name": "runAnalysisAndExecutionPhase",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 249412,
+              "dur": 59069
+            },
+            {
+              "name": "createConfigurations",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 249918,
+              "dur": 1165
+            },
+            {
+              "name": "preparingExecroot",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 252245,
+              "dur": 2189
+            },
+            {
+              "name": "detectModifiedOutputFiles",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 254885,
+              "dur": 46336
+            },
+            {
+              "name": "getDirtyActionValues.filter_actions",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 254981,
+              "dur": 7251
+            },
+            {
+              "name": "getDirtyActionValues.stat_files",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 263838,
+              "dur": 37162
+            },
+            {
+              "name": "skyframeExecutor.evaluateBuildDriverKeys",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 301670,
+              "dur": 6197
+            },
+            {
+              "name": "ParallelEvaluator.eval",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 301996,
+              "dur": 5846
+            },
+            {
+              "name": "Parallel Evaluator evaluation",
+              "cat": "skyframe evaluator",
+              "ph": "X",
+              "ts": 302120,
+              "dur": 5712
+            },
+            {
+              "name": "Complete build",
+              "cat": "build phase marker",
+              "ph": "i",
+              "ts": 309632
+            }
+          ]
+        },
+        {
+          "tid": 3,
+          "name": "Bazel worker 3",
+          "events": [
+            {
+              "name": "BazelWorkspaceStatusAction stable-status.txt",
+              "cat": "action processing",
+              "ph": "X",
+              "ts": 302881,
+              "dur": 1328
+            },
+            {
+              "name": "action.prepare",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 303101,
+              "dur": 227
+            },
+            {
+              "name": "Action.execute",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 303406,
+              "dur": 512
+            },
+            {
+              "name": "actuallyCompleteAction",
+              "cat": "complete action execution",
+              "ph": "X",
+              "ts": 303924,
+              "dur": 237
+            },
+            {
+              "name": "checkOutputs",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 303927,
+              "dur": 188
+            },
+            {
+              "name": "postprocessing.run",
+              "cat": "general information",
+              "ph": "X",
+              "ts": 304218,
+              "dur": 61
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "endUs": 0,
+          "name": "Launch Blaze",
+          "startUs": -34000
+        },
+        {
+          "endUs": 234753,
+          "name": "Initialize command",
+          "startUs": 0
+        },
+        {
+          "endUs": 249377,
+          "name": "Evaluate target patterns",
+          "startUs": 234753
+        },
+        {
+          "endUs": 309632,
+          "name": "Load, analyze dependencies and build artifacts",
+          "startUs": 249377
+        },
+        {
+          "endUs": 309632,
+          "name": "Complete build",
+          "startUs": 309632
+        }
+      ]
+    },
+    "bep": {
+      "options": {
+        "cmdLine": [],
+        "explicitCmdLine": [],
+        "explicitStartupOptions": [],
+        "startupOptions": []
+      },
+      "runnerCounts": [
+        {
+          "name": "total",
+          "count": 1
+        },
+        {
+          "name": "internal",
+          "count": 1
+        }
+      ],
+      "targets": [
+        {
+          "label": "//dispatch:quote",
+          "configuration": "c0ffee1000000000000000000000000000000000000000000000000000000000",
+          "ok": true
+        }
+      ],
+      "tests": [],
+      "truncated": false,
+      "cacheMetrics": {
+        "localActionCache": {
+          "hits": 0,
+          "misses": 1,
+          "missReasons": [
+            {
+              "name": "UNCONDITIONAL_EXECUTION",
+              "count": 1
+            }
+          ]
+        },
+        "reusedArtifacts": {
+          "files": 0,
+          "bytes": 0
+        }
+      }
+    },
+    "log": "Analyzing: target //dispatch:quote (0 packages loaded, 0 targets configured)\nINFO: Analyzed target //dispatch:quote (0 packages loaded, 0 targets configured).\nINFO: Found 1 target...\nTarget //dispatch:quote up-to-date:\n  bazel-bin/dispatch/quote\nINFO: Elapsed time: 0.344s, Critical Path: 0.00s\nINFO: 1 process: 1 internal.\nINFO: Build completed successfully, 1 total action\n",
+    "arguments": "--zone regional --grams 1250",
+    "stdout": "REGIONAL 1250 g: $8.00, 2 business days\n"
   }
 ]

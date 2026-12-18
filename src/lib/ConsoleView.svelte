@@ -6,7 +6,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import "@xterm/xterm/css/xterm.css";
   import type { InvocationRecord, OwnedInvocation } from "./types";
-  import { createConsole } from "./console";
+  import { createConsole, type ConsoleConnection } from "./console";
   import { TERMINAL_FONT, TERMINAL_THEME } from "./terminal_style";
   import InvocationHeader from "./InvocationHeader.svelte";
   import { invocationStatus } from "./invocation";
@@ -18,7 +18,7 @@
   } = $props();
   let host: HTMLDivElement;
   let terminal = $state.raw<Terminal>();
-  let connection = $state.raw<ReturnType<typeof createConsole>>();
+  let connection = $state.raw<ConsoleConnection>();
   let error = $state<string | null>(null);
   const writable = $derived(execution.stoppable && !execution.stopping);
   const status = $derived(invocationStatus(record, execution));
@@ -78,16 +78,15 @@
   });
 </script>
 
-<section class="invocation-page console-page">
+<section class="pane invocation-page console-page">
   <InvocationHeader {record} {status} {execution} {onstop} />
   {#if error}<Notice tone="error">{error}</Notice>{/if}
-  <div class="invocation-panel">
+  <div class="pane scroll invocation-panel">
     <div class="console-terminal" bind:this={host}></div>
   </div>
 </section>
 
 <style>
-
   .console-page {
     height: 100%;
   }

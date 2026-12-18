@@ -1,91 +1,3 @@
-.invocation-command-block {
-  margin-top: 20px;
-}
-
-.invocation-command-block h4 {
-  margin: 0 0 12px;
-  font: 400 12px var(--font-sans);
-}
-
-.panel-subheading {
-  margin: 24px 0 12px;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
-  letter-spacing: -0.01em;
-}
-
-.invocation-command-code {
-  display: block;
-  margin: 12px 0;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--muted);
-  font: 12px/1.6 var(--mono);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.invocation-collapsible summary {
-  cursor: pointer;
-  font: 400 12px var(--font-sans);
-  padding: 8px 0;
-}
-
-.invocation-row {
-  width: 100%;
-  text-align: left;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--foreground);
-  font: 12px var(--mono);
-  cursor: pointer;
-  padding: 10px 8px;
-  overflow-wrap: anywhere;
-  overflow: hidden;
-}
-
-.invocation-command {
-  font: 600 12px var(--font-sans);
-}
-
-.invocation-pattern {
-  display: block;
-  margin: 6px 0 0 20px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 11px var(--mono);
-}
-
-.invocation-row .invocation-owner {
-  display: block;
-  margin-left: 20px;
-}
-
-.invocation-row .invocation-time {
-  margin-left: auto;
-  font: 11px var(--font-sans);
-  color: var(--muted-foreground);
-  white-space: nowrap;
-}
-
-.invocation-row .invocation-label {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  font: 12px var(--mono);
-  color: var(--foreground);
-}
-
-.invocation-row.selected {
-  background: var(--accent);
-  box-shadow: inset 2px 0 var(--primary);
-  font-weight: 650;
-}
-
 .content.invocation-content {
   display: flex;
   flex-direction: column;
@@ -93,60 +5,43 @@
   overflow: hidden;
 }
 
-.invocation-content > .notice,
-.invocation-content > .dim {
+.invocation-content > :is(.notice, .dim) {
   margin: 0;
   padding: 5px 20px;
   font-size: 11px;
 }
 
 .invocation-page {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  color: var(--foreground);
+  --panel-padding: 24px;
 }
 
 .invocation-page code {
   font: 12px var(--mono);
 }
 
+.invocation-header {
+  padding: 8px var(--panel-padding) 0;
+}
+
+.invocation-header .tabs > button {
+  padding-block: 6px;
+}
+
 .invocation-head-row {
-  display: flex;
-  align-items: center;
   gap: 12px;
   min-width: 0;
-  padding-bottom: 10px;
+  padding-bottom: 6px;
 }
 
 .invocation-title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font: 600 16px/1.4 var(--mono);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: 600 20px/1.4 var(--mono);
+  letter-spacing: -0.035em;
 }
 
 .invocation-owner {
-  margin: 4px 0 0;
   color: var(--muted-foreground);
-  font: 11px/1.4 var(--mono);
   overflow-wrap: anywhere;
-}
-
-.invocation-head-row .invocation-owner {
-  flex-shrink: 0;
-  margin: 0;
-}
-
-.invocation-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+  font: 11px/1.4 var(--mono);
 }
 
 .success {
@@ -157,79 +52,99 @@
   color: var(--destructive);
 }
 
-.panel-loading {
-  margin-left: auto;
-  color: var(--muted-foreground);
-  font-size: 11px;
-}
-
 .invocation-panel {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: auto;
-  padding: 0 24px 24px;
+  padding: 0 var(--panel-padding) var(--panel-padding);
 }
 
 .invocation-section {
-  flex: 0 0 auto;
   min-width: 0;
 }
 
 .invocation-all > .invocation-section {
-  padding-top: 20px;
+  flex: none;
+  padding-top: 28px;
 }
 
-.invocation-all > .invocation-section + .invocation-section {
-  margin-top: 24px;
+.invocation-all {
+  gap: 24px;
 }
 
-.invocation-section > .panel-heading {
+.panel-heading {
   margin: 0 0 16px;
   font-size: 18px;
   line-height: 28px;
   letter-spacing: -0.025em;
 }
 
-.invocation-section > .panel-heading + .panel-subheading {
-  margin-top: 0;
-}
-
-.invocation-section > .panel-subheading:first-child {
-  margin-top: 0;
-}
-
-.invocation-panel:not(.invocation-all) > .invocation-section {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
 .invocation-all .log-panel {
   height: clamp(180px, 32vh, 320px);
 }
 
-.invocation-panel.invocation-timing {
+.invocation-timing {
   padding: 0;
   overflow: hidden;
 }
 
-.invocation-timing .panel-empty {
-  padding: 16px 24px;
-}
-
-.invocation-timing .perfetto-view {
-  flex: 1;
-  min-height: 0;
+.invocation-timing .panel-empty,
+.perfetto-notice {
+  padding: 16px var(--panel-padding);
 }
 
 .panel-empty {
-  color: var(--muted-foreground);
-  font-size: 13px;
-  padding: 25px 0;
   margin: 0;
+  color: var(--muted-foreground);
+  padding: 25px 0;
+}
+
+.panel-subheading {
+  margin-bottom: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+}
+
+:not(.panel-heading) + .panel-subheading {
+  margin-top: 24px;
+}
+
+:is(.panel-heading, .panel-subheading) span {
+  color: var(--muted-foreground);
+  font-weight: 400;
+  margin-left: 7px;
+}
+
+.invocation-details {
+  grid-template-columns: 128px minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+}
+
+.invocation-details > * {
+  padding-block: var(--metric-padding, 9px);
+}
+
+.invocation-details dt {
+  padding-right: 16px;
+}
+
+.invocation-command-block {
+  margin-top: 20px;
+}
+
+.invocation-command-block h4 {
+  margin: 0 0 12px;
+}
+
+.invocation-command-block h4,
+.invocation-collapsible summary {
+  font: 400 12px var(--font-sans);
+}
+
+.invocation-command-code {
+  margin: 12px 0;
+}
+
+.invocation-collapsible summary {
+  padding: 8px 0;
 }
 
 .build-metrics-group h4 {
@@ -238,37 +153,28 @@
 }
 
 .build-metrics-list {
+  --metric-padding: 7px;
   grid-template-columns: minmax(170px, 210px) minmax(0, 1fr);
 }
 
-.build-metrics-list dt,
-.build-metrics-list dd {
-  padding: 7px 0;
-}
-
 .build-metrics-list dt {
+  padding-right: 0;
   overflow-wrap: break-word;
 }
 
-.build-metrics-list dt.build-metrics-subkey {
+.build-metrics-subkey {
   padding-left: 12px;
 }
 
 .log-panel {
   flex: 1;
   min-height: 150px;
-  display: flex;
-  flex-direction: column;
   overflow: hidden;
 }
 
 .invocation-log {
-  color-scheme: dark;
   flex: 1;
   min-height: 100px;
-  width: 100%;
-  padding: 0;
-  margin: 0;
   overflow: auto;
   /* Spacer resizes must not trigger scroll anchoring, which rewrites scrollTop. */
   overflow-anchor: none;
@@ -289,72 +195,31 @@
   min-height: 0;
 }
 
-.panel-heading {
-  flex: 0 0 auto;
-  font-size: 13px;
-  font-weight: 600;
-  margin: 20px 0 12px;
-}
-
-.panel-heading span,
-.panel-subheading span {
-  color: var(--muted-foreground);
-  font-weight: 400;
-  margin-left: 7px;
-}
-
-.result-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.result-list li {
+.result-list li,
+.test-row {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.result-list li {
+  overflow-wrap: anywhere;
   min-height: 40px;
-  border-bottom: 1px solid var(--border);
-  padding: 8px 0;
+  border-bottom: var(--divider);
+  padding: 12px 0;
   font-size: 12px;
 }
 
-.result-list code {
-  overflow-wrap: anywhere;
-}
-
-.result-list li > code {
-  flex: 1;
-}
-
-.result-list li > span:last-child,
-.result-status {
-  flex-shrink: 0;
-  color: var(--muted-foreground);
-  font-size: 11px;
-}
-
 .result-cache-badge {
-  flex-shrink: 0;
   padding: 1px 6px;
   border-radius: var(--radius-md);
   background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: 11px;
-}
-
-.result-action-slot {
-  display: flex;
-  justify-content: flex-end;
-  min-width: 72px;
-  flex-shrink: 0;
 }
 
 .result-action {
-  flex-shrink: 0;
+  font-size: 11px;
   height: 24px;
   padding: 0 8px;
-  font-size: 11px;
 }
 
 .test-result-list li {
@@ -363,37 +228,26 @@
   gap: 8px;
 }
 
-.test-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .test-log-drawer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   padding: 8px 10px;
-  border: 1px solid var(--border);
+  border: var(--control-border);
   border-radius: var(--radius-md);
   background: var(--surface-panel);
 }
 
 .test-log-drawer .log-panel {
   height: 280px;
-  border: 1px solid var(--border);
+  border: var(--control-border);
 }
 
 .test-log-drawer .invocation-log {
   padding: 6px 8px;
 }
+
 .result-identity {
   display: flex;
-  flex: 1;
-  flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 16px;
-  min-width: 0;
 }
 
 .result-identity > * {
@@ -402,122 +256,11 @@
 }
 
 .result-context {
-  color: var(--muted-foreground);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
-.invocation-details dd {
-  overflow-wrap: anywhere;
-}
-
-.invocation-row:hover {
-  background: var(--accent);
-}
-
-.invocation-header {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  padding: 12px 24px 0;
-}
-
-.compare-table {
-  flex: none;
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  overflow-wrap: anywhere;
-}
-
-.compare-table th,
-.compare-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
-  text-align: left;
-}
-
-.compare-table thead th {
-  font-weight: 600;
-}
-
-.compare-item-head {
-  width: 20%;
-}
-
-.compare-side-head {
-  width: 40%;
-}
-
-.compare-item {
-  font-weight: 500;
-}
-
-.compare-removed,
-.compare-added {
-  text-decoration: none;
-}
-
-.compare-removed {
-  color: var(--destructive);
-  background: var(--destructive-muted);
-}
-
-.compare-added {
-  color: var(--success);
-  background: var(--success-muted);
-}
-
-.compare-value code {
-  white-space: pre-wrap;
-}
-
-tr.compare-changed > * {
-  background: var(--accent);
-}
-
-.compare-form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.compare-form .search-dropdown {
-  left: auto;
-  width: clamp(100%, 320px, 200%);
-}
-
-.compare-id-input {
-  width: 100%;
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.compare-status {
-  margin: 8px 0 0;
-  color: var(--muted-foreground);
-  font-size: 11px;
-}
-
-.compare-side-head .notice {
-  margin-top: 8px;
+  flex-basis: 100%;
 }
 
 @media (max-width: 800px) {
-  .invocation-header {
-    padding: 10px 16px 0;
-  }
-
-  .invocation-panel {
-    padding: 0 16px 16px;
-  }
-
-  .invocation-panel.invocation-timing {
-    padding: 0;
-  }
-
-  .invocation-timing .panel-empty {
-    padding: 16px;
+  .invocation-page {
+    --panel-padding: 16px;
   }
 }

@@ -1,12 +1,14 @@
 import { COMMANDS } from "./commands.ts";
 import type { Transport } from "./session.ts";
 
+export const OUTCOMES = ["ok", "failed", "interrupted", "unknown"] as const;
+
 /** Date and optional invocation filters sent to the core analytics query. */
 export interface AnalyticsFilter {
   start: string | null;
   end: string | null;
   cmd: string | null;
-  outcome: "ok" | "failed" | "interrupted" | "unknown" | null;
+  outcome: (typeof OUTCOMES)[number] | null;
   pattern: string | null;
   workspaceId: string | null;
 }
@@ -42,7 +44,6 @@ export interface DailyAnalytics {
 }
 /** Query state shown by the analytics view. */
 export interface AnalyticsView {
-  filter: AnalyticsFilter;
   data: DailyAnalytics | null;
   loading: boolean;
   error: string | null;
@@ -50,24 +51,21 @@ export interface AnalyticsView {
 /** Creates the empty state before the first analytics query. */
 export function emptyAnalytics(): AnalyticsView {
   return {
-    filter: {
-      start: null,
-      end: null,
-      cmd: null,
-      outcome: null,
-      pattern: null,
-      workspaceId: null,
-    },
     data: null,
     loading: false,
     error: null,
   };
 }
 
-/** Explains reversed dates; missing dates still use the core's defaults. */
-export function analyticsDateError(filter: Pick<AnalyticsFilter, "start" | "end">): string | null {
-  return filter.start !== null && filter.end !== null && filter.start > filter.end
-    ? "The start date must be on or before the end date."
+/** Missing endpoints use the core's defaults. */
+export function analyticsDateError({
+  start,
+  end,
+}: Pick<AnalyticsFilter, "start" | "end">): string | null {
+  if (!start || !end) return null;
+  if (start > end) return "The start date must be on or before the end date.";
+  return Date.parse(end) - Date.parse(start) >= 366 * 86400000
+    ? "Choose a range of 366 days or less."
     : null;
 }
 
@@ -79,30 +77,24 @@ export function createAnalytics(
   workspace: string,
   transport: Pick<Transport, "invoke">,
   changed: (view: AnalyticsView) => void,
-) {
+): { load: (filter: AnalyticsFilter) => Promise<void>; dispose: () => void } {
   let view = emptyAnalytics();
   let owner: object | "disposed" | null = null;
-  async function load(filter = view.filter) {
-    if (owner === "disposed") return;
-    if (analyticsDateError(filter)) {
-      owner = null;
-      view = { filter: { ...filter }, data: null, loading: false, error: null };
-      changed(view);
-      return;
-    }
+  async function load(filter: AnalyticsFilter) {
+    if (owner === "disposed" || analyticsDateError(filter)) return;
     const request = {};
     owner = request;
     // Keep the previous charts visible while the reload runs; an error
     // still drops stale data so it never sits next to an error banner.
-    view = { filter: { ...filter }, data: view.data, loading: true, error: null };
+    view = { ...view, loading: true, error: null };
     changed(view);
     try {
       const data = await transport.invoke<DailyAnalytics>(COMMANDS.getAnalytics, {
         workspace,
-        filter: view.filter,
+        filter,
       });
       if (request !== owner) return;
-      view = { filter: data.filter, data, loading: false, error: null };
+      view = { data, loading: false, error: null };
     } catch (error) {
       if (request !== owner) return;
       view = { ...view, data: null, loading: false, error: String(error) };
@@ -112,7 +104,7 @@ export function createAnalytics(
   }
   return {
     load,
-    dispose: () => {
+    dispose: (): void => {
       owner = "disposed";
     },
   };

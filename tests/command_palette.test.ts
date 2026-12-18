@@ -57,12 +57,62 @@ test("AppView shows the palette trigger only with a workspace", async (t) => {
     invocationRows: [],
   });
   const html = render(AppView, { props: { view, session } }).body;
-  assert.match(html, /class="toolbar-search"/);
+  assert.match(html, /<button[^>]*aria-label="Search targets, invocations, commands"/);
   assert.match(html, /Search targets, invocations, commands…/);
   assert.match(html, /Ctrl\+K|⌘K/);
 
   const empty = render(AppView, { props: { view: emptyView("targets"), session } }).body;
-  assert.doesNotMatch(empty, /toolbar-search/);
+  assert.doesNotMatch(empty, /aria-label="Search targets, invocations, commands"/);
+});
+
+test("AppView keeps a named focusable main landmark while loading a selected target", async (t) => {
+  const { load, render } = await createSvelteHarness(t);
+  const { default: AppView } = await load("/src/AppView.svelte");
+  const session = renderSession();
+
+  const loadingView = Object.assign(emptyView("targets"), {
+    core: CORE,
+    state: WS,
+    snapshot: SNAPSHOT,
+    selection: { kind: "target" as const, label: "//app:server" },
+    targetDetail: null,
+  });
+  const loadingHtml = render(AppView, { props: { view: loadingView, session } }).body;
+  const loadingMain = loadingHtml.match(/<main\b[^>]*>/)?.[0] ?? "";
+  assert.match(loadingMain, /\btabindex="-1"/);
+  assert.match(loadingMain, /\baria-label="\/\/app:server"/);
+  assert.match(loadingHtml, /Loading target details…/);
+
+  const header =
+    loadingHtml.match(/<header class="row wrap target-head">([\s\S]*?)<\/header>/)?.[1] ?? "";
+  assert.match(header, />Run<\/button>/);
+  assert.match(header, />\s*Build\s*<\/button>/);
+  assert.doesNotMatch(header, /disabled/);
+  assert.doesNotMatch(loadingHtml, /aria-label="Target views"/);
+
+  const library = {
+    ...SNAPSHOT.targets[0],
+    label: "//app:lib",
+    name: "lib",
+    ruleClass: "java_library",
+  };
+  const next = {
+    ...loadingView,
+    selection: { kind: "target", label: library.label },
+    snapshot: { meta: { fetchedAt: 2, status: "partial" }, targets: [library] },
+    targetDetail: { target: SNAPSHOT.targets[0] },
+  };
+  const nextHtml = render(AppView, { props: { view: next, session } }).body;
+  assert.match(nextHtml, /Partial target list[\s\S]*?>Retry<\/button>/);
+  assert.match(nextHtml, /<h1>\/\/app:lib<\/h1>[\s\S]*?>Build<\/button>/);
+  assert.doesNotMatch(nextHtml, /aria-label="Target views"/);
+
+  const workspaceView = { ...loadingView, page: "workspace" as const };
+  const workspaceMain =
+    render(AppView, { props: { view: workspaceView, session } }).body.match(/<main\b[^>]*>/)?.[0] ??
+    "";
+  assert.match(workspaceMain, /\btabindex="-1"/);
+  assert.doesNotMatch(workspaceMain, /\baria-label=/);
 });
 
 test("CommandPalette renders an accessible combobox listbox with grouped options", async (t) => {

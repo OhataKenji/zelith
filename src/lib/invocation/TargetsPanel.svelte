@@ -62,12 +62,12 @@
       {#each bep.targets as target}
         <li>
           <span class:success={target.ok} class:failed={!target.ok}>{target.ok ? "✓" : "✗"}</span>
-          <div class="result-identity">
+          <div class="grow wrap result-identity">
             {@render targetLabel(target.label)}
-            {#if target.aspect}<div class="result-context">Aspect: <code>{target.aspect}</code></div>{/if}
-            {#if target.configuration}<div class="result-context">Configuration: <code>{target.configuration}</code></div>{/if}
+            {#if target.aspect}<div class="label result-context">Aspect: <code>{target.aspect}</code></div>{/if}
+            {#if target.configuration}<div class="label result-context">Configuration: <code>{target.configuration}</code></div>{/if}
           </div>
-          <span>{target.ok ? "Completed" : "Failed"}</span>
+          <span class="no-shrink label">{target.ok ? "Completed" : "Failed"}</span>
         </li>
       {/each}
     </ul>
@@ -79,20 +79,17 @@
 <h3 class="panel-subheading">Tests {#if bep}<span>{bep.tests.length}</span>{/if}</h3>
 {#if bep}
   {#if bep.tests.length}
-    {@const hasFailedRerun = Boolean(
-      onreruntest && bep.tests.some((test) => test.status !== "PASSED"),
-    )}
     <ul class="result-list test-result-list">
       {#each bep.tests as test}
         {@const pattern = stripMainRepo(test.label)}
         {@const disabled = canRerunTest ? !canRerunTest(pattern) : false}
         {@const isOpen = openLabel === test.label}
         <li>
-          <div class="test-row">
+          <div class="wrap test-row">
             <span class:success={test.status === "PASSED"} class:failed={test.status !== "PASSED"}
               >{test.status === "PASSED" ? "✓" : "✗"}</span
             >
-            <div class="result-identity">{@render targetLabel(test.label)}</div>
+            <div class="wrap result-identity">{@render targetLabel(test.label)}</div>
             {#if test.status !== "PASSED" && canReadLog}
               <button
                 type="button"
@@ -101,30 +98,26 @@
                 onclick={() => (openLabel = isOpen ? null : test.label)}
               >{isOpen ? "Hide log" : "View log"}</button>
             {/if}
+            {#if onreruntest && test.status !== "PASSED"}
+              <button
+                type="button"
+                class="button result-action"
+                {disabled}
+                aria-label={`Re-run ${test.label}`}
+                onclick={() => onreruntest(pattern)}
+              >
+                Re-run…
+              </button>
+            {/if}
             {#if test.totalNumCached}
-              <span class="result-cache-badge"
+              <span class="no-shrink label result-cache-badge"
                 >{test.totalNumCached === 1 ? "cached" : `${test.totalNumCached} cached`}</span
               >
             {/if}
-            <span class="result-status">{test.status}</span>
-            {#if hasFailedRerun}
-              <span class="result-action-slot">
-                {#if onreruntest && test.status !== "PASSED"}
-                  <button
-                    type="button"
-                    class="button result-action"
-                    {disabled}
-                    aria-label={`Re-run ${test.label}`}
-                    onclick={() => onreruntest(pattern)}
-                  >
-                    Re-run…
-                  </button>
-                {/if}
-              </span>
-            {/if}
+            <span class="no-shrink label">{test.status}</span>
           </div>
           {#if isOpen && logPromise}
-            <div class="test-log-drawer" role="region" aria-label="Test log for {test.label}">
+            <div class="stack-spaced test-log-drawer" role="region" aria-label="Test log for {test.label}">
               {#await logPromise}
                 <LogPanel section={undefined} loading={true} />
               {:then result}

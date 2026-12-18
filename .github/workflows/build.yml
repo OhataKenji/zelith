@@ -37,6 +37,10 @@ jobs:
             build:
               - '**'
               - '!docs/**'
+              - '!tests/**'
+              - '!tsconfig.tests.json'
+              - '!.oxfmtrc.json'
+              - '!.oxlintrc.json'
               - '!.vscode/**'
               - '!.github/pull_request_template.md'
               - '!.github/workflows/ci.yml'
@@ -66,8 +70,7 @@ jobs:
 
   tauri-build-ubuntu:
     name: tauri build (ubuntu-latest)
-    needs: changes
-    if: *run-tauri
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps: &build-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,7 +87,6 @@ jobs:
 
   tauri-build-macos:
     name: tauri build (macos-latest)
-    needs: changes
-    if: *run-tauri
+    if: github.event_name == 'push'
     runs-on: macos-latest
     steps: *build-steps

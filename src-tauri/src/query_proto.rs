@@ -1,12 +1,11 @@
 //! Parse of `bazel query --output=proto` output.
 //!
 //! The query schema is Bazel's vendored `build.proto` (`blaze_query`
-//! package). Label references are collected from label-typed attributes
-//! only, keeping the attribute name each label arrived under. Flattened
-//! `rule_input` entries lose the attribute name, so they are ignored.
+//! package). Keep the original attributes, including non-label values.
 //! Corrupt bytes are an error; a `--keep_going` partial result is intact
 //! protobuf and parses normally.
 
+use crate::protocol::generated::stardoc_output::RuleInfo;
 use crate::protocol::query as proto;
 use crate::protocol::query::attribute::Discriminator as AttributeType;
 use crate::protocol::query::target::Discriminator as TargetType;
@@ -23,10 +22,9 @@ pub struct RawRule {
     /// BUILD/bzl file path and 1-based line, from the proto `location`
     /// field's `<path>:<line>:<column>`.
     pub location: Option<(String, u32)>,
-    /// (attribute name, label value) pairs from label-typed attributes.
-    pub label_attrs: Vec<(String, String)>,
-    /// `rule_output` values: declared outputs of the rule.
-    pub outputs: Vec<String>,
+    pub attributes: Vec<proto::Attribute>,
+    pub rule_output: Vec<String>,
+    pub info: RuleInfo,
 }
 
 #[derive(Debug, Default)]
@@ -84,63 +82,29 @@ pub fn parse_query(mut input: impl Read) -> Result<ParsedQuery, String> {
     Ok(parsed)
 }
 
-fn parse_rule(rule: proto::Rule) -> Result<RawRule, String> {
+pub(crate) fn parse_rule(rule: proto::Rule) -> Result<RawRule, String> {
     if rule.name.is_empty() || rule.rule_class.is_empty() {
         return Err("query rule has no name or class".into());
     }
-    if rule.rule_output.iter().any(String::is_empty) {
-        return Err("query rule has an empty output label".into());
-    }
-    let mut label_attrs = Vec::new();
-    for attr in rule.attribute {
-        append_labels(attr, &mut label_attrs)?;
+    for attr in &rule.attribute {
+        let kind = AttributeType::try_from(attr.r#type)
+            .map_err(|_| format!("unknown query attribute type: {}", attr.name))?;
+        if attr.name.is_empty()
+            || (kind == AttributeType::Label && attr.string_value.as_deref() == Some(""))
+            || (kind == AttributeType::LabelList
+                && attr.string_list_value.iter().any(String::is_empty))
+        {
+            return Err("query attribute has an empty name or label".into());
+        }
     }
     Ok(RawRule {
         label: rule.name,
         rule_class: rule.rule_class,
         location: rule.location.as_deref().and_then(parse_location),
-        label_attrs,
-        outputs: rule.rule_output,
+        attributes: rule.attribute,
+        rule_output: rule.rule_output,
+        info: rule.rule_class_info.unwrap_or_default(),
     })
-}
-
-fn append_labels(attr: proto::Attribute, labels: &mut Vec<(String, String)>) -> Result<(), String> {
-    let kind = AttributeType::try_from(attr.r#type)
-        .map_err(|_| format!("unknown query attribute type: {}", attr.name))?;
-    if attr.nodep == Some(true) {
-        return Ok(());
-    }
-    let values: Vec<String> = match kind {
-        AttributeType::Label => attr.string_value.into_iter().collect(),
-        AttributeType::LabelList => attr.string_list_value,
-        AttributeType::LabelDictUnary => attr
-            .label_dict_unary_value
-            .into_iter()
-            .map(|e| e.value)
-            .collect(),
-        AttributeType::LabelListDict => attr
-            .label_list_dict_value
-            .into_iter()
-            .flat_map(|e| e.value)
-            .collect(),
-        AttributeType::LabelKeyedStringDict => attr
-            .label_keyed_string_dict_value
-            .into_iter()
-            .map(|e| e.key)
-            .collect(),
-        AttributeType::SelectorList => {
-            return Err(format!(
-                "unsupported unflattened query attribute: {}",
-                attr.name
-            ));
-        }
-        _ => return Ok(()),
-    };
-    if attr.name.is_empty() || values.iter().any(String::is_empty) {
-        return Err("query label attribute has an empty name or label".into());
-    }
-    labels.extend(values.into_iter().map(|value| (attr.name.clone(), value)));
-    Ok(())
 }
 
 /// `location` is `path:line:column`; keep file and line.
@@ -183,6 +147,50 @@ mod tests {
     }
 
     #[test]
+    fn keeps_nonblank_attribute_docs_verbatim_on_the_selected_rule() {
+        use crate::protocol::generated::stardoc_output::{AttributeInfo, AttributeType as DocType};
+
+        let mut selected = rule("//app:chosen");
+        let text = "Use <filename>.\n  Keep this line.";
+        selected.attribute = vec![
+            attr("srcs", AttributeType::LabelList),
+            attr("deps", AttributeType::LabelList),
+        ];
+        selected.rule_class_info = Some(RuleInfo {
+            doc_string: text.into(),
+            attribute: [
+                ("srcs", text),
+                ("deps", "  "),
+                ("outs", "Synthetic"),
+                ("unused", "Hidden"),
+            ]
+            .into_iter()
+            .map(|(name, doc)| AttributeInfo {
+                name: name.into(),
+                doc_string: doc.into(),
+                r#type: match name {
+                    "deps" => DocType::LabelList as i32,
+                    "srcs" => 999,
+                    _ => 0,
+                },
+                ..Default::default()
+            })
+            .collect(),
+            ..Default::default()
+        });
+        let query = parse_query(&wrap_rule(selected)[..]).unwrap();
+        let detail =
+            crate::snapshot::select_detail(query, crate::snapshot::Status::Ok, "//app:chosen")
+                .unwrap();
+        assert_eq!(detail.rule_doc.as_deref(), Some(text));
+        assert_eq!(detail.attributes[1].r#type.as_deref(), Some("label_list"));
+        assert!(detail.attributes[0].r#type.is_none());
+        assert_eq!(detail.attributes[0].doc.as_deref(), Some(text));
+        assert!(detail.attributes[1].doc.is_none());
+        assert_eq!(detail.attributes.len(), 2);
+    }
+
+    #[test]
     fn collects_label_values_under_their_attribute_names() {
         let mut label = attr("label_attr", AttributeType::Label);
         label.string_value = Some("//app:one".into());
@@ -218,31 +226,73 @@ mod tests {
         r.rule_input = vec!["//app:flattened_input".into()];
         r.attribute = vec![label, list, dict_unary, list_dict, keyed, string, output];
         let parsed = parse_query(&wrap_rule(r)[..]).unwrap();
-        assert_eq!(parsed.rules.len(), 1);
-        assert_eq!(
-            parsed.rules[0].label_attrs,
-            [
-                ("label_attr".into(), "//app:one".into()),
-                ("list_attr".into(), "//app:two".into()),
-                ("list_attr".into(), "//app:three".into()),
-                ("dict_unary".into(), "//app:val".into()),
-                ("list_dict".into(), "//app:a".into()),
-                ("list_dict".into(), "//app:b".into()),
-                ("keyed".into(), "//app:key".into()),
-            ]
-        );
+        let detail =
+            crate::snapshot::select_detail(parsed, crate::snapshot::Status::Ok, "//app:main")
+                .unwrap();
+        let rows = serde_json::to_value(detail.attributes).unwrap();
+        assert_eq!(rows[0]["inputs"][0]["label"], "//app:one");
+        assert_eq!(rows[1]["inputs"][1]["label"], "//app:three");
+        assert_eq!(rows[2]["value"]["not-a-label"], "//app:val");
+        assert_eq!(rows[3]["value"]["//app:k2"][0], "//app:b");
+        assert_eq!(rows[4]["value"]["//app:key"], "not-a-label");
+        assert_eq!(rows[5]["value"], "//app:not_a_label");
+        assert_eq!(rows[6]["value"], "//app:out1");
     }
 
     #[test]
-    fn skips_nodep_and_valueless_label_attributes() {
-        let mut nodep = attr("nodep_attr", AttributeType::Label);
-        nodep.nodep = Some(true);
-        nodep.string_value = Some("//app:hidden".to_string());
-        let bare = attr("select_scalar", AttributeType::Label);
+    fn distinguishes_explicit_false_from_an_implicit_value() {
         let mut r = rule("//app:main");
-        r.attribute = vec![nodep, bare];
+        let mut flag = attr("testonly", AttributeType::Boolean);
+        flag.boolean_value = Some(false);
+        flag.explicitly_specified = Some(true);
+        r.attribute = vec![attr("tags", AttributeType::StringList), flag];
         let parsed = parse_query(&wrap_rule(r)[..]).unwrap();
-        assert!(parsed.rules[0].label_attrs.is_empty());
+        let detail =
+            crate::snapshot::select_detail(parsed, crate::snapshot::Status::Ok, "//app:main")
+                .unwrap();
+        let rows = serde_json::to_value(detail.attributes).unwrap();
+        assert_eq!(rows[0]["explicitlySpecified"], false);
+        assert_eq!(rows[1]["explicitlySpecified"], true);
+        assert_eq!(rows[1]["value"], false);
+    }
+
+    #[test]
+    fn keeps_non_dependency_attributes_and_scalar_docs() {
+        let mut r = rule("//app:main");
+        let mut stamp = attr("stamp", AttributeType::Integer);
+        stamp.int_value = Some(-1);
+        let mut nodep = attr("visibility", AttributeType::Label);
+        nodep.nodep = Some(true);
+        nodep.string_value = Some("//visibility:public".into());
+        let mut flag = attr("testonly", AttributeType::Boolean);
+        flag.boolean_value = Some(false);
+        r.attribute = vec![
+            stamp,
+            nodep,
+            flag,
+            attr("tags", AttributeType::StringList),
+            attr("unset", AttributeType::Label),
+        ];
+        r.rule_class_info = Some(RuleInfo {
+            attribute: vec![crate::protocol::generated::stardoc_output::AttributeInfo {
+                name: "stamp".into(),
+                doc_string: "Build information".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let parsed = parse_query(&wrap_rule(r)[..]).unwrap();
+        let detail =
+            crate::snapshot::select_detail(parsed, crate::snapshot::Status::Ok, "//app:main")
+                .unwrap();
+        let rows = serde_json::to_value(detail.attributes).unwrap();
+        assert_eq!(rows[0]["name"], "stamp");
+        assert_eq!(rows[0]["value"], -1);
+        assert_eq!(rows[0]["doc"], "Build information");
+        assert_eq!(rows[1]["inputs"][0]["label"], "//visibility:public");
+        assert_eq!(rows[2]["value"], false);
+        assert_eq!(rows[3]["value"], serde_json::json!([]));
+        assert_eq!(rows[4]["value"], serde_json::Value::Null);
     }
 
     #[test]
@@ -275,8 +325,11 @@ mod tests {
         assert_eq!(rule.label, "//app:é");
         assert_eq!(rule.rule_class, "cc_テスト");
         assert_eq!(rule.location, Some(("/ws/app/BUILD:b".to_string(), 12)));
-        assert_eq!(rule.outputs, ["//app:out.txt"]);
+        assert!(rule.attributes.is_empty());
         assert_eq!(parsed.source_files, ["//app:input.txt"]);
+        let detail =
+            crate::snapshot::select_detail(parsed, crate::snapshot::Status::Ok, "//app:é").unwrap();
+        assert_eq!(detail.rule_output, ["//app:out.txt"]);
     }
 
     #[test]
@@ -346,17 +399,16 @@ mod tests {
         let mut r = rule("//app:main");
         r.attribute = vec![empty_label];
         assert!(parse_query(&wrap_rule(r)[..]).is_err());
-
-        let mut r = rule("//app:main");
-        r.rule_output = vec![String::new()];
-        assert!(parse_query(&wrap_rule(r)[..]).is_err());
     }
 
     #[test]
-    fn rejects_selector_list_attributes() {
+    fn keeps_selector_list_attributes() {
         let mut r = rule("//app:main");
         r.attribute = vec![attr("select_attr", AttributeType::SelectorList)];
-        assert!(parse_query(&wrap_rule(r)[..]).is_err());
+        assert_eq!(
+            parse_query(&wrap_rule(r)[..]).unwrap().rules[0].attributes[0].name,
+            "select_attr"
+        );
     }
 
     struct Failing;

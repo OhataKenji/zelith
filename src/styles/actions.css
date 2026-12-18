@@ -1,0 +1,105 @@
+.target-actions {
+  padding: 20px 0 12px;
+}
+
+.target-actions h2 {
+  margin: 0 0 10px;
+  align-items: baseline;
+}
+
+.action-pagination {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.action-item:not(:last-child) {
+  border-bottom: var(--divider);
+}
+
+.target-actions .highlighted {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.action-summary {
+  padding: 10px 16px;
+  font-size: 12px;
+}
+
+.action-mnemonic {
+  /* Align outputs with Definition values after the left padding and row gap. */
+  flex: 0 0 min(124px, 40%);
+  color: var(--muted-foreground);
+}
+
+.action-output {
+  flex: 1;
+}
+
+.action-mnemonic::before {
+  content: "▸";
+  margin-right: 6px;
+  color: var(--muted-foreground);
+}
+
+details[open] > .action-summary .action-mnemonic::before {
+  content: "▾";
+}
+
+.action-summary:hover .action-mnemonic {
+  text-decoration: underline;
+}
+
+.action-extra {
+  font-size: 10.5px;
+}
+
+.action-exec {
+  flex-shrink: 0;
+  font-size: 10px;
+}
+
+.action-details {
+  overflow-wrap: anywhere;
+  gap: 10px;
+  margin: 0 16px 4px 20px;
+  padding: 2px 0 12px 10px;
+  border-left: 2px solid var(--hairline);
+}
+
+.action-section :is(p, pre) {
+  margin: 0;
+}
+
+.action-section .eyebrow {
+  font-size: 10px;
+}
+
+.action-section-head h3 {
+  margin: 0;
+}
+
+.action-section-head {
+  margin-bottom: 6px;
+}
+
+.action-command {
+  white-space: pre-wrap;
+}
+
+.action-command,
+.action-paths {
+  overflow-wrap: anywhere;
+  max-height: 9rem;
+  overflow-y: auto;
+}
+
+.action-paths li {
+  padding: 1px 0;
+}
+
+.action-input {
+  height: auto;
+  padding: 0;
+  font-size: inherit;
+}

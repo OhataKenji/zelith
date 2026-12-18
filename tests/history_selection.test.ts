@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import {
+  DEFAULT_FILTER,
   nextHistorySelection,
-  type HistoryFilter,
+  type InvocationFilter,
   type InvocationRow,
 } from "../src/lib/invocation.ts";
+
+// Keep the dated fixtures inside the default 30-day window.
+mock.method(Date, "now", () => new Date(2026, 10, 3).getTime());
 
 const kinds = ["missing", "success", "failure", "query", "otherDay", "live"] as const;
 type Kind = (typeof kinds)[number];
@@ -31,7 +35,7 @@ function row(id: string, kind: Kind): InvocationRow[] {
 
 // Independent membership tables for the six fixtures in HistorySelection.tla.
 // A/B have equal durations, so A precedes B both in History and on day clicks.
-const statusKinds: Record<HistoryFilter["status"], readonly Kind[]> = {
+const statusKinds: Record<InvocationFilter["status"], readonly Kind[]> = {
   all: kinds.slice(1),
   failed: ["failure"],
   running: ["live"],
@@ -41,8 +45,8 @@ const commandKinds: Record<"all" | "core" | "query", readonly Kind[]> = {
   all: kinds.slice(1),
   query: ["query"],
 };
-const chartKinds: readonly Kind[] = ["success", "failure", "query"];
-const chartDay = { date: "2026-11-01", workspace: null, pattern: null, outcome: null };
+const chartKinds: readonly Kind[] = ["success", "failure", "query", "live"];
+const chartDay = "2026-11-01";
 
 function pairs<A, B>(first: readonly A[], second: readonly B[]) {
   return first.flatMap((a) => second.map((b) => [a, b] as const));
@@ -52,7 +56,13 @@ const filters = pairs(
   pairs(["all", "failed", "running"] as const, ["all", "core", "query"] as const),
   [null, chartDay],
 ).map(([[status, cmd], day]) => ({
-  filter: { status, commands: cmd === "query" ? { exact: cmd } : cmd, day },
+  filter: {
+    ...DEFAULT_FILTER,
+    status,
+    cmd: cmd === "query" ? cmd : cmd === "all" ? "*" : null,
+    start: day,
+    end: day,
+  },
   allowed: kinds.filter(
     (kind) =>
       statusKinds[status].includes(kind) &&

@@ -22,11 +22,11 @@ export interface ModuleExplanation {
 /** The one item currently selected in the target explorer. */
 export type ExplorerSelection =
   | { kind: "target"; label: string }
-  | { kind: "package"; path: string }
-  | null;
+  | { kind: "package"; path: string };
 
 /** Location attached to a build target when the core has source metadata. */
 export interface TargetLocation {
+  source?: string;
   file: string;
   line: number;
 }
@@ -38,20 +38,6 @@ export interface Target {
   name: string;
   ruleClass: string;
   location: TargetLocation | null;
-}
-
-/** A dependency or data relationship between two target labels. */
-export interface Edge {
-  from: string;
-  to: string;
-  attr: string;
-}
-
-/** A workspace file and the target attribute that owns it. */
-export interface FileEntry {
-  path: string;
-  owner: string;
-  role: string;
 }
 
 /** Fetch status and timestamp for one workspace target index. */
@@ -66,18 +52,20 @@ export interface TargetIndex {
   targets: Target[];
 }
 
-/** Relationships loaded only after a target is selected. */
+export type TargetInput = { label: string } | { file: string };
+export type TargetAttribute = {
+  name: string;
+  type: string | null;
+  doc: string | null;
+} & ({ inputs: TargetInput[] } | { value: unknown });
+
+/** Query attributes and rule documentation loaded only after selecting a target. */
 export interface TargetDetail {
   target: Target;
-  edges: Edge[];
-  files: FileEntry[];
+  ruleDoc: string | null;
+  attributes: (TargetAttribute & { explicitlySpecified: boolean })[];
+  ruleOutput: string[];
   status: "ok" | "partial";
-}
-
-/** Output paths from `bazel cquery`, capped so huge filegroups stay cheap. */
-export interface TargetOutputs {
-  paths: string[];
-  truncated: boolean;
 }
 
 /** A key/value pair carried by an action, such as an environment variable. */
@@ -94,55 +82,87 @@ export interface ActionConfiguration {
   isTool: boolean;
 }
 
-/** One action from `bazel aquery`, with its command line and file sets. */
-export interface TargetAction {
-  output: string;
+/** Fields displayed for an expanded action. */
+interface TargetAction {
+  aspectDescriptorIds: number[];
+  actionKey: string;
   mnemonic: string;
-  owner: string;
   arguments: string[];
-  inputs: string[];
-  inputsTruncated: boolean;
-  outputs: string[];
   environmentVariables: ActionKeyValue[];
-  configuration: ActionConfiguration | null;
+  discoversInputs: boolean;
+  executionInfo: ActionKeyValue[];
+  paramFiles: { execPath: string; arguments: string[] }[];
   executionPlatform: string;
+  templateContent: string;
+  substitutions: ActionKeyValue[];
+  fileContents: string;
+  unresolvedSymlinkTarget: string;
+  isExecutable: boolean;
 }
 
-export interface TargetActions {
-  actions: TargetAction[];
-  truncated: boolean;
+export interface ActionSummary {
+  mnemonic: string;
+  output: string;
+  extraOutputs: number;
+  isTool: boolean;
+}
+
+export interface ActionPage {
+  id: number;
+  total: number;
+  rows: ActionSummary[];
+}
+
+export interface ArtifactPath {
+  producer?: number;
+  path: string;
+  tree: boolean;
+}
+
+export interface ActionDetail {
+  action: TargetAction;
+  owner: string;
+  ruleClass: string | null;
+  configuration: ActionConfiguration | null;
+  aspects: { id: number; name: string; parameters: ActionKeyValue[] }[];
+  outputs: ArtifactPath[];
+  inputs: { paths: ArtifactPath[]; error?: never } | { error: string; paths?: never };
 }
 
 /** The selected inspector tab. `definition` is static; the other two run
  * configured-target reads under the applied build flags. */
 export type TargetTab = "definition" | "configured" | "actions";
 
-/** The configuration selected by `cquery` for this target. */
-export interface ConfigSummary {
-  mnemonic: string;
-  checksum: string;
+/** One cquery result and its referenced configuration. */
+export interface ConfiguredRule {
+  configuration:
+    | (ActionConfiguration & {
+        id: number;
+        fragments: { name: string; fragmentOptionNames: string[] }[];
+        fragmentOptions: {
+          name: string;
+          options: { name: string | null; value: string | null }[];
+        }[];
+      })
+    | null;
+  attributes: TargetAttribute[];
 }
 
-/** One direct dependency edge of the configured target. `transition` is a
- * short badge such as `exec`; null for edges that keep the parent's
- * configuration or have none. */
 export interface ConfiguredDep {
+  attribute: string;
   label: string;
-  transition: string | null;
+  transition: string;
+  destination: string;
 }
 
-/** Everything the Configured tab needs: the target's configuration summary,
- * its `cquery --output=files` outputs, and direct dependency edges. */
-export interface ConfiguredTarget {
-  configuration: ConfigSummary | null;
-  outputs: TargetOutputs;
+export interface ConfiguredTarget extends ConfiguredRule {
+  outputs: string[];
   deps: ConfiguredDep[];
-  depsTruncated: boolean;
 }
 
 /** The tagged result of one inspector phase read: exactly one key names the
  * phase that produced it. */
-export type TargetPhaseData = { configured: ConfiguredTarget } | { actions: TargetActions };
+export type TargetPhaseData = { configured: ConfiguredTarget } | { actions: ActionPage };
 
 /** One inspector read; each step runs one Bazel command. */
 export type TargetReadStep = "configuration" | "transitions" | "outputs" | "actions";
