@@ -523,17 +523,9 @@ export function createSession(
   }
 
   function acceptSnapshot(ws: Workspace, snapshot: TargetIndex | null) {
-    function present(item: NonNullable<ExplorerSelection>) {
-      if (!snapshot) return false;
-      if (item.kind === "target") return canInspect(snapshot, item.label);
-      // A directory may contain only subpackages.
-      return snapshot.targets.some(
-        ({ pkg }) => pkg === item.path || pkg.startsWith(`${item.path}/`),
-      );
-    }
     ws.snapshot = snapshot;
     ws.snapshotError = null;
-    ws.target = targetSelection(ws.explorer.retain(present));
+    ws.target = targetSelection(ws.explorer.reconcile(snapshot?.targets ?? null));
   }
 
   function discoveryReady(core: AppState | null): boolean {
