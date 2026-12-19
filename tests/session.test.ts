@@ -977,9 +977,7 @@ test("history refresh preserves a newly selected shared run through release", as
   assert.deepEqual(h.view.invocation, { record, execution });
   assert.deepEqual(lastPendingRequest(h, "list_invocations").args, {
     workspace: WS,
-    selectedId: record.id,
-    filter: analyticsQuery(DEFAULT_FILTER),
-    status: "all",
+    query: { selectedId: record.id, filter: analyticsQuery(DEFAULT_FILTER), status: "all" },
   });
 
   h.emit("app-state", { ...state, revision: state.revision + 1, invocations: [] });
@@ -2634,6 +2632,15 @@ test("returning to History refreshes cached detail invalidated while off-page", 
   assert.equal(h.view.detail?.record.exitCode, 0);
 });
 
+const OFF_WINDOW_QUERY = {
+  workspace: WS,
+  query: {
+    selectedId: OFF_WINDOW_ID,
+    filter: analyticsQuery({ ...DEFAULT_FILTER, cmd: "*" }),
+    status: "all",
+  },
+};
+
 test("selecting an off-window id pins it through a selected-id history read", async () => {
   const h = harness();
   await initReady(h);
@@ -2643,12 +2650,7 @@ test("selecting an off-window id pins it through a selected-id history read", as
   assert.equal(h.view.historyLoading, true);
   assert.equal(h.view.selectedInvocationId, OFF_WINDOW_ID);
   const pinned = lastPendingRequest(h, "list_invocations");
-  assert.deepEqual(pinned.args, {
-    workspace: WS,
-    selectedId: OFF_WINDOW_ID,
-    filter: analyticsQuery({ ...DEFAULT_FILTER, cmd: "*" }),
-    status: "all",
-  });
+  assert.deepEqual(pinned.args, OFF_WINDOW_QUERY);
   pinned.reply.resolve(history([RECORD, offWindowRecord()]));
   await settle();
   assert.equal(h.view.historyLoading, false);
@@ -2686,12 +2688,7 @@ test("selecting off-window while history is busy pins it on the follow-up read",
   await loadHistory(h, [RECORD]);
   const pinned = lastPendingRequest(h, "list_invocations");
   assert.equal(requestCount(h, "list_invocations"), 2);
-  assert.deepEqual(pinned.args, {
-    workspace: WS,
-    selectedId: OFF_WINDOW_ID,
-    filter: analyticsQuery({ ...DEFAULT_FILTER, cmd: "*" }),
-    status: "all",
-  });
+  assert.deepEqual(pinned.args, OFF_WINDOW_QUERY);
   pinned.reply.resolve(history([RECORD, offWindowRecord()]));
   await settle();
   assert.equal(h.view.invocation?.record.id, OFF_WINDOW_ID);
@@ -2733,8 +2730,7 @@ test("an ID outside the recent list opens even beyond the default date range", a
   await initReady(h);
   await loadHistory(h, []);
   const old = { ...offWindowRecord(), startedAt: new Date(2026, 8, 9, 12).getTime() };
-  h.session.selectInvocation(old.id);
-  await loadHistory(h, [old]);
+  h.session.selectInvocation({ record: old });
   assert.equal(h.view.invocationFilter.start, "2026-09-09");
   assert.equal(h.view.invocationFilter.end, "2026-09-09");
   await loadHistory(h, [old]);
@@ -2760,9 +2756,7 @@ test("History ignores stale results and fetches the latest committed filter", as
   assert.equal(h.view.selectedInvocationId, null);
   assert.deepEqual(lastPendingRequest(h, "list_invocations").args, {
     workspace: WS,
-    selectedId: null,
-    filter: analyticsQuery(filter),
-    status: "failed",
+    query: { selectedId: null, filter: analyticsQuery(filter), status: "failed" },
   });
   lastPendingRequest(h, "list_invocations").reply.resolve({
     saved: { Ok: { recent: [COMPLETED_RECORD], history: [old] } },

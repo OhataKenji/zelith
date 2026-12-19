@@ -291,12 +291,21 @@ fn recent(
         .collect::<Result<_, _>>()?)
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum HistoryStatus {
+enum HistoryStatus {
+    #[default]
     All,
     Failed,
     Running,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryQuery {
+    pub selected_id: Option<String>,
+    filter: analytics::Filter,
+    status: HistoryStatus,
 }
 
 #[derive(Debug, Serialize)]
@@ -312,22 +321,17 @@ pub fn list_history(
     ws: &Path,
     pins: &[String],
     live: &[String],
-    selected: Option<&str>,
-    filter: &analytics::Filter,
-    status: HistoryStatus,
+    query: &HistoryQuery,
 ) -> Result<SavedInvocations, StoreError> {
     let ws = workspace_path(ws)?;
     let mut store = Store::open(data)?;
     let tx = store.conn.transaction()?;
     let recent = recent(&tx, &ws, pins)?;
+    let filter = &query.filter;
     let (_, first, last) = analytics::local_days(&tx, filter)?;
     let (start, end) = analytics::bounds(&tx, &first, &last)?;
-    let failed = matches!(status, HistoryStatus::Failed);
-    let outcome = if failed {
-        Some("failed")
-    } else {
-        filter.outcome.as_deref()
-    };
+    let failed = matches!(query.status, HistoryStatus::Failed);
+    let outcome = failed.then_some("failed").or(filter.outcome.as_deref());
     let live = serde_json::to_string(live).expect("serialize live IDs");
     // Separate undated records so the dated branch can use the timestamp index.
     let matching = format!(
@@ -354,8 +358,8 @@ pub fn list_history(
                 ":cmd": filter.cmd, ":pattern": filter.pattern, ":outcome": outcome,
                 ":failed": failed, ":live": live, ":start": start, ":end": end,
                 ":first_day": first, ":last_day": last,
-                ":selected": selected, ":undated": filter.start.is_none() && filter.end.is_none(),
-                ":limit": if matches!(status, HistoryStatus::Running) { 0 } else { LIST_LIMIT as i64 },
+                ":selected": query.selected_id, ":undated": filter.start.is_none() && filter.end.is_none(),
+                ":limit": if matches!(query.status, HistoryStatus::Running) { 0 } else { LIST_LIMIT as i64 },
             },
             row_record,
         )?
@@ -750,31 +754,22 @@ mod tests {
         store.conn.execute(sql, [ws]).unwrap();
         drop(store);
 
-        let core = Core::new();
-        let data = || Ok(f.data.clone());
-        let read = |filter| {
-            crate::load_invocation_history(&core, &f.ws, filter, HistoryStatus::All, None, data())
-        };
-        let saved = read(Default::default()).saved.unwrap();
-        let ids = |rows: &[InvocationRecord]| {
-            rows.iter()
-                .map(|r| r.id.parse::<i32>().unwrap())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(ids(&saved.recent), (116..=215).rev().collect::<Vec<_>>());
-        assert_eq!(ids(&saved.history), (21..=120).rev().collect::<Vec<_>>());
+        let read = |query: &HistoryQuery| list_history(&f.data, &f.ws, &[], &[], query).unwrap();
+        let mut query = HistoryQuery::default();
+        let saved = read(&query);
+        let ids =
+            |rows: Vec<InvocationRecord>| rows.into_iter().map(|r| r.id.parse::<i32>().unwrap());
+        query.filter.cmd = Some("*".into());
+        assert_eq!(read(&query).history, saved.recent);
+        assert!(ids(saved.recent).eq((116..=215).rev()));
+        assert!(ids(saved.history).eq((21..=120).rev()));
 
-        let mut filter = analytics::Filter {
-            cmd: Some("*".into()),
-            ..Default::default()
-        };
-        assert_eq!(read(filter.clone()).saved.unwrap().history, saved.recent);
-        filter.cmd = Some("test".into());
-        filter.outcome = Some("failed".into());
-        let tests = read(filter).saved.unwrap().history;
-        assert_eq!(tests.len(), 20);
+        query.filter.cmd = Some("test".into());
+        query.filter.outcome = Some("failed".into());
+        let failed = read(&query).history;
+        assert_eq!(failed.len(), 20);
         assert!(
-            tests
+            failed
                 .iter()
                 .all(|r| r.cmd.as_deref() == Some("test") && r.exit_code == Some(1))
         );
@@ -808,22 +803,6 @@ mod tests {
         assert!(invocations[LIST_LIMIT..].iter().map(|r| &r.id).eq(expected));
     }
 
-    fn read_history(
-        core: &Core,
-        ws: &Path,
-        selected: Option<String>,
-        data: Result<PathBuf, String>,
-    ) -> crate::InvocationHistory {
-        crate::load_invocation_history(
-            core,
-            ws,
-            Default::default(),
-            HistoryStatus::All,
-            selected,
-            data,
-        )
-    }
-
     /// A diagnostic whose record lands after the fact is retired by the
     /// next history read: its id joins the store lookup only, so the aged
     /// record is fetched for the check but never exposed unselected, and
@@ -841,7 +820,8 @@ mod tests {
         let recorded = f.stream.invocation_id.clone();
         cache_diagnostic(&core, &ws, &recorded);
 
-        let history = read_history(&core, &ws, None, Ok(f.data.clone()));
+        let history =
+            crate::load_invocation_history(&core, &ws, Default::default(), Ok(f.data.clone()));
         let saved = history.saved.unwrap();
         assert_eq!(saved.recent.len(), LIST_LIMIT);
         assert!(saved.history.is_empty());
@@ -849,12 +829,17 @@ mod tests {
         assert!(core.state.lock().unwrap().diagnostics.is_empty());
 
         // The selected pin still surfaces the same record.
-        let history = read_history(&core, &ws, Some(recorded.clone()), Ok(f.data.clone()));
+        let query = HistoryQuery {
+            selected_id: Some(recorded.clone()),
+            ..Default::default()
+        };
+        let history = crate::load_invocation_history(&core, &ws, query, Ok(f.data.clone()));
         let saved = history.saved.unwrap();
         assert!(saved.history.iter().any(|record| record.id == recorded));
         assert!(history.diagnostics.is_empty());
 
-        let history = read_history(&core, &ws, None, Ok(f.data.clone()));
+        let history =
+            crate::load_invocation_history(&core, &ws, Default::default(), Ok(f.data.clone()));
         assert!(history.diagnostics.is_empty());
     }
 
@@ -869,13 +854,19 @@ mod tests {
         let sibling_id = sibling.stream.invocation_id.clone();
         cache_diagnostic(&core, &ws, &sibling_id);
 
-        let history = read_history(&core, &ws, None, Ok(f.data.clone()));
+        let history =
+            crate::load_invocation_history(&core, &ws, Default::default(), Ok(f.data.clone()));
         assert!(history.saved.is_ok());
         assert_eq!(history.diagnostics.len(), 1);
         assert_eq!(history.diagnostics[0].id, sibling_id);
         assert_eq!(core.state.lock().unwrap().diagnostics.len(), 1);
 
-        let history = read_history(&core, &ws, None, Err("specific path error".to_string()));
+        let history = crate::load_invocation_history(
+            &core,
+            &ws,
+            Default::default(),
+            Err("specific path error".to_string()),
+        );
         assert_eq!(
             history.saved.as_ref().unwrap_err().as_str(),
             "specific path error"

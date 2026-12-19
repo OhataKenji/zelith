@@ -471,12 +471,16 @@ export function installPreview(): void {
         .slice(0, 8),
     list_invocations: (payload) => {
       const workspace = wsEntry(payload?.workspace).workspace;
-      const shared = payload?.filter as AnalyticsFilter;
-      const workspaceId = shared.workspaceId;
+      const query = payload?.query as {
+        filter: AnalyticsFilter;
+        status: HistoryStatus;
+        selectedId: string | null;
+      };
+      const id = query.filter.workspaceId;
       const filter = {
-        ...shared,
-        status: payload?.status as HistoryStatus,
-        workspace: workspaceId ? { id: workspaceId, path: workspaceId } : null,
+        ...query.filter,
+        status: query.status,
+        workspace: id ? { id, path: id } : null,
       };
       const range = dateRange(filter);
       const scoped = records.filter((inv) => inv.workspace === workspace);
@@ -485,7 +489,7 @@ export function installPreview(): void {
           matchesInvocationFilter({ record, execution: ownedFor(record.id) }, filter, range),
         )
         .slice(0, 100);
-      const pinned = (inv: InvocationRecord) => inv.id === payload?.selectedId || ownedFor(inv.id);
+      const pinned = (inv: InvocationRecord) => inv.id === query.selectedId || ownedFor(inv.id);
       const recent = scoped.filter((inv, index) => index < 100 || pinned(inv));
       const history = scoped.filter((inv) => matches.includes(inv) || pinned(inv));
       return structuredClone({ saved: { Ok: { recent, history } }, diagnostics: [] });

@@ -367,7 +367,7 @@ export interface Session {
   selectModule: (key: string | null) => void;
   explainModule: () => Promise<void> | undefined;
   searchInvocationIds: (workspace: string, query: string) => Promise<InvocationRecord[]>;
-  selectInvocation: (id: string) => void;
+  selectInvocation: (target: string | InvocationRow) => void;
   setInvocationFilter: (filter: InvocationFilter) => void;
   openHistoryDay: (day: string) => void;
   setInvocationTab: (tab: InvocationTab) => void;
@@ -625,24 +625,14 @@ export function createSession(
     const ws = state.workspace;
     if (disposed || !ws) return;
     ws.invocationFilter = filter;
-    // Only an existing selection can survive a query change. Pick a new
-    // default from the response, never from the previous 100 matches.
-    const selected = invocationRows(state).find(
-      (row) => row.record.id === state.selectedInvocationId,
-    );
-    if (!selected || !matchesInvocationFilter(selected, filter)) setHistorySelection(ws, null);
-    if (filter.status === "running") reconcileHistorySelection();
+    // Only live rows are complete before the new query returns.
+    const id = state.selectedInvocationId;
+    const rows = invocationRows(state);
+    const candidates =
+      filter.status === "running" ? rows : rows.filter((row) => row.record.id === id);
+    setHistorySelection(ws, nextHistorySelection(candidates, filter, id, false));
     publish();
     requestHistory();
-  }
-
-  // An older palette match has no known date until its pinned record arrives.
-  function revealLookup(ws: Workspace, records: InvocationRecord[], id: string) {
-    if (invocationRows(state).some((row) => row.record.id === id)) return;
-    const record = records.find((record) => record.id === id);
-    if (!record || matchesInvocationFilter({ record }, ws.invocationFilter)) return;
-    revealInvocation(ws, { record });
-    ws.historyRead = "queued";
   }
 
   function acceptHistory(ws: Workspace, result: InvocationHistory, selectedId: string | null) {
@@ -658,7 +648,6 @@ export function createSession(
         ws.historyRead = "queued";
         return;
       }
-      if (id === selectedId && id !== null) revealLookup(ws, history, id);
       ws.recent = recent;
       ws.history = history;
       ws.historyError = null;
@@ -685,9 +674,7 @@ export function createSession(
     try {
       const result = await transport.invoke<InvocationHistory>(COMMANDS.listInvocations, {
         workspace: ws.path,
-        selectedId,
-        filter: analyticsQuery(filter),
-        status: filter.status,
+        query: { selectedId, filter: analyticsQuery(filter), status: filter.status },
       });
       if (current() && ws.invocationFilter === filter) acceptHistory(ws, result, selectedId);
     } catch (error) {
@@ -820,14 +807,14 @@ export function createSession(
     }
   }
 
-  function openInvocation(id: string, launchedCommand?: BazelCommand) {
+  function openInvocation(target: string | InvocationRow, launchedCommand?: BazelCommand) {
     const ws = state.workspace;
     if (disposed || !ws) return;
     const rows = invocationRows(state);
-    const row = rows.find((entry) => entry.record.id === id);
+    const id = typeof target === "string" ? target : target.record.id;
+    const row = typeof target === "string" ? rows.find((entry) => entry.record.id === id) : target;
     const previousFilter = ws.invocationFilter;
-    const recent = ws.recent.find((record) => record.id === id);
-    revealInvocation(ws, row ?? (recent && { record: recent }), launchedCommand);
+    revealInvocation(ws, row, launchedCommand);
     setPage("history");
     const selected =
       launchedCommand && ws.invocationFilter.status === "running"
@@ -842,10 +829,6 @@ export function createSession(
       (!launchedCommand && !row?.execution && !ws.history.some((record) => record.id === id))
     )
       requestHistory();
-  }
-
-  function selectInvocation(id: string) {
-    openInvocation(id);
   }
 
   function maybeLoadWorkspaceInfo() {
@@ -1167,7 +1150,7 @@ export function createSession(
     explainModule: (): Promise<void> | undefined => state.workspace?.modules.explain(),
     searchInvocationIds: (workspace, query) =>
       transport.invoke<InvocationRecord[]>(COMMANDS.searchInvocationIds, { workspace, query }),
-    selectInvocation,
+    selectInvocation: openInvocation,
     setInvocationFilter,
     openHistoryDay,
     setInvocationTab,

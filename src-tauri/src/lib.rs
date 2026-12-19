@@ -363,18 +363,14 @@ async fn list_invocations(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
     workspace: String,
-    filter: store::analytics::Filter,
-    status: store::HistoryStatus,
-    selected_id: Option<String>,
+    query: store::HistoryQuery,
 ) -> Result<InvocationHistory, String> {
     let ws = registered_workspace(&core, &workspace)?;
     let core = core.inner().clone();
     let data = app.path().app_data_dir().map_err(|error| error.to_string());
-    tauri::async_runtime::spawn_blocking(move || {
-        load_invocation_history(&core, &ws, filter, status, selected_id, data)
-    })
-    .await
-    .map_err(|_| "history list worker failed".to_string())
+    tauri::async_runtime::spawn_blocking(move || load_invocation_history(&core, &ws, query, data))
+        .await
+        .map_err(|_| "history list worker failed".to_string())
 }
 
 /// The synchronous history read run inside the worker: snapshot the live
@@ -386,16 +382,14 @@ async fn list_invocations(
 fn load_invocation_history(
     core: &Core,
     ws: &Path,
-    filter: store::analytics::Filter,
-    status: store::HistoryStatus,
-    selected_id: Option<String>,
+    query: store::HistoryQuery,
     data: Result<PathBuf, String>,
 ) -> InvocationHistory {
     let (live, lookup_pins) = {
         let state = core.state.lock().expect("application state lock poisoned");
         let live = state.invocations.keys().cloned().collect::<Vec<_>>();
         let mut lookup_pins = live.clone();
-        lookup_pins.extend(selected_id.clone());
+        lookup_pins.extend(query.selected_id.clone());
         lookup_pins.extend(
             state
                 .diagnostics
@@ -406,21 +400,13 @@ fn load_invocation_history(
         (live, lookup_pins)
     };
     let mut saved = data.and_then(|dir| {
-        store::list_history(
-            &dir,
-            ws,
-            &lookup_pins,
-            &live,
-            selected_id.as_deref(),
-            &filter,
-            status,
-        )
-        .map_err(|error| error.to_string())
+        store::list_history(&dir, ws, &lookup_pins, &live, &query)
+            .map_err(|error| error.to_string())
     });
     let mut state = core.state.lock().expect("application state lock poisoned");
     if let Ok(rows) = &mut saved {
         let mut visible_pins = live;
-        visible_pins.extend(selected_id);
+        visible_pins.extend(query.selected_id);
         settle_invocation_history(&mut state, &mut rows.recent, &visible_pins);
     }
     InvocationHistory {
