@@ -59,22 +59,6 @@ For large workspaces, set **Target patterns** to a smaller scope such as `//app/
 
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 
-## Keyboard navigation
-
-On desktop, use `⌘` on macOS or `Ctrl` on Linux. The **View** menu lists the shortcuts.
-
-- `⌘1` through `⌘6` open Workspace, Targets, Modules, Query, History and Analytics in navigation order.
-- `⌘P` opens Quick Open. Search targets or past runs by name or invocation ID fragment.
-- `⌘Shift+P` opens the Command Palette. Type `>` at the start of a search to switch to commands, or remove it to search targets and runs again. For example, `test` finds targets and runs, while `>test` offers **Run Bazel…**.
-
-In the Web Demo, use the navigation and search buttons. The browser keeps its tab and print shortcuts.
-
-In **Targets**, **History** and **Modules**, use `↑`, `↓`, `Home` and `End` to move without loading details. In the target tree, `←` collapses or moves to the parent and `→` expands or moves to the first child. Press `Space` to preview a row, `Enter` to focus its details and `Esc` to return to the selected row.
-
-Press `F6` to move between the toolbar, page navigation, sidebar, main content, and module details. Use `Shift+F6` to go back. Hidden areas are skipped. On some keyboards, hold `Fn` too.
-
-Use `Tab` and `Shift+Tab` to move between controls.
-
 ## Features
 
 ### Workspace
@@ -87,7 +71,7 @@ Find your build output and test logs. Choose which packages Zelith scans. To rec
 
 In **Targets** and **History**, press `⌘B` / `Ctrl+B` or use the sidebar button next to the workspace name to toggle the list. Drag its right edge to resize it, or focus the edge and press the left or right arrow key.
 
-Browse packages or use Quick Open to find a target. Build, test, or run it. Click **?** beside the rule name to read its documentation. In **Definition**, click **?** beside an attribute to see its type and documentation when available. Attribute documentation renders Sphinx admonitions such as `.. note::` and MyST blocks such as `:::{warning}`. Open **Configured** for resolved outputs and dependencies. **Actions** shows each action's command, inputs, and outputs.
+Browse packages to find a target. Build, test, or run it. Click **?** beside the rule name to read its documentation. In **Definition**, click **?** beside an attribute to see its type and documentation when available. Attribute documentation renders Sphinx admonitions such as `.. note::` and MyST blocks such as `:::{warning}`. Open **Configured** for resolved outputs and dependencies. **Actions** shows each action's command, inputs, and outputs.
 
 Counts show targets discovered within your workspace's target patterns, and each package lists its direct targets under its `//path:all` heading. A note explains that Bazel may build or test targets the list doesn't show. To run just one target, select its row instead.
 

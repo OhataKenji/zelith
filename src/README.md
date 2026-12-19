@@ -33,14 +33,10 @@ keep their state in their views.
   Switching workspaces clears the buffer.
   Folders with no direct targets link
   to child folders and show their subtree counts.
-  Run, Query, and Quick Open share the target search index derived
-  once per snapshot. Quick Open searches saved invocation IDs across the
+  Run, Query, and the command palette share the target search index derived
+  once per snapshot. The palette searches saved invocation IDs across the
   repository for 4–36 hex digits or hyphens. Up to eight matches supplement
   the recent 100 rows. Selecting an older match pins it in History.
-- The Tauri View menu owns page and palette accelerators. The Web Demo uses
-  the rail and search button instead. A leading `>` switches Quick Open to
-  commands. Row focus stays in the view until Space or Enter changes the
-  session selection. Returning to a list resolves the selected row again.
 - Target reads have two lifetimes: static detail once per selection, then one
   phase reader for the active target detail tab (configured or actions) under the
   workspace's applied build flags; Definition issues no phase read. The UI
