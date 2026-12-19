@@ -1259,12 +1259,13 @@ test("a local diagnostic retires a pending sibling detail with the same ID", asy
   assert.equal(h.view.detail, null);
 });
 
-test("a store failure keeps saved history and still shows diagnostics", async () => {
+test("a failed filter change keeps saved history and refreshes diagnostics until retry", async () => {
   const h = harness(Promise.resolve(coreState({ revision: 1 })), "history");
   await initReady(h);
-  await loadHistory(h, [COMPLETED_RECORD]);
-  h.session.loadInvocations();
-  await settle();
+  const other = { ...COMPLETED_RECORD, id: "c-run" };
+  await loadHistory(h, [COMPLETED_RECORD, other]);
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "build" });
+  assert.ok(h.view.invocationRows.some((row) => row.record === other));
   const diagB = diagnostic("b-run");
   lastPendingRequest(h, "list_history").reply.resolve({
     saved: { Err: "database is locked" },
@@ -1272,10 +1273,17 @@ test("a store failure keeps saved history and still shows diagnostics", async ()
   });
   await settle();
   assert.equal(h.view.invocation?.record, COMPLETED_RECORD);
+  assert.ok(h.view.invocationRows.some((row) => row.record === other));
   assert.match(h.view.invocationsError ?? "", /database is locked/);
   const rowB = h.view.invocationRows.find((row) => row.record.id === "b-run");
   assert.equal(rowB?.diagnostic, diagB);
   assert.equal(rowB?.record.exitCode, undefined);
+
+  h.session.loadInvocations();
+  await loadHistory(h, [COMPLETED_RECORD]);
+  assert.equal(h.view.invocationsError, null);
+  assert.equal(h.view.invocationRows.length, 1);
+  assert.equal(h.view.invocationRows[0].record, COMPLETED_RECORD);
 });
 
 test("a stale history reply cannot leak one workspace's diagnostics into another", async () => {
