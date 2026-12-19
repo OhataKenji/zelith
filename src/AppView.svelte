@@ -264,9 +264,13 @@
         }
         break;
       case "invocation":
-        session.selectInvocation(action.id);
+        session.selectInvocation(action.row);
         await tick();
-        if (surface === null && view.page === "history" && view.selectedInvocationId === action.id) {
+        if (
+          surface === null &&
+          view.page === "history" &&
+          view.selectedInvocationId === action.row.record.id
+        ) {
           focusContent();
         }
         break;
@@ -666,7 +670,7 @@
       {targetIndex}
       workspace={st.workspace}
       searchInvocationIds={session.searchInvocationIds}
-      invocations={view.invocationRows}
+      invocations={view.paletteRows}
       canRun={pkg ? canRunPackage(view, pkg) : canSend(view, selectedTarget ?? "//...")}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
       {isMac}

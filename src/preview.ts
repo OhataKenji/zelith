@@ -28,6 +28,7 @@ import type {
   WorkspaceState,
 } from "./lib/types";
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
+import { dateRange, matchesRecord, recordedOutcome } from "./lib/invocation";
 import type { AnalyticsFilter } from "./lib/analytics";
 import { previewAnalytics, sampleActivity } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
@@ -468,6 +469,25 @@ export function installPreview(): void {
             inv.id.includes(String(payload.query).toLowerCase()),
         )
         .slice(0, 8),
+    list_history: (payload) => {
+      const filter = payload?.filter as AnalyticsFilter;
+      const range = dateRange(filter);
+      const scoped = records.filter((r) => r.workspace === payload?.workspace);
+      const matches = scoped
+        .filter(
+          (r) =>
+            (!filter.workspaceId || filter.workspaceId === r.workspace) &&
+            matchesRecord(r, filter, range) &&
+            payload?.status !== "running" &&
+            (payload?.status !== "failed" ||
+              (!ownedFor(r.id) && recordedOutcome(r.exitCode) === "failed")),
+        )
+        .slice(0, 100);
+      const rows = scoped.filter(
+        (r) => matches.includes(r) || r.id === payload?.selectedId || ownedFor(r.id),
+      );
+      return { saved: { Ok: structuredClone(rows) }, diagnostics: [] };
+    },
     list_invocations: (payload) => ({
       saved: {
         Ok: structuredClone(

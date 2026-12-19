@@ -1,35 +1,87 @@
 ------------------------------ MODULE History ------------------------------
 EXTENDS Naturals
 
-\* One workspace object, not one path. Switching away retires this object;
-\* opening the same path later creates another instance.
-VARIABLES phase, live, outstanding, owed
-vars == <<phase, live, outstanding, owed>>
-Init == /\ phase = "idle" /\ live = TRUE /\ outstanding = 0 /\ owed = FALSE
+\* session.ts: loadList. Model one workspace at a time. Rows are two
+\* distinguishable saved results, independent of SQL and row projection.
+\* A pin is a single palette row, separate from the last successful result.
+H == "History"
+R == "Recent"
+Lists == {H, R}
+Results == {"A", "B"}
+None == "none"
+VARIABLES visible, outstanding, queued, stale, rows, pin
+vars == <<visible, outstanding, queued, stale, rows, pin>>
+Idle == [s \in Lists |-> 0]
+Empty == [s \in Lists |-> None]
+Init == /\ visible = FALSE /\ outstanding = Idle /\ queued = {}
+        /\ rows = Empty /\ pin = None /\ stale = {}
+Busy == {s \in Lists : outstanding[s] > 0}
 
-Request == /\ live
-           /\ phase' = IF phase = "idle" THEN "reading" ELSE "queued"
-           /\ outstanding' = IF phase = "idle" THEN outstanding + 1 ELSE outstanding
-           /\ owed' = (outstanding > 0)
-           /\ UNCHANGED live
+\* A notification may request both lists. Their reads interleave independently.
+Request(s) ==
+    /\ s = R \/ visible
+    /\ IF s \in Busy
+       THEN /\ queued' = queued \cup {s} /\ UNCHANGED outstanding
+       ELSE /\ outstanding' = [outstanding EXCEPT ![s] = @ + 1] /\ UNCHANGED queued
+    /\ UNCHANGED <<visible, stale, rows, pin>>
 
-\* Success, failure, and a retry to pin a new selection have the same
-\* scheduling semantics (the pin first requests a follow-up).
-Reply == /\ outstanding > 0
-         /\ IF live /\ phase = "queued"
-               THEN /\ phase' = "reading" /\ outstanding' = outstanding - 1 + 1
-               ELSE /\ phase' = "idle" /\ outstanding' = outstanding - 1
-         /\ owed' = FALSE /\ UNCHANGED live
+\* setInvocationFilter and setPage replace only the History reader. Retired
+\* replies are indistinguishable, so keep one representative per list.
+Replace(show, p) ==
+    /\ visible' = show /\ pin' = p
+    /\ stale' = stale \cup (Busy \cap {H})
+    /\ outstanding' = [outstanding EXCEPT ![H] = IF show THEN 1 ELSE 0]
+    /\ queued' = queued \ {H}
+    /\ UNCHANGED rows
+Filter == Replace(visible, pin)
+Navigate == Replace(~visible, pin)
+\* A palette row replaces the pin. An ID-only lookup clears it.
+Open(p) == Replace(TRUE, p)
+Reopen == Filter \/ Navigate \/ (\E p \in Results \cup {None} : Open(p))
+SwitchWorkspace == /\ visible' = FALSE /\ outstanding' = Idle /\ queued' = {}
+                   /\ rows' = Empty /\ pin' = None
+                   /\ stale' = stale \cup Busy
+Late(s) ==
+    /\ s \in stale /\ stale' = stale \ {s}
+    /\ UNCHANGED <<visible, outstanding, queued, rows, pin>>
 
-Retire == /\ live /\ live' = FALSE /\ owed' = FALSE /\ UNCHANGED <<phase, outstanding>>
-Quiescent == /\ ~live /\ outstanding = 0 /\ UNCHANGED vars
-Next == Request \/ Reply \/ Retire \/ Quiescent
-Spec == Init /\ [][Next]_vars /\ WF_vars(Reply)
+\* A changed selection missing from the reply needs one more read.
+\* This retry also serves any queued notification. Diagnostics are
+\* independent of the saved result and modeled in DiagnosticRetention.
+Reply(s, result) ==
+    /\ s \in Busy
+    /\ outstanding' = [outstanding EXCEPT ![s] =
+           IF s \in queued \/ result = "retry" THEN 1 ELSE 0]
+    /\ queued' = queued \ {s}
+    /\ IF result \in Results
+       THEN /\ rows' = [rows EXCEPT ![s] = result]
+            /\ pin' = IF s = H THEN None ELSE pin
+       ELSE UNCHANGED <<rows, pin>>
+    /\ UNCHANGED <<visible, stale>>
+Complete(s) == \E v \in Results \cup {"error"} : Reply(s, v)
+Next == Reopen \/ SwitchWorkspace \/ Reply(H, "retry")
+        \/ (\E s \in Lists : Request(s) \/ Complete(s) \/ Late(s))
+Spec == Init /\ [][Next]_vars /\ (\A s \in Lists : WF_vars(Complete(s)))
 
-SingleFlight == outstanding \in 0..1
-Accounting == live => /\ (phase = "idle") = (outstanding = 0)
-                      /\ (phase = "queued") = owed
-FollowUp == owed ~> ~owed
-ServeQueued == [][live /\ live' /\ owed /\ ~owed' =>
-                   phase' = "reading" /\ outstanding' = 1]_vars
+SingleFlight == outstanding \in [Lists -> 0..1]
+Accounting == queued \subseteq Busy /\ (H \in Busy => visible)
+FollowUp == \A s \in Lists : (s \in queued) ~> (s \notin queued)
+ServeQueued == [][\A s \in queued : Complete(s) => s \in Busy']_vars
+
+Slot(s) == <<outstanding[s], s \in queued, rows[s], s \in stale>>
+Restart == [][/\ Reopen => ((H \in Busy') = visible' /\ H \notin queued'
+                            /\ (H \in Busy => H \in stale'))
+              /\ Reply(H, "retry") => H \in Busy'
+              /\ SwitchWorkspace => (rows' = Empty /\ pin' = None /\ Busy \subseteq stale')]_vars
+Independent == [][/\ Reopen => UNCHANGED Slot(R)
+                  /\ \A s \in Lists :
+                       (Request(s) \/ Complete(s) \/ (s = H /\ Reply(H, "retry"))) =>
+                         UNCHANGED Slot(IF s = H THEN R ELSE H)]_vars
+StaleSilent == [][(\E s \in Lists : Late(s)) =>
+                   UNCHANGED <<visible, outstanding, queued, rows, pin>>]_vars
+KeepSaved == [][/\ (Filter \/ Navigate \/ Reply(H, "retry")) => UNCHANGED <<rows, pin>>
+                /\ \A s \in Lists : (Request(s) \/ Reply(s, "error")) => UNCHANGED <<rows, pin>>
+                /\ \A p \in Results \cup {None} : Open(p) => (pin' = p /\ UNCHANGED rows)]_vars
+Publish == [][\A s \in Lists, v \in Results : Reply(s, v) =>
+                (rows'[s] = v /\ pin' = IF s = H THEN None ELSE pin)]_vars
 =============================================================================
