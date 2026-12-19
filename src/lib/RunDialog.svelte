@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { preventRepeatedEnter } from "./focus";
   import Notice from "./Notice.svelte";
   import SearchInput from "./SearchInput.svelte";
   import type { SearchIndex } from "./search";
@@ -58,10 +59,7 @@
   bind:this={dialog}
   aria-label="Run Bazel"
   onclose={onclose}
-  onkeydown={(event) => {
-    // Holding Enter to pick Run Bazel in the palette must not submit this form.
-    if (event.key === "Enter" && event.repeat && !event.isComposing) event.preventDefault();
-  }}
+  onkeydown={preventRepeatedEnter}
   onclick={(e) => {
     if (e.target === dialog) dialog.close();
   }}

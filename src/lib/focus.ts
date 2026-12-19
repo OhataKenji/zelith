@@ -32,7 +32,19 @@ function entry(region: HTMLElement): HTMLElement {
   }
 }
 
-export function moveFocus(event: KeyboardEvent): void {
+// Holding Enter across a focus change must not submit the next action.
+export function preventRepeatedEnter(event: KeyboardEvent): void {
+  if (event.key === "Enter" && event.repeat && !event.isComposing) event.preventDefault();
+}
+
+export function onFocusKeydown(event: KeyboardEvent): void {
+  if (
+    event.repeat &&
+    event.target instanceof HTMLButtonElement &&
+    event.target.closest('[data-focus-region="list"]')
+  ) {
+    preventRepeatedEnter(event);
+  }
   if (
     event.key !== "F6" ||
     event.ctrlKey ||

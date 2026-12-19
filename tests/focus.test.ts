@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nextRegion, rowDestination } from "../src/lib/focus.ts";
+import { nextRegion, preventRepeatedEnter, rowDestination } from "../src/lib/focus.ts";
+
+test("only a held Enter is suppressed after focus moves to an action", () => {
+  function prevented(key: string, repeat: boolean, isComposing = false) {
+    const event = Object.assign(new Event("keydown", { cancelable: true }), {
+      key,
+      repeat,
+      isComposing,
+    });
+    preventRepeatedEnter(event as KeyboardEvent);
+    return event.defaultPrevented;
+  }
+  assert.equal(prevented("Enter", true), true);
+  assert.equal(prevented("Enter", false), false);
+  assert.equal(prevented("Enter", true, true), false);
+  assert.equal(prevented("ArrowDown", true), false);
+});
 
 test("F6 and Shift+F6 enter and wrap in visible region order", () => {
   const regions = ["toolbar", "navigation", "sidebar", "content"];

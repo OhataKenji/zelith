@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isTauri } from "@tauri-apps/api/core";
-  import { focusContent, focusList, isDetailEscape, moveFocus, rowKeydown } from "./lib/focus";
+  import { focusContent, focusList, isDetailEscape, onFocusKeydown, rowKeydown } from "./lib/focus";
   import { installMenu, type Destination } from "./lib/menu";
   import { onMount, tick, untrack } from "svelte";
   import {
@@ -211,17 +211,6 @@
   }
 
   function onWindowKeydown(event: KeyboardEvent) {
-    // Holding Enter across page navigation must not activate Load modules or Reload targets.
-    if (
-      event.key === "Enter" &&
-      event.repeat &&
-      !event.isComposing &&
-      event.target instanceof HTMLButtonElement &&
-      event.target.closest('[data-focus-region="list"]')
-    ) {
-      event.preventDefault();
-      return;
-    }
     switch (matchAppShortcut(event, isMac)) {
       case "open-workspace":
         event.preventDefault();
@@ -297,7 +286,7 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={moveFocus} onkeydown={onWindowKeydown} />
+<svelte:window onkeydowncapture={onFocusKeydown} onkeydown={onWindowKeydown} />
 
 {#snippet invocationRow(row: InvocationRow)}
   {@const { record, execution } = row}
