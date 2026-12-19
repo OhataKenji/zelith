@@ -4,21 +4,22 @@
 \* One attempt directory with a shared per-invocation byte budget.
 EXTENDS Naturals
 CONSTANT Tests, LogLimit, TotalBudget, MaxLog
-VARIABLES fullFile, truncFile, savedLen, used, readSection
-vars == <<fullFile, truncFile, savedLen, used, readSection>>
+VARIABLES fullFile, truncFile, savedLen, used, readSection, sync
+vars == <<fullFile, truncFile, savedLen, used, readSection, sync>>
 
 Min(a, b) == IF a <= b THEN a ELSE b
 
 Init == /\ fullFile = [t \in Tests |-> FALSE]
         /\ truncFile = [t \in Tests |-> FALSE]
         /\ savedLen = [t \in Tests |-> 0]
-        /\ used = 0
+        /\ used = 0 /\ sync = "idle"
         /\ readSection = [t \in Tests |-> "unread"]
 
 \* Capture one failed TestSummary for test `t`. Duplicates, exhausted budget,
 \* and I/O failures before atomic rename leave existing artifacts untouched.
 Save(t) ==
     LET cap == Min(LogLimit, TotalBudget - used) IN
+    /\ sync # "pending" /\ sync' = "pending"
     /\ cap > 0
     /\ ~fullFile[t] /\ ~truncFile[t]
     /\ \E src \in 0..MaxLog, expanded \in BOOLEAN :
@@ -47,12 +48,22 @@ Read(t) ==
            IF fullFile[t] THEN "ok"
            ELSE IF truncFile[t] THEN "truncated"
            ELSE "missing"]
-    /\ UNCHANGED <<fullFile, truncFile, savedLen, used>>
+    /\ UNCHANGED <<fullFile, truncFile, savedLen, used, sync>>
 
-Next == \E t \in Tests : Save(t) \/ Skip(t) \/ Read(t)
+\* The rename publishes and charges before directory sync. A failed
+\* sync leaves the same readable log and consumes the same budget.
+Sync == /\ sync = "pending" /\ sync' \in {"ok","error"}
+        /\ UNCHANGED <<fullFile, truncFile, savedLen, used, readSection>>
+
+Next == Sync \/ (\E t \in Tests : Save(t) \/ Skip(t) \/ Read(t))
 Spec == Init /\ [][Next]_vars
 
 SingleArtifact == \A t \in Tests : ~(fullFile[t] /\ truncFile[t])
+RECURSIVE Retained(_)
+Retained(ts) == IF ts = {} THEN 0
+                ELSE LET t == CHOOSE x \in ts : TRUE
+                     IN savedLen[t] + Retained(ts \ {t})
+PublishedBytesCharged == Retained(Tests) = used
 BudgetBounded == used <= TotalBudget
 SavedBounded == \A t \in Tests : savedLen[t] <= LogLimit
 SectionMatchesDisk ==

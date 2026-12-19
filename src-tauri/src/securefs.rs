@@ -184,7 +184,7 @@ impl Dir {
             &self.fd,
             name(OsStr::new(to))?,
         )?;
-        self.sync()
+        Ok(())
     }
 }
 
