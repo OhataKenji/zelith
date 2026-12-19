@@ -1,3 +1,9 @@
+function deleteLastCodePoint(input: string): string {
+  // A supplementary code point occupies two UTF-16 code units.
+  const pair = (input.codePointAt(input.length - 2) ?? 0) > 0xffff;
+  return input.slice(0, pair ? -2 : -1);
+}
+
 /** Echoes terminal input without inventing output from a target. */
 export function interpretConsoleInput(
   input: string,
@@ -17,7 +23,7 @@ export function interpretConsoleInput(
       case "\n":
         return { input, output: output + "\r\n", exitCode: 0 };
       case "\x7f":
-        input = input.slice(0, -1);
+        input = deleteLastCodePoint(input);
         output += "\b \b";
         break;
       default:
