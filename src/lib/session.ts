@@ -649,10 +649,21 @@ export function createSession(
     ws.invocationFilter = filter;
     const row = typeof pin === "string" ? undefined : pin;
     const record = savedRecord(row);
-    ws.history = {
-      ...reader(record ? [record] : null),
-      diagnostics: row?.diagnostic ? [row.diagnostic] : ws.history.diagnostics,
-    };
+    // Keep known owners until the new list arrives. Otherwise a sibling
+    // reusing a local ID could take over its console and Stop action.
+    const ids = new Set(state.core?.invocations.map((entry) => entry.id));
+    if (state.selectedInvocationId) ids.add(state.selectedInvocationId);
+    const records = (ws.history.state.value ?? []).filter(
+      ({ id }) => ids.has(id) && id !== record?.id,
+    );
+    if (record) records.push(record);
+    let { diagnostics } = ws.history;
+    const diagnostic = row?.diagnostic;
+    if (diagnostic) {
+      const others = (diagnostics ?? []).filter(({ id }) => ids.has(id) && id !== diagnostic.id);
+      diagnostics = [diagnostic, ...others];
+    }
+    ws.history = { ...reader(records), diagnostics };
     if (filter.status === "running") syncHistory({ keepLookup: false });
     if (state.page === "history") loadHistory(pin !== undefined);
     else publish();

@@ -289,7 +289,7 @@ pub(crate) fn list_history(
     filter: Option<&(super::analytics::Filter, String)>,
     diagnostics: &[String],
 ) -> Result<(Vec<InvocationRecord>, Vec<String>), StoreError> {
-    use super::analytics::COMMAND_RESULT;
+    use super::analytics::{self, COMMAND_RESULT, DATE_RANGE};
     let ws = workspace_path(ws)?;
     let path = ws.as_os_str().as_bytes();
     let store = Store::open(data)?;
@@ -316,25 +316,36 @@ pub(crate) fn list_history(
         return Ok((records, recorded));
     };
     let failed = status == "failed";
-    // CASE skips local-time conversion for unrelated commands, often most rows.
+    let dates = analytics::date_range(&store.conn, filter)?;
+    let (from, until) = analytics::bounds(&store.conn, &dates.start, &dates.end)?;
+    // Keep the date predicate in WHEN so SQLite skips local-time conversion
+    // for unrelated commands and records outside the timestamp bounds.
     let sql = list_sql(&format!(
         "AND :status <> 'running'
          AND (:workspace IS NULL OR w.id=:workspace)
          AND (:pattern IS NULL OR r.target_pattern=:pattern)
          AND (:live IS NULL OR r.id NOT IN (SELECT value FROM json_each(:live)))
-         AND CASE WHEN {COMMAND_RESULT} THEN
-             (r.started_at_ms IS NULL AND :start IS NULL AND :end IS NULL)
-             OR date(r.started_at_ms/1000,'unixepoch','localtime') BETWEEN
-                coalesce(:start,date('now','localtime','-29 days')) AND coalesce(:end,date('now','localtime'))
+         AND CASE WHEN ({COMMAND_RESULT}) IS NOT TRUE THEN 0
+             WHEN r.started_at_ms IS NULL THEN :undated
+             WHEN {DATE_RANGE} THEN 1
          END"
     ));
-    let records = store.conn.prepare(&sql)?.query_map(rusqlite::named_params! {
-        "?1": path, ":workspace": filter.workspace_id, ":status": status,
-        ":cmd": filter.cmd, ":pattern": filter.pattern, ":start": filter.start, ":end": filter.end,
-        ":outcome": failed.then_some("failed").or(filter.outcome.as_deref()),
-        ":live": failed.then(|| serde_json::to_string(live).expect("serialize live IDs")),
-        ":pins": pins,
-    }, row_record)?.collect::<Result<_, _>>()?;
+    let records = store
+        .conn
+        .prepare(&sql)?
+        .query_map(
+            rusqlite::named_params! {
+                "?1": path, ":workspace": filter.workspace_id, ":status": status,
+                ":cmd": filter.cmd, ":pattern": filter.pattern, ":start": from, ":end": until,
+                ":first_day": dates.start, ":last_day": dates.end,
+                ":undated": filter.start.is_none() && filter.end.is_none(),
+                ":outcome": failed.then_some("failed").or(filter.outcome.as_deref()),
+                ":live": failed.then(|| serde_json::to_string(live).expect("serialize live IDs")),
+                ":pins": pins,
+            },
+            row_record,
+        )?
+        .collect::<Result<_, _>>()?;
     Ok((records, recorded))
 }
 
@@ -741,6 +752,33 @@ mod tests {
             |rows: Vec<InvocationRecord>| rows.into_iter().map(|r| r.id.parse::<i32>().unwrap());
         assert!(ids(recent).eq((116..=215).rev()));
         assert!(ids(history.saved.unwrap()).eq((21..=120).rev()));
+    }
+
+    #[test]
+    fn history_includes_undated_records_only_with_default_dates() {
+        use crate::store::analytics::Filter;
+        let f = Fixture::new();
+        f.complete();
+        Store::open(&f.data)
+            .unwrap()
+            .conn
+            .execute("UPDATE invocation SET started_at_ms=NULL", [])
+            .unwrap();
+        let count = |start, end| {
+            let filter = (
+                Filter {
+                    start,
+                    end,
+                    ..Filter::default()
+                },
+                "all".into(),
+            );
+            let (rows, _) = list_history(&f.data, &f.ws, &[], None, Some(&filter), &[]).unwrap();
+            rows.len()
+        };
+        assert_eq!(count(None, None), 1);
+        assert_eq!(count(Some("2026-01-01".into()), None), 0);
+        assert_eq!(count(None, Some("2026-01-01".into())), 0);
     }
 
     #[test]

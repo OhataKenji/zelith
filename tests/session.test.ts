@@ -1016,6 +1016,23 @@ test("a sibling console with a reused id cannot take over a local record or diag
     await h.session.stop(record.id);
   }
   assert.equal(requestCount(h, "stop_invocation"), 0);
+
+  h.session.showPage("history");
+  await loadMatches(h, [RECORD], [diag]);
+  h.session.selectInvocation(RECORD.id);
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "build" });
+  assert.deepEqual(h.view.invocation, { record: RECORD, execution: undefined });
+  h.session.stop(RECORD.id);
+
+  lastPendingRequest(h, "list_history").reply.resolve({
+    saved: { Err: "database is locked" },
+    diagnostics: [diag],
+  });
+  await settle();
+  assert.match(h.view.invocationsError ?? "", /database is locked/);
+  assert.deepEqual(h.view.invocation, { record: RECORD, execution: undefined });
+  h.session.stop(RECORD.id);
+  assert.equal(requestCount(h, "stop_invocation"), 0);
 });
 
 test("history must match both the ID and workspace to expose a foreign live execution", async () => {

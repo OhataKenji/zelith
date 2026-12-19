@@ -76,7 +76,7 @@ pub(super) const COMMAND_RESULT: &str = "((:cmd IS NULL AND cmd IN ('build','tes
         CASE WHEN exit_code IS NULL THEN 'unknown' WHEN exit_code=0 THEN 'ok' WHEN exit_code=8 THEN 'interrupted'
         ELSE 'failed' END = :outcome)";
 
-const DATE_RANGE: &str = "started_at_ms >= :start AND started_at_ms < :end
+pub(super) const DATE_RANGE: &str = "started_at_ms >= :start AND started_at_ms < :end
     AND date(started_at_ms / 1000,'unixepoch','localtime') BETWEEN :first_day AND :last_day";
 
 const SCOPE: &str = "workspace_id IN (
@@ -110,7 +110,7 @@ fn valid_day(conn: &Connection, day: &str) -> Result<(), StoreError> {
 /// boundary twice. The shared local-date predicate is authoritative, rather
 /// than assuming every local date is one contiguous UTC interval. Neighboring
 /// calendar dates give a conservative scan without fixed-length-day arithmetic.
-fn bounds(conn: &Connection, start: &str, end: &str) -> Result<(i64, i64), StoreError> {
+pub(super) fn bounds(conn: &Connection, start: &str, end: &str) -> Result<(i64, i64), StoreError> {
     let (start, end): (Option<i64>, Option<i64>) = conn.query_row(
         "SELECT unixepoch(?1,'-2 days','utc')*1000,unixepoch(?2,'+3 days','utc')*1000",
         params![start, end],
@@ -119,6 +119,30 @@ fn bounds(conn: &Connection, start: &str, end: &str) -> Result<(i64, i64), Store
     start
         .zip(end)
         .ok_or_else(|| super::fail(ErrorKind::Invalid))
+}
+
+pub(super) struct DateRange {
+    today: String,
+    pub start: String,
+    pub end: String,
+}
+
+pub(super) fn date_range(conn: &Connection, filter: &Filter) -> Result<DateRange, StoreError> {
+    let range = conn.query_row(
+        "SELECT today,coalesce(?1,date(today,'-29 days')),coalesce(?2,today)
+         FROM (SELECT date('now','localtime') AS today)",
+        params![filter.start, filter.end],
+        |row| {
+            Ok(DateRange {
+                today: row.get(0)?,
+                start: row.get(1)?,
+                end: row.get(2)?,
+            })
+        },
+    )?;
+    valid_day(conn, &range.start)?;
+    valid_day(conn, &range.end)?;
+    Ok(range)
 }
 
 /// POSIX timezone state is refreshed when opening a workspace. No TZ env or
@@ -143,14 +167,7 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
     let ws = super::database::workspace_path(ws)?;
     let mut store = Store::open(data)?;
     let tx = store.conn.transaction()?;
-    let today: String = tx.query_row("SELECT date('now','localtime')", [], |r| r.get(0))?;
-    let start = filter
-        .start
-        .get_or_insert(tx.query_row("SELECT date(?1,'-29 days')", [&today], |r| r.get(0))?)
-        .clone();
-    let end = filter.end.get_or_insert(today.clone()).clone();
-    valid_day(&tx, &start)?;
-    valid_day(&tx, &end)?;
+    let DateRange { today, start, end } = date_range(&tx, &filter)?;
     let span: f64 = tx.query_row(
         "SELECT julianday(?2)-julianday(?1)+1",
         params![start, end],
@@ -215,6 +232,8 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
         })?
         .collect::<Result<_, _>>()?;
     let (days, patterns) = aggregate(&tx, ws_id.as_ref(), &filter, &start, &end, days)?;
+    filter.start = Some(start);
+    filter.end = Some(end);
     Ok(Analytics {
         filter,
         today,
