@@ -351,7 +351,7 @@ async function loadHistory(
 ) {
   lastPendingRequest(h, "list_invocations").reply.resolve(history(records, diagnostics));
   await settle();
-  await loadMatches(h, records);
+  if (h.view.page === "history") await loadMatches(h, records);
 }
 
 async function loadMatches(h: ReturnType<typeof harness>, records: InvocationRecord[]) {
@@ -600,7 +600,8 @@ test("opening B succeeds while A runs; B requests name B and A stays in core", a
   pendingRequest(h, "list_invocations").reply.resolve(history([{ ...RECORD, id: "a-done" }]));
   await settle();
   assert.deepEqual(h.view.invocations, []);
-  await loadHistory(h, [OTHER_RECORD]);
+  lastPendingRequest(h, "list_invocations").reply.resolve(history([OTHER_RECORD]));
+  await settle();
   assert.deepEqual(h.view.invocations, [OTHER_RECORD]);
   assert.equal(lastPendingRequest(h, "refresh").args?.workspace, OTHER);
   // A remains owned in the aggregate.
@@ -706,6 +707,7 @@ test("a rejected start reports its origin without echoing arguments", async () =
   await loadHistory(h, [RECORD]);
   h.session.start("build", "//app:first", "--config='debug");
   h.session.showPage("history");
+  await loadMatches(h, [RECORD]);
   assert.equal(requestCount(h, "start_invocation"), 1);
   pendingRequest(h, "start_invocation").reply.reject(
     new Error("Unclosed quote or trailing escape in arguments"),
@@ -889,7 +891,7 @@ test("Running shows same-origin owners before BEP and reconciles their records b
     ],
     invocations: [local, sibling, unrelated],
   });
-  const h = harness(Promise.resolve(state));
+  const h = harness(Promise.resolve(state), "history");
   await initReady(h);
   await loadHistory(h, []);
   assert.deepEqual(
@@ -925,7 +927,7 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
     workspaces: [wsEntry(WS, { repositoryGroup: 0 }), wsEntry(OTHER, { repositoryGroup: 0 })],
     invocations: [sibling],
   });
-  const h = harness(Promise.resolve(state));
+  const h = harness(Promise.resolve(state), "history");
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD]);
   h.session.selectInvocation(sibling.id);
@@ -970,26 +972,23 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
 test("history refresh preserves a newly selected shared run through release", async () => {
   const execution = owned("b-run", OTHER, { cmd: "run" });
   const state = coreState({ workspaces: [wsEntry(WS), wsEntry(OTHER)], invocations: [execution] });
-  const h = harness(Promise.resolve(state));
+  const h = harness(Promise.resolve(state), "history");
   await initReady(h);
   const record = { ...OTHER_RECORD, cmd: "run", exitCode: 0 };
-  await loadHistory(h, [record]);
+  await loadHistory(h, [COMPLETED_RECORD, record]);
 
   h.session.loadInvocations();
   h.session.selectInvocation(record.id);
   // The in-flight request predates selection and lacks the selected record.
   await loadHistory(h, [COMPLETED_RECORD]);
   assert.deepEqual(h.view.invocation, { record, execution });
-  assert.deepEqual(lastPendingRequest(h, "list_invocations").args, {
-    workspace: WS,
-    selectedId: record.id,
-  });
+  assert.equal(lastPendingRequest(h, "list_history").args?.selectedId, record.id);
 
   h.emit("app-state", { ...state, revision: state.revision + 1, invocations: [] });
-  await loadHistory(h, [COMPLETED_RECORD, record]);
+  await loadMatches(h, [COMPLETED_RECORD, record]);
   assert.deepEqual(h.view.invocation?.record, record);
   assert.equal(h.view.invocation?.execution, undefined);
-  assert.deepEqual(pendingRequest(h, "get_invocation").args, { workspace: WS, id: record.id });
+  assert.deepEqual(lastPendingRequest(h, "get_invocation").args, { workspace: WS, id: record.id });
 });
 
 test("a sibling console with a reused id cannot take over a local record or diagnostic", async () => {
@@ -1041,6 +1040,7 @@ test("a live console shows until release, then the BEP record takes over", async
   const h = harness(Promise.resolve(coreState({ revision: 2, invocations: [live] })));
   await initReady(h);
   h.session.selectInvocation("a-run");
+  await loadMatches(h, []);
   await settle();
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, "a-run");
@@ -1211,6 +1211,7 @@ test("a store failure keeps saved history and still shows diagnostics", async ()
   h.session.loadInvocations();
   await settle();
   const diagB = diagnostic("b-run");
+  lastPendingRequest(h, "list_history").reply.reject(new Error("database is locked"));
   lastPendingRequest(h, "list_invocations").reply.resolve({
     saved: { Err: "database is locked" },
     diagnostics: [diagB],
@@ -1242,7 +1243,8 @@ test("a stale history reply cannot leak one workspace's diagnostics into another
   await settle();
   stale.reply.resolve(history([], [diagnostic("a-run")]));
   await settle();
-  await loadHistory(h, [], []);
+  lastPendingRequest(h, "list_invocations").reply.resolve(history([], []));
+  await settle();
   assert.deepEqual(h.view.invocationRows, []);
   assert.equal(h.view.invocationsError, null);
 });
@@ -1314,7 +1316,8 @@ test("scope change invalidates stale target results and readers name the workspa
 test("late history/detail replies cannot populate another workspace", async () => {
   const h = harness();
   await initReady(h);
-  await loadHistory(h, [RECORD]);
+  pendingRequest(h, "list_invocations").reply.resolve(history([RECORD]));
+  await settle();
   h.session.selectInvocation(RECORD.id);
   await settle();
   const detailReq = pendingRequest(h, "get_invocation");
@@ -1384,7 +1387,7 @@ test("canSend requires readiness, a workspace, bazel, BES, and a valid target", 
 });
 
 test("dispose removes listeners and ignores late reads", async () => {
-  const h = harness();
+  const h = harness(undefined, "history");
   await initReady(h);
   await loadHistory(h, [
     { ...RECORD, id: "run-a" },
@@ -2187,7 +2190,7 @@ test("a managed flag fails the first read; reset recovers with default flags", a
 });
 
 test("history notifications coalesce and owned-state pushes do not refetch", async () => {
-  const h = harness();
+  const h = harness(undefined, "history");
   await initReady(h);
   await loadHistory(h, []);
   const base = requestCount(h, "list_invocations");
@@ -2202,6 +2205,7 @@ test("history notifications coalesce and owned-state pushes do not refetch", asy
   assert.equal(requestCount(h, "list_invocations"), base + 1);
   const beforeReply = h.historyLoading.length;
   await loadHistory(h, []);
+  assert.equal(requestCount(h, "list_history"), 3);
   assert.equal(requestCount(h, "list_invocations"), base + 2);
   assert.ok(!h.historyLoading.slice(beforeReply).includes(false));
   await loadHistory(h, []);
@@ -2330,7 +2334,7 @@ test("a superseded success never replaces the cached detail, even for one frame"
 });
 
 test("reselecting the first saved row does not revive its retired read or queued refresh", async () => {
-  const h = harness();
+  const h = harness(undefined, "history");
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD, OTHER_RECORD]);
   h.session.selectInvocation(RECORD.id);
@@ -2402,7 +2406,8 @@ test("a failed history read surfaces an error and loadInvocations retries", asyn
   assert.deepEqual(h.view.invocations, []);
   h.session.loadInvocations();
   await settle();
-  await loadHistory(h, [COMPLETED_RECORD]);
+  lastPendingRequest(h, "list_invocations").reply.resolve(history([COMPLETED_RECORD]));
+  await settle();
   assert.deepEqual(h.view.invocations, [COMPLETED_RECORD]);
   assert.equal(h.view.invocationsError, null);
 });
@@ -2602,7 +2607,8 @@ test("reopening the same invocation during a read queues one fresh read", async 
 test("returning to History refreshes cached detail invalidated while off-page", async () => {
   const h = harness();
   await initReady(h);
-  await loadHistory(h, [RECORD]);
+  pendingRequest(h, "list_invocations").reply.resolve(history([RECORD]));
+  await settle();
   h.session.selectInvocation(RECORD.id);
   pendingRequest(h, "get_invocation").reply.resolve(PENDING_DETAIL);
   await settle();
@@ -2611,7 +2617,8 @@ test("returning to History refreshes cached detail invalidated while off-page", 
   h.session.showPage("targets");
   h.emit("invocations-changed", { id: RECORD.id });
   await settle();
-  await loadHistory(h, [COMPLETED_RECORD]);
+  lastPendingRequest(h, "list_invocations").reply.resolve(history([COMPLETED_RECORD]));
+  await settle();
   assert.equal(requestCount(h, "get_invocation"), 1);
 
   h.session.showPage("history");
@@ -2628,14 +2635,13 @@ test("selecting an off-window id pins it through a selected-id history read", as
   const h = harness();
   await initReady(h);
   await loadHistory(h, [RECORD]);
-  h.session.selectInvocation(OFF_WINDOW_ID);
-  await settle();
+  const old = { ...offWindowRecord(), startedAt: new Date(2025, 0, 1, 12).getTime() };
+  h.session.selectInvocation({ record: old });
   assert.equal(h.view.historyLoading, true);
   assert.equal(h.view.selectedInvocationId, OFF_WINDOW_ID);
-  const pinned = lastPendingRequest(h, "list_invocations");
-  assert.deepEqual(pinned.args, { workspace: WS, selectedId: OFF_WINDOW_ID });
-  const old = { ...offWindowRecord(), startedAt: new Date(2025, 0, 1, 12).getTime() };
-  await loadHistory(h, [RECORD, old]);
+  assert.equal(requestCount(h, "list_invocations"), 1);
+  assert.equal(lastPendingRequest(h, "list_history").args?.selectedId, OFF_WINDOW_ID);
+  await loadMatches(h, [old]);
   assert.equal(h.view.invocationFilter.start, "2025-01-01");
   assert.equal(h.view.historyLoading, false);
   assert.equal(h.view.invocation?.record.id, OFF_WINDOW_ID);
@@ -2651,31 +2657,25 @@ test("an unknown off-window id converges without saved reads or extra fetches", 
   h.session.selectInvocation(OFF_WINDOW_ID);
   await settle();
   assert.equal(h.view.historyLoading, true);
-  await loadHistory(h, [RECORD]);
+  await loadMatches(h, [RECORD]);
   assert.equal(h.view.historyLoading, false);
   assert.equal(h.view.invocation, null);
   assert.equal(h.view.selectedInvocationId, OFF_WINDOW_ID);
   assert.equal(requestCount(h, "get_invocation"), 0);
-  assert.equal(requestCount(h, "list_invocations"), 2);
+  assert.equal(requestCount(h, "list_history"), 1);
 });
 
-test("selecting off-window while history is busy pins it on the follow-up read", async () => {
+test("a late Recent reply cannot replace the Analytics filter after a palette lookup", async () => {
   const h = harness();
   await initReady(h);
-  // The initial list_invocations is still in flight; the selection queues a
-  // dirty follow-up instead of racing a second request.
-  h.session.selectInvocation(OFF_WINDOW_ID);
+  await loadHistory(h, [RECORD]);
+  h.emit("invocations-changed", null);
+  h.session.selectInvocation({ record: offWindowRecord() });
+  h.session.showPage("analytics");
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "test" });
+  lastPendingRequest(h, "list_invocations").reply.resolve(history([offWindowRecord()]));
   await settle();
-  assert.equal(requestCount(h, "list_invocations"), 1);
-  assert.equal(h.view.historyLoading, true);
-  pendingRequest(h, "list_invocations").reply.resolve(history([RECORD]));
-  await settle();
-  const pinned = lastPendingRequest(h, "list_invocations");
-  assert.equal(requestCount(h, "list_invocations"), 2);
-  assert.deepEqual(pinned.args, { workspace: WS, selectedId: OFF_WINDOW_ID });
-  await loadHistory(h, [RECORD, offWindowRecord()]);
-  assert.equal(h.view.invocation?.record.id, OFF_WINDOW_ID);
-  assert.equal(pendingRequest(h, "get_invocation").args?.id, OFF_WINDOW_ID);
+  assert.equal(h.view.invocationFilter.cmd, "test");
 });
 
 test("a failed off-window lookup surfaces the history error", async () => {
@@ -2684,7 +2684,7 @@ test("a failed off-window lookup surfaces the history error", async () => {
   await loadHistory(h, [RECORD]);
   h.session.selectInvocation(OFF_WINDOW_ID);
   await settle();
-  lastPendingRequest(h, "list_invocations").reply.reject(new Error("lookup failed"));
+  lastPendingRequest(h, "list_history").reply.reject(new Error("lookup failed"));
   await settle();
   assert.match(h.view.invocationsError ?? "", /lookup failed/);
   assert.equal(h.view.historyLoading, false);
@@ -2725,30 +2725,19 @@ test("an empty chart day clears a pinned lookup before opening History", async (
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
 });
 
-test("a chart day selects the longest matching build even when a shorter one was selected", async () => {
-  const h = harness();
-  await initReady(h);
+test("a chart day waits for the longest build even when a live row is available", async () => {
   const startedAt = new Date(2026, 10, 1, 12).getTime();
-  const short = { ...COMPLETED_RECORD, startedAt, finishedAt: startedAt + 10 };
-  const long = { ...short, id: "long", finishedAt: startedAt + 100 };
-  await loadHistory(h, [short, long]);
-  h.session.selectInvocation(short.id);
-  h.session.showPage("analytics");
-  h.session.setInvocationFilter({
-    ...DEFAULT_FILTER,
-    workspace: { path: WS, id: "ws" },
-    outcome: "ok",
-  });
+  const live = owned("live", WS, { startedAt });
+  const h = harness(Promise.resolve(coreState({ invocations: [live] })), "analytics");
+  await initReady(h);
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, workspace: { path: WS, id: "ws" } });
   h.session.openHistoryDay("2026-11-01");
-  assert.deepEqual(h.view.invocationFilter, {
-    ...DEFAULT_FILTER,
-    start: "2026-11-01",
-    end: "2026-11-01",
-    workspace: { id: "ws", path: WS },
-    outcome: "ok",
+  assert.equal(h.view.selectedInvocationId, null);
+  assert.partialDeepStrictEqual(pendingRequest(h, "list_history").args, {
+    filter: { start: "2026-11-01", end: "2026-11-01", workspaceId: "ws" },
   });
-  await loadMatches(h, [short]);
-  await loadMatches(h, [short, long]);
+  const long = { ...COMPLETED_RECORD, id: "long", startedAt, finishedAt: startedAt + 100 };
+  await loadMatches(h, [long]);
   assert.equal(h.view.selectedInvocationId, long.id);
   assert.equal(lastPendingRequest(h, "get_invocation").args?.id, long.id);
 });
@@ -2820,7 +2809,6 @@ test("opening the same saved build from Analytics retries failed detail", async 
     outcome: null,
   });
   h.session.openHistoryDay("2026-11-01");
-  await loadMatches(h, []);
   await loadMatches(h, [{ ...COMPLETED_RECORD, startedAt }]);
   assert.equal(requestCount(h, "get_invocation"), 2);
   assert.equal(h.view.detailError, null);
@@ -2829,23 +2817,18 @@ test("opening the same saved build from Analytics retries failed detail", async 
   assert.equal(h.view.detail?.record.id, COMPLETED_RECORD.id);
 });
 
-test("showPage(history) auto-selects the first invocation row", async () => {
+test("History loads on entry independently of Recent", async () => {
   const h = harness();
   await initReady(h);
-  await loadHistory(h, [RECORD]);
-  assert.equal(h.view.selectedInvocationId, null);
-
+  h.session.showPage("analytics");
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "build" });
+  pendingRequest(h, "list_invocations").reply.reject(new Error("Recent unavailable"));
+  await settle();
+  assert.equal(requestCount(h, "list_history"), 0);
   h.session.showPage("history");
-  await settle();
-
-  assert.equal(h.view.page, "history");
-  assert.equal(h.view.selectedInvocationId, RECORD.id);
-  // Eligibility started exactly one saved detail read.
-  assert.equal(requestCount(h, "get_invocation"), 1);
-
-  // A later state publish must not reselect or refetch.
-  h.emit("app-state", coreState({ revision: 2 }));
-  await settle();
+  assert.equal(h.view.selectedInvocationId, null);
+  await loadMatches(h, [RECORD]);
+  assert.equal(h.view.invocationsError, null);
   assert.equal(h.view.selectedInvocationId, RECORD.id);
   assert.equal(requestCount(h, "get_invocation"), 1);
 });
@@ -2858,11 +2841,12 @@ test("filter changes refresh only History and ignore stale matches", async () =>
 
   const failed = { ...COMPLETED_RECORD, id: "failed", exitCode: 1 };
   h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "query" });
+  const stale = lastPendingRequest(h, "list_history");
   h.session.setInvocationFilter({ ...DEFAULT_FILTER, status: "failed" });
-  await loadMatches(h, [{ ...failed, id: "stale" }]);
-  assert.equal(h.view.selectedInvocationId, null);
   assert.equal(lastPendingRequest(h, "list_history").args?.status, "failed");
   await loadMatches(h, [failed]);
+  stale.reply.resolve([{ ...failed, id: "stale" }]);
+  await settle();
   assert.equal(h.view.selectedInvocationId, failed.id);
   assert.equal(h.view.invocation?.record.id, failed.id);
   assert.deepEqual(h.view.invocations, [COMPLETED_RECORD]);
@@ -2992,7 +2976,7 @@ test("auto-selection never fires off the history page or over a selection", asyn
   assert.equal(h.view.selectedInvocationId, null);
 
   h.session.showPage("history");
-  await settle();
+  await loadMatches(h, [RECORD]);
   // The pinned live execution outranks the older history record.
   assert.equal(h.view.selectedInvocationId, "live-1");
 });
@@ -3126,6 +3110,7 @@ test("History auto-selection skips query rows and picks the first build/test/run
     { id: "q-1", workspace: WS, cmd: "query", pattern: "//...", startedAt: 20, exitCode: 0 },
   ]);
   h.session.showPage("history");
+  await loadMatches(h, []);
   assert.equal(h.view.selectedInvocationId, null);
 
   h.session.loadInvocations();

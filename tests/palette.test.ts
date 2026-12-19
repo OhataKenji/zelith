@@ -90,7 +90,7 @@ test("empty and whitespace queries return commands plus the five most recent inv
     const invocations = items.filter((item) => item.group === "invocations");
     assert.deepEqual(
       invocations.map((item) => item.action),
-      ROWS.slice(0, 5).map((entry) => ({ kind: "invocation", id: entry.record.id })),
+      ROWS.slice(0, 5).map((row) => ({ kind: "invocation", row })),
     );
     assert.equal(
       items.some((item) => item.group === "targets"),
@@ -157,7 +157,7 @@ test("invocation ids, patterns and commands match as substrings", () => {
   const items = paletteItems(input({ query: "parser_test" }));
   const found = items.filter((item) => item.group === "invocations");
   assert.equal(found.length, 1);
-  assert.equal(found[0]?.action.kind === "invocation" && found[0].action.id, ROWS[1].record.id);
+  assert.equal(found[0]?.action.kind === "invocation" && found[0].action.row, ROWS[1]);
   assert.match(found[0]?.detail ?? "", new RegExp(ROWS[1].record.id.slice(0, 8)));
 
   const byId = paletteItems(input({ query: "run-c" }));
@@ -170,7 +170,7 @@ test("full IDs and fragments use the same saved search", () => {
     const items = paletteItems(input({ query, invocations: [], idMatches: [record(KNOWN_UUID)] }));
     assert.deepEqual(
       items.map((item) => item.action),
-      [{ kind: "invocation", id: KNOWN_UUID }],
+      [{ kind: "invocation", row: row(KNOWN_UUID) }],
     );
   }
   for (const query of ["abc", "build", "//app:server", "a".repeat(37)]) {
@@ -201,8 +201,11 @@ test("an exact UUID id is promoted ahead of rows that only contain it", () => {
   );
   const invocations = items.filter((item) => item.group === "invocations");
   assert.equal(invocations.length, 8);
-  assert.deepEqual(invocations[0]?.action, { kind: "invocation", id: KNOWN_UUID });
-  assert.equal(invocations[1]?.action.kind === "invocation" && invocations[1].action.id, "fill-0");
+  assert.deepEqual(invocations[0]?.action, { kind: "invocation", row: row(KNOWN_UUID) });
+  assert.equal(
+    invocations[1]?.action.kind === "invocation" && invocations[1].action.row,
+    fillers[0],
+  );
 });
 
 test("queries are truncated to 512 characters before matching", () => {
