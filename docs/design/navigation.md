@@ -10,7 +10,7 @@ Zelith の全画面で「戻る」「進む」を使い、Workspace をまたい
 
 ### Non Goals
 
-外部 URL からの移動、終了後の履歴復元、Workspace ごとの Query 下書き保存は対象外とする。
+Zelith を再起動したときに、前回の「戻る」「進む」の履歴を復元することは対象外とする。
 
 ## Background
 
