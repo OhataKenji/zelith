@@ -979,6 +979,7 @@ test("history refresh preserves a newly selected shared run through release", as
 
   h.session.loadInvocations();
   h.session.selectInvocation(record.id);
+  assert.equal(requestCount(h, "list_history"), 2);
   // The in-flight request predates selection and lacks the selected record.
   await loadHistory(h, [COMPLETED_RECORD]);
   assert.deepEqual(h.view.invocation, { record, execution });
@@ -1202,6 +1203,17 @@ test("a same-id record owned elsewhere cannot displace a local diagnostic", asyn
   assert.equal(h.view.invocation?.diagnostic, undefined);
   assert.equal(h.view.invocation?.record.exitCode, 0);
   assert.deepEqual(pendingRequest(h, "get_invocation").args, { workspace: WS, id: "b-run" });
+});
+
+test("an empty History selects a diagnostic that arrives after the saved rows", async () => {
+  const h = harness(undefined, "history");
+  await initReady(h);
+  await loadMatches(h, []);
+  const diag = diagnostic("no-bep");
+  pendingRequest(h, "list_invocations").reply.resolve(history([], [diag]));
+  await settle();
+  assert.equal(h.view.invocation?.diagnostic, diag);
+  assert.equal(requestCount(h, "get_invocation"), 0);
 });
 
 test("a store failure keeps saved history and still shows diagnostics", async () => {
@@ -2189,28 +2201,25 @@ test("a managed flag fails the first read; reset recovers with default flags", a
   assert.equal(h.view.targetPhaseError, null);
 });
 
-test("history notifications coalesce and owned-state pushes do not refetch", async () => {
+test("history publishes each result and coalesces notifications during the read", async () => {
   const h = harness(undefined, "history");
   await initReady(h);
-  await loadHistory(h, []);
-  const base = requestCount(h, "list_invocations");
-  h.emit("invocations-changed", null);
-  await settle();
-  assert.equal(requestCount(h, "list_invocations"), base + 1);
-  // A burst while that read is in flight collapses into one follow-up.
-  h.emit("invocations-changed", null);
-  h.emit("invocations-changed", null);
-  h.emit("invocations-changed", null);
-  await settle();
-  assert.equal(requestCount(h, "list_invocations"), base + 1);
-  const beforeReply = h.historyLoading.length;
-  await loadHistory(h, []);
-  assert.equal(requestCount(h, "list_history"), 3);
-  assert.equal(requestCount(h, "list_invocations"), base + 2);
-  assert.ok(!h.historyLoading.slice(beforeReply).includes(false));
-  await loadHistory(h, []);
+  for (let i = 1; i <= 5; i++) {
+    const beforeReply = h.historyLoading.length;
+    h.emit("invocations-changed", { id: `query-${i}` });
+    h.emit("invocations-changed", null);
+    assert.equal(requestCount(h, "list_history"), i);
+    assert.equal(requestCount(h, "list_invocations"), i);
+    const record = { ...COMPLETED_RECORD, finishedAt: i };
+    await loadHistory(h, [record]);
+    assert.deepEqual(h.view.invocation?.record, record);
+    assert.deepEqual(h.view.invocations, [record]);
+    assert.ok(!h.historyLoading.slice(beforeReply).includes(false));
+  }
+  await loadHistory(h, [COMPLETED_RECORD]);
   assert.equal(h.view.historyLoading, false);
-  assert.equal(requestCount(h, "list_invocations"), base + 2);
+  assert.equal(requestCount(h, "list_history"), 6);
+  assert.equal(requestCount(h, "list_invocations"), 6);
   // An owned-state-only app-state push touches neither history nor targets.
   const refreshes = requestCount(h, "refresh");
   h.emit(
@@ -2221,7 +2230,8 @@ test("history notifications coalesce and owned-state pushes do not refetch", asy
     }),
   );
   await settle();
-  assert.equal(requestCount(h, "list_invocations"), base + 2);
+  assert.equal(requestCount(h, "list_invocations"), 6);
+  assert.equal(requestCount(h, "list_history"), 6);
   assert.equal(requestCount(h, "refresh"), refreshes);
 });
 

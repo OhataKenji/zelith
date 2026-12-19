@@ -331,7 +331,7 @@ function sessionView(state: SessionState) {
     invocations: ws?.recent.state.value ?? [],
     paletteRows: state.page === "history" ? invocationRows(state, "recent") : rows,
     invocationsError: readError(state.page === "history" ? ws?.history.state : ws?.recent.state),
-    historyLoading: ws?.history.state.phase === "loading",
+    historyLoading: ws?.history.state.phase === "loading" || !!ws?.history.queued,
     detail: saved?.value ?? null,
     detailError: readError(saved),
     detailLoading: state.page === "history" && saved?.phase === "loading",
@@ -619,63 +619,87 @@ export function createSession(
     setInvocationFilter({ ...ws.invocationFilter, start: day, end: day, status: "all" });
   }
 
-  function setInvocationFilter(filter: InvocationFilter) {
+  function setInvocationFilter(filter: InvocationFilter, pin?: InvocationRow | string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
     ws.invocationFilter = filter;
-    ws.history = reader();
+    const record = typeof pin === "string" ? undefined : savedRecord(pin);
+    ws.history = reader(record ? [record] : null);
     if (filter.status === "running") reconcileHistorySelection(false);
-    publish();
-    void loadList("history", false);
+    if (state.page === "history") loadHistory(pin !== undefined);
+    else publish();
   }
 
-  async function readRecent(ws: Workspace, selectedId: string | null) {
-    const result = await transport.invoke<InvocationHistory>(COMMANDS.listInvocations, {
-      workspace: ws.path,
-      selectedId,
+  // A burst of notifications schedules one more read, without hiding the first result.
+  async function refreshList(
+    list: InvocationList,
+    fetch: () => Promise<InvocationRecord[]>,
+    current: () => boolean,
+    onResult?: () => void,
+  ) {
+    if (list.state.phase === "loading") {
+      list.queued = true;
+      return;
+    }
+    do {
+      list.queued = false;
+      await read(list, fetch, current);
+      if (disposed || !current()) return;
+      onResult?.();
+    } while (list.queued);
+  }
+
+  // Process diagnostics arrive with Recent, even when the store read fails.
+  function applyDiagnostics(ws: Workspace, diagnostics: ProcessDiagnostic[]) {
+    if (disposed || state.workspace !== ws) return;
+    ws.diagnostics = diagnostics;
+    if (diagnostics.length && state.selectedInvocationId === null) reconcileHistorySelection();
+  }
+
+  function loadRecent(ws: Workspace) {
+    async function recent() {
+      const result = await transport.invoke<InvocationHistory>(COMMANDS.listInvocations, {
+        workspace: ws.path,
+        selectedId: state.selectedInvocationId,
+      });
+      applyDiagnostics(ws, result.diagnostics);
+      if ("Err" in result.saved) throw new Error(result.saved.Err);
+      return result.saved.Ok;
+    }
+    void refreshList(ws.recent, recent, () => state.workspace === ws);
+  }
+
+  function loadHistory(keepLookup = true) {
+    const ws = state.workspace;
+    if (!ws || state.page !== "history") return;
+    const { path, history, invocationFilter: filter } = ws;
+    const current = () => state.workspace?.history === history && state.page === "history";
+    async function matches() {
+      const selectedId = state.selectedInvocationId;
+      const records = await transport.invoke<InvocationRecord[]>(COMMANDS.listHistory, {
+        workspace: path,
+        selectedId,
+        filter: analyticsQuery(filter),
+        status: filter.status,
+      });
+      // Retry with the new selection pinned before dropping its row.
+      const id = state.selectedInvocationId;
+      if (id && id !== selectedId && !records.some((r) => r.id === id)) {
+        history.queued = true;
+        return history.state.value ?? [];
+      }
+      return records;
+    }
+    void refreshList(history, matches, current, () => {
+      reconcileHistorySelection(keepLookup);
+      ensureSaved();
+      publish();
     });
-    ws.diagnostics = result.diagnostics;
-    if ("Err" in result.saved) throw new Error(result.saved.Err);
-    return result.saved.Ok;
   }
 
   function loadInvocations() {
-    void loadList("recent");
-    void loadList("history");
-  }
-
-  async function loadList(source: "recent" | "history", keepLookup = true) {
-    const ws = state.workspace;
-    if (!ws || (source === "history" && state.page !== "history")) return;
-    const slot = ws[source];
-    if (slot.state.phase === "loading") {
-      slot.queued = true;
-      return;
-    }
-    slot.queued = false;
-    const selectedId = state.selectedInvocationId;
-    const current = () => !disposed && state.workspace === ws && ws[source] === slot;
-    const fetchList = async () => {
-      if (source === "recent") return readRecent(ws, selectedId);
-      const records = await transport.invoke<InvocationRecord[]>(COMMANDS.listHistory, {
-        workspace: ws.path,
-        selectedId,
-        filter: analyticsQuery(ws.invocationFilter),
-        status: ws.invocationFilter.status,
-      });
-      // A selection made during the read may need its own pin.
-      const id = state.selectedInvocationId;
-      if (id && id !== selectedId && !records.some((r) => r.id === id)) slot.queued = true;
-      return records;
-    };
-    // Discard a read invalidated by a notification and fetch once more.
-    await read(slot, fetchList, () => current() && !slot.queued);
-    if (!current()) return;
-    if (slot.queued) return void loadList(source, keepLookup);
-    if (state.page !== "history") return;
-    reconcileHistorySelection(keepLookup);
-    ensureSaved();
-    publish();
+    if (state.workspace) loadRecent(state.workspace);
+    loadHistory();
   }
 
   function readSavedDetail() {
@@ -764,12 +788,11 @@ export function createSession(
     if (state.page === "workspace") loadWorkspaceInfo();
   }
 
-  function revealInvocation(
-    ws: Workspace,
+  function filterForInvocation(
+    filter: InvocationFilter,
     row: InvocationRow | undefined,
     launchedCommand?: BazelCommand,
-  ) {
-    const filter = ws.invocationFilter;
+  ): InvocationFilter {
     const matchesLaunch =
       launchedCommand !== undefined &&
       !filter.start &&
@@ -783,36 +806,29 @@ export function createSession(
       (row && matchesInvocationFilter(row, filter)) ||
       (matchesLaunch && (!row || filter.status === "running"))
     )
-      return;
-    ws.invocationFilter = launchedCommand ? DEFAULT_FILTER : { ...DEFAULT_FILTER, cmd: "*" };
-    if (row && !matchesInvocationFilter(row, ws.invocationFilter)) {
-      const day = localDay(row.record.startedAt);
-      ws.invocationFilter = { ...ws.invocationFilter, start: day, end: day };
-    }
+      return filter;
+    const fallback = launchedCommand ? DEFAULT_FILTER : { ...DEFAULT_FILTER, cmd: "*" };
+    if (!row || matchesInvocationFilter(row, fallback)) return fallback;
+    const day = localDay(row.record.startedAt);
+    return { ...fallback, start: day, end: day };
   }
 
   function openInvocation(target: string | InvocationRow, launchedCommand?: BazelCommand) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    const rows = invocationRows(state);
     const id = typeof target === "string" ? target : target.record.id;
-    const loaded = rows.find((entry) => entry.record.id === id);
+    const loaded = invocationRows(state).find((entry) => entry.record.id === id);
     const row = typeof target === "string" ? loaded : target;
-    const entering = state.page !== "history";
-    const previous = ws.invocationFilter;
-    revealInvocation(ws, row, launchedCommand);
+    const visible =
+      state.page === "history" && loaded && matchesInvocationFilter(loaded, ws.invocationFilter);
     setPage("history");
-    const selected =
-      launchedCommand && ws.invocationFilter.status === "running"
-        ? nextHistorySelection(rows, ws.invocationFilter, id, false)
-        : id;
-    setHistorySelection(ws, selected);
-    if (entering || previous !== ws.invocationFilter || !loaded) {
-      const record = savedRecord(row);
-      ws.history = reader(record ? [record] : null);
-      void loadList("history");
-    }
-    publish();
+    setHistorySelection(ws, id);
+    if (visible) publish();
+    else
+      setInvocationFilter(
+        filterForInvocation(ws.invocationFilter, row, launchedCommand),
+        row ?? id,
+      );
     ensureSaved(true);
   }
 
@@ -862,7 +878,7 @@ export function createSession(
     setPage(page);
     if (changed) {
       if (page === "history") {
-        void loadList("history");
+        loadHistory();
         ensureSaved();
       }
       publish();
