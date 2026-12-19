@@ -202,7 +202,7 @@ function sameScope(left: WorkspaceState, right: WorkspaceState): boolean {
 }
 
 /** Live executions in the current repository, even before BEP registration. */
-function pinnedInvocations(state: SessionState): OwnedInvocation[] {
+function pinnedInvocations(state: SessionState, records: InvocationRecord[]): OwnedInvocation[] {
   const core = state.core;
   const ws = state.workspace;
   if (!core?.invocations.length || !ws) return [];
@@ -217,7 +217,7 @@ function pinnedInvocations(state: SessionState): OwnedInvocation[] {
   // Sharing history does not transfer ownership. A sibling with a reused
   // id cannot hide a local saved record or diagnostic behind its console.
   const localIds = new Set(
-    [...ws.history, ...ws.diagnostics]
+    [...records, ...ws.diagnostics]
       .filter((entry) => entry.workspace === path)
       .map((entry) => entry.id),
   );
@@ -232,9 +232,13 @@ function pinnedInvocations(state: SessionState): OwnedInvocation[] {
 /** Saved records join the projection in history order: they upgrade a
  * pinned row only when the execution owns them, and attach a live
  * execution of any workspace the record matches. */
-function addSavedRows(state: SessionState, ws: Workspace, rows: Map<string, InvocationRow>) {
+function addSavedRows(
+  state: SessionState,
+  records: InvocationRecord[],
+  rows: Map<string, InvocationRow>,
+) {
   const executions = state.core?.invocations ?? [];
-  for (const record of ws.history) {
+  for (const record of records) {
     const pinned = rows.get(record.id)?.execution;
     if (pinned && !matchesOwner(record, pinned)) continue;
     rows.set(record.id, {
@@ -262,15 +266,18 @@ function addDiagnosticRows(ws: Workspace, rows: Map<string, InvocationRow>) {
  * yields to any same-owner row — live or saved — and takes the place of a
  * foreign same-id record, which is a different build that stays in saved
  * history only. */
-function invocationRows(state: SessionState): InvocationRow[] {
+function invocationRows(
+  state: SessionState,
+  records = state.workspace?.history ?? [],
+): InvocationRow[] {
   const ws = state.workspace;
   if (!ws) return [];
   const rows = new Map<string, InvocationRow>();
-  for (const execution of pinnedInvocations(state)) {
+  for (const execution of pinnedInvocations(state, records)) {
     rows.set(execution.id, { record: execution, execution });
   }
   const pinnedCount = rows.size;
-  addSavedRows(state, ws, rows);
+  addSavedRows(state, records, rows);
   addDiagnosticRows(ws, rows);
   const ordered = [...rows.values()];
   return [
@@ -288,7 +295,6 @@ function sessionView(state: SessionState) {
   const core = state.core;
   const ws = state.workspace;
   const recent = ws?.recent ?? [];
-  const candidates = new Set(recent);
   const rows = invocationRows(state);
   const selected = rows.find((row) => row.record.id === state.selectedInvocationId);
   const target = ws?.target ?? null;
@@ -303,9 +309,7 @@ function sessionView(state: SessionState) {
     workspaceInfoLoading: ws?.info.state.phase === "loading",
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
-    paletteRows: rows.filter(
-      (row) => row.execution || row.diagnostic || candidates.has(row.record),
-    ),
+    paletteRows: invocationRows(state, recent),
     invocationFilter: ws?.invocationFilter ?? DEFAULT_FILTER,
     snapshot: ws?.snapshot ?? null,
     snapshotLoading: ws !== null && ws.refresh !== null,
@@ -647,16 +651,16 @@ export function createSession(
       // diagnostics still refresh.
       ws.historyError = result.saved.Err;
     } else {
-      const records = result.saved.Ok.concat(result.additional);
+      const { recent, history } = result.saved.Ok;
       const id = state.selectedInvocationId;
       // Retry with the new selection pinned before replacing its history row.
-      if (id !== null && id !== selectedId && !records.some((record) => record.id === id)) {
+      if (id !== null && id !== selectedId && !history.some((record) => record.id === id)) {
         ws.historyRead = "queued";
         return;
       }
-      if (id === selectedId && id !== null) revealLookup(ws, records, id);
-      ws.recent = result.saved.Ok;
-      ws.history = records;
+      if (id === selectedId && id !== null) revealLookup(ws, history, id);
+      ws.recent = recent;
+      ws.history = history;
       ws.historyError = null;
     }
     ws.diagnostics = result.diagnostics;
@@ -822,7 +826,8 @@ export function createSession(
     const rows = invocationRows(state);
     const row = rows.find((entry) => entry.record.id === id);
     const previousFilter = ws.invocationFilter;
-    revealInvocation(ws, row, launchedCommand);
+    const recent = ws.recent.find((record) => record.id === id);
+    revealInvocation(ws, row ?? (recent && { record: recent }), launchedCommand);
     setPage("history");
     const selected =
       launchedCommand && ws.invocationFilter.status === "running"

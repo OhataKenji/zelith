@@ -348,8 +348,7 @@ async fn read_console(
 /// without hiding the local diagnostics.
 #[derive(serde::Serialize)]
 struct InvocationHistory {
-    saved: Result<Vec<InvocationRecord>, String>,
-    additional: Vec<InvocationRecord>,
+    saved: Result<store::SavedInvocations, String>,
     diagnostics: Vec<state::ProcessDiagnostic>,
 }
 
@@ -406,29 +405,27 @@ fn load_invocation_history(
         );
         (live, lookup_pins)
     };
-    let rows = data.and_then(|dir| {
-        store::list_history(&dir, ws, &lookup_pins, &live, &filter, status)
-            .map_err(|error| error.to_string())
+    let mut saved = data.and_then(|dir| {
+        store::list_history(
+            &dir,
+            ws,
+            &lookup_pins,
+            &live,
+            selected_id.as_deref(),
+            &filter,
+            status,
+        )
+        .map_err(|error| error.to_string())
     });
-    let (mut saved, mut additional) = match rows {
-        Ok((recent, matches)) => (Ok(recent), matches),
-        Err(error) => (Err(error), Vec::new()),
-    };
-    let mut visible_pins = live;
-    visible_pins.extend(selected_id);
-    let diagnostics = {
-        let mut state = core.state.lock().expect("application state lock poisoned");
-        settle_invocation_history(&mut state, &mut saved, &visible_pins);
-        state.diagnostics_for(ws)
-    };
-    if let Ok(recent) = &saved {
-        let ids: std::collections::HashSet<_> = recent.iter().map(|r| &r.id).collect();
-        additional.retain(|r| !ids.contains(&r.id));
+    let mut state = core.state.lock().expect("application state lock poisoned");
+    if let Ok(rows) = &mut saved {
+        let mut visible_pins = live;
+        visible_pins.extend(selected_id);
+        settle_invocation_history(&mut state, &mut rows.recent, &visible_pins);
     }
     InvocationHistory {
         saved,
-        additional,
-        diagnostics,
+        diagnostics: state.diagnostics_for(ws),
     }
 }
 
@@ -449,12 +446,9 @@ fn owns_diagnostic_record(
 /// recent window stay in the reply only for visible live or selected pins.
 fn settle_invocation_history(
     state: &mut state::CoreState,
-    saved: &mut Result<Vec<InvocationRecord>, String>,
+    records: &mut Vec<InvocationRecord>,
     visible_pins: &[String],
 ) {
-    let Ok(records) = saved else {
-        return;
-    };
     state
         .diagnostics
         .retain(|diagnostic| !owns_diagnostic_record(records, diagnostic));

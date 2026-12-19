@@ -299,23 +299,27 @@ pub enum HistoryStatus {
     Running,
 }
 
-/// Read recent candidates and History matches from the same snapshot.
+#[derive(Debug, Serialize)]
+pub struct SavedInvocations {
+    pub recent: Vec<InvocationRecord>,
+    pub history: Vec<InvocationRecord>,
+}
+
+/// The palette and Compare use the original recent list. History applies
+/// the filter before the limit, then pins live and selected IDs separately.
 pub fn list_history(
     data: &Path,
     ws: &Path,
     pins: &[String],
     live: &[String],
+    selected: Option<&str>,
     filter: &analytics::Filter,
     status: HistoryStatus,
-) -> Result<(Vec<InvocationRecord>, Vec<InvocationRecord>), StoreError> {
+) -> Result<SavedInvocations, StoreError> {
     let ws = workspace_path(ws)?;
     let mut store = Store::open(data)?;
     let tx = store.conn.transaction()?;
     let recent = recent(&tx, &ws, pins)?;
-    if matches!(status, HistoryStatus::Running) || recent.len() < LIST_LIMIT {
-        return Ok((recent, Vec::new()));
-    }
-
     let (_, first, last) = analytics::local_days(&tx, filter)?;
     let (start, end) = analytics::bounds(&tx, &first, &last)?;
     let failed = matches!(status, HistoryStatus::Failed);
@@ -333,23 +337,30 @@ pub fn list_history(
          AND (NOT :failed OR r.id NOT IN (SELECT value FROM json_each(:live)))"
     );
     let mut statement = tx.prepare(&format!(
-        "{matching} AND {DATE_RANGE}
-         UNION ALL {matching} AND :undated AND r.started_at_ms IS NULL
-         ORDER BY started_at_ms DESC,r.id LIMIT {LIST_LIMIT}"
+        "WITH matches AS (
+             {matching} AND {DATE_RANGE}
+             UNION ALL {matching} AND :undated AND r.started_at_ms IS NULL
+             ORDER BY started_at_ms DESC,r.id LIMIT :limit
+         )
+         SELECT * FROM matches
+         UNION SELECT {RECORD_COLS} {WORKSPACE_SCOPE}
+             AND (r.id=:selected OR r.id IN (SELECT value FROM json_each(:live)))
+         ORDER BY started_at_ms DESC,id"
     ))?;
-    let matches = statement
+    let history = statement
         .query_map(
             rusqlite::named_params! {
                 "?1": ws.as_os_str().as_bytes(), ":workspace": filter.workspace_id,
                 ":cmd": filter.cmd, ":pattern": filter.pattern, ":outcome": outcome,
                 ":failed": failed, ":live": live, ":start": start, ":end": end,
                 ":first_day": first, ":last_day": last,
-                ":undated": filter.start.is_none() && filter.end.is_none(),
+                ":selected": selected, ":undated": filter.start.is_none() && filter.end.is_none(),
+                ":limit": if matches!(status, HistoryStatus::Running) { 0 } else { LIST_LIMIT as i64 },
             },
             row_record,
         )?
         .collect::<Result<Vec<_>, _>>()?;
-    Ok((recent, matches))
+    Ok(SavedInvocations { recent, history })
 }
 
 pub fn frequent_workspaces(data: &Path) -> Result<Vec<PathBuf>, StoreError> {
@@ -744,28 +755,24 @@ mod tests {
         let read = |filter| {
             crate::load_invocation_history(&core, &f.ws, filter, HistoryStatus::All, None, data())
         };
-        let history = read(Default::default());
-        let recent = history.saved.unwrap();
+        let saved = read(Default::default()).saved.unwrap();
         let ids = |rows: &[InvocationRecord]| {
             rows.iter()
                 .map(|r| r.id.parse::<i32>().unwrap())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(ids(&recent), (116..=215).rev().collect::<Vec<_>>());
-        assert_eq!(
-            ids(&history.additional),
-            (21..=115).rev().collect::<Vec<_>>()
-        );
+        assert_eq!(ids(&saved.recent), (116..=215).rev().collect::<Vec<_>>());
+        assert_eq!(ids(&saved.history), (21..=120).rev().collect::<Vec<_>>());
 
         let mut filter = analytics::Filter {
             cmd: Some("*".into()),
             ..Default::default()
         };
-        assert!(read(filter.clone()).additional.is_empty());
+        assert_eq!(read(filter.clone()).saved.unwrap().history, saved.recent);
         filter.cmd = Some("test".into());
         filter.outcome = Some("failed".into());
-        let tests = read(filter).additional;
-        assert_eq!(tests.len(), 19);
+        let tests = read(filter).saved.unwrap().history;
+        assert_eq!(tests.len(), 20);
         assert!(
             tests
                 .iter()
@@ -836,15 +843,15 @@ mod tests {
 
         let history = read_history(&core, &ws, None, Ok(f.data.clone()));
         let saved = history.saved.unwrap();
-        assert_eq!(saved.len(), LIST_LIMIT);
-        assert!(saved.iter().all(|record| record.id.starts_with("recent-")));
+        assert_eq!(saved.recent.len(), LIST_LIMIT);
+        assert!(saved.history.is_empty());
         assert!(history.diagnostics.is_empty());
         assert!(core.state.lock().unwrap().diagnostics.is_empty());
 
         // The selected pin still surfaces the same record.
         let history = read_history(&core, &ws, Some(recorded.clone()), Ok(f.data.clone()));
         let saved = history.saved.unwrap();
-        assert!(saved.iter().any(|record| record.id == recorded));
+        assert!(saved.history.iter().any(|record| record.id == recorded));
         assert!(history.diagnostics.is_empty());
 
         let history = read_history(&core, &ws, None, Ok(f.data.clone()));

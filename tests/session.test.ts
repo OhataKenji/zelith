@@ -132,7 +132,7 @@ function history(
   records: InvocationRecord[],
   diagnostics: ProcessDiagnostic[] = [],
 ): InvocationHistory {
-  return { saved: { Ok: records }, diagnostics, additional: [] };
+  return { saved: { Ok: { recent: records, history: records } }, diagnostics };
 }
 const MODULES_SNAPSHOT: ModulesSnapshot = {
   rootKey: "<root>",
@@ -1213,7 +1213,6 @@ test("a store failure keeps saved history and still shows diagnostics", async ()
   const diagB = diagnostic("b-run");
   lastPendingRequest(h, "list_invocations").reply.resolve({
     saved: { Err: "database is locked" },
-    additional: [],
     diagnostics: [diagB],
   });
   await settle();
@@ -2765,8 +2764,21 @@ test("History ignores stale results and fetches the latest committed filter", as
     filter: analyticsQuery(filter),
     status: "failed",
   });
-  await loadHistory(h, [old]);
+  lastPendingRequest(h, "list_invocations").reply.resolve({
+    saved: { Ok: { recent: [COMPLETED_RECORD], history: [old] } },
+    diagnostics: [],
+  });
+  await settle();
   assert.equal(h.view.selectedInvocationId, old.id);
+  assert.deepEqual(
+    h.view.invocationRows.map((row) => row.record),
+    [old],
+  );
+  assert.deepEqual(h.view.invocations, [COMPLETED_RECORD]);
+  assert.deepEqual(
+    h.view.paletteRows.map((row) => row.record),
+    [COMPLETED_RECORD],
+  );
 });
 
 test("an empty chart day clears a pinned lookup before opening History", async () => {
@@ -2810,17 +2822,8 @@ test("a chart day selects the longest matching build even when a shorter one was
   });
   assert.equal(h.view.selectedInvocationId, null);
   await loadHistory(h, [short]);
-  lastPendingRequest(h, "list_invocations").reply.resolve({
-    ...history([short]),
-    additional: [long],
-  });
-  await settle();
+  await loadHistory(h, [short, long]);
   assert.equal(h.view.selectedInvocationId, long.id);
-  assert.deepEqual(h.view.invocations, [short]);
-  assert.deepEqual(
-    h.view.paletteRows.map((row) => row.record.id),
-    [short.id],
-  );
   assert.equal(lastPendingRequest(h, "get_invocation").args?.id, long.id);
 });
 

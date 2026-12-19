@@ -485,11 +485,10 @@ export function installPreview(): void {
           matchesInvocationFilter({ record, execution: ownedFor(record.id) }, filter, range),
         )
         .slice(0, 100);
-      const recent = scoped.filter(
-        (inv, index) => index < 100 || inv.id === payload?.selectedId || ownedFor(inv.id),
-      );
-      const additional = matches.filter((inv) => !recent.includes(inv));
-      return structuredClone({ saved: { Ok: recent }, additional, diagnostics: [] });
+      const pinned = (inv: InvocationRecord) => inv.id === payload?.selectedId || ownedFor(inv.id);
+      const recent = scoped.filter((inv, index) => index < 100 || pinned(inv));
+      const history = scoped.filter((inv) => matches.includes(inv) || pinned(inv));
+      return structuredClone({ saved: { Ok: { recent, history } }, diagnostics: [] });
     },
     read_console: (payload) =>
       readConsole(
