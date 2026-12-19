@@ -4,7 +4,7 @@ import { chromium, type Page } from "playwright-core";
 import { createServer } from "vite";
 
 test("keyboard navigation in the Web Demo", async (t) => {
-  const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+  const server = await createServer({ server: { host: "127.0.0.1", port: 0, watch: null } });
   t.after(() => server.close());
   await server.listen();
   const url = server.resolvedUrls?.local[0];
@@ -75,6 +75,46 @@ test("keyboard navigation in the Web Demo", async (t) => {
     assert.equal(await open.isVisible(), false);
   });
 
+  await t.test("F6 skips the hidden sidebar and Escape reopens it", async () => {
+    await page.getByTitle("//api", { exact: true }).focus();
+    await press("ControlOrMeta+b");
+    await focused("main");
+    await press("Shift+F6");
+    await focused('nav [aria-current="page"]');
+    await press("F6");
+    await focused("main");
+    await press("Escape");
+    await focused('button[title="//api"]');
+  });
+
+  await t.test("Shift+F6 returns to the same invocation after a new run arrives", async () => {
+    await search(">go to history");
+    await press("Enter");
+    await focused(".invocation-row");
+    await press("ArrowDown");
+    await press("Enter");
+    await focused("main");
+    const selected = await page.locator('.invocation-row[aria-current="true"]').elementHandle();
+    await page.evaluate(async () => {
+      const { __TAURI_INTERNALS__ } = window as typeof window & {
+        __TAURI_INTERNALS__: { invoke: typeof import("@tauri-apps/api/core").invoke };
+      };
+      const { lastWorkspace } = await __TAURI_INTERNALS__.invoke<{ lastWorkspace: string }>(
+        "get_state",
+      );
+      await __TAURI_INTERNALS__.invoke("start_invocation", {
+        workspace: lastWorkspace,
+        cmd: "run",
+        pattern: "//api:background",
+      });
+    });
+    await page.locator(".invocation-row").first().getByText("//api:background").waitFor();
+    await focused("main");
+    await press("Shift+F6");
+    await focused(".invocation-row");
+    assert.ok(await selected.evaluate((row) => row === document.activeElement));
+  });
+
   await t.test("holding Enter on Run Bazel does not submit its form", async () => {
     await search(">test");
     await page.keyboard.down("Enter");
@@ -82,6 +122,8 @@ test("keyboard navigation in the Web Demo", async (t) => {
     await page.keyboard.down("Enter");
     await page.keyboard.up("Enter");
     assert.ok(await page.getByRole("dialog", { name: "Run Bazel" }).isVisible());
+    await press("F6");
+    await focused('input[aria-label="Arguments"]');
     await press("Enter");
     await page.locator('nav [aria-label="History"][aria-current="page"]').waitFor();
   });
