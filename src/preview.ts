@@ -597,10 +597,13 @@ export function installPreview(): void {
       emitState();
       return new Promise((resolve, reject) => {
         setTimeout(() => {
-          const stopped = owned.stopping;
-          if (!stopped) finishOwned(owned.id);
-          if (stopped) reject(new Error("Query stopped"));
-          else resolve(finished);
+          if (owned.stopping) {
+            if (finished.actions) releaseActions(finished.actions.id);
+            reject(new Error("Query stopped"));
+            return;
+          }
+          finishOwned(owned.id);
+          resolve(finished);
         }, 800);
       });
     },
