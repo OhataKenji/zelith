@@ -7,7 +7,7 @@ _Status: Draft_
 ## Goal
 
 Bazel ルートごとに Workspace を開けるようにする。
-History と Analytics では、Git の `origin` の取得 URL が一致する実行記録をまとめ、Bazel ルートの相対パスと実行元の Workspace で絞り込めるようにする。
+History と Analytics では、Git の `origin` の取得 URL（`repo_url`）が一致する実行記録をまとめ、Bazel ルートの相対パスと実行元の Workspace で絞り込めるようにする。
 
 ### Non Goals
 
@@ -21,7 +21,8 @@ Bazel コマンド 1 回の呼び出しを **invocation** と呼ぶ。**invocati
 
 ## Overview
 
-[現行どおり](../../src-tauri/src/store/database.rs)、選択中の Workspace と、取得 URL（`repo_url`）が既知で完全一致する他の Workspace を対象とする。
+History と Analytics は、選択中の Workspace の実行記録を対象とする。
+選択中の Workspace に `repo_url` がある場合は、その値が完全に一致する他の Workspace の記録も含める。
 
 **Workspace**（実行元）に加えて **Bazel root**（Git ルートからの相対パス）でも絞り込めるようにする。
 History と Analytics は同じ規則で照合し、条件は別々に持つ。
@@ -41,7 +42,7 @@ flowchart LR
 ### Workspace の識別
 
 [現行のルート判定](../../src-tauri/src/workspace.rs) に [`REPO.bazel`](https://bazel.build/versions/9.0.0/external/overview) を追加する。
-ルートが入れ子でも選択した場所で Bazel を呼び、親の検索結果から子を独自に除外しない。
+Bazel ルートが入れ子の場合も、選択したルートで Bazel を実行する。
 
 正規化した絶対パスごとに既存の Workspace ID を使う。SQLite には `workspace.root_relpath TEXT` だけを追加する。
 登録時とビルドイベントの受信時に、Bazel ルートを起点に次の値を取得する。
@@ -53,7 +54,6 @@ flowchart LR
 | `root_relpath` | `git rev-parse --show-prefix` | 直下は `.`、配下は末尾の `/` を除いた相対パス               |
 
 同じパスの再登録では ID を保ち、両列を上書きする。取得不能な値も以前の値を残さず `NULL` にする。
-`repo_url` が不明なら選択中の Workspace だけを表示する。
 相対パスだけが不明なら全体集計には含め、特定ルートの絞り込みから外す。
 
 ### 一覧と集計

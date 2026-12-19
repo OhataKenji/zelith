@@ -22,47 +22,46 @@ History 画面には [invocation の記録](./workspace-model.md) が並ぶ。
 ## Overview
 
 ウィンドウごとに 1 本の移動履歴を持ち、全 6 画面とすべての Workspace で共有する。
-移動履歴の 1 件を **訪問** と呼ぶ。各訪問には実行先の Workspace ID と **Destination**（画面、対象、表示条件）を記録する。
+移動先を表す **Destination** には、実行先の Workspace ID、画面、対象、表示条件を含める。
 
-[Session](../../src/lib/session.ts) は、直接開くときも「戻る」「進む」のときも、現在位置の Workspace ID と Destination を使って画面を表示する。
+[Session](../../src/lib/session.ts) は、直接開くときも「戻る」「進む」のときも、現在位置の Destination に従って画面を表示する。
 
 ```mermaid
 flowchart LR
-  A[別の画面、対象、Workspace を開く] -->|push| H[訪問の列と現在位置]
+  A[別の画面、対象、Workspace を開く] -->|push| H[Destination の列と現在位置]
   B[タブや条件を変更] -->|replace| H
   C[戻る・進む] -->|move| H
-  H --> V[現在の訪問]
-  V --> W[Workspace ID]
-  V --> D[Destination]
+  H --> D[現在の Destination]
+  D --> W[実行先の Workspace]
+  D --> V[画面、対象、表示条件]
 ```
-
-Workspace ID が異なれば、同じ画面で同じラベルを開いても別の訪問になる。
 
 ## Detailed Design
 
 ### Destination
 
-同じ invocation の Logs を開いても、横に表示する一覧の条件が「今日の失敗」と「直近 30 日の全件」なら、異なる Destination になる。
+同じラベルでも、実行先の Workspace ID が違えば別の Destination になる。
 
-| 画面         | Destination に含める情報                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Workspace    | セクション                                                                                                          |
-| Targets      | パッケージまたはラベル、タブ、ソース表示                                                                            |
-| Modules      | モジュール                                                                                                          |
-| Query        | 画面の指定のみ                                                                                                      |
-| History 一覧 | 絞り込み条件                                                                                                        |
-| History 詳細 | invocation ID、実行元の Workspace ID、一覧条件、タブ、比較相手の invocation ID、展開したテストログのラベルと構成 ID |
-| Analytics    | 期間、絞り込み条件、グラフの内訳                                                                                    |
+| 画面      | 画面ごとに指定する情報                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Workspace | セクション                                                                                                                                 |
+| Targets   | パッケージまたはラベル、タブ、ソース表示                                                                                                   |
+| Modules   | モジュール                                                                                                                                 |
+| Query     | コマンドの種類（`query`、`cquery`、`aquery`）                                                                                              |
+| History   | 一覧の絞り込み条件、選択した invocation ID、実行元の Workspace ID、詳細タブ、比較相手の invocation ID、展開したテストログのラベルと構成 ID |
+| Analytics | 期間、絞り込み条件、グラフの内訳                                                                                                           |
+
+History は一覧と詳細を同じ画面に表示する。同じ invocation の Logs を開いても、一覧の条件が違えば別の Destination になる。
 
 ### 履歴の更新
 
 - `push` は別の画面、対象、Workspace への移動を追加し、進む先を消す。
-- `replace` はタブ、ログの開閉、絞り込みを現在の Destination に反映し、進む先を保つ。
-- `move` は「戻る」「進む」で現在位置だけを変える。Workspace が変わっても訪問を追加せず、ビルドやテストを再実行しない。
+- `replace` はタブ、Query のコマンドの種類、ログの開閉、絞り込みを現在の Destination に反映し、進む先を保つ。
+- `move` は「戻る」「進む」で現在位置だけを変える。ビルドやテストは再実行しない。
 
-History の先頭行が自動選択されても、訪問先は一覧のままとする。その行を開くときは `replace`、別の行なら `push` とする。
+History の先頭行を自動選択した時点では、Destination に invocation ID を指定しない。その行を開くときは `replace`、別の行なら `push` とする。
 Compare では自動でも手動でも最初の相手の確定は `replace`、別の相手への変更は `push` とする。
-Workspace ID と Destination がどちらも変わらなければ履歴は変わらない。
+同じ Destination を選び直しても履歴は変わらない。
 
 ### History と Analytics の条件
 
@@ -87,7 +86,7 @@ Workspace ごとに履歴を分けると、切り替え直後に「戻る」で�
 ## Caveats
 
 履歴は [Targets の上限](../../src/lib/explorer-history.ts) を引き継ぎ、現在位置を含めて最大 101 件とする。
-対象が消えた場合は理由を表示し、別の clone に自動で切り替えない。
+移動先が見つからない場合は `Not Found` を表示し、別の clone に自動で切り替えない。
 
 ## Security Concerns
 
@@ -95,7 +94,7 @@ Workspace ごとに履歴を分けると、切り替え直後に「戻る」で�
 
 ## Privacy Concerns
 
-訪問はウィンドウを閉じると破棄する。ログ本文や Query の入力を訪問に複製しない。
+ウィンドウを閉じると移動履歴を破棄する。ログ本文や Query の入力は Destination に含めない。
 
 ## Test Plan
 
@@ -103,5 +102,5 @@ Workspace ごとに履歴を分けると、切り替え直後に「戻る」で�
 2. 途中で戻ってタブを変えても進める。別の対象を開くと進めなくなる。
 3. History の Running 一覧から Analytics で失敗を絞り、日付を押す。2 回戻ると元の Running、2 回進むと選択日の失敗一覧が開く。
 4. 同じラベルのテストで構成 B のログから定義へ移って戻ると、B のログが開く。
-5. 自動選択行を 2 回押しても、1 回の「戻る」で一覧を開く前の画面に戻れる。
+5. 自動選択行を 2 回押しても、1 回の「戻る」で History を開く前の画面に戻れる。
 6. 一覧条件を変えて同じ invocation の Logs を開き、履歴を往復すると、それぞれの条件で一覧が表示される。
