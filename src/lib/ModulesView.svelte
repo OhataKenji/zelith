@@ -53,7 +53,7 @@
   </section>
 {/snippet}
 
-<main data-module-list class="content" data-focus-region="content" tabindex="-1" aria-label="Modules">
+<main class="content" data-focus-region="list" tabindex="-1" aria-label="Modules">
   <div class="page-center">
     <header class="view-head">
       <div class="row">
@@ -142,7 +142,7 @@
 </main>
 
 {#if selected}
-  <aside data-focus-region="inspector" tabindex="-1" class="stack inspector" aria-label="Module details">
+  <aside data-focus-region="content" tabindex="-1" class="stack inspector" aria-label="Module details">
     <header class="row view-head">
       <div>
         <h2 class="view-title mono">{selected.key}</h2>

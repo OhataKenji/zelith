@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isTauri } from "@tauri-apps/api/core";
-  import { focusList, isDetailEscape, moveFocus, navigateRow } from "./lib/focus";
+  import { focusContent, focusList, isDetailEscape, moveFocus, navigateRow } from "./lib/focus";
   import { installMenu, type Destination } from "./lib/menu";
   import { onMount, tick, untrack } from "svelte";
   import {
@@ -71,7 +71,6 @@
   });
   const invocation = $derived(view.invocation);
 
-  let pageContentElement = $state<HTMLElement>();
   let opening = $state(false);
   let switchError = $state<string | null>(null);
   const invocationFilter = $derived(view.invocationFilter);
@@ -104,15 +103,13 @@
     if (isTauri()) {
       void installMenu(activate).catch((error) => { switchError = String(error); });
     }
-    window.addEventListener("keydown", moveFocus, true);
-    return () => window.removeEventListener("keydown", moveFocus, true);
   });
 
   function toggleSidebar(event: Event) {
     if (!st || !sidebar || surface || event.defaultPrevented) return;
     event.preventDefault();
     if (!sidebar.hidden && document.activeElement?.closest("#workspace-sidebar")) {
-      pageContentElement?.focus();
+      focusContent();
     }
     sidebar.hidden = !sidebar.hidden;
   }
@@ -242,19 +239,12 @@
       void tick().then(focusList);
       return;
     }
-    navigateRow(event, async () => {
-      await tick();
-      const detail = view.page === "modules"
-        ? document.querySelector<HTMLElement>('[data-focus-region="inspector"]')
-        : pageContentElement;
-      detail?.focus();
-    });
+    navigateRow(event, () => void tick().then(focusContent));
   }
 
   function activate(destination: Destination) {
-    if (!st || (surface?.kind !== "palette" && document.querySelector("dialog[open]"))) return;
+    if (!canOpenPalette || (!surface && document.querySelector("dialog[open]"))) return;
     if (destination === "quick-open" || destination === "commands") {
-      if (!canOpenPalette) return;
       paletteQuery = paletteQueryFor(destination, surface?.kind === "palette" ? paletteQuery : "");
       surface = { kind: "palette" };
     } else if (surface === null) {
@@ -280,14 +270,14 @@
         selectTarget(action.label);
         await tick();
         if (surface === null && view.page === "targets" && selectedTarget === action.label) {
-          pageContentElement?.focus();
+          focusContent();
         }
         break;
       case "invocation":
         session.selectInvocation(action.id);
         await tick();
         if (surface === null && view.page === "history" && view.selectedInvocationId === action.id) {
-          pageContentElement?.focus();
+          focusContent();
         }
         break;
     }
@@ -306,7 +296,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} />
+<svelte:window onkeydowncapture={moveFocus} onkeydown={onWindowKeydown} />
 
 {#snippet invocationRow(row: InvocationRow)}
   {@const { record, execution } = row}
@@ -667,7 +657,6 @@
       {/if}
       <main
         data-focus-region="content"
-        bind:this={pageContentElement}
         class="content"
         class:invocation-content={view.page === "history"}
         tabindex="-1"

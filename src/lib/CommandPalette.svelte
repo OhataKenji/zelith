@@ -123,11 +123,6 @@
     onselect(item.action);
   }
 
-  function chooseActive() {
-    const item = items[activeIdx];
-    if (item !== undefined) choose(item);
-  }
-
   function onKeydown(event: KeyboardEvent) {
     if (event.isComposing) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -135,7 +130,7 @@
       activeIndex = moveIndex(activeIdx, event.key === "ArrowDown" ? 1 : -1, items.length);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      if (!event.repeat) chooseActive();
+      if (!event.repeat && items[activeIdx]) choose(items[activeIdx]);
     }
   }
 

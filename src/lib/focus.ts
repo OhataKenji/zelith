@@ -11,27 +11,20 @@ export function nextRegion<T>(
 }
 
 function entry(region: HTMLElement): HTMLElement {
-  // Selection belongs to the session. Re-read it after filters, reordering or a remount.
-  if (region.hasAttribute("data-module-list")) {
-    return (
-      region.querySelector<HTMLElement>('[data-list-row][aria-pressed="true"]') ??
-      region.querySelector<HTMLElement>("[data-list-row]") ??
-      region.querySelector<HTMLElement>('input[type="search"], button:enabled') ??
-      region
-    );
-  }
+  const find = (selector: string) => region.querySelector<HTMLElement>(selector);
   switch (region.dataset.focusRegion) {
     case "navigation":
-      return region.querySelector<HTMLElement>('[aria-current="page"]') ?? region;
-    case "sidebar":
+      return find('[aria-current="page"]') ?? region;
+    case "toolbar":
+      return find("summary, button:enabled") ?? region;
+    case "list":
+      // Resolve the current selection again after filters, reordering or a remount.
       return (
-        region.querySelector<HTMLElement>('button[aria-current="true"]') ??
-        region.querySelector<HTMLElement>("[data-list-row]") ??
-        region.querySelector<HTMLElement>(".sidebar-head button:enabled") ??
+        find('[data-list-row]:is([aria-current="true"], [aria-pressed="true"])') ??
+        find("[data-list-row]") ??
+        find('.sidebar-head button:enabled, main button:enabled, input[type="search"]') ??
         region
       );
-    case "toolbar":
-      return region.querySelector<HTMLElement>("summary, button:enabled") ?? region;
     default:
       return region;
   }
@@ -51,20 +44,22 @@ export function moveFocus(event: KeyboardEvent): void {
   // Capture before xterm can send the key to a running command.
   event.stopPropagation();
   if (event.repeat || document.querySelector("dialog[open]")) return;
-  const regions = Array.from(document.querySelectorAll<HTMLElement>("[data-focus-region]")).filter(
-    (region) => !region.hidden,
+  const regions = Array.from(
+    document.querySelectorAll<HTMLElement>("[data-focus-region]:not([hidden])"),
   );
   const current = regions.find((region) => region.contains(document.activeElement));
   const next = nextRegion(regions, current, event.shiftKey);
   if (next) entry(next).focus();
 }
 
+export function focusContent(): void {
+  document.querySelector<HTMLElement>('[data-focus-region="content"]:not([hidden])')?.focus();
+}
+
 export function focusList(): void {
-  const list = document.querySelector<HTMLElement>(
-    '[data-focus-region="sidebar"]:not([hidden]), [data-module-list]',
-  );
+  const list = document.querySelector<HTMLElement>('[data-focus-region="list"]:not([hidden])');
   if (list) entry(list).focus();
-  else document.querySelector<HTMLElement>("main[data-focus-region]:not([hidden])")?.focus();
+  else focusContent();
 }
 
 export function rowDestination(key: string, index: number, depths: readonly number[]): number {
@@ -121,7 +116,7 @@ export function isDetailEscape(event: KeyboardEvent): boolean {
     target.closest("input,textarea,select,[contenteditable],.xterm,dialog,[popover],details[open]")
   )
     return false;
-  return Boolean(target.closest('[data-focus-region="inspector"], main:not([data-module-list])'));
+  return Boolean(target.closest('[data-focus-region="content"]'));
 }
 
 function handleBranch(event: KeyboardEvent, row: HTMLElement): boolean {
