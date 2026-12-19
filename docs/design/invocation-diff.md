@@ -44,11 +44,12 @@ flowchart LR
 
 ### 右側の ID 入力と読込
 
-- Compare タブ表示時に、`view.invocations` から同じ `cmd`・`pattern` の直前成功ビルド(`exitCode === 0`)を自動で初期選択・読込する。
+- [訪問の復元](./navigation.md#compare-の相手) では記録済みの右側の ID を使う。新しく Compare を開いたときは手動で選んだ相手を優先し、自動選択は左と同じ workspace、`cmd`、入力の直前成功ビルド(`exitCode === 0`)に限る。
 - 「Comparison invocation」には既存の `SearchInput` を使い、直近履歴の fuzzy find（選択で即読込）と任意の invocation ID 直接入力（Enter で確定）の両方に対応する。keystroke ごとの fetch はしない。
-- submit で既存 transport から `get_invocation({ id })` を呼ぶ。`selectInvocation` は呼ばず左の選択を維持し、workspace の一致は既存 backend が保証する。同一 ID の指定も許可する。
+- 右側の読込では既存の `get_invocation` に閲覧中の workspace、右側の ID、比較元の左側の ID を渡す。backend で両側の閲覧範囲と実行元を確認する。左の選択は維持し、同じ workspace 内では同一 ID の指定も許可する。
+- 別の workspace との比較は、[同じリポジトリ](./workspace-model.md#自動グループ化) 内で既知の `root_relpath` が一致するときだけ手動で選べる。両側の実行元を明示する。
 - 入力は trim し、UUID 検証は既存に任せる。submit で旧右データを消し、loading の後に record と BEP を表示する(log は保持しない)。
-- 送信中は submit を無効にして in-flight を一件に絞り、左の detail 読込中も submit を待たせる。失敗(未知の ID、別 workspace、不正、busy)は右側に inline error として出し、利用者が修正して再 submit する。自動 retry、polling、queue、新しい backend は設けず、worker の busy が起きても error として表面化するだけとする。
+- 送信中は submit を無効にして in-flight を一件に絞り、左の detail 読込中も submit を待たせる。失敗(未知の ID、別リポジトリ、ルート不一致、不正、busy)は右側に inline error として出し、利用者が修正して再 submit する。自動 retry、polling、queue、新しい backend は設けず、worker の busy が起きても error として表面化するだけとする。
 
 ### 比較項目
 
@@ -79,7 +80,7 @@ Host、Git、cache、remote execution、metrics など BuildBuddy にある項�
 
 ### 状態と寿命
 
-- 右側の状態は Compare 表示に閉じ、入力値、読込済みの record と BEP、loading、error だけを持つ。workspace と左 invocation の組で作り直し、Compare からの離脱や破棄で消し、遅れた応答は捨てる。
+- 確定した右側の ID は訪問に残す。入力途中の値、読込済みの record と BEP、loading、error は Compare 表示に閉じる。workspace と左 invocation の組で作り直し、Compare からの離脱や破棄で消し、遅れた応答は捨てる。
 - 左の detail が選択中の ID と一致し、loading でも error でもないときだけ diff を計算する。それ以外は既存の loading、error、待機表示を使う。active と分かる invocation が左右のどちらかにあるときは、完了まで比較できない旨を既存の known-active 情報で示す。polling や網羅的な完了判定はしない。
 
 ### 構成と導入
