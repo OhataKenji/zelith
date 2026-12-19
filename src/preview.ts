@@ -105,7 +105,7 @@ function wsEntry(workspace: unknown): WorkspaceState {
 function ownedFor(id: string): OwnedInvocation | undefined {
   return state.invocations.find((entry) => entry.id === id);
 }
-const consoles = new Map<string, { input: string; output: string }>();
+const consoles = new Map<string, { input: string; output: string; decoder: TextDecoder }>();
 
 function readConsole(workspace: string, id: string, offset: number) {
   wsEntry(workspace);
@@ -133,9 +133,9 @@ function writeConsole(workspace: string, id: string, data: unknown) {
     throw new Error("Preview console is not writable");
   }
   if (!Array.isArray(data)) throw new Error("Preview console input must be a byte array.");
-  const text = new TextDecoder().decode(Uint8Array.from(data));
   const buffer = consoles.get(id);
   if (!buffer) throw new Error("Preview console is not writable");
+  const text = buffer.decoder.decode(Uint8Array.from(data), { stream: true });
   const result = interpretConsoleInput(buffer.input, text);
   buffer.input = result.input;
   buffer.output += result.output;
@@ -188,7 +188,11 @@ function startInvocation(workspace: string, cmd: string, pattern: string, args: 
   const output = replay
     ? replay.log + (replay.stdout ?? "")
     : "No recording for this command. The browser preview does not run Bazel.\n";
-  consoles.set(id, { input: "", output: output.replaceAll("\n", "\r\n") });
+  consoles.set(id, {
+    decoder: new TextDecoder(),
+    input: "",
+    output: output.replaceAll("\n", "\r\n"),
+  });
   if (cmd !== "run" || replay) {
     // Give the console time to display the recording before retiring the process.
     setTimeout(() => finishOwned(id), 800);

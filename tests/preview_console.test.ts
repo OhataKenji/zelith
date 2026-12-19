@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { interpretConsoleInput } from "../src/preview/console.ts";
+import { invoke } from "@tauri-apps/api/core";
+import { createSvelteHarness } from "./svelte.ts";
 
 test("preview console accumulates and echoes input across writes", () => {
   const first = interpretConsoleInput("", "1");
@@ -50,4 +52,50 @@ test("preview console ends on Ctrl-D with the existing interrupted status", () =
     output: "^D\r\n",
     exitCode: 130,
   });
+});
+
+test("preview console deletes one Unicode code point", () => {
+  assert.equal(interpretConsoleInput("あ😀", "\x7f").input, "あ");
+  assert.equal(interpretConsoleInput("😀あ", "\x7f").input, "😀");
+});
+
+test("preview console preserves split UTF-8 across writes independently per invocation", async (t) => {
+  const { load } = await createSvelteHarness(t);
+  const { installPreview } = await load("/src/preview.ts");
+  Object.assign(globalThis, { window: {}, location: new URL("http://localhost/") });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "window");
+    Reflect.deleteProperty(globalThis, "location");
+  });
+  installPreview();
+  const { lastWorkspace: workspace } = await invoke<{ lastWorkspace: string }>("get_state");
+  const start = async () => {
+    const { id } = await invoke<{ id: string }>("start_invocation", {
+      workspace,
+      cmd: "run",
+      pattern: "//:unrecorded",
+    });
+    const { offset } = await invoke<{ offset: number }>("read_console", { workspace, id });
+    return {
+      write: (data: Uint8Array) =>
+        invoke("write_console", { workspace, id, data: Array.from(data) }),
+      read: async () => {
+        const { data } = await invoke<{ data: number[] }>("read_console", {
+          workspace,
+          id,
+          offset,
+        });
+        return new TextDecoder().decode(Uint8Array.from(data));
+      },
+    };
+  };
+  const first = await start();
+  const second = await start();
+  const input = "a".repeat(8191) + "あ😀";
+  const bytes = new TextEncoder().encode(input);
+  await first.write(bytes.slice(0, 8192));
+  await second.write(new TextEncoder().encode("中"));
+  await first.write(bytes.slice(8192));
+  assert.equal((await first.read()).slice(8191), "あ😀");
+  assert.equal(await second.read(), "中");
 });
