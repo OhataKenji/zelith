@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { buildTree, packageContents } from "../src/lib/model.ts";
 import { emptyModulesState } from "../src/lib/modules.ts";
-import { createSession, emptyView } from "../src/lib/session.ts";
+import { canRunPackage, createSession, emptyView } from "../src/lib/session.ts";
 import type { AppState, WorkspaceState } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
@@ -44,6 +45,18 @@ function renderSession() {
     () => {},
   );
 }
+
+test("Run Bazel is available for packages with direct targets only", () => {
+  const view = { ...emptyView("targets"), core: CORE, state: WS };
+  const { byPath } = buildTree([
+    { ...SNAPSHOT.targets[0], label: "//app/api:server", pkg: "app/api" },
+  ]);
+  const folder = byPath.get("app");
+  const pkg = byPath.get("app/api");
+  assert.ok(folder && pkg);
+  assert.equal(canRunPackage(view, packageContents(folder)), false);
+  assert.equal(canRunPackage(view, packageContents(pkg)), true);
+});
 
 test("AppView shows the palette trigger only with a workspace", async (t) => {
   const { load, render } = await createSvelteHarness(t);

@@ -10,6 +10,7 @@ import {
   type InvocationRow,
   type InvocationTab,
 } from "./invocation.ts";
+import type { PackageContents } from "./model.ts";
 import { createModules, type Modules } from "./modules.ts";
 import type { Page } from "./pages.ts";
 import { isExternalTarget, targetError } from "./target.ts";
@@ -339,6 +340,10 @@ export function canSend(view: SessionView, target: string): boolean {
     !view.starting &&
     targetError(target) === null
   );
+}
+
+export function canRunPackage(view: SessionView, pkg: PackageContents): boolean {
+  return pkg.targets.length > 0 && canSend(view, pkg.pattern);
 }
 
 export function emptyView(page?: Page): SessionView {

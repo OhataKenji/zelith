@@ -16,7 +16,7 @@
     SidebarSimple,
     TreeStructure,
   } from "phosphor-svelte";
-  import { canSend } from "./lib/session";
+  import { canRunPackage, canSend } from "./lib/session";
   import type { Session, SessionView } from "./lib/session";
   import {
     filterInvocations,
@@ -202,7 +202,7 @@
   function openRunShortcut() {
     if (!canOpenPalette) return;
     if (pkg) {
-      if (pkg.targets.length && canSend(view, pkg.pattern)) {
+      if (canRunPackage(view, pkg)) {
         openRunDialog(pkg.primaryCmd, pkg.pattern);
       }
     } else {
@@ -211,6 +211,17 @@
   }
 
   function onWindowKeydown(event: KeyboardEvent) {
+    // Holding Enter across page navigation must not activate Load modules or Reload targets.
+    if (
+      event.key === "Enter" &&
+      event.repeat &&
+      !event.isComposing &&
+      event.target instanceof HTMLButtonElement &&
+      event.target.closest('[data-focus-region="list"]')
+    ) {
+      event.preventDefault();
+      return;
+    }
     switch (matchAppShortcut(event, isMac)) {
       case "open-workspace":
         event.preventDefault();
@@ -570,7 +581,7 @@
                   <PackageView
                     {pkg}
                     onfolder={(path) => session.select({ kind: "package", path })}
-                    canRun={canSend(view, pkg.pattern)}
+                    canRun={canRunPackage(view, pkg)}
                     onselect={selectTarget}
                     onrun={startWithZelithFlags}
                     onopenflags={openRunDialog}
@@ -667,7 +678,7 @@
       workspace={st.workspace}
       searchInvocationIds={session.searchInvocationIds}
       invocations={view.invocationRows}
-      canRun={canSend(view, selectedTarget ?? "//...")}
+      canRun={pkg ? canRunPackage(view, pkg) : canSend(view, selectedTarget ?? "//...")}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
       {isMac}
       onselect={onPaletteSelect}
