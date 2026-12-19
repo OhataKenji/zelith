@@ -243,7 +243,7 @@
         }
         break;
       case "invocation":
-        session.selectInvocation(action.id);
+        session.selectInvocation(action.row);
         break;
     }
   }
@@ -635,7 +635,7 @@
       {targetIndex}
       workspace={st.workspace}
       searchInvocationIds={session.searchInvocationIds}
-      invocations={view.invocationRows}
+      invocations={view.paletteRows}
       canRun={canSend(view, selectedTarget ?? "//...")}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
       {isMac}

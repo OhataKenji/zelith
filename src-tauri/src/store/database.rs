@@ -262,25 +262,91 @@ pub fn search_ids(
         .collect::<Result<_, _>>()?)
 }
 
+fn list_sql(conditions: &str) -> String {
+    format!("WITH recent AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE} {conditions}
+         ORDER BY r.started_at_ms DESC,r.id LIMIT {LIST_LIMIT})
+         SELECT * FROM recent
+         UNION SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id IN (SELECT value FROM json_each(:pins))
+         ORDER BY started_at_ms DESC,id")
+}
+
 /// List the newest records and any pinned IDs in the same repository scope.
 pub fn list(
     data: &Path,
     ws: &Path,
     pinned_ids: &[String],
 ) -> Result<Vec<InvocationRecord>, StoreError> {
+    Ok(list_history(data, ws, pinned_ids, None, None, &[])?.0)
+}
+
+/// Diagnostic IDs are lookup-only. A recorded invocation can retire a local
+/// diagnostic even when it does not match the filter or the 100-row window.
+pub(crate) fn list_history(
+    data: &Path,
+    ws: &Path,
+    live: &[String],
+    selected: Option<String>,
+    filter: Option<&(super::analytics::Filter, String)>,
+    diagnostics: &[String],
+) -> Result<(Vec<InvocationRecord>, Vec<String>), StoreError> {
+    use super::analytics::{self, COMMAND_RESULT, DATE_RANGE};
     let ws = workspace_path(ws)?;
+    let path = ws.as_os_str().as_bytes();
     let store = Store::open(data)?;
-    let pinned_ids = serde_json::to_string(pinned_ids).expect("serialize pinned invocation IDs");
-    Ok(store
+    let mut recorded = Vec::new();
+    if !diagnostics.is_empty() {
+        let ids = serde_json::to_string(diagnostics).expect("serialize diagnostic IDs");
+        let sql = "SELECT id FROM invocation WHERE workspace_id=(
+                       SELECT id FROM workspace WHERE canonical_path=?1
+                   ) AND id IN (SELECT value FROM json_each(?2))";
+        recorded = store
+            .conn
+            .prepare(sql)?
+            .query_map(params![path, ids], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+    }
+    let pins = live.iter().chain(selected.iter()).collect::<Vec<_>>();
+    let pins = serde_json::to_string(&pins).expect("serialize pinned invocation IDs");
+    let Some((filter, status)) = filter else {
+        let records = store
+            .conn
+            .prepare(&list_sql(""))?
+            .query_map(params![path, pins], row_record)?
+            .collect::<Result<_, _>>()?;
+        return Ok((records, recorded));
+    };
+    let failed = status == "failed";
+    let dates = analytics::date_range(&store.conn, filter)?;
+    let (from, until) = analytics::bounds(&store.conn, &dates.start, &dates.end)?;
+    // Keep the date predicate in WHEN so SQLite skips local-time conversion
+    // for unrelated commands and records outside the timestamp bounds.
+    let sql = list_sql(&format!(
+        "AND :status <> 'running'
+         AND (:workspace IS NULL OR w.id=:workspace)
+         AND (:pattern IS NULL OR r.target_pattern=:pattern)
+         AND (:live IS NULL OR r.id NOT IN (SELECT value FROM json_each(:live)))
+         AND CASE WHEN ({COMMAND_RESULT}) IS NOT TRUE THEN 0
+             WHEN r.started_at_ms IS NULL THEN :undated
+             WHEN {DATE_RANGE} THEN 1
+         END"
+    ));
+    let records = store
         .conn
-        .prepare(&format!(
-            "WITH recent AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE} ORDER BY r.started_at_ms DESC,r.id LIMIT {LIST_LIMIT})
-             SELECT * FROM recent
-             UNION SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id IN (SELECT value FROM json_each(?2))
-             ORDER BY started_at_ms DESC,id"
-        ))?
-        .query_map(params![ws.as_os_str().as_bytes(), pinned_ids], row_record)?
-        .collect::<Result<_, _>>()?)
+        .prepare(&sql)?
+        .query_map(
+            rusqlite::named_params! {
+                "?1": path, ":workspace": filter.workspace_id, ":status": status,
+                ":cmd": filter.cmd, ":pattern": filter.pattern, ":start": from, ":end": until,
+                ":first_day": dates.start, ":last_day": dates.end,
+                ":undated": filter.start.is_none() && filter.end.is_none(),
+                ":outcome": failed.then_some("failed").or(filter.outcome.as_deref()),
+                ":live": failed.then(|| serde_json::to_string(live).expect("serialize live IDs")),
+                ":pins": pins,
+            },
+            row_record,
+        )?
+        .collect::<Result<_, _>>()?;
+    Ok((records, recorded))
 }
 
 pub fn frequent_workspaces(data: &Path) -> Result<Vec<PathBuf>, StoreError> {
@@ -657,6 +723,65 @@ mod tests {
     }
 
     #[test]
+    fn history_limits_matches_after_excluding_queries() {
+        let f = Fixture::new();
+        f.complete();
+        let store = Store::open(&f.data).unwrap();
+        let ws = workspace_id(&store, &f.ws);
+        let sql = "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<215)
+                   INSERT INTO invocation(id,workspace_id,cmd,started_at_ms)
+                   SELECT i,?1,CASE WHEN i>120 THEN 'query' WHEN i%3=0 THEN 'test'
+                          WHEN i%3=1 THEN 'build' ELSE 'run' END,unixepoch('now')*1000-215+i FROM n";
+        store.conn.execute(sql, [ws]).unwrap();
+        drop(store);
+
+        let recent = list(&f.data, &f.ws, &[]).unwrap();
+        let core = Core::new();
+        let ws = f.ws.canonicalize().unwrap();
+        // A stored query retires its diagnostic without entering the filtered list.
+        cache_diagnostic(&core, &ws, "215");
+        let history = crate::load_invocation_history(
+            &core,
+            &ws,
+            None,
+            Ok(f.data.clone()),
+            Some((Default::default(), "all".into())),
+        );
+        assert!(history.diagnostics.is_empty());
+        let ids =
+            |rows: Vec<InvocationRecord>| rows.into_iter().map(|r| r.id.parse::<i32>().unwrap());
+        assert!(ids(recent).eq((116..=215).rev()));
+        assert!(ids(history.saved.unwrap()).eq((21..=120).rev()));
+    }
+
+    #[test]
+    fn history_includes_undated_records_only_with_default_dates() {
+        use crate::store::analytics::Filter;
+        let f = Fixture::new();
+        f.complete();
+        Store::open(&f.data)
+            .unwrap()
+            .conn
+            .execute("UPDATE invocation SET started_at_ms=NULL", [])
+            .unwrap();
+        let count = |start, end| {
+            let filter = (
+                Filter {
+                    start,
+                    end,
+                    ..Filter::default()
+                },
+                "all".into(),
+            );
+            let (rows, _) = list_history(&f.data, &f.ws, &[], None, Some(&filter), &[]).unwrap();
+            rows.len()
+        };
+        assert_eq!(count(None, None), 1);
+        assert_eq!(count(Some("2026-01-01".into()), None), 0);
+        assert_eq!(count(None, Some("2026-01-01".into())), 0);
+    }
+
+    #[test]
     fn list_includes_pinned_records_older_than_its_recent_limit() {
         let (f, sibling) = shared_repo_pair();
         let store = Store::open(&f.data).unwrap();
@@ -684,10 +809,8 @@ mod tests {
         assert!(invocations[LIST_LIMIT..].iter().map(|r| &r.id).eq(expected));
     }
 
-    /// A diagnostic whose record lands after the fact is retired by the
-    /// next history read: its id joins the store lookup only, so the aged
-    /// record is fetched for the check but never exposed unselected, and
-    /// later calls cannot resurrect the diagnostic.
+    /// Both lists retire a local diagnostic without pulling a saved record
+    /// outside their window into the result.
     #[test]
     fn history_list_retires_a_diagnostic_once_its_record_is_persisted() {
         let (f, sibling) = shared_repo_pair();
@@ -701,7 +824,7 @@ mod tests {
         let recorded = f.stream.invocation_id.clone();
         cache_diagnostic(&core, &ws, &recorded);
 
-        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()));
+        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()), None);
         let saved = history.saved.unwrap();
         assert_eq!(saved.len(), LIST_LIMIT);
         assert!(saved.iter().all(|record| record.id.starts_with("recent-")));
@@ -709,13 +832,18 @@ mod tests {
         assert!(core.state.lock().unwrap().diagnostics.is_empty());
 
         // The selected pin still surfaces the same record.
-        let history =
-            crate::load_invocation_history(&core, &ws, Some(recorded.clone()), Ok(f.data.clone()));
+        let history = crate::load_invocation_history(
+            &core,
+            &ws,
+            Some(recorded.clone()),
+            Ok(f.data.clone()),
+            None,
+        );
         let saved = history.saved.unwrap();
         assert!(saved.iter().any(|record| record.id == recorded));
         assert!(history.diagnostics.is_empty());
 
-        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()));
+        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()), None);
         assert!(history.diagnostics.is_empty());
     }
 
@@ -730,7 +858,7 @@ mod tests {
         let sibling_id = sibling.stream.invocation_id.clone();
         cache_diagnostic(&core, &ws, &sibling_id);
 
-        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()));
+        let history = crate::load_invocation_history(&core, &ws, None, Ok(f.data.clone()), None);
         assert!(history.saved.is_ok());
         assert_eq!(history.diagnostics.len(), 1);
         assert_eq!(history.diagnostics[0].id, sibling_id);
@@ -741,6 +869,7 @@ mod tests {
             &ws,
             None,
             Err("specific path error".to_string()),
+            None,
         );
         assert_eq!(
             history.saved.as_ref().unwrap_err().as_str(),

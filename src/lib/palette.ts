@@ -11,7 +11,7 @@ export type PaletteAction =
   | { readonly kind: "refresh" }
   | { readonly kind: "open-workspace" }
   | { readonly kind: "target"; readonly label: string }
-  | { readonly kind: "invocation"; readonly id: string };
+  | { readonly kind: "invocation"; readonly row: InvocationRow };
 
 export interface PaletteItem {
   readonly id: string;
@@ -106,7 +106,7 @@ function invocationItem(row: InvocationRow): PaletteItem {
     group: "invocations",
     label: `${record.cmd ?? "?"} ${record.pattern ?? record.id}`,
     detail: `${status.label} · ${record.id.slice(0, 8)}`,
-    action: { kind: "invocation", id: record.id },
+    action: { kind: "invocation", row },
   };
 }
 

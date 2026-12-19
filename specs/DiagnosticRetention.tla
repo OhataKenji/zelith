@@ -1,8 +1,8 @@
 ------------------------ MODULE DiagnosticRetention ------------------------
 EXTENDS Naturals, Sequences, FiniteSets
 \* runner.rs: remember_diagnostic before InvocationGuard::drop. lib.rs:
-\* load_invocation_history reads without the lock, settle_invocation_history
-\* retires by RECORD owner, CoreState::diagnostics_for replies by REQUEST owner.
+\* load_invocation_history checks saved IDs without the core lock, then
+\* retires diagnostics and returns the remainder for the requesting workspace.
 \* Two sibling workspaces, three terminal lifetimes (two reuse an id, never
 \* while both are live); cache bound two instead of 32. One in-flight history
 \* read returns zero/one repo-scoped record or an error. Store results are
