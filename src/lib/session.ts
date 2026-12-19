@@ -840,7 +840,10 @@ export function createSession(
     const loaded = invocationRows(state).find((entry) => entry.record.id === id);
     const row = typeof target === "string" ? loaded : target;
     const visible =
-      state.page === "history" && loaded && matchesInvocationFilter(loaded, ws.invocationFilter);
+      state.page === "history" &&
+      loaded &&
+      loaded.record.workspace === row?.record.workspace &&
+      matchesInvocationFilter(loaded, ws.invocationFilter);
     setPage("history");
     setHistorySelection(ws, id);
     if (visible) publish();

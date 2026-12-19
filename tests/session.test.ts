@@ -1018,8 +1018,13 @@ test("a sibling console with a reused id cannot take over a local record or diag
   assert.equal(requestCount(h, "stop_invocation"), 0);
 
   h.session.showPage("history");
+  h.session.selectInvocation(h.view.paletteRows[0]);
+  assert.equal(h.view.invocation?.diagnostic, diag);
+  h.session.selectInvocation(h.view.paletteRows[1]);
+  assert.deepEqual(h.view.invocation, { record: RECORD, execution: undefined });
+  h.session.stop(RECORD.id);
+
   await loadMatches(h, [RECORD], [diag]);
-  h.session.selectInvocation(RECORD.id);
   h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "build" });
   assert.deepEqual(h.view.invocation, { record: RECORD, execution: undefined });
   h.session.stop(RECORD.id);
