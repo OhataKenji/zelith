@@ -1,3 +1,5 @@
+import { tick } from "svelte";
+
 /** Use document order so mounted but hidden pages never join the cycle. */
 export function nextRegion<T>(
   regions: readonly T[],
@@ -62,71 +64,67 @@ export function focusList(): void {
   else focusContent();
 }
 
-export function rowDestination(key: string, index: number, depths: readonly number[]): number {
+export function plainKey(event: KeyboardEvent): boolean {
+  return (
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !document.querySelector("dialog[open], :popover-open")
+  );
+}
+
+/** Start at the list for Home/End, and at the focused row for a single step. */
+export function rowDestination(key: string, rows: TreeWalker, row: Node): Node | null {
   switch (key) {
-    case "ArrowUp":
-      return Math.max(0, index - 1);
-    case "ArrowDown":
-      return Math.min(depths.length - 1, index + 1);
     case "Home":
-      return 0;
+      return rows.firstChild();
     case "End":
-      return depths.length - 1;
-    case "ArrowLeft":
-      for (let i = index - 1; i >= 0; i--) if (depths[i] < depths[index]) return i;
-      return index;
-    case "ArrowRight":
-      return depths[index + 1] > depths[index] ? index + 1 : index;
+      return rows.lastChild();
+    case "ArrowUp":
+      rows.currentNode = row;
+      return rows.previousNode() ?? row;
+    case "ArrowDown":
+      rows.currentNode = row;
+      return rows.nextNode() ?? row;
     default:
-      return index;
+      return null;
   }
 }
 
-/** Only row buttons participate. Leave native controls and tab lists alone. */
-export function navigateRow(event: KeyboardEvent, openDetail: () => void): void {
-  const row = event.target;
-  if (!(row instanceof HTMLButtonElement) || !row.hasAttribute("data-list-row")) return;
-
-  const key = event.key;
+export function rowKeydown(event: KeyboardEvent & { currentTarget: HTMLButtonElement }): void {
+  if (!plainKey(event)) return;
+  const { key, currentTarget: row } = event;
   if (key === "Enter" || key === " ") {
     event.preventDefault();
     if (event.repeat) return;
     row.click();
-    if (key === "Enter") openDetail();
+    if (key === "Enter") void tick().then(focusContent);
     return;
   }
-  if (!["Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) return;
-  if (handleBranch(event, row)) return;
-  event.preventDefault();
-  const rows = Array.from(
-    row.closest("[data-focus-region]")?.querySelectorAll<HTMLElement>("[data-list-row]") ?? [],
+  const list = row.closest('[data-focus-region="list"]');
+  if (!list) return;
+  // Skip wrappers and carets. Stepping to the next row never enumerates the list.
+  const rows = document.createTreeWalker(list, NodeFilter.SHOW_ELEMENT, (node) =>
+    node instanceof HTMLElement && node.hasAttribute("data-list-row")
+      ? NodeFilter.FILTER_ACCEPT
+      : NodeFilter.FILTER_SKIP,
   );
-  const index = rowDestination(
-    key,
-    rows.indexOf(row),
-    rows.map((item) => Number(item.dataset.listRow)),
-  );
-  rows[index]?.focus();
+  const next = rowDestination(key, rows, row);
+  if (next instanceof HTMLElement) {
+    event.preventDefault();
+    next.focus();
+  }
 }
 
 export function isDetailEscape(event: KeyboardEvent): boolean {
   const target = event.target;
-  if (event.key !== "Escape" || !(target instanceof HTMLElement)) return false;
+  if (event.key !== "Escape" || !(target instanceof HTMLElement) || !plainKey(event)) return false;
   if (
     target.closest("input,textarea,select,[contenteditable],.xterm,dialog,[popover],details[open]")
   )
     return false;
   return Boolean(target.closest('[data-focus-region="content"]'));
-}
-
-function handleBranch(event: KeyboardEvent, row: HTMLElement): boolean {
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return false;
-  if (!row.closest(".tree")) return true;
-  const caret = row.previousElementSibling;
-  if (!(caret instanceof HTMLButtonElement)) return false;
-  const expanded = caret.getAttribute("aria-expanded") === "true";
-  if (expanded !== (event.key === "ArrowLeft")) return false;
-  event.preventDefault();
-  caret.click();
-  return true;
 }

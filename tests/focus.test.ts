@@ -14,20 +14,23 @@ test("F6 and Shift+F6 enter and wrap in visible region order", () => {
   assert.equal(nextRegion([], undefined, true), undefined);
 });
 
-test("row movement stops at boundaries and respects visible tree depth", () => {
-  const depths = [0, 1, 2, 2, 1, 0];
-  for (const [key, from, to] of [
-    ["ArrowUp", 0, 0],
-    ["ArrowDown", 5, 5],
-    ["ArrowUp", 2, 1],
-    ["ArrowDown", 3, 4],
-    ["Home", 3, 0],
-    ["End", 1, 5],
-    ["ArrowLeft", 3, 1],
-    ["ArrowLeft", 4, 0],
-    ["ArrowLeft", 5, 5],
-    ["ArrowRight", 0, 1],
-    ["ArrowRight", 2, 2],
-  ] as const)
-    assert.equal(rowDestination(key, from, depths), to);
+test("Home and End start at the root, arrows start at the row and stop at boundaries", () => {
+  const list = {} as Node;
+  const first = {} as Node;
+  const last = {} as Node;
+  const walker = {
+    currentNode: list,
+    firstChild: () => (walker.currentNode === list ? first : null),
+    lastChild: () => (walker.currentNode === list ? last : null),
+    previousNode: () => (walker.currentNode === last ? first : null),
+    nextNode: () => (walker.currentNode === first ? last : null),
+  } as TreeWalker;
+  assert.equal(rowDestination("Tab", walker, first), null);
+  assert.equal(rowDestination("ArrowLeft", walker, last), null);
+  assert.equal(rowDestination("Home", walker, last), first);
+  assert.equal(rowDestination("End", walker, first), last);
+  assert.equal(rowDestination("ArrowDown", walker, first), last);
+  assert.equal(rowDestination("ArrowDown", walker, last), last);
+  assert.equal(rowDestination("ArrowUp", walker, last), first);
+  assert.equal(rowDestination("ArrowUp", walker, first), first);
 });

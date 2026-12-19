@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ArrowClockwise } from "phosphor-svelte";
+  import { rowKeydown } from "./focus";
   import Notice from "./Notice.svelte";
   import { filterModules, type ModuleDepth, type ModulesState } from "./modules";
 
@@ -124,7 +125,8 @@
                 <button
                   type="button"
                   class="table-link mono"
-                  data-list-row="0"
+                  data-list-row
+                  onkeydown={rowKeydown}
                   aria-pressed={node.key === view.selectedKey}
                   onclick={() => onselect(node.key)}
                 >{node.key}</button>

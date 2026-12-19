@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isTauri } from "@tauri-apps/api/core";
-  import { focusContent, focusList, isDetailEscape, moveFocus, navigateRow } from "./lib/focus";
+  import { focusContent, focusList, isDetailEscape, moveFocus, rowKeydown } from "./lib/focus";
   import { installMenu, type Destination } from "./lib/menu";
   import { onMount, tick, untrack } from "svelte";
   import {
@@ -225,21 +225,11 @@
         toggleSidebar(event);
         break;
     }
-    if (surface === null && st) handleListKey(event);
-  }
-
-  function handleListKey(event: KeyboardEvent) {
-    if (event.key !== "Escape" && !(event.target instanceof HTMLButtonElement)) return;
-    if (event.defaultPrevented || event.isComposing ||
-        event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
-        document.querySelector("dialog[open], :popover-open")) return;
-    if (isDetailEscape(event) && (sidebar || view.page === "modules")) {
+    if (!surface && (sidebar || view.page === "modules") && isDetailEscape(event)) {
       event.preventDefault();
       if (sidebar) sidebar.hidden = false;
       void tick().then(focusList);
-      return;
     }
-    navigateRow(event, () => void tick().then(focusContent));
   }
 
   function activate(destination: Destination) {
@@ -307,7 +297,9 @@
   {@const workspace = owner ?? record.workspace}
   <li>
     <button
-      class="selectable invocation-row" data-list-row="0"
+      class="selectable invocation-row"
+      data-list-row
+      onkeydown={rowKeydown}
       title={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id} — ${status.label}${workspace ? ` — ${workspace}` : ""}`}
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
