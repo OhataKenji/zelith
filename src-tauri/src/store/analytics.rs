@@ -76,7 +76,7 @@ pub(super) const COMMAND_RESULT: &str = "((:cmd IS NULL AND cmd IN ('build','tes
         CASE WHEN exit_code IS NULL THEN 'unknown' WHEN exit_code=0 THEN 'ok' WHEN exit_code=8 THEN 'interrupted'
         ELSE 'failed' END = :outcome)";
 
-pub(super) const DATE_RANGE: &str = "started_at_ms >= :start AND started_at_ms < :end
+const DATE_RANGE: &str = "started_at_ms >= :start AND started_at_ms < :end
     AND date(started_at_ms / 1000,'unixepoch','localtime') BETWEEN :first_day AND :last_day";
 
 const SCOPE: &str = "workspace_id IN (
@@ -105,28 +105,12 @@ fn valid_day(conn: &Connection, day: &str) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Resolve both views against the same local calendar, including partial ranges.
-pub(super) fn local_days(
-    conn: &Connection,
-    filter: &Filter,
-) -> Result<(String, String, String), StoreError> {
-    let (today, start, end): (String, String, String) = conn.query_row(
-        "SELECT date('now','localtime'), coalesce(?1,date('now','localtime','-29 days')),
-                coalesce(?2,date('now','localtime'))",
-        params![filter.start, filter.end],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    )?;
-    valid_day(conn, &start)?;
-    valid_day(conn, &end)?;
-    Ok((today, start, end))
-}
-
 /// An indexable superset of the selected local dates. A nonexistent midnight
 /// may normalize backwards, and some historical rollbacks even cross the date
 /// boundary twice. The shared local-date predicate is authoritative, rather
 /// than assuming every local date is one contiguous UTC interval. Neighboring
 /// calendar dates give a conservative scan without fixed-length-day arithmetic.
-pub(super) fn bounds(conn: &Connection, start: &str, end: &str) -> Result<(i64, i64), StoreError> {
+fn bounds(conn: &Connection, start: &str, end: &str) -> Result<(i64, i64), StoreError> {
     let (start, end): (Option<i64>, Option<i64>) = conn.query_row(
         "SELECT unixepoch(?1,'-2 days','utc')*1000,unixepoch(?2,'+3 days','utc')*1000",
         params![start, end],
@@ -159,9 +143,14 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
     let ws = super::database::workspace_path(ws)?;
     let mut store = Store::open(data)?;
     let tx = store.conn.transaction()?;
-    let (today, start, end) = local_days(&tx, &filter)?;
-    filter.start = Some(start.clone());
-    filter.end = Some(end.clone());
+    let today: String = tx.query_row("SELECT date('now','localtime')", [], |r| r.get(0))?;
+    let start = filter
+        .start
+        .get_or_insert(tx.query_row("SELECT date(?1,'-29 days')", [&today], |r| r.get(0))?)
+        .clone();
+    let end = filter.end.get_or_insert(today.clone()).clone();
+    valid_day(&tx, &start)?;
+    valid_day(&tx, &end)?;
     let span: f64 = tx.query_row(
         "SELECT julianday(?2)-julianday(?1)+1",
         params![start, end],

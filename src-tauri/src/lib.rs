@@ -348,7 +348,7 @@ async fn read_console(
 /// without hiding the local diagnostics.
 #[derive(serde::Serialize)]
 struct InvocationHistory {
-    saved: Result<store::SavedInvocations, String>,
+    saved: Result<Vec<InvocationRecord>, String>,
     diagnostics: Vec<state::ProcessDiagnostic>,
 }
 
@@ -363,14 +363,16 @@ async fn list_invocations(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
     workspace: String,
-    query: store::HistoryQuery,
+    selected_id: Option<String>,
 ) -> Result<InvocationHistory, String> {
     let ws = registered_workspace(&core, &workspace)?;
     let core = core.inner().clone();
     let data = app.path().app_data_dir().map_err(|error| error.to_string());
-    tauri::async_runtime::spawn_blocking(move || load_invocation_history(&core, &ws, query, data))
-        .await
-        .map_err(|_| "history list worker failed".to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        load_invocation_history(&core, &ws, selected_id, data)
+    })
+    .await
+    .map_err(|_| "history list worker failed".to_string())
 }
 
 /// The synchronous history read run inside the worker: snapshot the live
@@ -382,14 +384,14 @@ async fn list_invocations(
 fn load_invocation_history(
     core: &Core,
     ws: &Path,
-    query: store::HistoryQuery,
+    selected_id: Option<String>,
     data: Result<PathBuf, String>,
 ) -> InvocationHistory {
-    let (live, lookup_pins) = {
+    let (visible_pins, lookup_pins) = {
         let state = core.state.lock().expect("application state lock poisoned");
-        let live = state.invocations.keys().cloned().collect::<Vec<_>>();
-        let mut lookup_pins = live.clone();
-        lookup_pins.extend(query.selected_id.clone());
+        let mut visible_pins = state.invocations.keys().cloned().collect::<Vec<_>>();
+        visible_pins.extend(selected_id);
+        let mut lookup_pins = visible_pins.clone();
         lookup_pins.extend(
             state
                 .diagnostics
@@ -397,18 +399,12 @@ fn load_invocation_history(
                 .filter(|diagnostic| Path::new(&diagnostic.workspace) == ws)
                 .map(|diagnostic| diagnostic.id.clone()),
         );
-        (live, lookup_pins)
+        (visible_pins, lookup_pins)
     };
-    let mut saved = data.and_then(|dir| {
-        store::list_history(&dir, ws, &lookup_pins, &live, &query)
-            .map_err(|error| error.to_string())
-    });
+    let mut saved =
+        data.and_then(|dir| store::list(&dir, ws, &lookup_pins).map_err(|error| error.to_string()));
     let mut state = core.state.lock().expect("application state lock poisoned");
-    if let Ok(rows) = &mut saved {
-        let mut visible_pins = live;
-        visible_pins.extend(query.selected_id);
-        settle_invocation_history(&mut state, &mut rows.recent, &visible_pins);
-    }
+    settle_invocation_history(&mut state, &mut saved, &visible_pins);
     InvocationHistory {
         saved,
         diagnostics: state.diagnostics_for(ws),
@@ -432,9 +428,12 @@ fn owns_diagnostic_record(
 /// recent window stay in the reply only for visible live or selected pins.
 fn settle_invocation_history(
     state: &mut state::CoreState,
-    records: &mut Vec<InvocationRecord>,
+    saved: &mut Result<Vec<InvocationRecord>, String>,
     visible_pins: &[String],
 ) {
+    let Ok(records) = saved else {
+        return;
+    };
     state
         .diagnostics
         .retain(|diagnostic| !owns_diagnostic_record(records, diagnostic));
@@ -446,6 +445,33 @@ fn settle_invocation_history(
                 .filter(|record| visible_pins.contains(&record.id)),
         );
     }
+}
+
+#[tauri::command]
+async fn list_history(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    filter: store::analytics::Filter,
+    selected_id: Option<String>,
+    status: String,
+) -> Result<Vec<InvocationRecord>, String> {
+    let ws = registered_workspace(&core, &workspace)?;
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let live: Vec<_> = core
+        .state
+        .lock()
+        .expect("application state lock poisoned")
+        .invocations
+        .keys()
+        .cloned()
+        .collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        store::list_history(&data, &ws, &filter, &live, selected_id, &status)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "history worker failed".to_string())?
 }
 
 #[tauri::command]
@@ -698,6 +724,7 @@ pub fn run() {
             stop_invocation,
             run_query,
             list_invocations,
+            list_history,
             search_invocation_ids,
             get_analytics,
             get_invocation,

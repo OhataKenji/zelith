@@ -139,7 +139,7 @@ test("History default filter keeps build/test/run, hides query commands, and sor
   assert.equal(historyEmptyMessage(DEFAULT_FILTER), "No build/test/run invocations.");
   assert.equal(
     historyEmptyMessage({ ...dayFilter, status: "failed" }),
-    "No failed invocations for 2026-11-01.",
+    "No failed invocations for 2026-11-01 in recent history.",
   );
 });
 

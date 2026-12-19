@@ -224,7 +224,7 @@ export interface ProcessDiagnostic {
  * store failure that kept them from loading, plus the workspace's local
  * diagnostics for terminal completions without a readable record. */
 export type InvocationHistory = {
-  saved: { Ok: { recent: InvocationRecord[]; history: InvocationRecord[] } } | { Err: string };
+  saved: { Ok: InvocationRecord[] } | { Err: string };
   diagnostics: ProcessDiagnostic[];
 };
 

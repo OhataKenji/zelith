@@ -243,7 +243,7 @@
         }
         break;
       case "invocation":
-        session.selectInvocation(action.row);
+        session.selectInvocation(action.id);
         break;
     }
   }

@@ -28,8 +28,8 @@ import type {
   WorkspaceState,
 } from "./lib/types";
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
+import { dateRange, matchesRecord, recordedOutcome } from "./lib/invocation";
 import type { AnalyticsFilter } from "./lib/analytics";
-import { dateRange, matchesInvocationFilter, type HistoryStatus } from "./lib/invocation";
 import { previewAnalytics, sampleActivity } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
@@ -469,31 +469,34 @@ export function installPreview(): void {
             inv.id.includes(String(payload.query).toLowerCase()),
         )
         .slice(0, 8),
-    list_invocations: (payload) => {
-      const workspace = wsEntry(payload?.workspace).workspace;
-      const query = payload?.query as {
-        filter: AnalyticsFilter;
-        status: HistoryStatus;
-        selectedId: string | null;
-      };
-      const id = query.filter.workspaceId;
-      const filter = {
-        ...query.filter,
-        status: query.status,
-        workspace: id ? { id, path: id } : null,
-      };
+    list_history: (payload) => {
+      const filter = payload?.filter as AnalyticsFilter;
       const range = dateRange(filter);
-      const scoped = records.filter((inv) => inv.workspace === workspace);
+      const scoped = records.filter((r) => r.workspace === payload?.workspace);
       const matches = scoped
-        .filter((record) =>
-          matchesInvocationFilter({ record, execution: ownedFor(record.id) }, filter, range),
+        .filter(
+          (r) =>
+            (!filter.workspaceId || filter.workspaceId === r.workspace) &&
+            matchesRecord(r, filter, range) &&
+            payload?.status !== "running" &&
+            (payload?.status !== "failed" ||
+              (!ownedFor(r.id) && recordedOutcome(r.exitCode) === "failed")),
         )
         .slice(0, 100);
-      const pinned = (inv: InvocationRecord) => inv.id === query.selectedId || ownedFor(inv.id);
-      const recent = scoped.filter((inv, index) => index < 100 || pinned(inv));
-      const history = scoped.filter((inv) => matches.includes(inv) || pinned(inv));
-      return structuredClone({ saved: { Ok: { recent, history } }, diagnostics: [] });
+      return structuredClone(
+        scoped.filter((r) => matches.includes(r) || r.id === payload?.selectedId || ownedFor(r.id)),
+      );
     },
+    list_invocations: (payload) => ({
+      saved: {
+        Ok: structuredClone(
+          records
+            .filter((inv) => inv.workspace === payload?.workspace)
+            .filter((inv, index) => index < 100 || inv.id === payload?.selectedId),
+        ),
+      },
+      diagnostics: [],
+    }),
     read_console: (payload) =>
       readConsole(
         String(payload?.workspace ?? ""),
