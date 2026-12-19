@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { emptyModulesState } from "../src/lib/modules.ts";
 import { createSession, emptyView } from "../src/lib/session.ts";
 import type { AppState, WorkspaceState } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
@@ -63,6 +64,27 @@ test("AppView shows the palette trigger only with a workspace", async (t) => {
 
   const empty = render(AppView, { props: { view: emptyView("targets"), session } }).body;
   assert.doesNotMatch(empty, /aria-label="Search targets and invocations"/);
+});
+
+test("each page exposes its visible focus regions in F6 order", async (t) => {
+  const { load, render } = await createSvelteHarness(t);
+  const { default: AppView } = await load("/src/AppView.svelte");
+  const session = renderSession();
+  for (const [id, ...regionsAfterNavigation] of [
+    ["workspace", "content"],
+    ["targets", "list", "content"],
+    ["modules", "list"],
+    ["query", "content"],
+    ["history", "list", "content"],
+    ["analytics", "content"],
+  ] as const) {
+    const view = { ...emptyView(id), core: CORE, state: WS, modules: emptyModulesState() };
+    const html = render(AppView, { props: { view, session } }).body;
+    const regions = Array.from(html.matchAll(/<[^>]*data-focus-region="(\w+)"[^>]*>/g))
+      .filter(([tag]) => !/\shidden\b/.test(tag))
+      .map(([, region]) => region);
+    assert.deepEqual(regions, ["toolbar", "navigation", ...regionsAfterNavigation], id);
+  }
 });
 
 test("AppView keeps a named focusable main landmark while loading a selected target", async (t) => {
