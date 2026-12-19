@@ -47,8 +47,8 @@
     summary?.focus();
   }
 
-  function onWindowPointerDown(event: PointerEvent) {
-    if (details?.open && !details.contains(event.target as Node)) {
+  function closeIfOutside(event: PointerEvent | FocusEvent) {
+    if (details?.open && event.target instanceof Node && !details.contains(event.target)) {
       details.open = false;
     }
   }
@@ -59,7 +59,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={onWindowPointerDown} onkeydown={onKeydown} />
+<svelte:window onpointerdown={closeIfOutside} onfocusin={closeIfOutside} onkeydown={onKeydown} />
 
 {#snippet identity()}
   <FolderSimple size={16} class="ws-folder" aria-hidden="true" />

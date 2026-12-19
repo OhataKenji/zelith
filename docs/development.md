@@ -34,6 +34,10 @@ mise run fmt             # auto-format (oxfmt + cargo fmt)
 
 All of the above run in CI (`.github/workflows/`).
 
+CI also runs `pnpm run test:keyboard` with Google Chrome. Run it locally with
+Chrome installed to check keyboard navigation in the Web Demo. The test starts
+its own local server and uses sample data. It does not run Bazel.
+
 To check the finite-state models with TLC, follow [Run the models](../specs/README.md#run-the-models).
 
 The modules graph parser is tested against a fixture captured from a real

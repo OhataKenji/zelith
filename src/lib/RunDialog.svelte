@@ -58,6 +58,10 @@
   bind:this={dialog}
   aria-label="Run Bazel"
   onclose={onclose}
+  onkeydown={(event) => {
+    // Holding Enter to pick Run Bazel in the palette must not submit this form.
+    if (event.key === "Enter" && event.repeat && !event.isComposing) event.preventDefault();
+  }}
   onclick={(e) => {
     if (e.target === dialog) dialog.close();
   }}
