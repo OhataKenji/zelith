@@ -202,3 +202,14 @@ export function comparisonRows(
     ),
   ];
 }
+
+/** The combobox uses its display label as both row key and lookup key. */
+export function comparisonLabels(records: readonly InvocationRecord[]): string[] {
+  const names = records.map((r) => `${r.cmd ?? "?"} ${r.pattern ?? r.id}`);
+  const short = records.map((r, i) => `${names[i]} (${r.id.slice(0, 8)})`);
+  const counts = new Map<string, number>();
+  for (const label of short) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return short.map((label, i) =>
+    counts.get(label) !== 1 ? `${names[i]} (${records[i].id})` : label,
+  );
+}

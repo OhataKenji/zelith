@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { comparisonRows, previousSuccessfulInvocation } from "../src/lib/invocation-diff.ts";
+import {
+  comparisonLabels,
+  comparisonRows,
+  previousSuccessfulInvocation,
+} from "../src/lib/invocation-diff.ts";
 import type { ComparisonInvocation, ComparisonPart } from "../src/lib/invocation-diff.ts";
 import type { Bep, InvocationRecord, Section } from "../src/lib/types.ts";
 
@@ -319,4 +323,17 @@ test("spawn cache hits, tests row, and previousSuccessfulInvocation", () => {
   ];
   assert.equal(previousSuccessfulInvocation(left.record, history, ["running"])?.id, "prev");
   assert.equal(previousSuccessfulInvocation({ id: "none", cmd: "test" }, history, []), null);
+});
+
+test("comparison labels disambiguate builds with the same ID prefix", () => {
+  const records = ["preview-a", "preview-b", "123456789"].map((id) => ({
+    cmd: "build",
+    pattern: "//:x",
+    id,
+  }));
+  assert.deepEqual(comparisonLabels(records), [
+    "build //:x (preview-a)",
+    "build //:x (preview-b)",
+    "build //:x (12345678)",
+  ]);
 });

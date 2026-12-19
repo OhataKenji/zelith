@@ -3,6 +3,7 @@
   import { onDestroy } from "svelte";
   import { COMMANDS } from "../commands";
   import {
+    comparisonLabels,
     comparisonRows,
     previousSuccessfulInvocation,
     type ComparisonInvocation,
@@ -63,19 +64,19 @@
   const historyCandidates = $derived.by(() => {
     const running = new Set(runningIds);
     const byLabel = new Map<string, string>();
-    const targets = history
-      .filter((rec) => rec.id !== left?.record.id && !running.has(rec.id))
-      .map((rec) => {
-        const label = `${rec.cmd ?? "?"} ${rec.pattern ?? rec.id} (${rec.id.slice(0, 8)})`;
-        byLabel.set(label, rec.id);
-        const status =
-          rec.exitCode === 0 ? "ok" : rec.exitCode !== undefined ? `exit ${rec.exitCode}` : "";
-        const secs =
-          rec.startedAt !== undefined && rec.finishedAt !== undefined && rec.finishedAt >= rec.startedAt
-            ? `${((rec.finishedAt - rec.startedAt) / 1000).toFixed(1)}s`
-            : "";
-        return labelTarget(label, [status, secs].filter(Boolean).join(" · "));
-      });
+    const candidates = history.filter((rec) => rec.id !== left?.record.id && !running.has(rec.id));
+    const labels = comparisonLabels(candidates);
+    const targets = candidates.map((rec, index) => {
+      const label = labels[index];
+      byLabel.set(label, rec.id);
+      const status =
+        rec.exitCode === 0 ? "ok" : rec.exitCode !== undefined ? `exit ${rec.exitCode}` : "";
+      const secs =
+        rec.startedAt !== undefined && rec.finishedAt !== undefined && rec.finishedAt >= rec.startedAt
+          ? `${((rec.finishedAt - rec.startedAt) / 1000).toFixed(1)}s`
+          : "";
+      return labelTarget(label, [status, secs].filter(Boolean).join(" · "));
+    });
     return { index: createIndex(targets), byLabel };
   });
   const rows = $derived(comparisonRows(leftReady ? left : null, rightReady ? right : null));
