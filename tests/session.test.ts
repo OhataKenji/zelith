@@ -351,11 +351,15 @@ async function loadHistory(
 ) {
   lastPendingRequest(h, "list_invocations").reply.resolve(history(records, diagnostics));
   await settle();
-  if (h.view.page === "history") await loadMatches(h, records);
+  if (h.view.page === "history") await loadMatches(h, records, diagnostics);
 }
 
-async function loadMatches(h: ReturnType<typeof harness>, records: InvocationRecord[]) {
-  lastPendingRequest(h, "list_history").reply.resolve(records);
+async function loadMatches(
+  h: ReturnType<typeof harness>,
+  records: InvocationRecord[],
+  diagnostics: ProcessDiagnostic[] = [],
+) {
+  lastPendingRequest(h, "list_history").reply.resolve(history(records, diagnostics));
   await settle();
 }
 
@@ -1074,9 +1078,7 @@ test("a diagnostic row fills the gap until saved history supersedes it", async (
   const diagB = diagnostic("b-run");
   const diagC = diagnostic("c-run", OTHER);
   // A history read can sample B's diagnostic before its release event; the
-  // live row still wins and no diagnostic row appears. The first reply
-  // predates the claimed selection, so history retries once pinned.
-  await loadHistory(h, [], [diagB, diagC]);
+  // live row still wins and no diagnostic row appears.
   await loadHistory(h, [], [diagB, diagC]);
   assert.deepEqual(
     h.view.invocationRows.map((row) => row.record.id),
@@ -1176,10 +1178,8 @@ test("a same-id record owned elsewhere cannot displace a local diagnostic", asyn
   await initReady(h);
   const diagB = diagnostic("b-run");
   // Shared history reports a same-id record owned by OTHER: it is not this
-  // workspace's build event, so the diagnostic keeps the row. The first
-  // reply predates the claimed selection, so history retries once pinned.
+  // workspace's build event, so the diagnostic keeps the row.
   const foreign = { ...OTHER_RECORD, finishedAt: 3, exitCode: 0 };
-  await loadHistory(h, [foreign], [diagB]);
   await loadHistory(h, [foreign], [diagB]);
   assert.deepEqual(
     h.view.invocationRows.map((row) => row.record.id),
@@ -1205,15 +1205,36 @@ test("a same-id record owned elsewhere cannot displace a local diagnostic", asyn
   assert.deepEqual(pendingRequest(h, "get_invocation").args, { workspace: WS, id: "b-run" });
 });
 
-test("an empty History selects a diagnostic that arrives after the saved rows", async () => {
+test("History chooses its first row and detail independently of Recent reply order", async () => {
+  const diag = diagnostic(OTHER_RECORD.id);
+  for (const recentFirst of [true, false]) {
+    const h = harness(undefined, "history");
+    await initReady(h);
+    const recent = () =>
+      pendingRequest(h, "list_invocations").reply.resolve(history([OTHER_RECORD]));
+    if (recentFirst) recent();
+    await settle();
+    await loadMatches(h, [OTHER_RECORD, COMPLETED_RECORD], [diag]);
+    if (!recentFirst) recent();
+    await settle();
+    assert.equal(h.view.invocation?.diagnostic, diag);
+    assert.equal(h.view.paletteRows[0].record, OTHER_RECORD);
+    assert.equal(requestCount(h, "get_invocation"), 0);
+  }
+});
+
+test("a local diagnostic retires a pending sibling detail with the same ID", async () => {
   const h = harness(undefined, "history");
   await initReady(h);
-  await loadMatches(h, []);
-  const diag = diagnostic("no-bep");
-  pendingRequest(h, "list_invocations").reply.resolve(history([], [diag]));
+  await loadMatches(h, [OTHER_RECORD]);
+  const detail = pendingRequest(h, "get_invocation");
+  const diag = diagnostic(OTHER_RECORD.id);
+  h.emit("invocations-changed", null);
+  await loadMatches(h, [OTHER_RECORD], [diag]);
+  detail.reply.resolve({ ...COMPLETED, record: OTHER_RECORD });
   await settle();
   assert.equal(h.view.invocation?.diagnostic, diag);
-  assert.equal(requestCount(h, "get_invocation"), 0);
+  assert.equal(h.view.detail, null);
 });
 
 test("a store failure keeps saved history and still shows diagnostics", async () => {
@@ -1223,15 +1244,12 @@ test("a store failure keeps saved history and still shows diagnostics", async ()
   h.session.loadInvocations();
   await settle();
   const diagB = diagnostic("b-run");
-  lastPendingRequest(h, "list_history").reply.reject(new Error("database is locked"));
-  lastPendingRequest(h, "list_invocations").reply.resolve({
+  lastPendingRequest(h, "list_history").reply.resolve({
     saved: { Err: "database is locked" },
     diagnostics: [diagB],
   });
   await settle();
-  // The last good saved history stays; the store error surfaces; the local
-  // diagnostic still claims its row.
-  assert.deepEqual(h.view.invocations, [COMPLETED_RECORD]);
+  assert.equal(h.view.invocation?.record, COMPLETED_RECORD);
   assert.match(h.view.invocationsError ?? "", /database is locked/);
   const rowB = h.view.invocationRows.find((row) => row.record.id === "b-run");
   assert.equal(rowB?.diagnostic, diagB);
@@ -2855,7 +2873,7 @@ test("filter changes refresh only History and ignore stale matches", async () =>
   h.session.setInvocationFilter({ ...DEFAULT_FILTER, status: "failed" });
   assert.equal(lastPendingRequest(h, "list_history").args?.status, "failed");
   await loadMatches(h, [failed]);
-  stale.reply.resolve([{ ...failed, id: "stale" }]);
+  stale.reply.resolve(history([{ ...failed, id: "stale" }]));
   await settle();
   assert.equal(h.view.selectedInvocationId, failed.id);
   assert.equal(h.view.invocation?.record.id, failed.id);

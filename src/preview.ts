@@ -483,9 +483,10 @@ export function installPreview(): void {
               (!ownedFor(r.id) && recordedOutcome(r.exitCode) === "failed")),
         )
         .slice(0, 100);
-      return structuredClone(
-        scoped.filter((r) => matches.includes(r) || r.id === payload?.selectedId || ownedFor(r.id)),
+      const rows = scoped.filter(
+        (r) => matches.includes(r) || r.id === payload?.selectedId || ownedFor(r.id),
       );
+      return { saved: { Ok: structuredClone(rows) }, diagnostics: [] };
     },
     list_invocations: (payload) => ({
       saved: {

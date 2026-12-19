@@ -1,8 +1,8 @@
 ------------------------------ MODULE History ------------------------------
 EXTENDS Naturals
 
-\* One workspace object, not one path. Switching away retires this object;
-\* opening the same path later creates another instance.
+\* One list reader. A workspace switch retires both readers. Changing a
+\* filter retires only History. Each replacement starts with a fresh reader.
 VARIABLES phase, live, outstanding, owed
 vars == <<phase, live, outstanding, owed>>
 Init == /\ phase = "idle" /\ live = TRUE /\ outstanding = 0 /\ owed = FALSE
