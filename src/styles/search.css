@@ -58,6 +58,12 @@ button.match:hover {
   outline: none;
 }
 
+.palette-hint {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 20px 0;
+}
+
 .palette-results {
   max-height: 60vh;
   overflow-y: auto;

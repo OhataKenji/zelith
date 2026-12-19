@@ -1,6 +1,8 @@
 <script lang="ts">
   import { isTauri } from "@tauri-apps/api/core";
-  import { tick, untrack } from "svelte";
+  import { focusContent, focusList, isDetailEscape, onFocusKeydown, rowKeydown } from "./lib/focus";
+  import { installMenu, type Destination } from "./lib/menu";
+  import { onMount, tick, untrack } from "svelte";
   import {
     ArrowClockwise,
     ArrowLeft,
@@ -14,7 +16,7 @@
     SidebarSimple,
     TreeStructure,
   } from "phosphor-svelte";
-  import { canSend } from "./lib/session";
+  import { canRunPackage, canSend } from "./lib/session";
   import type { Session, SessionView } from "./lib/session";
   import {
     filterInvocations,
@@ -25,8 +27,8 @@
   } from "./lib/invocation";
   import { zelithRunFlags } from "./lib/invocation/options";
   import { buildTree, packageContents } from "./lib/model";
-  import type { PaletteAction } from "./lib/palette";
-  import { pages, type Page } from "./lib/pages";
+  import { paletteQueryFor, type PaletteAction } from "./lib/palette";
+  import { pageShortcut, pages, type Page } from "./lib/pages";
   import { createIndex } from "./lib/search";
   import { isMacPlatform, matchAppShortcut } from "./lib/shortcuts";
   import ResizableSidebar from "./lib/ResizableSidebar.svelte";
@@ -69,7 +71,6 @@
   });
   const invocation = $derived(view.invocation);
 
-  let pageContentElement = $state<HTMLElement>();
   let opening = $state(false);
   let switchError = $state<string | null>(null);
   const invocationFilter = $derived(view.invocationFilter);
@@ -82,6 +83,7 @@
     | { kind: "run"; cmd: BazelCommand; pattern: string; flags: string; notice?: string };
   let surface = $state<Surface | null>(null);
 
+  let paletteQuery = $state("");
   const canOpenPalette = $derived(
     st !== null && (surface === null || surface.kind === "palette"),
   );
@@ -97,9 +99,18 @@
     view.page === "targets" || view.page === "history" ? sidebars[view.page] : null,
   );
 
+  onMount(() => {
+    if (isTauri()) {
+      void installMenu(activate).catch((error) => { switchError = String(error); });
+    }
+  });
+
   function toggleSidebar(event: Event) {
     if (!st || !sidebar || surface || event.defaultPrevented) return;
     event.preventDefault();
+    if (!sidebar.hidden && document.activeElement?.closest("#workspace-sidebar")) {
+      focusContent();
+    }
     sidebar.hidden = !sidebar.hidden;
   }
 
@@ -191,7 +202,7 @@
   function openRunShortcut() {
     if (!canOpenPalette) return;
     if (pkg) {
-      if (pkg.targets.length && canSend(view, pkg.pattern)) {
+      if (canRunPackage(view, pkg)) {
         openRunDialog(pkg.primaryCmd, pkg.pattern);
       }
     } else {
@@ -213,11 +224,21 @@
       case "toggle-sidebar":
         toggleSidebar(event);
         break;
-      case "palette":
-        if (!canOpenPalette) return;
-        event.preventDefault();
-        surface = surface?.kind === "palette" ? null : { kind: "palette" };
-        break;
+    }
+    if (!surface && (sidebar || view.page === "modules") && isDetailEscape(event)) {
+      event.preventDefault();
+      if (sidebar) sidebar.hidden = false;
+      void tick().then(focusList);
+    }
+  }
+
+  function activate(destination: Destination) {
+    if (!canOpenPalette || (!surface && document.querySelector("dialog[open]"))) return;
+    if (destination === "quick-open" || destination === "commands") {
+      paletteQuery = paletteQueryFor(destination, surface?.kind === "palette" ? paletteQuery : "");
+      surface = { kind: "palette" };
+    } else if (surface === null) {
+      selectPage(destination);
     }
   }
 
@@ -239,11 +260,19 @@
         selectTarget(action.label);
         await tick();
         if (surface === null && view.page === "targets" && selectedTarget === action.label) {
-          pageContentElement?.focus();
+          focusContent();
         }
         break;
       case "invocation":
         session.selectInvocation(action.row);
+        await tick();
+        if (
+          surface === null &&
+          view.page === "history" &&
+          view.selectedInvocationId === action.row.record.id
+        ) {
+          focusContent();
+        }
         break;
     }
   }
@@ -251,6 +280,9 @@
   function selectPage(page: Page) {
     surface = null;
     session.showPage(page);
+    void tick().then(() => {
+      if (view.page === page && !surface) focusList();
+    });
   }
 
   function selectTarget(label: string) {
@@ -258,7 +290,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} />
+<svelte:window onkeydowncapture={onFocusKeydown} onkeydown={onWindowKeydown} />
 
 {#snippet invocationRow(row: InvocationRow)}
   {@const { record, execution } = row}
@@ -270,6 +302,8 @@
   <li>
     <button
       class="selectable invocation-row"
+      data-list-row
+      onkeydown={rowKeydown}
       title={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id} — ${status.label}${workspace ? ` — ${workspace}` : ""}`}
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
@@ -301,7 +335,7 @@
 {/snippet}
 
 <div class="stack win">
-  <header class="toolbar">
+  <header class="toolbar" data-focus-region="toolbar" tabindex="-1">
     <div class="toolbar-context">
       <div class="app-brand">
         <img src="{import.meta.env.BASE_URL}favicon.svg" width="22" height="22" alt="Zelith" />
@@ -358,13 +392,13 @@
       <button
         type="button"
         class="row caption toolbar-search"
-        aria-label="Search targets, invocations, commands"
+        aria-label="Search targets and invocations"
         disabled={!canOpenPalette}
-        onclick={() => (surface = { kind: "palette" })}
+        onclick={() => activate("quick-open")}
       >
         <MagnifyingGlass size={15} />
-        <span class="truncate grow">Search targets, invocations, commands…</span>
-        <kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
+        <span class="truncate grow">Search targets and invocations…</span>
+        {#if isTauri()}<kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘P" : "Ctrl+P"}</kbd>{/if}
       </button>
     {/if}
   </header>
@@ -378,7 +412,7 @@
   {#if core === null}
     <div class="content dim">loading…</div>
   {:else if st === null || surface?.kind === "workspace"}
-    <div class="content">
+    <main class="content" data-focus-region="content" tabindex="-1" aria-label="Open workspace">
       {#key promptPath ?? "initial"}
         <WorkspacePrompt
           initial={promptInitial}
@@ -390,16 +424,16 @@
           onclose={st ? closeWorkspacePrompt : undefined}
         />
       {/key}
-    </div>
+    </main>
   {:else}
     <div class="lens-workspace">
-      <nav class="stack rail" aria-label="Workspace domains">
+      <nav data-focus-region="navigation" class="stack rail" aria-label="Workspace domains">
         {#each pages as { id, label } (id)}
           {@const Icon = pageIcons[id]}
           <button
             type="button"
             class="button button-ghost rail-btn"
-            title={label}
+            title={isTauri() ? `${label} (${pageShortcut(id, isMac)})` : label}
             aria-label={label}
             aria-current={view.page === id ? "page" : undefined}
             onclick={() => selectPage(id)}
@@ -540,7 +574,7 @@
                   <PackageView
                     {pkg}
                     onfolder={(path) => session.select({ kind: "package", path })}
-                    canRun={canSend(view, pkg.pattern)}
+                    canRun={canRunPackage(view, pkg)}
                     onselect={selectTarget}
                     onrun={startWithZelithFlags}
                     onopenflags={openRunDialog}
@@ -618,7 +652,7 @@
         {/key}
       {/if}
       <main
-        bind:this={pageContentElement}
+        data-focus-region="content"
         class="content"
         class:invocation-content={view.page === "history"}
         tabindex="-1"
@@ -631,12 +665,13 @@
     </div>
 
     <CommandPalette
+      bind:query={paletteQuery}
       open={surface?.kind === "palette"}
       {targetIndex}
       workspace={st.workspace}
       searchInvocationIds={session.searchInvocationIds}
       invocations={view.paletteRows}
-      canRun={canSend(view, selectedTarget ?? "//...")}
+      canRun={pkg ? canRunPackage(view, pkg) : canSend(view, selectedTarget ?? "//...")}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
       {isMac}
       onselect={onPaletteSelect}

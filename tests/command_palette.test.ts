@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSession, emptyView } from "../src/lib/session.ts";
+import { buildTree, packageContents } from "../src/lib/model.ts";
+import { emptyModulesState } from "../src/lib/modules.ts";
+import { canRunPackage, createSession, emptyView } from "../src/lib/session.ts";
 import type { AppState, WorkspaceState } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
@@ -44,6 +46,18 @@ function renderSession() {
   );
 }
 
+test("Run Bazel is available for packages with direct targets only", () => {
+  const view = { ...emptyView("targets"), core: CORE, state: WS };
+  const { byPath } = buildTree([
+    { ...SNAPSHOT.targets[0], label: "//app/api:server", pkg: "app/api" },
+  ]);
+  const folder = byPath.get("app");
+  const pkg = byPath.get("app/api");
+  assert.ok(folder && pkg);
+  assert.equal(canRunPackage(view, packageContents(folder)), false);
+  assert.equal(canRunPackage(view, packageContents(pkg)), true);
+});
+
 test("AppView shows the palette trigger only with a workspace", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
@@ -57,12 +71,33 @@ test("AppView shows the palette trigger only with a workspace", async (t) => {
     invocationRows: [],
   });
   const html = render(AppView, { props: { view, session } }).body;
-  assert.match(html, /<button[^>]*aria-label="Search targets, invocations, commands"/);
-  assert.match(html, /Search targets, invocations, commands…/);
-  assert.match(html, /Ctrl\+K|⌘K/);
+  assert.match(html, /<button[^>]*aria-label="Search targets and invocations"/);
+  assert.match(html, /Search targets and invocations…/);
+  assert.doesNotMatch(html, /Ctrl\+K|⌘K/);
 
   const empty = render(AppView, { props: { view: emptyView("targets"), session } }).body;
-  assert.doesNotMatch(empty, /aria-label="Search targets, invocations, commands"/);
+  assert.doesNotMatch(empty, /aria-label="Search targets and invocations"/);
+});
+
+test("each page exposes its visible focus regions in F6 order", async (t) => {
+  const { load, render } = await createSvelteHarness(t);
+  const { default: AppView } = await load("/src/AppView.svelte");
+  const session = renderSession();
+  for (const [id, ...regionsAfterNavigation] of [
+    ["workspace", "content"],
+    ["targets", "list", "content"],
+    ["modules", "list"],
+    ["query", "content"],
+    ["history", "list", "content"],
+    ["analytics", "content"],
+  ] as const) {
+    const view = { ...emptyView(id), core: CORE, state: WS, modules: emptyModulesState() };
+    const html = render(AppView, { props: { view, session } }).body;
+    const regions = Array.from(html.matchAll(/<[^>]*data-focus-region="(\w+)"[^>]*>/g))
+      .filter(([tag]) => !/\shidden\b/.test(tag))
+      .map(([, region]) => region);
+    assert.deepEqual(regions, ["toolbar", "navigation", ...regionsAfterNavigation], id);
+  }
 });
 
 test("AppView keeps a named focusable main landmark while loading a selected target", async (t) => {
@@ -134,6 +169,7 @@ test("CommandPalette renders an accessible combobox listbox with grouped options
   const html = render(CommandPalette, {
     props: {
       open: true,
+      query: ">",
       targetIndex: null,
       invocations,
       canRun: true,
@@ -152,13 +188,12 @@ test("CommandPalette renders an accessible combobox listbox with grouped options
   assert.match(html, /role="listbox"/);
   assert.match(html, /role="group"/);
   assert.match(html, />Commands</);
-  assert.match(html, />Invocations</);
+  assert.doesNotMatch(html, />Invocations</);
   assert.match(html, />Go to Targets</);
   assert.match(html, />Run Bazel…</);
   assert.match(html, />Ctrl\+Shift\+R</);
   const options = html.match(/role="option"/g) ?? [];
-  // Nine commands plus the single recent invocation.
-  assert.equal(options.length, 10);
+  assert.equal(options.length, 9);
   assert.match(html, /aria-selected="true"/);
 });
 

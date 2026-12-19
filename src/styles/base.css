@@ -79,7 +79,17 @@ input:disabled {
   color: var(--foreground);
 }
 
-:where(button, input, select, textarea, canvas, summary, main, [role="region"]):focus-visible {
+:where(
+  button,
+  input,
+  select,
+  textarea,
+  canvas,
+  summary,
+  main,
+  [data-focus-region],
+  [role="region"]
+):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
 }

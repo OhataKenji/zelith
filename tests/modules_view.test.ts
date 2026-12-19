@@ -72,6 +72,7 @@ test("module page and browser preview", async (t) => {
       explanation: { text: "<root> -> dependency@1", warning: "Explain extension failed" },
     });
     const [main, aside] = html.split("</main>");
+    assert.match(aside, /<aside[^>]*data-focus-region="content"[^>]*tabindex="-1"/);
     assert.match(main, /role="status"[^>]*>[\s\S]*Bazel returned a partial module graph/);
     assert.match(main, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Graph extension failed/);
     assert.match(main, /<th[^>]*>Module<\/th>/);

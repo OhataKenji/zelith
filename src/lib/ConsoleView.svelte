@@ -66,7 +66,7 @@
     void stream.resize(term.cols, term.rows);
     void stream.poll();
     const timer = setInterval(() => { void stream.poll(); }, 50);
-    term.focus();
+    if (document.activeElement === document.body) term.focus();
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", updateVisibility);

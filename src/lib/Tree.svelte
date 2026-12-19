@@ -1,6 +1,7 @@
 <script lang="ts">
   import { CaretDown, CaretRight, FolderSimple, FolderOpen } from "phosphor-svelte";
   import { SvelteSet } from "svelte/reactivity";
+  import { plainKey, rowKeydown } from "./focus";
   import { ancestorsOf, splitLabel, type DirNode } from "./model";
   import type { ExplorerSelection } from "./types";
 
@@ -16,17 +17,35 @@
 
   const expanded = new SvelteSet<string>();
 
-  function toggle(dirPath: string) {
-    if (expanded.has(dirPath)) {
-      expanded.delete(dirPath);
-    } else {
-      expanded.add(dirPath);
+  const treeId = $props.id();
+  const rowId = (key: string) => `${treeId}-${encodeURIComponent(key)}`;
+
+  function treeKeydown(
+    event: KeyboardEvent & { currentTarget: HTMLButtonElement },
+    parent: DirNode,
+    dir?: DirNode,
+  ) {
+    const { key } = event;
+    if (key !== "ArrowLeft" && key !== "ArrowRight") return rowKeydown(event);
+    if (!plainKey(event)) return;
+    event.preventDefault();
+    const right = key === "ArrowRight";
+    if (dir && expanded.has(dir.path) !== right) {
+      toggle(dir.path);
+      return;
     }
+    // Open folders list subfolders before targets. The root has no row.
+    const keyToFocus = right ? dir?.dirs[0]?.path ?? dir?.targets[0]?.label : parent.path;
+    if (keyToFocus) document.getElementById(rowId(keyToFocus))?.focus();
   }
 
-  function selectDir(dir: DirNode) {
+  function toggle(dirPath: string) {
+    if (!expanded.delete(dirPath)) expanded.add(dirPath);
+  }
+
+  function selectDir(dir: DirNode, pointer: boolean) {
     // Clicking the already-selected package toggles it instead of re-selecting.
-    if (selection?.kind === "package" && selection.path === dir.path) {
+    if (pointer && selection?.kind === "package" && selection.path === dir.path) {
       toggle(dir.path);
       return;
     }
@@ -72,9 +91,12 @@
       <button
         type="button"
         class="grow plain row tree-body"
+        id={rowId(dir.path)}
+        data-list-row
+        onkeydown={(event) => treeKeydown(event, node, dir)}
         aria-current={isPkg ? "true" : undefined}
         title={`//${dir.path}`}
-        onclick={() => selectDir(dir)}
+        onclick={(event) => selectDir(dir, event.detail > 0)}
       >
         {#if open}<FolderOpen size={15} />{:else}<FolderSimple size={15} />{/if}
         <span class="truncate grow">{dir.name}</span>
@@ -88,6 +110,9 @@
     <button
       type="button"
       class="selectable row tree-row target"
+      id={rowId(target.label)}
+      data-list-row
+      onkeydown={(event) => treeKeydown(event, node)}
       class:selected={isTarget}
       aria-current={isTarget ? "true" : undefined}
       title={`${target.label} (${target.ruleClass})`}

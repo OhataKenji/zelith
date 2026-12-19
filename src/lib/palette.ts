@@ -1,6 +1,6 @@
 import { rowStatus, type InvocationRow } from "./invocation.ts";
 import { search, type SearchIndex } from "./search.ts";
-import { pages, type Page } from "./pages.ts";
+import { pageShortcut, pages, type Page } from "./pages.ts";
 import type { InvocationRecord } from "./types.ts";
 
 export type PaletteGroup = "commands" | "targets" | "invocations";
@@ -36,17 +36,18 @@ const MATCH_LIMIT = 8;
 const EMPTY_QUERY_INVOCATIONS = 5;
 const QUERY_LIMIT = 512;
 
+export function paletteQueryFor(mode: "quick-open" | "commands", query: string): string {
+  const term = query.replace(/^\s*>\s*/, "");
+  return mode === "commands" ? ">" + term : term;
+}
+
 export function invocationIdQuery(query: string): string | null {
   const value = query.slice(0, QUERY_LIMIT).trim();
   return /^[a-f0-9-]{4,36}$/i.test(value) ? value : null;
 }
 
-interface PaletteCommand {
-  readonly id: string;
-  readonly label: string;
+interface PaletteCommand extends Omit<PaletteItem, "group"> {
   readonly keywords: string;
-  readonly shortcut?: string;
-  readonly action: PaletteAction;
 }
 
 const pageKeywords: Record<Page, string> = {
@@ -63,6 +64,7 @@ function commands(input: PaletteInput): PaletteCommand[] {
     id: `command:page-${id}`,
     label: `Go to ${label}`,
     keywords: pageKeywords[id],
+    shortcut: pageShortcut(id, input.isMac),
     action: { kind: "page", page: id },
   }));
   if (input.canRun) {
@@ -90,12 +92,6 @@ function commands(input: PaletteInput): PaletteCommand[] {
     action: { kind: "open-workspace" },
   });
   return list;
-}
-
-function commandMatches(command: PaletteCommand, needle: string): boolean {
-  return (
-    command.label.toLowerCase().includes(needle) || command.keywords.toLowerCase().includes(needle)
-  );
 }
 
 function invocationItem(row: InvocationRow): PaletteItem {
@@ -131,22 +127,17 @@ function invocationRows(input: PaletteInput, needle: string): readonly Invocatio
 /** Builds the flat, grouped result list for one palette query. */
 export function paletteItems(input: PaletteInput): PaletteItem[] {
   const query = input.query.slice(0, QUERY_LIMIT).trim();
+  if (query.startsWith(">")) {
+    const needle = query.slice(1).trim().toLowerCase();
+    return commands(input).flatMap(({ id, label, keywords, shortcut, action }) => {
+      const matches =
+        label.toLowerCase().includes(needle) || keywords.toLowerCase().includes(needle);
+      return matches ? [{ id, group: "commands", label, shortcut, action }] : [];
+    });
+  }
   const needle = query.toLowerCase();
-  const available = commands(input);
-  const commandItems: PaletteItem[] = (
-    query === ""
-      ? available
-      : available.filter((command) => commandMatches(command, needle)).slice(0, MATCH_LIMIT)
-  ).map((command) => ({
-    id: command.id,
-    group: "commands",
-    label: command.label,
-    shortcut: command.shortcut,
-    action: command.action,
-  }));
-
   const targetItems: PaletteItem[] =
-    query === "" || input.targetIndex === null
+    input.targetIndex === null
       ? []
       : search(input.targetIndex, query, MATCH_LIMIT).map((match) => ({
           id: `target:${match.target.label}`,
@@ -157,5 +148,5 @@ export function paletteItems(input: PaletteInput): PaletteItem[] {
         }));
 
   const invocationItems = invocationRows(input, needle).map(invocationItem);
-  return [...commandItems, ...targetItems, ...invocationItems];
+  return [...targetItems, ...invocationItems];
 }

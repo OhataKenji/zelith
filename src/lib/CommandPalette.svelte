@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isTauri } from "@tauri-apps/api/core";
   import { moveIndex, optionId } from "./search";
   import {
     invocationIdQuery,
@@ -13,6 +14,7 @@
 
   let {
     open,
+    query = $bindable(""),
     targetIndex,
     invocations,
     workspace,
@@ -24,6 +26,7 @@
     onclose,
   }: {
     open: boolean;
+    query?: string;
     targetIndex: PaletteInput["targetIndex"];
     workspace: string;
     searchInvocationIds: Session["searchInvocationIds"];
@@ -44,7 +47,7 @@
 
   let dialog = $state<HTMLDialogElement>();
   let input = $state<HTMLInputElement>();
-  let query = $state("");
+  const commands = $derived(query.trimStart().startsWith(">"));
   let activeIndex = $state(0);
   // A stationary cursor must not fight keyboard scrolling: pointermove only
   // claims the highlight when the pointer actually moved.
@@ -79,6 +82,7 @@
   const items = $derived(
     open ? paletteItems({ query, targetIndex, invocations, idMatches, canRun, canRefresh, isMac }) : [],
   );
+  $effect(() => { void query; activeIndex = 0; });
   const activeIdx = $derived(moveIndex(activeIndex, 0, items.length));
   // Groups are contiguous in `items`; each option keeps its flat index so
   // aria-activedescendant and the highlight name the same row.
@@ -101,7 +105,6 @@
   $effect(() => {
     if (!dialog) return;
     if (open && !dialog.open) {
-      query = "";
       activeIndex = 0;
       dialog.showModal();
       input?.focus();
@@ -120,11 +123,6 @@
     onselect(item.action);
   }
 
-  function chooseActive() {
-    const item = items[activeIdx];
-    if (item !== undefined) choose(item);
-  }
-
   function onKeydown(event: KeyboardEvent) {
     if (event.isComposing) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -132,7 +130,7 @@
       activeIndex = moveIndex(activeIdx, event.key === "ArrowDown" ? 1 : -1, items.length);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      if (!event.repeat) chooseActive();
+      if (!event.repeat && items[activeIdx]) choose(items[activeIdx]);
     }
   }
 
@@ -147,15 +145,13 @@
 <dialog
   class="modal palette-modal"
   bind:this={dialog}
-  aria-label="Command Palette"
+  aria-label={commands ? "Command Palette" : "Quick Open"}
   onclose={() => {
     // A queued close event can land after a rapid reopen; only a dialog that
     // is actually closed may ask the owner to clear the palette surface.
     if (!dialog?.open) onclose();
   }}
   onkeydown={(event) => {
-    // The native close event is queued; settling the surface here keeps a
-    // fast ⌘K from toggling against a stale value.
     if (event.key === "Escape" && !event.isComposing) onclose();
   }}
   onclick={(event) => {
@@ -166,9 +162,9 @@
     class="full palette-input"
     bind:this={input}
     type="text"
-    aria-label="Search targets, invocations, commands"
+    aria-label={commands ? "Search commands" : "Search targets and invocations"}
     maxlength={512}
-    placeholder="Search targets, invocations, commands…"
+    placeholder="Search targets and invocations…"
     autocomplete="off"
     spellcheck="false"
     role="combobox"
@@ -177,9 +173,12 @@
     aria-autocomplete="list"
     aria-activedescendant={items.length > 0 ? optionId(listId, activeIdx) : undefined}
     bind:value={query}
-    oninput={() => (activeIndex = 0)}
     onkeydown={onKeydown}
   />
+  <div class="caption dim palette-hint">
+    {commands ? "Remove > for Quick Open" : "Type > for commands"}
+    {#if isTauri()}<kbd>{commands ? (isMac ? "⌘P" : "Ctrl+P") : (isMac ? "⌘⇧P" : "Ctrl+Shift+P")}</kbd>{/if}
+  </div>
   <div class="palette-results" id={listId} role="listbox" aria-label="Palette results">
     {#each groups as group (group.group)}
       <div class="palette-group" role="group" aria-labelledby="{listId}-label-{group.group}">
@@ -202,7 +201,7 @@
             {#if entry.item.detail !== undefined}
               <span class="menu-meta">{entry.item.detail}</span>
             {/if}
-            {#if entry.item.shortcut !== undefined}
+            {#if entry.item.shortcut !== undefined && (isTauri() || entry.item.action.kind !== "page")}
               <kbd class="menu-meta">{entry.item.shortcut}</kbd>
             {/if}
           </button>

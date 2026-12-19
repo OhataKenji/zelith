@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { preventRepeatedEnter } from "./focus";
   import Notice from "./Notice.svelte";
   import SearchInput from "./SearchInput.svelte";
   import type { SearchIndex } from "./search";
@@ -58,6 +59,7 @@
   bind:this={dialog}
   aria-label="Run Bazel"
   onclose={onclose}
+  onkeydown={preventRepeatedEnter}
   onclick={(e) => {
     if (e.target === dialog) dialog.close();
   }}
