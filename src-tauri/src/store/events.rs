@@ -502,22 +502,27 @@ fn save_test_log(entry: Option<(&str, &str)>, dir: &Dir, used: &mut usize) {
     let Some((label, uri)) = entry else {
         return;
     };
-    let cap = TEST_LOG_LIMIT.min(TEST_LOGS_TOTAL_LIMIT.saturating_sub(*used));
-    if cap == 0 {
-        return;
-    }
-    match write_test_log_file(label, uri, dir, cap) {
-        Ok(written) => *used += written,
-        Err(e) => log::warn!("Could not save test log: {e}"),
+    if let Err(error) = write_test_log_file(label, uri, dir, used, Dir::sync) {
+        log::warn!("Could not save test log: {error}");
     }
 }
 
-fn write_test_log_file(label: &str, uri: &str, dir: &Dir, cap: usize) -> io::Result<usize> {
+fn write_test_log_file(
+    label: &str,
+    uri: &str,
+    dir: &Dir,
+    used: &mut usize,
+    sync: impl FnOnce(&Dir) -> io::Result<()>,
+) -> io::Result<()> {
+    let cap = TEST_LOG_LIMIT.min(TEST_LOGS_TOTAL_LIMIT.saturating_sub(*used));
+    if cap == 0 {
+        return Ok(());
+    }
     let logs_dir = dir.child("test_logs", true)?;
     if logs_dir.exists(&super::test_log_name(label, false))?
         || logs_dir.exists(&super::test_log_name(label, true))?
     {
-        return Ok(0);
+        return Ok(());
     }
     let (text, truncated) = read_local_test_log(uri, cap)?;
     let name = super::test_log_name(label, truncated);
@@ -526,7 +531,9 @@ fn write_test_log_file(label: &str, uri: &str, dir: &Dir, cap: usize) -> io::Res
     encoder.write_all(text.as_bytes())?;
     encoder.finish()?.flush()?;
     logs_dir.rename(&tmp, &name)?;
-    Ok(text.len())
+    // Rename makes this log readable even if the directory sync fails.
+    *used += text.len();
+    sync(&logs_dir)
 }
 
 fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
@@ -1393,6 +1400,32 @@ mod tests {
         let decoded = String::from_utf8(zstd::stream::decode_all(raw.as_slice()).unwrap()).unwrap();
         assert_eq!(decoded, "FAIL: boom\n");
         assert_eq!(used, "FAIL: boom\n".len());
+    }
+
+    #[test]
+    fn published_log_consumes_budget_even_when_directory_sync_fails() {
+        let f = Fixture::new();
+        let src = f.root.join("test.log");
+        std::fs::write(&src, "boom").unwrap();
+        let uri = Url::from_file_path(src).unwrap();
+        let dir = Dir::root(&f.data).unwrap();
+        let mut used = TEST_LOGS_TOTAL_LIMIT - 4;
+        let result = write_test_log_file("//:one", uri.as_str(), &dir, &mut used, |_| {
+            Err(io::Error::other("directory sync failed"))
+        });
+        assert!(result.is_err());
+        assert_eq!(used, TEST_LOGS_TOTAL_LIMIT);
+        save_test_log(Some(("//:two", uri.as_str())), &dir, &mut used);
+        let logs = dir.child("test_logs", false).unwrap();
+        assert!(
+            logs.exists(&super::super::test_log_name("//:one", false))
+                .unwrap()
+        );
+        assert!(
+            !logs
+                .exists(&super::super::test_log_name("//:two", false))
+                .unwrap()
+        );
     }
 
     #[test]

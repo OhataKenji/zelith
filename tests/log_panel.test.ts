@@ -53,9 +53,9 @@ test("LogPanel displays the available log and its section status", async (t) => 
       const html = output({
         status: "truncated",
         data: "tail line",
-        note: "Showing the tail — log exceeded the 16 MiB storage limit.",
+        note: "Showing the tail — the full log did not fit in storage.",
       });
-      assert.match(html, /Showing the tail — log exceeded the 16 MiB storage limit\./);
+      assert.match(html, /Showing the tail — the full log did not fit in storage\./);
       assert.doesNotMatch(html, /incomplete —/);
       assert.match(html, /tail line/);
       assert.match(html, /class="notice notice--info" role="status"/);

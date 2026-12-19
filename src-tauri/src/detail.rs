@@ -8,7 +8,6 @@
 use crate::bep::{self, Bep};
 use crate::store::{self, InvocationRecord};
 use serde::Serialize;
-use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
 
@@ -47,7 +46,7 @@ pub fn invocation_detail(data: &Path, workspace: &Path, id: &str) -> io::Result<
                 event_failure(bep::EventFailure::Read, error.to_string())
             }
         }
-        Ok((file, complete)) => event_sections(file, complete)?,
+        Ok((file, complete)) => event_sections(&file, complete, file.metadata().map(|m| m.len())),
     };
     Ok(InvocationDetail { record, log, bep })
 }
@@ -55,22 +54,29 @@ pub fn invocation_detail(data: &Path, workspace: &Path, id: &str) -> io::Result<
 /// Log and build-result views of the open event artifact. A stream that fails
 /// before its first usable event fails both sections alike; afterwards each
 /// reports its own completeness.
-fn event_sections(file: File, complete: bool) -> io::Result<(Section<String>, Section<Bep>)> {
-    let length = file.metadata()?.len();
+fn event_sections(
+    file: impl Read,
+    complete: bool,
+    length: io::Result<u64>,
+) -> (Section<String>, Section<Bep>) {
+    let length = match length {
+        Ok(length) => length,
+        Err(error) => return event_failure(bep::EventFailure::Read, error.to_string()),
+    };
     // Started can be visible in history before the writer flushes its first events.
     if length == 0 && !complete {
-        return Ok((Section::Pending, Section::Pending));
+        return (Section::Pending, Section::Pending);
     }
     let parsed = bep::parse_zstd(file, length);
     if let Some(failure) = parsed.failure
         && parsed.events == 0
     {
         let note = "BEP contains an invalid or incomplete event".to_string();
-        return Ok(event_failure(failure, note));
+        return event_failure(failure, note);
     }
     let log_incomplete = parsed.failure.is_some() || !complete;
     let bep_incomplete = parsed.bep.truncated || !complete;
-    Ok((
+    (
         observation(
             parsed.log,
             log_incomplete,
@@ -85,7 +91,7 @@ fn event_sections(file: File, complete: bool) -> io::Result<(Section<String>, Se
             bep_incomplete,
             "BEP is incomplete or reached its display limit",
         ),
-    ))
+    )
 }
 
 /// Both sections report the same failure when the event stream is unusable as
@@ -158,7 +164,7 @@ pub fn invocation_test_log(
     Ok(if truncated {
         Section::Truncated {
             data,
-            note: "Showing the tail — log exceeded the 16 MiB storage limit.".into(),
+            note: "Showing the tail — the full log did not fit in storage.".into(),
         }
     } else {
         Section::Ok { data }
@@ -180,6 +186,19 @@ mod tests {
         assert_eq!(detail.record.exit_code, Some(0));
         assert!(matches!(detail.log, Section::Ok { .. }));
         assert!(matches!(detail.bep, Section::Ok { .. }));
+    }
+
+    #[test]
+    fn missing_snapshot_length_fails_both_sections() {
+        let sections = event_sections(
+            io::empty(),
+            true,
+            Err(io::Error::other("metadata unavailable")),
+        );
+        assert!(matches!(
+            sections,
+            (Section::ReadError { .. }, Section::ReadError { .. })
+        ));
     }
 
     #[test]
@@ -327,7 +346,7 @@ mod tests {
             invocation_test_log(&f.data, &f.ws, id, label).unwrap(),
             Section::Truncated { data, note }
                 if data == "FAIL: boom\n"
-                    && note == "Showing the tail — log exceeded the 16 MiB storage limit."
+                    && note == "Showing the tail — the full log did not fit in storage."
         ));
     }
 }
