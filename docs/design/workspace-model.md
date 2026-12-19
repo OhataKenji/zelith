@@ -71,7 +71,7 @@ flowchart LR
 [現在の自動選択](../../src/lib/invocation-diff.ts) はコマンドと入力が一致する直前の成功を探す。
 別の作業場所の結果を暗黙に選ばないよう、実行元の一致も求める。
 手動では worktree 間の比較を可能にするため、取得 URL と相対パスが両方とも既知で一致する別の Workspace も許可する。
-[比較相手](./invocation-diff.md) の復元時も左右の invocation ID から実行元を再検証する。
+[比較画面](./invocation-diff.md) を開くたびに、[Destination](./navigation.md#destination) が指定する左右の invocation ID から実行元を確認する。
 
 ## Alternatives Considered
 
