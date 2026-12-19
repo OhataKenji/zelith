@@ -912,10 +912,7 @@ test("PackageView lists direct package targets and hides actions for grouping fo
     );
     const html = output(targets, "app");
     assert.equal((html.match(/<tr class="selectable"/g) ?? []).length, 500);
-    assert.match(
-      html,
-      /Showing first 500 of 501 targets — press (?:Ctrl\+K|⌘K) to find a target\./,
-    );
+    assert.match(html, /Showing first 500 of 501 targets — use Quick Open to find a target\./);
 
     const exactHtml = output(targets.slice(0, 500), "app");
     assert.equal((exactHtml.match(/<tr class="selectable"/g) ?? []).length, 500);

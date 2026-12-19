@@ -27,7 +27,7 @@
   }
 </script>
 
-<aside id="workspace-sidebar" class="stack sidebar" {hidden} style:--sidebar-width="{width}px">
+<aside data-focus-region="sidebar" tabindex="-1" id="workspace-sidebar" class="stack sidebar" {hidden} style:--sidebar-width="{width}px">
   {@render children()}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (A focusable separator is a keyboard-operated window splitter.) -->
   <div

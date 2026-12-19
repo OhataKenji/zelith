@@ -2,7 +2,6 @@
   import { FolderSimple, CaretRight } from "phosphor-svelte";
   import ActionPair from "./ActionPair.svelte";
   import type { PackageContents } from "./model";
-  import { isMacPlatform } from "./shortcuts";
   import { packageScopeNote } from "./target";
   import type { BazelCommand } from "./types";
 
@@ -23,7 +22,6 @@
   } = $props();
 
   const ROW_CAP = 500;
-  const isMac = isMacPlatform();
   const { targets, pattern, primaryCmd } = $derived(pkg);
 </script>
 
@@ -98,6 +96,6 @@
 {/if}
 {#if targets.length > ROW_CAP}
   <p class="caption package-cap-note">
-    Showing first {ROW_CAP} of {targets.length} targets — press {isMac ? "⌘K" : "Ctrl+K"} to find a target.
+    Showing first {ROW_CAP} of {targets.length} targets — use Quick Open to find a target.
   </p>
 {/if}

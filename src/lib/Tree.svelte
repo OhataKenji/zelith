@@ -24,9 +24,9 @@
     }
   }
 
-  function selectDir(dir: DirNode) {
+  function selectDir(dir: DirNode, pointer: boolean) {
     // Clicking the already-selected package toggles it instead of re-selecting.
-    if (selection?.kind === "package" && selection.path === dir.path) {
+    if (pointer && selection?.kind === "package" && selection.path === dir.path) {
       toggle(dir.path);
       return;
     }
@@ -71,10 +71,10 @@
       </button>
       <button
         type="button"
-        class="grow plain row tree-body"
+        class="grow plain row tree-body" data-list-row={depth}
         aria-current={isPkg ? "true" : undefined}
         title={`//${dir.path}`}
-        onclick={() => selectDir(dir)}
+        onclick={(event) => selectDir(dir, event.detail > 0)}
       >
         {#if open}<FolderOpen size={15} />{:else}<FolderSimple size={15} />{/if}
         <span class="truncate grow">{dir.name}</span>
@@ -87,7 +87,7 @@
     {@const isTarget = selection?.kind === "target" && selection.label === target.label}
     <button
       type="button"
-      class="selectable row tree-row target"
+      class="selectable row tree-row target" data-list-row={depth}
       class:selected={isTarget}
       aria-current={isTarget ? "true" : undefined}
       title={`${target.label} (${target.ruleClass})`}

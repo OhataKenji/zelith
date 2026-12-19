@@ -9,3 +9,7 @@ export const pages = [
 ] as const;
 
 export type Page = (typeof pages)[number]["id"];
+
+export function pageShortcut(page: Page, isMac: boolean): string {
+  return (isMac ? "⌘" : "Ctrl+") + (pages.findIndex(({ id }) => page === id) + 1);
+}

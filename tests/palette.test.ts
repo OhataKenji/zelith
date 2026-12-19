@@ -2,7 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pages } from "../src/lib/pages.ts";
 import { createIndex } from "../src/lib/search.ts";
-import { invocationIdQuery, paletteItems, type PaletteInput } from "../src/lib/palette.ts";
+import {
+  invocationIdQuery,
+  paletteItems,
+  paletteQueryFor,
+  type PaletteInput,
+} from "../src/lib/palette.ts";
 import type { InvocationRecord, OwnedInvocation, Target } from "../src/lib/types.ts";
 
 function target(label: string, ruleClass = "cc_library"): Target {
@@ -72,35 +77,35 @@ function labels(items: ReturnType<typeof paletteItems>, group?: string): string[
   return items.filter((item) => group === undefined || item.group === group).map((i) => i.label);
 }
 
-test("empty and whitespace queries return commands plus the five most recent invocations", () => {
+test("Quick Open starts with the five most recent invocations", () => {
   for (const query of ["", "   "]) {
-    const items = paletteItems(input({ query }));
-    assert.deepEqual(items.find((item) => item.label === "Go to Modules")?.action, {
-      kind: "page",
-      page: "modules",
-    });
-    // Every command shows for an empty query — pages plus the specials —
-    // so adding a rail page must not be silently capped at eight.
-    assert.deepEqual(labels(items, "commands"), [
-      ...pages.map((page) => `Go to ${page.label}`),
-      "Run Bazel…",
-      "Reload targets",
-      "Open workspace…",
-    ]);
-    const invocations = items.filter((item) => item.group === "invocations");
     assert.deepEqual(
-      invocations.map((item) => item.action),
+      paletteItems(input({ query })).map((item) => item.action),
       ROWS.slice(0, 5).map((entry) => ({ kind: "invocation", id: entry.record.id })),
-    );
-    assert.equal(
-      items.some((item) => item.group === "targets"),
-      false,
     );
   }
 });
 
+test("the command prefix switches result sets, including late invocation hits", () => {
+  assert.deepEqual(labels(paletteItems(input({ query: ">" }))), [
+    ...pages.map((page) => `Go to ${page.label}`),
+    "Run Bazel…",
+    "Reload targets",
+    "Open workspace…",
+  ]);
+  const targets = paletteItems(input({ query: "test" }));
+  assert.deepEqual(
+    targets.map((item) => item.group),
+    ["targets", "invocations"],
+  );
+  assert.deepEqual(labels(paletteItems(input({ query: ">test", idMatches: [record("test")] }))), [
+    "Run Bazel…",
+  ]);
+  assert.deepEqual(paletteItems(input({ query: ">xyz", idMatches: [record("xyz")] })), []);
+});
+
 test("canRun and canRefresh gate their commands", () => {
-  const items = paletteItems(input({ canRun: false, canRefresh: false }));
+  const items = paletteItems(input({ query: ">", canRun: false, canRefresh: false }));
   const commands = labels(items, "commands");
   assert.equal(commands.includes("Run Bazel…"), false);
   assert.equal(commands.includes("Reload targets"), false);
@@ -108,10 +113,10 @@ test("canRun and canRefresh gate their commands", () => {
 });
 
 test("shortcut labels follow the platform", () => {
-  const mac = paletteItems(input({ isMac: true }));
+  const mac = paletteItems(input({ query: ">", isMac: true }));
   assert.equal(mac.find((item) => item.label === "Run Bazel…")?.shortcut, "⌘⇧R");
   assert.equal(mac.find((item) => item.label === "Open workspace…")?.shortcut, "⌘O");
-  const other = paletteItems(input({ isMac: false }));
+  const other = paletteItems(input({ query: ">", isMac: false }));
   assert.equal(other.find((item) => item.label === "Run Bazel…")?.shortcut, "Ctrl+Shift+R");
   assert.equal(other.find((item) => item.label === "Open workspace…")?.shortcut, "Ctrl+O");
 });
@@ -131,8 +136,8 @@ test("a text query filters each group and caps targets and invocations at eight"
 });
 
 test("commands match on label and keywords case-insensitively", () => {
-  assert.deepEqual(labels(paletteItems(input({ query: "BUILD" })), "commands"), ["Run Bazel…"]);
-  const workspace = labels(paletteItems(input({ query: "workspace" })), "commands");
+  assert.deepEqual(labels(paletteItems(input({ query: "> BUILD" })), "commands"), ["Run Bazel…"]);
+  const workspace = labels(paletteItems(input({ query: ">workspace" })), "commands");
   assert.deepEqual(workspace.sort(), ["Go to Workspace", "Open workspace…"].sort());
 });
 
@@ -144,9 +149,12 @@ test("a null target index still returns commands and invocations", () => {
   );
   assert.ok(items.some((item) => item.group === "invocations"));
 
-  const commands = paletteItems(input({ query: "build", targetIndex: null }));
+  const commands = paletteItems(input({ query: ">build", targetIndex: null }));
   assert.ok(commands.some((item) => item.group === "commands"));
-  assert.ok(commands.some((item) => item.group === "invocations"));
+  assert.equal(
+    commands.some((item) => item.group === "invocations"),
+    false,
+  );
   assert.equal(
     commands.some((item) => item.group === "targets"),
     false,
@@ -213,6 +221,17 @@ test("queries are truncated to 512 characters before matching", () => {
     items.some((item) => item.group === "targets"),
     false,
   );
-  assert.ok(items.some((item) => item.group === "commands"));
+  assert.equal(
+    items.some((item) => item.group === "commands"),
+    false,
+  );
   assert.ok(items.some((item) => item.group === "invocations"));
+});
+
+test("switching search modes keeps the term and does not stack command prefixes", () => {
+  assert.equal(paletteQueryFor("commands", ""), ">");
+  assert.equal(paletteQueryFor("commands", "test"), ">test");
+  assert.equal(paletteQueryFor("commands", ">test"), ">test");
+  assert.equal(paletteQueryFor("quick-open", ">test"), "test");
+  assert.equal(invocationIdQuery(">abcd"), null);
 });

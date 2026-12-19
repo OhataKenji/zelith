@@ -1,6 +1,8 @@
 <script lang="ts">
   import { isTauri } from "@tauri-apps/api/core";
-  import { tick, untrack } from "svelte";
+  import { focusList, isDetailEscape, moveFocus, navigateRow } from "./lib/focus";
+  import { installMenu, type Destination } from "./lib/menu";
+  import { onMount, tick, untrack } from "svelte";
   import {
     ArrowClockwise,
     ArrowLeft,
@@ -25,8 +27,8 @@
   } from "./lib/invocation";
   import { zelithRunFlags } from "./lib/invocation/options";
   import { buildTree, packageContents } from "./lib/model";
-  import type { PaletteAction } from "./lib/palette";
-  import { pages, type Page } from "./lib/pages";
+  import { paletteQueryFor, type PaletteAction } from "./lib/palette";
+  import { pageShortcut, pages, type Page } from "./lib/pages";
   import { createIndex } from "./lib/search";
   import { isMacPlatform, matchAppShortcut } from "./lib/shortcuts";
   import ResizableSidebar from "./lib/ResizableSidebar.svelte";
@@ -82,6 +84,7 @@
     | { kind: "run"; cmd: BazelCommand; pattern: string; flags: string; notice?: string };
   let surface = $state<Surface | null>(null);
 
+  let paletteQuery = $state("");
   const canOpenPalette = $derived(
     st !== null && (surface === null || surface.kind === "palette"),
   );
@@ -97,9 +100,20 @@
     view.page === "targets" || view.page === "history" ? sidebars[view.page] : null,
   );
 
+  onMount(() => {
+    if (isTauri()) {
+      void installMenu(activate).catch((error) => { switchError = String(error); });
+    }
+    window.addEventListener("keydown", moveFocus, true);
+    return () => window.removeEventListener("keydown", moveFocus, true);
+  });
+
   function toggleSidebar(event: Event) {
     if (!st || !sidebar || surface || event.defaultPrevented) return;
     event.preventDefault();
+    if (!sidebar.hidden && document.activeElement?.closest("#workspace-sidebar")) {
+      pageContentElement?.focus();
+    }
     sidebar.hidden = !sidebar.hidden;
   }
 
@@ -213,11 +227,38 @@
       case "toggle-sidebar":
         toggleSidebar(event);
         break;
-      case "palette":
-        if (!canOpenPalette) return;
-        event.preventDefault();
-        surface = surface?.kind === "palette" ? null : { kind: "palette" };
-        break;
+    }
+    if (surface === null && st) handleListKey(event);
+  }
+
+  function handleListKey(event: KeyboardEvent) {
+    if (event.key !== "Escape" && !(event.target instanceof HTMLButtonElement)) return;
+    if (event.defaultPrevented || event.isComposing ||
+        event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
+        document.querySelector("dialog[open], :popover-open")) return;
+    if (isDetailEscape(event) && (sidebar || view.page === "modules")) {
+      event.preventDefault();
+      if (sidebar) sidebar.hidden = false;
+      void tick().then(focusList);
+      return;
+    }
+    navigateRow(event, async () => {
+      await tick();
+      const detail = view.page === "modules"
+        ? document.querySelector<HTMLElement>('[data-focus-region="inspector"]')
+        : pageContentElement;
+      detail?.focus();
+    });
+  }
+
+  function activate(destination: Destination) {
+    if (!st || (surface?.kind !== "palette" && document.querySelector("dialog[open]"))) return;
+    if (destination === "quick-open" || destination === "commands") {
+      if (!canOpenPalette) return;
+      paletteQuery = paletteQueryFor(destination, surface?.kind === "palette" ? paletteQuery : "");
+      surface = { kind: "palette" };
+    } else if (surface === null) {
+      selectPage(destination);
     }
   }
 
@@ -244,6 +285,10 @@
         break;
       case "invocation":
         session.selectInvocation(action.id);
+        await tick();
+        if (surface === null && view.page === "history" && view.selectedInvocationId === action.id) {
+          pageContentElement?.focus();
+        }
         break;
     }
   }
@@ -251,6 +296,9 @@
   function selectPage(page: Page) {
     surface = null;
     session.showPage(page);
+    void tick().then(() => {
+      if (view.page === page && !surface) focusList();
+    });
   }
 
   function selectTarget(label: string) {
@@ -269,7 +317,7 @@
   {@const workspace = owner ?? record.workspace}
   <li>
     <button
-      class="selectable invocation-row"
+      class="selectable invocation-row" data-list-row="0"
       title={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id} — ${status.label}${workspace ? ` — ${workspace}` : ""}`}
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
@@ -301,7 +349,7 @@
 {/snippet}
 
 <div class="stack win">
-  <header class="toolbar">
+  <header class="toolbar" data-focus-region="toolbar" tabindex="-1">
     <div class="toolbar-context">
       <div class="app-brand">
         <img src="{import.meta.env.BASE_URL}favicon.svg" width="22" height="22" alt="Zelith" />
@@ -358,13 +406,13 @@
       <button
         type="button"
         class="row caption toolbar-search"
-        aria-label="Search targets, invocations, commands"
+        aria-label="Search targets and invocations"
         disabled={!canOpenPalette}
-        onclick={() => (surface = { kind: "palette" })}
+        onclick={() => activate("quick-open")}
       >
         <MagnifyingGlass size={15} />
-        <span class="truncate grow">Search targets, invocations, commands…</span>
-        <kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘K" : "Ctrl+K"}</kbd>
+        <span class="truncate grow">Search targets and invocations…</span>
+        {#if isTauri()}<kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘P" : "Ctrl+P"}</kbd>{/if}
       </button>
     {/if}
   </header>
@@ -378,7 +426,7 @@
   {#if core === null}
     <div class="content dim">loading…</div>
   {:else if st === null || surface?.kind === "workspace"}
-    <div class="content">
+    <main class="content" data-focus-region="content" tabindex="-1" aria-label="Open workspace">
       {#key promptPath ?? "initial"}
         <WorkspacePrompt
           initial={promptInitial}
@@ -390,16 +438,16 @@
           onclose={st ? closeWorkspacePrompt : undefined}
         />
       {/key}
-    </div>
+    </main>
   {:else}
     <div class="lens-workspace">
-      <nav class="stack rail" aria-label="Workspace domains">
+      <nav data-focus-region="navigation" class="stack rail" aria-label="Workspace domains">
         {#each pages as { id, label } (id)}
           {@const Icon = pageIcons[id]}
           <button
             type="button"
             class="button button-ghost rail-btn"
-            title={label}
+            title={isTauri() ? `${label} (${pageShortcut(id, isMac)})` : label}
             aria-label={label}
             aria-current={view.page === id ? "page" : undefined}
             onclick={() => selectPage(id)}
@@ -618,6 +666,7 @@
         {/key}
       {/if}
       <main
+        data-focus-region="content"
         bind:this={pageContentElement}
         class="content"
         class:invocation-content={view.page === "history"}
@@ -631,6 +680,7 @@
     </div>
 
     <CommandPalette
+      bind:query={paletteQuery}
       open={surface?.kind === "palette"}
       {targetIndex}
       workspace={st.workspace}

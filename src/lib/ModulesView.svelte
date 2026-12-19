@@ -53,7 +53,7 @@
   </section>
 {/snippet}
 
-<main class="content">
+<main data-module-list class="content" data-focus-region="content" tabindex="-1" aria-label="Modules">
   <div class="page-center">
     <header class="view-head">
       <div class="row">
@@ -124,6 +124,7 @@
                 <button
                   type="button"
                   class="table-link mono"
+                  data-list-row="0"
                   aria-pressed={node.key === view.selectedKey}
                   onclick={() => onselect(node.key)}
                 >{node.key}</button>
@@ -141,7 +142,7 @@
 </main>
 
 {#if selected}
-  <aside class="stack inspector" aria-label="Module details">
+  <aside data-focus-region="inspector" tabindex="-1" class="stack inspector" aria-label="Module details">
     <header class="row view-head">
       <div>
         <h2 class="view-title mono">{selected.key}</h2>

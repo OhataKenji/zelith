@@ -64,7 +64,7 @@ test("macOS Command shortcuts work both outside and inside inputs", () => {
   const input = element("INPUT", { type: "text" });
 
   for (const target of [null, input]) {
-    assert.equal(matchAppShortcut(event({ key: "k", metaKey: true, target }), true), "palette");
+    assert.equal(matchAppShortcut(event({ key: "k", metaKey: true, target }), true), null);
     assert.equal(
       matchAppShortcut(event({ key: "o", metaKey: true, target }), true),
       "open-workspace",
@@ -101,7 +101,7 @@ test("Linux skips Ctrl shortcuts inside editable targets and matches them elsewh
   }
 
   for (const target of nonEditable) {
-    assert.equal(matchAppShortcut(event({ key: "k", ctrlKey: true, target }), false), "palette");
+    assert.equal(matchAppShortcut(event({ key: "k", ctrlKey: true, target }), false), null);
     assert.equal(
       matchAppShortcut(event({ key: "o", ctrlKey: true, target }), false),
       "open-workspace",

@@ -57,12 +57,12 @@ test("AppView shows the palette trigger only with a workspace", async (t) => {
     invocationRows: [],
   });
   const html = render(AppView, { props: { view, session } }).body;
-  assert.match(html, /<button[^>]*aria-label="Search targets, invocations, commands"/);
-  assert.match(html, /Search targets, invocations, commands…/);
-  assert.match(html, /Ctrl\+K|⌘K/);
+  assert.match(html, /<button[^>]*aria-label="Search targets and invocations"/);
+  assert.match(html, /Search targets and invocations…/);
+  assert.doesNotMatch(html, /Ctrl\+K|⌘K/);
 
   const empty = render(AppView, { props: { view: emptyView("targets"), session } }).body;
-  assert.doesNotMatch(empty, /aria-label="Search targets, invocations, commands"/);
+  assert.doesNotMatch(empty, /aria-label="Search targets and invocations"/);
 });
 
 test("AppView keeps a named focusable main landmark while loading a selected target", async (t) => {
@@ -134,6 +134,7 @@ test("CommandPalette renders an accessible combobox listbox with grouped options
   const html = render(CommandPalette, {
     props: {
       open: true,
+      query: ">",
       targetIndex: null,
       invocations,
       canRun: true,
@@ -152,13 +153,12 @@ test("CommandPalette renders an accessible combobox listbox with grouped options
   assert.match(html, /role="listbox"/);
   assert.match(html, /role="group"/);
   assert.match(html, />Commands</);
-  assert.match(html, />Invocations</);
+  assert.doesNotMatch(html, />Invocations</);
   assert.match(html, />Go to Targets</);
   assert.match(html, />Run Bazel…</);
   assert.match(html, />Ctrl\+Shift\+R</);
   const options = html.match(/role="option"/g) ?? [];
-  // Nine commands plus the single recent invocation.
-  assert.equal(options.length, 10);
+  assert.equal(options.length, 9);
   assert.match(html, /aria-selected="true"/);
 });
 
