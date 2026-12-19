@@ -16,6 +16,7 @@ History と Analytics では、Git の `origin` の取得 URL が一致する実
 ## Background
 
 **Workspace** は Zelith で開く 1 つの Bazel ルートを指す。
+Bazel コマンド 1 回の呼び出しを **invocation** と呼ぶ。**invocation ID** は [SQLite](../../src-tauri/src/store/database.rs) の `invocation.id` に対応する。
 同じリポジトリの `app` と `tools` がそれぞれ Bazel ルートなら、両方に `//:test` があっても別のターゲットを指す。
 
 ## Overview
@@ -70,7 +71,7 @@ flowchart LR
 [現在の自動選択](../../src/lib/invocation-diff.ts) はコマンドと入力が一致する直前の成功を探す。
 別の作業場所の結果を暗黙に選ばないよう、実行元の一致も求める。
 手動では worktree 間の比較を可能にするため、取得 URL と相対パスが両方とも既知で一致する別の Workspace も許可する。
-[比較相手](./invocation-diff.md) の復元時も左右の実行 ID から実行元を再検証する。
+[比較相手](./invocation-diff.md) の復元時も左右の invocation ID から実行元を再検証する。
 
 ## Alternatives Considered
 

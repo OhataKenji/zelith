@@ -16,7 +16,8 @@ _Status: Draft_
 
 **Workspace** は Zelith で開く Bazel ルートを指す。
 現在は [Targets の移動履歴](../../src/lib/explorer-history.ts) だけがあり、Workspace の切り替えで消える。
-History 画面には [Bazel の実行記録](./workspace-model.md) が並ぶ。
+Bazel コマンド 1 回の呼び出しを **invocation** と呼び、**invocation ID** で識別する。
+History 画面には [invocation の記録](./workspace-model.md) が並ぶ。
 
 ## Overview
 
@@ -41,16 +42,18 @@ Workspace ID が異なれば、同じ画面で同じラベルを開いても別�
 
 ### 訪問の内容
 
-訪問には実行先の Workspace ID、**Destination**（画面と対象）、**RestoreState**（その訪問に固有の表示状態）を記録する。
-同じ実行を異なる一覧から開けるため、実行 ID は Destination、横に表示する一覧の条件は RestoreState に含める。
+**Destination** は、直接開きたい画面と対象を表す。History の一覧なら絞り込み条件、詳細なら invocation ID とタブで移動先を指定する。
 
-| 画面               | 戻ったときの表示                                                                           |
-| ------------------ | ------------------------------------------------------------------------------------------ |
-| Workspace、Modules | 選択したセクション、またはモジュール                                                       |
-| Targets            | パッケージまたはラベル、タブ、ソース表示                                                   |
-| Query              | エディタ。同じ Workspace 内では入力と結果を維持する                                        |
-| History            | 一覧条件と選択行、実行元、詳細タブ、比較相手の実行 ID、展開したテストログのラベルと構成 ID |
-| Analytics          | 期間、絞り込み、グラフの内訳                                                               |
+訪問には実行先の Workspace ID と Destination に加え、その訪問に戻るときだけ必要な情報を残す。
+例えば、同じ invocation の Logs を「今日の失敗」と「直近 30 日の全件」から開くと、Destination は同じでも、横に表示する一覧の条件は訪問ごとに異なる。
+
+| 画面               | 戻ったときの表示                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------- |
+| Workspace、Modules | 選択したセクション、またはモジュール                                                              |
+| Targets            | パッケージまたはラベル、タブ、ソース表示                                                          |
+| Query              | エディタ。同じ Workspace 内では入力と結果を維持する                                               |
+| History            | 一覧条件と選択行、実行元、詳細タブ、比較相手の invocation ID、展開したテストログのラベルと構成 ID |
+| Analytics          | 期間、絞り込み、グラフの内訳                                                                      |
 
 ### 履歴の更新
 
@@ -60,7 +63,7 @@ Workspace ID が異なれば、同じ画面で同じラベルを開いても別�
 
 History の先頭行が自動選択されても、訪問先は一覧のままとする。その行を開くときは `replace`、別の行なら `push` とする。
 Compare では自動でも手動でも最初の相手の確定は `replace`、別の相手への変更は `push` とする。
-同じ対象を再選択しても履歴は変わらない。
+同じ移動先を再選択しても履歴は変わらない。
 
 ### History と Analytics の条件
 
@@ -89,7 +92,7 @@ Workspace ごとに履歴を分けると、切り替え直後に「戻る」で�
 
 ## Security Concerns
 
-復元時に Workspace の登録を確認する。Console と Stop は実行 ID と所有元が一致する処理に限る。
+復元時に Workspace の登録を確認する。Console と Stop は invocation ID と所有元が一致する処理に限る。
 
 ## Privacy Concerns
 
