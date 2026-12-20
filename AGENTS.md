@@ -13,6 +13,16 @@ See [README.md](README.md) for the project overview and
   [.github/pull_request_template.md](.github/pull_request_template.md),
   including instructions in HTML comments.
 
+## /README.md
+
+The root README is the entry point for first-time visitors.
+
+- Keep only information that helps them understand Zelith's value,
+  get started, or avoid costly mistakes.
+- Omit obvious explanations, exhaustive feature descriptions,
+  and routine operating instructions.
+- Put detailed guides in docs/ when needed.
+
 ## Compatibility
 
 This project is still in development. Do not preserve backward
