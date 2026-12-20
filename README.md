@@ -98,6 +98,37 @@ Track daily results, build times, and cache hits. Select a day to investigate in
 
 ![Daily build and test counts, grouped by result](docs/screenshots/analytics-invocations.png)
 
+## Desktop keymap
+
+| Action                                                                | macOS     | Linux             |
+| --------------------------------------------------------------------- | --------- | ----------------- |
+| Open a workspace                                                      | `⌘O`      | `Ctrl+O`          |
+| Switch pages (Workspace, Targets, Modules, Query, History, Analytics) | `⌘1`–`⌘6` | `Ctrl+1`–`Ctrl+6` |
+| Find a target or invocation                                           | `⌘P`      | `Ctrl+P`          |
+| Open the command palette                                              | `⌘⇧P`     | `Ctrl+Shift+P`    |
+| Open the run dialog                                                   | `⌘⇧R`     | `Ctrl+Shift+R`    |
+| Run a query                                                           | `⌘Enter`  | `Ctrl+Enter`      |
+| Toggle the sidebar                                                    | `⌘B`      | `Ctrl+B`          |
+
+| Focus                                | Keys               | Action                            |
+| ------------------------------------ | ------------------ | --------------------------------- |
+| Panes                                | `F6` / `Shift+F6`  | Next / previous pane              |
+| List                                 | `↑` / `↓`          | Previous / next row               |
+| List or tabs                         | `Home` / `End`     | First / last item                 |
+| List                                 | `Space`            | Select and stay in the list       |
+| List                                 | `Enter`            | Select and focus details          |
+| Details                              | `Esc`              | Return to the list                |
+| Target tree                          | `→`                | Expand or move to the first child |
+| Target tree                          | `←`                | Collapse or move to the parent    |
+| Tabs                                 | `←` / `→`          | Previous / next tab               |
+| Sidebar divider                      | `←` / `→`          | Narrow / widen the sidebar        |
+| Sidebar divider                      | `Home` / `End`     | Minimum / maximum width           |
+| Search or command palette            | `↑` / `↓`          | Previous / next result            |
+| Search or command palette            | `Enter` / `Esc`    | Select / dismiss                  |
+| Workspace switcher                   | `Esc`              | Close                             |
+| Build flags or custom command filter | `Enter` / `Esc`    | Apply / cancel                    |
+| Analytics                            | `Enter` or `Space` | Open the selected day in History  |
+
 ## Development
 
 - [Setup and checks](docs/development.md)
