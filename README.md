@@ -47,6 +47,19 @@ Package builds and tests can include targets outside the list.
 
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 
+### Record terminal invocations (optional)
+
+To record terminal builds and tests, keep Zelith open and add these lines to your workspace’s `.bazelrc`.
+
+```bazelrc
+build --bes_backend=grpc://127.0.0.1:4718
+build --experimental_build_event_upload_strategy=local
+build --bes_timeout=5s
+build --experimental_collect_system_network_usage
+```
+
+If Workspace shows a temporary port, pass the displayed `--bes_backend` flag on each command for that session. Keep the temporary port out of `.bazelrc`.
+
 ## Features
 
 ### Workspace
@@ -84,19 +97,6 @@ Follow builds across worktrees. Check logs and test results, find slow steps, an
 Track daily results, build times, and cache hits. Select a day to investigate individual runs in History.
 
 ![Daily build and test counts, grouped by result](docs/screenshots/analytics-invocations.png)
-
-## Record terminal invocations
-
-To record terminal builds and tests, keep Zelith open and add these lines to your workspace’s `.bazelrc`.
-
-```bazelrc
-build --bes_backend=grpc://127.0.0.1:4718
-build --experimental_build_event_upload_strategy=local
-build --bes_timeout=5s
-build --experimental_collect_system_network_usage
-```
-
-If Workspace shows a temporary port, pass the displayed `--bes_backend` flag on each command for that session. Keep the temporary port out of `.bazelrc`.
 
 ## Development
 
