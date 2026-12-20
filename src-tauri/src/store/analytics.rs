@@ -19,6 +19,7 @@ pub struct Filter {
     /// pattern ranking always reflects every pattern in the filtered period.
     pub pattern: Option<String>,
     pub workspace_id: Option<String>,
+    pub root_relpath: Option<String>,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,9 +58,11 @@ pub struct PatternDuration {
     pub p95_ms: i64,
 }
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Workspace {
     pub id: String,
     pub path: String,
+    pub root_relpath: Option<String>,
 }
 #[derive(Debug, Serialize)]
 pub struct Analytics {
@@ -83,6 +86,7 @@ const SCOPE: &str = "workspace_id IN (
     SELECT id FROM workspace
     WHERE (id=:workspace OR repo_url=(SELECT repo_url FROM workspace WHERE id=:workspace))
       AND (:selected_workspace IS NULL OR id=:selected_workspace)
+      AND (:root IS NULL OR root_relpath=:root)
 )";
 
 fn valid_day(conn: &Connection, day: &str) -> Result<(), StoreError> {
@@ -248,7 +252,7 @@ fn workspace_candidates(
     ws_id: Option<&String>,
 ) -> Result<Vec<Workspace>, StoreError> {
     let mut statement = tx.prepare(
-        "SELECT id,canonical_path FROM workspace
+        "SELECT id,canonical_path,root_relpath FROM workspace
          WHERE id=:workspace OR repo_url=(SELECT repo_url FROM workspace WHERE id=:workspace)
          ORDER BY canonical_path,id",
     )?;
@@ -256,6 +260,7 @@ fn workspace_candidates(
         let path: Vec<u8> = row.get(1)?;
         Ok(Workspace {
             id: row.get(0)?,
+            root_relpath: row.get(2)?,
             path: PathBuf::from(OsString::from_vec(path))
                 .to_string_lossy()
                 .into_owned(),
@@ -282,6 +287,7 @@ fn aggregate(
             ":first_day":start, ":last_day":end,
             ":cmd":filter.cmd, ":outcome":filter.outcome,
             ":pattern":filter.pattern, ":selected_workspace":filter.workspace_id,
+            ":root":filter.root_relpath,
         },
         |r| {
             Ok(Day {
@@ -322,6 +328,7 @@ fn aggregate(
             ":first_day":start, ":last_day":end,
             ":cmd":filter.cmd, ":outcome":filter.outcome,
             ":pattern":filter.pattern, ":selected_workspace":filter.workspace_id,
+            ":root":filter.root_relpath,
         },
         |r| {
             Ok((
@@ -345,7 +352,7 @@ fn aggregate(
                 ":workspace":ws_id, ":start":from, ":end":until,
                 ":first_day":start, ":last_day":end,
                 ":cmd":filter.cmd, ":outcome":filter.outcome,
-                ":selected_workspace":filter.workspace_id,
+                ":selected_workspace":filter.workspace_id, ":root":filter.root_relpath,
             },
             |r| {
                 Ok(PatternDuration {
@@ -556,14 +563,15 @@ mod tests {
                 )
                 .unwrap()
         }
-        fn set_repo_url(&self, ws: &Path, repo_url: Option<&str>) {
+        fn set_git(&self, ws: &Path, repo_url: &str, root: Option<&str>) {
             Store::open(&self.data)
                 .unwrap()
                 .conn
                 .execute(
-                    "UPDATE workspace SET repo_url=?1 WHERE canonical_path=?2",
+                    "UPDATE workspace SET repo_url=?1,root_relpath=?2 WHERE canonical_path=?3",
                     params![
                         repo_url,
+                        root,
                         ws.canonicalize().unwrap().as_os_str().as_encoded_bytes()
                     ],
                 )
@@ -1196,10 +1204,10 @@ mod tests {
         let third = f.extra("third");
         let other = f.extra("other-repo");
         let plain = f.extra("plain");
-        f.set_repo_url(&f.ws, Some(SHARED_URL));
-        f.set_repo_url(&second, Some(SHARED_URL));
-        f.set_repo_url(&third, Some(SHARED_URL));
-        f.set_repo_url(&other, Some(OTHER_URL));
+        f.set_git(&f.ws, SHARED_URL, Some("app"));
+        f.set_git(&second, SHARED_URL, Some("app"));
+        f.set_git(&third, SHARED_URL, None);
+        f.set_git(&other, OTHER_URL, Some("app"));
         let start = f.noon_ms();
         f.insert_ms(&f.ws, start, Some(start + 100), Some(0), "//a:x");
         f.insert_ms(&second, start, Some(start + 200), Some(1), "//b:y");
@@ -1248,6 +1256,60 @@ mod tests {
             .collect();
         actual.sort();
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn root_filters_daily_counts_and_rankings_within_the_repository() {
+        let f = grouped();
+        let filter = Filter {
+            root_relpath: Some("app".into()),
+            ..f.filter()
+        };
+        let result = f.query(filter.clone());
+        assert_eq!(total(&result), 2);
+        let day = result.days.iter().find(|day| day.count > 0).unwrap();
+        assert_eq!(day.total_ms, 300);
+        assert_eq!(day.workspace_counts.len(), 2);
+        assert_eq!(result.patterns.iter().map(|p| p.total_ms).sum::<i64>(), 300);
+        assert_eq!(
+            result
+                .workspaces
+                .iter()
+                .filter(|w| w.root_relpath.as_deref() == Some("app"))
+                .count(),
+            2
+        );
+
+        let selected = f.query(Filter {
+            workspace_id: Some(f.ws_id(&f.ws)),
+            ..filter.clone()
+        });
+        assert_eq!(total(&selected), 1);
+        let unknown = f.query(Filter {
+            workspace_id: Some(f.ws_id(&f.root.join("third"))),
+            ..filter
+        });
+        assert_eq!(total(&unknown), 0);
+    }
+
+    #[test]
+    fn mismatched_root_and_workspace_leave_history_and_analytics_empty() {
+        let f = grouped();
+        f.set_git(&f.root.join("third"), SHARED_URL, Some("tools"));
+        let filter = Filter {
+            root_relpath: Some("tools".into()),
+            workspace_id: Some(f.ws_id(&f.root.join("second"))),
+            ..f.filter()
+        };
+        let result = f.query(filter.clone());
+        assert_eq!(total(&result), 0);
+        assert!(result.patterns.is_empty());
+        assert_eq!(result.workspaces.len(), 3);
+
+        let history = (filter, "all".into());
+        let (rows, _) =
+            crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
+        assert!(rows.is_empty());
     }
 
     #[test]

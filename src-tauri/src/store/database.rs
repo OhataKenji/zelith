@@ -102,6 +102,7 @@ pub struct InvocationRecord {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workspace: Option<String>,
+    pub root_relpath: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cmd: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -206,8 +207,7 @@ fn validate_sidecars(root: &Dir, exists: bool) -> Result<(), StoreError> {
     Ok(())
 }
 
-const RECORD_COLS: &str =
-    "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path";
+const RECORD_COLS: &str = "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path,w.root_relpath";
 const WORKSPACE_SCOPE: &str = "FROM invocation r JOIN workspace w ON w.id=r.workspace_id JOIN workspace current ON current.canonical_path=?1 WHERE (w.id=current.id OR w.repo_url=current.repo_url)";
 /// Number of recent records returned by [`list`], before any pinned records.
 pub const LIST_LIMIT: usize = 100;
@@ -225,6 +225,7 @@ fn row_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvocationRecord> {
     Ok(InvocationRecord {
         id: row.get(0)?,
         workspace: Some(ws.to_string_lossy().into_owned()),
+        root_relpath: row.get(7)?,
         cmd: row.get(1)?,
         pattern: row.get(2)?,
         started_at: time(row, 3)?,
@@ -324,6 +325,7 @@ pub(crate) fn list_history(
     let sql = list_sql(&format!(
         "AND :status <> 'running'
          AND (:workspace IS NULL OR w.id=:workspace)
+         AND (:root IS NULL OR w.root_relpath=:root)
          AND (:pattern IS NULL OR r.target_pattern=:pattern)
          AND (:live IS NULL OR r.id NOT IN (SELECT value FROM json_each(:live)))
          AND CASE WHEN ({COMMAND_RESULT}) IS NOT TRUE THEN 0
@@ -336,7 +338,7 @@ pub(crate) fn list_history(
         .prepare(&sql)?
         .query_map(
             rusqlite::named_params! {
-                "?1": path, ":workspace": filter.workspace_id, ":status": status,
+                "?1": path, ":workspace": filter.workspace_id, ":root": filter.root_relpath, ":status": status,
                 ":cmd": filter.cmd, ":pattern": filter.pattern, ":start": from, ":end": until,
                 ":first_day": dates.start, ":last_day": dates.end,
                 ":undated": filter.start.is_none() && filter.end.is_none(),
@@ -754,6 +756,46 @@ mod tests {
             |rows: Vec<InvocationRecord>| rows.into_iter().map(|r| r.id.parse::<i32>().unwrap());
         assert!(ids(recent).eq((116..=215).rev()));
         assert!(ids(history.saved.unwrap()).eq((21..=120).rev()));
+    }
+
+    #[test]
+    fn history_filters_by_root_before_limiting_recent_rows() {
+        use crate::store::analytics::Filter;
+        let (f, sibling) = shared_repo_pair();
+        let store = Store::open(&f.data).unwrap();
+        let sibling_id = workspace_id(&store, &sibling.ws);
+        store
+            .conn
+            .execute(
+                "UPDATE workspace SET root_relpath='tools' WHERE id=?1",
+                [&sibling_id],
+            )
+            .unwrap();
+        insert_recent_window(&store, &[sibling_id]);
+        drop(store);
+
+        let history = |root_relpath| {
+            let filter = (
+                Filter {
+                    start: Some("1969-12-31".into()),
+                    end: Some("1970-01-02".into()),
+                    cmd: Some("*".into()),
+                    root_relpath,
+                    ..Filter::default()
+                },
+                "all".into(),
+            );
+            list_history(&f.data, &f.ws, &[], None, Some(&filter), &[])
+                .unwrap()
+                .0
+        };
+        let recent = history(None);
+        assert_eq!(recent.len(), LIST_LIMIT);
+        assert!(recent.iter().all(|row| row.id.starts_with("recent-")));
+        let rows = history(Some(".".into()));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, f.stream.invocation_id);
+        assert_eq!(rows[0].root_relpath.as_deref(), Some("."));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import { DEFAULT_FILTER } from "../src/lib/invocation.ts";
+import { DEFAULT_FILTER, filterInvocations } from "../src/lib/invocation.ts";
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
@@ -889,6 +889,34 @@ test("a live run in shared history opens the owner's console and stops at its ow
   pendingRequest(h, "stop_invocation").reply.resolve(undefined);
   await stopped;
   assert.deepEqual(pendingRequest(h, "stop_invocation").args, { workspace: OTHER, id: record.id });
+});
+
+test("Bazel root follows the owner of live, diagnostic and saved rows", async () => {
+  const state = coreState({
+    workspaces: [
+      wsEntry(WS, { repositoryGroup: 0, rootRelpath: "app" }),
+      wsEntry(OTHER, { repositoryGroup: 0, rootRelpath: "tools" }),
+    ],
+    invocations: [owned("sibling", OTHER)],
+  });
+  const h = harness(Promise.resolve(state), "history");
+  await initReady(h);
+  const rows = [
+    COMPLETED_RECORD,
+    { ...OTHER_RECORD, workspace: "/worktree/app", rootRelpath: "app" },
+  ];
+  const local = diagnostic("local");
+  await loadHistory(h, rows, [local]);
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, rootRelpath: "app" });
+  await loadMatches(h, rows, [local]);
+  assert.equal(h.view.selectedInvocationId, local.id);
+  assert.deepEqual(
+    filterInvocations(h.view.invocationRows, h.view.invocationFilter).map((row) => row.record.id),
+    [local.id, OTHER_RECORD.id],
+  );
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, rootRelpath: "tools", status: "running" });
+  assert.equal(h.view.selectedInvocationId, "sibling");
+  assert.equal(h.view.state?.workspace, WS);
 });
 
 test("Running shows same-origin owners before BEP and reconciles their records by id", async () => {
@@ -3082,7 +3110,8 @@ test("History and Analytics keep separate filters until the workspace changes", 
     end: "2026-11-30",
     cmd: "test",
     outcome: "failed",
-    workspace: { path: OTHER, id: "other" },
+    rootRelpath: "app",
+    workspace: { path: OTHER, id: "other", rootRelpath: "app" },
     pattern: "//app:all",
   } as const;
   h.session.setAnalyticsFilter(analytics);
@@ -3097,7 +3126,7 @@ test("History and Analytics keep separate filters until the workspace changes", 
   assert.partialDeepStrictEqual(lastPendingRequest(h, "list_history").args, {
     workspace: WS,
     status: "all",
-    filter: { start: day, end: day, workspaceId: "other", outcome: "failed" },
+    filter: { start: day, end: day, rootRelpath: "app", workspaceId: "other", outcome: "failed" },
   });
   h.session.showPage("analytics");
   assert.deepEqual(h.view.analyticsFilter, analytics);
@@ -3122,7 +3151,10 @@ test("a chart day waits for the longest build even when a live row is available"
   const live = owned("live", WS, { startedAt });
   const h = harness(Promise.resolve(coreState({ invocations: [live] })), "analytics");
   await initReady(h);
-  h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, workspace: { path: WS, id: "ws" } });
+  h.session.setAnalyticsFilter({
+    ...DEFAULT_FILTER,
+    workspace: { path: WS, id: "ws", rootRelpath: null },
+  });
   h.session.openHistoryDay("2026-11-01");
   assert.equal(h.view.selectedInvocationId, null);
   assert.partialDeepStrictEqual(pendingRequest(h, "list_history").args, {
@@ -3199,7 +3231,7 @@ test("opening the same saved build from Analytics retries failed detail", async 
   h.session.showPage("analytics");
   h.session.setAnalyticsFilter({
     ...DEFAULT_FILTER,
-    workspace: { path: WS, id: "ws" },
+    workspace: { path: WS, id: "ws", rootRelpath: null },
     outcome: null,
   });
   h.session.openHistoryDay("2026-11-01");

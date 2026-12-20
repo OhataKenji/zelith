@@ -46,6 +46,7 @@ const RESULT: DailyAnalytics = {
     outcome: null,
     pattern: null,
     workspaceId: null,
+    rootRelpath: null,
   },
   today: "2026-03-30",
   days: [
@@ -208,8 +209,8 @@ test("invalid drafts keep the last valid chart and never reach IPC", async () =>
 test("workspace selection uses its ID and retains the available paths", async () => {
   const h = harness();
   const workspaces = [
-    { id: "ws-1", path: "/one" },
-    { id: "ws-2", path: "/two" },
+    { id: "ws-1", path: "/one", rootRelpath: "." },
+    { id: "ws-2", path: "/two", rootRelpath: "app" },
   ];
   const filter = analyticsQuery({ ...DEFAULT_FILTER, workspace: workspaces[1] });
   const changed = h.model.load(filter);

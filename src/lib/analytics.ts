@@ -10,6 +10,7 @@ export interface AnalyticsFilter {
   cmd: string | null;
   outcome: (typeof OUTCOMES)[number] | null;
   pattern: string | null;
+  rootRelpath: string | null;
   workspaceId: string | null;
 }
 /** Daily and per-pattern-list aggregates returned by the core. */
@@ -40,7 +41,7 @@ export interface DailyAnalytics {
     p50Ms: number;
     p95Ms: number;
   }>;
-  workspaces: Array<{ id: string; path: string }>;
+  workspaces: Array<{ id: string; path: string; rootRelpath: string | null }>;
 }
 /** Query state shown by the analytics view. */
 export interface AnalyticsView {

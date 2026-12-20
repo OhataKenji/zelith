@@ -7,7 +7,7 @@ target pattern列別のランキングを表示する。新しい観測と保存
 
 ```mermaid
 flowchart LR
-    DB[("M4のrecord")] --> FILTER["期間 / cmd / 結果"]
+    DB[("M4のrecord")] --> FILTER["Bazel root / Workspace / 期間 / cmd / 結果"]
     FILTER --> COUNT["日次件数グラフ"]
     FILTER --> WAIT["日次合計時間"]
     FILTER --> DUR["日次p50/p95所要時間"]
@@ -19,21 +19,20 @@ flowchart LR
 
 ## 表示と操作
 
-- filterは期間(既定30日、1〜366日)、cmd(既定は`build`/`test`/`run`、`*`で全command)、outcome(ok/failed/interrupted/unknown)、target pattern列(完全一致)。
+- filterはBazel root、実行元のWorkspace、期間(既定30日、1〜366日)、cmd(既定は`build`/`test`/`run`、`*`で全command)、outcome(ok/failed/interrupted/unknown)、target pattern列(完全一致)。
 - 画面見出しは「Analytics」、グラフ見出しは「Invocations」「Total duration」「Duration」「Target patterns」とする。
 - Invocationsは日別件数をok/failed/interrupted/unknownの積み上げ棒で表示する。
 - Total durationは日別の合計実行時間、Durationは日別のp50/p95所要時間を表示する。
 - Target patternsはtarget_pattern列別の合計時間ランキング(上位10)を一覧にする。複数patternは結合した列全体で集計し、行の選択でpattern列フィルタを切り替える。
 - SVGで日付と値の軸、期間を表示する。当日は「集計途中」と示す。
 - AnalyticsとHistoryはそれぞれ最後に使った条件を保持する。Workspaceを切り替えると両方の条件を初期値に戻す。日付の解除で直近30日に戻る。HistoryのStatusはプロセスの状態も扱い、集計には使わない。StatusとResultは、All以外を選ぶともう一方がAllに戻る。Historyでは期間とStatusもFiltersの変更件数に含める。
-- グラフの日付を選ぶと、Analyticsのworkspace、cmd、Result（outcome）、target pattern列をHistoryにコピーする。Historyの期間は選択日、StatusはAllとし、Analyticsの条件は変えない。単日の履歴は所要時間の長い順に表示する。対象はHistoryが読み込んだ直近の記録と実行中の処理に限る。
+- グラフの日付を選ぶと、AnalyticsのBazel root、実行元のWorkspace、cmd、Result（outcome）、target pattern列をHistoryにコピーする。Historyの期間は選択日、StatusはAllとし、Analyticsの条件は変えない。単日の履歴は所要時間の長い順に表示する。対象はHistoryが読み込んだ直近の記録と実行中の処理に限る。
 - zoom、crosshair、範囲選択、chartライブラリは追加しない。
 
 ## 集計ルール
 
-workspaceはM4のcanonical pathで照合する。
-共通invocation表のworkspace_idで絞る。
-workspaceとfilterはbound parameterを使い、別workspaceを混ぜない。
+[Historyと同じ範囲](./workspace-model.md#overview)から、Bazel root の相対パスと実行元の workspace_id で絞り込んでから集計する。
+各条件の値は bound parameter で渡す。
 
 基準は `started_at_ms`、dayはSQLの `date(started_at_ms / 1000, 'unixepoch', 'localtime')` とする。
 期間はlocal日付の開始日以上、終了日の翌日未満で絞る。

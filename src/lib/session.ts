@@ -269,17 +269,27 @@ function addSavedRows(
   }
 }
 
+// Before a saved record exists, the launch workspace supplies the root.
+function withWorkspaceRoot<T extends OwnedInvocation | ProcessDiagnostic>(
+  core: AppState | null,
+  entry: T,
+) {
+  const rootRelpath = wsEntry(core, entry.workspace)?.rootRelpath;
+  return rootRelpath == null ? entry : { ...entry, rootRelpath };
+}
+
 /** This workspace's diagnostics fill ids no same-owner row claims; a
  * foreign same-id record yields to the local diagnostic. */
 function addDiagnosticRows(
   ws: Workspace,
+  core: AppState | null,
   diagnostics: ProcessDiagnostic[],
   rows: Map<string, InvocationRow>,
 ) {
   for (const diagnostic of diagnostics) {
     if (diagnostic.workspace !== ws.path) continue;
     if (rows.get(diagnostic.id)?.record.workspace === ws.path) continue;
-    rows.set(diagnostic.id, { record: diagnostic, diagnostic });
+    rows.set(diagnostic.id, { record: withWorkspaceRoot(core, diagnostic), diagnostic });
   }
 }
 
@@ -303,12 +313,13 @@ function invocationRows(
   const savedRows = record ? [...records, record] : records;
   const local = pin?.diagnostic ? [pin.diagnostic, ...diagnostics] : diagnostics;
   const rows = new Map<string, InvocationRow>();
-  for (const execution of pinnedInvocations(state, savedRows, local)) {
+  for (const owner of pinnedInvocations(state, savedRows, local)) {
+    const execution = withWorkspaceRoot(state.core, owner);
     rows.set(execution.id, { record: execution, execution });
   }
   const pinnedCount = rows.size;
   addSavedRows(state, savedRows, rows);
-  addDiagnosticRows(ws, local, rows);
+  addDiagnosticRows(ws, state.core, local, rows);
   const ordered = [...rows.values()];
   return [
     ...ordered.slice(0, pinnedCount),
@@ -891,6 +902,8 @@ export function createSession(
       launchedCommand !== undefined &&
       !filter.start &&
       !filter.end &&
+      (!filter.rootRelpath ||
+        filter.rootRelpath === wsEntry(state.core, state.workspace?.path ?? null)?.rootRelpath) &&
       !filter.workspace &&
       !filter.pattern &&
       !filter.outcome &&

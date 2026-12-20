@@ -1321,7 +1321,8 @@ mod tests {
         let origin = "ssh://git@example.com/org/repo.git";
         crate::workspace::test_support::repo(&f.root, origin);
         let registration = crate::workspace_registration(&f.ws, Default::default(), Some(&f.data));
-        assert_eq!(registration.repo_url.as_deref(), Some(origin));
+        assert_eq!(registration.git.repo_url.as_deref(), Some(origin));
+        assert_eq!(registration.git.root_relpath.as_deref(), Some("workspace"));
         let (id, url, root) = stored_workspace(&f.data);
         assert_eq!(url.as_deref(), Some(origin));
         assert_eq!(root.as_deref(), Some("workspace"));

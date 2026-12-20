@@ -1,6 +1,6 @@
 ----------------------------- MODULE Analytics -----------------------------
 \* AnalyticsView's visibility/IPC boundary and createAnalytics's workspace
-\* instance. Filters abstract full resolved date/workspace/cmd/outcome/pattern
+\* instance. Filters abstract full resolved date/root/workspace/cmd/outcome/pattern
 \* tuples. A second edit can leave a chart drawn from the earlier tuple.
 CONSTANT Tokens
 Filters == {"core","query"}

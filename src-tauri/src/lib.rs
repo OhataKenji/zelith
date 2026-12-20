@@ -595,10 +595,7 @@ fn workspace_registration(
     if let Some(data) = data {
         let _ = store::refresh_workspace(data, ws, &git);
     }
-    RegisteredWorkspace {
-        scope,
-        repo_url: git.repo_url,
-    }
+    RegisteredWorkspace { scope, git }
 }
 
 fn restore_workspace(app: &tauri::App, core: Arc<Core>) {

@@ -465,13 +465,7 @@ mod tests {
         {
             let mut st = core.state.lock().unwrap();
             st.bazel = Some(bazel);
-            st.workspaces.insert(
-                ws.clone(),
-                crate::state::RegisteredWorkspace {
-                    scope: Scope::default(),
-                    repo_url: None,
-                },
-            );
+            st.workspaces.insert(ws.clone(), Default::default());
         }
         let worker_core = std::sync::Arc::clone(&core);
         let ws_arg = ws.to_string_lossy().into_owned();

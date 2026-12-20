@@ -39,6 +39,7 @@ export const DEFAULT_FILTER: InvocationFilter = {
   cmd: null,
   start: null,
   end: null,
+  rootRelpath: null,
   workspace: null,
   outcome: null,
   pattern: null,
@@ -95,6 +96,7 @@ export function matchesRecord(
       : filter.cmd === "*" || record.cmd === filter.cmd;
   return (
     command &&
+    (filter.rootRelpath == null || record.rootRelpath === filter.rootRelpath) &&
     (day === null ? !filter.start && !filter.end : day >= range.start && day <= range.end) &&
     (filter.outcome == null || recordedOutcome(record.exitCode) === filter.outcome) &&
     (filter.pattern == null || record.pattern === filter.pattern)

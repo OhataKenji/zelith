@@ -43,12 +43,13 @@ pub struct WorkspaceDto {
     /// can contain credentials and is not needed by the webview.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repository_group: Option<usize>,
+    pub root_relpath: Option<String>,
 }
 
 #[derive(Default)]
 pub struct RegisteredWorkspace {
     pub scope: crate::scope::Scope,
-    pub repo_url: Option<String>,
+    pub git: crate::workspace::GitMetadata,
 }
 
 /// One Bazel operation Zelith launched: build/test/run under a terminal, or a
@@ -236,7 +237,9 @@ impl CoreState {
                 WorkspaceDto {
                     workspace: path.to_string_lossy().into_owned(),
                     scope: ws.scope.clone(),
+                    root_relpath: ws.git.root_relpath.clone(),
                     repository_group: ws
+                        .git
                         .repo_url
                         .as_deref()
                         .map(|url| *groups.entry(url).or_insert(next)),
@@ -400,11 +403,15 @@ mod tests {
                 PathBuf::from(path),
                 RegisteredWorkspace {
                     scope: Default::default(),
-                    repo_url: origin.map(str::to_owned),
+                    git: crate::workspace::GitMetadata {
+                        repo_url: origin.map(str::to_owned),
+                        root_relpath: Some("app".into()),
+                    },
                 },
             );
         }
         let workspaces = st.workspace_dtos();
+        assert_eq!(workspaces[0].root_relpath.as_deref(), Some("app"));
         assert!(workspaces[0].repository_group.is_some());
         assert_eq!(
             workspaces[0].repository_group,
