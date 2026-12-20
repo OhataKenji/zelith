@@ -14,13 +14,15 @@ vars == <<target, phase, owner, disk, writes>>
 \* "initial" creates the first schema. "multiple" and "last" represent
 \* several pending upgrades and one pending upgrade, regardless of version.
 RejectBeforeSync == {"orphan", "empty", "tooOld", "newer"}
-InvalidSchema == {"badShape", "badConstraints"}
-Pending == {"multiple", "last"}
-\* SQLite inserts a space before repo_url when ALTER TABLE adds the column.
-\* Both current definitions must open without rewriting the schema.
-Current == {"current", "alteredRepoUrl"}
+InvalidSchema == {"badShape", "badConstraints", "quotedCommaChange"}
+\* Only unquoted separator spacing can vary at each supported version.
+\* Quoted text with a changed comma is data, not a formatting variant.
+Multiple == {"multiple", "multipleSpaced"}
+Last == {"last", "lastSpaced"}
+Pending == Multiple \cup Last
+Current == {"current", "currentSpaced"}
 DiskKinds == RejectBeforeSync \cup InvalidSchema \cup Pending \cup {"absent"} \cup Current
-Stages == Pending \cup {"initial"}
+Stages == {"initial", "multiple", "last"}
 Holding == Stages \cup {"inspect", "synchronous", "check", "validated", "configure", "use"}
 Final == {"ok", "error"}
 Init == /\ target \in [Clients -> Roots]
@@ -43,7 +45,8 @@ Inspect(c,d) ==
 Prepare(c,d) ==
     /\ phase[c] = "synchronous"
     /\ CASE disk[d] = "empty" -> SetPhase(c,"initial")
-         [] disk[d] \in Pending -> SetPhase(c,disk[d])
+         [] disk[d] \in Multiple -> SetPhase(c,"multiple")
+         [] disk[d] \in Last -> SetPhase(c,"last")
          [] disk[d] \in Current -> SetPhase(c,"configure")
          [] OTHER -> FALSE
     /\ UNCHANGED <<disk, owner, writes>>
@@ -93,9 +96,10 @@ UpgradeOrder == [][\A c \in Clients :
         q == phase'[c]
     IN q # "error" =>
         IF p = "synchronous" THEN <<disk[target[c]], q>> \in
-            {<<"empty","initial">>, <<"multiple","multiple">>,
-             <<"last","last">>, <<"current","configure">>,
-             <<"alteredRepoUrl","configure">>}
+            {<<"empty","initial">>,
+             <<"multiple","multiple">>, <<"multipleSpaced","multiple">>,
+             <<"last","last">>, <<"lastSpaced","last">>,
+             <<"current","configure">>, <<"currentSpaced","configure">>}
         ELSE (p \in Stages \/ q \in Stages) => <<p, q>> \in
             {<<"initial","multiple">>, <<"multiple","last">>, <<"last","check">>}]_vars
 AtomicSchemaChange == [][\A d \in Roots : disk'[d] # disk[d] =>

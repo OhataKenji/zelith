@@ -50,39 +50,45 @@ fn version(conn: &Connection, fresh: bool) -> Result<i64, StoreError> {
         0 if fresh => Ok(0),
         _ if version > CURRENT => Err(fail(ErrorKind::NewerSchema)),
         _ if MIGRATIONS.iter().any(|&(target, _)| target == version) => Ok(version),
-        _ => Err(fail(ErrorKind::Corrupt)),
+        _ => Err(fail(ErrorKind::UnsupportedSchema)),
     }
 }
 
 // SQLite stores CHECKs, foreign keys and indexes in the original CREATE statements.
 type Schema = Vec<String>;
 
+// ADD COLUMN inserts a space after the comma. A comma inside a literal,
+// quoted identifier or comment may be data, so compare such statements verbatim.
+fn schema_sql(sql: &str) -> String {
+    if sql.contains(['\'', '"', '`', '[']) || sql.contains("--") || sql.contains("/*") {
+        return sql.to_owned();
+    }
+    sql.split(',')
+        .map(str::trim_ascii)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 fn schema(conn: &Connection) -> rusqlite::Result<Schema> {
     conn.prepare(
         "SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name",
     )?
-    .query_map([], |row| row.get(0))?
+    .query_map([], |row| Ok(schema_sql(row.get_ref(0)?.as_str()?)))?
     .collect()
 }
 
-// Before automatic migrations, each version created its own tables. ALTER TABLE
-// preserves the original column order and formatting, so keep each starting point.
+// A fresh v4 placed metrics before attempt, while upgrades appended them.
+// A fresh v5 matches an upgraded v4 after trimming around commas.
 fn known_schemas() -> rusqlite::Result<&'static [(i64, Schema)]> {
     static SCHEMAS: OnceLock<Vec<(i64, Schema)>> = OnceLock::new();
     if let Some(schemas) = SCHEMAS.get() {
         return Ok(schemas);
     }
 
-    // ALTER TABLE ADD COLUMN repo_url leaves one space after the comma.
-    // Match that v3 lineage exactly, including its later upgrades.
-    let (v3, initial) = MIGRATIONS[0];
-    let altered = initial.replace(",repo_url TEXT", ", repo_url TEXT");
     let mut schemas = Vec::new();
     for (start, ddl) in [
         MIGRATIONS[0],
-        (v3, altered.as_str()),
         (4, include_str!("migrations/baselines/004.sql")),
-        (5, include_str!("migrations/baselines/005.sql")),
     ] {
         let db = Connection::open_in_memory()?;
         db.execute_batch(ddl)?;
@@ -98,7 +104,7 @@ fn known_schemas() -> rusqlite::Result<&'static [(i64, Schema)]> {
 fn validate_schema(conn: &Connection, version: i64) -> Result<(), StoreError> {
     let actual = schema(conn)?;
     if !known_schemas()?.contains(&(version, actual)) {
-        return Err(fail(ErrorKind::Corrupt));
+        return Err(fail(ErrorKind::UnsupportedSchema));
     }
     Ok(())
 }
@@ -110,6 +116,24 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
     use std::{fs, io};
+
+    #[test]
+    fn only_trims_ascii_whitespace_around_unquoted_commas() {
+        assert_eq!(schema_sql("a \t,\r\n b,c"), "a,b,c");
+        for sql in [
+            "'a, b'",
+            r#""a, b""#,
+            "`a, b`",
+            "[a, b]",
+            "-- a, b\n",
+            "/* a, b */",
+            "a,\u{a0}b",
+            "INTEGER NOT NULL",
+            "CHECK (attempt >= 0)",
+        ] {
+            assert_eq!(schema_sql(sql), sql);
+        }
+    }
 
     #[test]
     fn registered_migrations_match_every_sql_file_in_version_order() -> io::Result<()> {
