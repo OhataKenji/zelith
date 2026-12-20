@@ -485,6 +485,29 @@ async fn get_invocation(
     .map_err(|_| "invocation detail worker failed".to_string())?
 }
 
+#[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "invocation.compare", skip_all)]
+async fn get_comparison(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    left_id: String,
+    right_id: Option<String>,
+) -> Result<Option<InvocationDetail>, String> {
+    let (data, ws, left_id) = saved_invocation_scope(&app, core.inner(), &workspace, &left_id)?;
+    let live: Vec<_> = {
+        let state = core.state.lock().expect("application state lock poisoned");
+        state.invocations.keys().cloned().collect()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        store::comparison_record(&data, &ws, &left_id, right_id.as_deref(), &live)
+            .map(|record| record.map(|r| detail::record_detail(&data, &ws, r)))
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "comparison worker failed".to_string())?
+}
+
 /// Timing-tab entry point: validate the saved artifact, confirm the bundled
 /// viewer is installed, then issue a one-shot grant and return the viewer URL
 /// carrying only its random token.
@@ -695,6 +718,7 @@ pub fn run() {
             search_invocation_ids,
             get_analytics,
             get_invocation,
+            get_comparison,
             prepare_invocation_timing,
             get_test_log
         ])

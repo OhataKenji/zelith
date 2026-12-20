@@ -141,26 +141,21 @@ function testSummary(invocation: ComparisonInvocation): string | undefined {
     : `${passed}/${tests.length} passed\n${failed.join("\n")}`;
 }
 
-/** Finds the latest settled successful invocation matching command and pattern before `current`. */
-export function previousSuccessfulInvocation(
-  current: InvocationRecord,
+/** History already limits other workspaces to the same Git origin.
+ * The backend rechecks both IDs when loading the selected comparison. */
+export function comparisonCandidates(
+  left: InvocationRecord | undefined,
   history: readonly InvocationRecord[],
   runningIds: readonly string[],
-): InvocationRecord | null {
-  if (!current.pattern) return null;
+): InvocationRecord[] {
+  if (!left?.workspace) return [];
   const running = new Set(runningIds);
-  return (
-    history.find(
-      (rec) =>
-        rec.id !== current.id &&
-        !running.has(rec.id) &&
-        rec.exitCode === 0 &&
-        rec.cmd === current.cmd &&
-        rec.pattern === current.pattern &&
-        (current.startedAt === undefined ||
-          rec.startedAt === undefined ||
-          rec.startedAt <= current.startedAt),
-    ) ?? null
+  return history.filter(
+    (rec) =>
+      rec.id !== left.id &&
+      !running.has(rec.id) &&
+      (rec.workspace === left.workspace ||
+        (left.rootRelpath != null && rec.rootRelpath === left.rootRelpath)),
   );
 }
 
