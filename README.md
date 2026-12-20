@@ -87,7 +87,14 @@ See which target patterns account for the most build time and track build and te
 
 ## Record terminal invocations
 
-Zelith records builds and tests run in the app. To include terminal runs, copy the settings from **Workspace** into your workspace’s `.bazelrc` and keep Zelith open.
+To record terminal builds and tests, keep Zelith open and add these lines to your workspace’s `.bazelrc`.
+
+```bazelrc
+build --bes_backend=grpc://127.0.0.1:4718
+build --experimental_build_event_upload_strategy=local
+build --bes_timeout=5s
+build --experimental_collect_system_network_usage
+```
 
 If **Workspace** shows a temporary port, pass the displayed `--bes_backend` flag on each command for that session. Keep the temporary port out of `.bazelrc`.
 
