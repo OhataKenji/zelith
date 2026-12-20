@@ -31,6 +31,7 @@
     phaseData,
     phaseError,
     tab,
+    showSource,
     flags,
     wsRoot,
     canRun = true,
@@ -38,6 +39,7 @@
     onrun,
     onopenflags,
     ontab,
+    onshowsource,
     onapply,
   }: {
     index: TargetIndex;
@@ -47,6 +49,7 @@
     phaseData: TargetPhaseData | null;
     phaseError: string | null;
     tab: TargetTab;
+    showSource: boolean;
     flags: string;
     wsRoot: string;
     canRun?: boolean;
@@ -54,6 +57,7 @@
     onrun?: (cmd: BazelCommand, pattern: string) => void;
     onopenflags?: (cmd: BazelCommand, pattern: string) => void;
     ontab: (tab: TargetTab) => void;
+    onshowsource: (show: boolean) => void;
     onapply: (flags: string) => void;
   } = $props();
   const configured = $derived(
@@ -62,7 +66,6 @@
   const actions = $derived(
     phaseData && "actions" in phaseData ? phaseData.actions : null,
   );
-  let showSource = $state(false);
   function centerDefinition(panel: HTMLElement) {
     const mark = panel.querySelector("mark");
     if (mark) panel.scrollTop = mark.offsetTop - (panel.clientHeight - mark.offsetHeight) / 2;
@@ -334,8 +337,8 @@
       {@const source = target.location?.source}
       {#if source !== undefined}
         <div class="sub-switch definition-switch" role="group" aria-label="Definition view">
-          <button type="button" aria-pressed={!showSource} onclick={() => (showSource = false)}>Attributes</button>
-          <button type="button" aria-pressed={showSource} onclick={() => (showSource = true)}>Source</button>
+          <button type="button" aria-pressed={!showSource} onclick={() => onshowsource(false)}>Attributes</button>
+          <button type="button" aria-pressed={showSource} onclick={() => onshowsource(true)}>Source</button>
         </div>
       {/if}
       {#if showSource && source !== undefined && target.location}

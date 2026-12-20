@@ -1,6 +1,6 @@
 --------------------------- MODULE TargetSnapshot --------------------------
 \* session.ts fetchSnapshot/acceptSnapshot/updateTargetsForWorkspace. A label
-\* represents any retained target/package. A workspace/scope replacement
+\* represents a target/package. A workspace/scope replacement
 \* invalidates all pending owners (including A -> B -> A). Pending replies
 \* persist independently of their ability to change visible state.
 CONSTANT Tokens
@@ -13,23 +13,25 @@ Init == /\ pending = {} /\ owner = None /\ snapshot = {} /\ selected = None
 Begin(t) ==
     /\ t \in Tokens \ pending /\ pending' = pending \cup {t} /\ owner' = t
     /\ retired' = pending /\ error' = FALSE /\ UNCHANGED <<snapshot,selected>>
-Choose(i) == /\ i \in snapshot \cup {None} /\ selected' = i
+Choose(i) == /\ i \in Labels /\ selected' = i
              /\ UNCHANGED <<pending,owner,snapshot,error,retired>>
-Reset == /\ owner' = None /\ snapshot' = {} /\ selected' = None /\ error' = FALSE
+Reset(workspaceChanged) ==
+         /\ owner' = None /\ snapshot' = {} /\ error' = FALSE
+         /\ selected' = IF workspaceChanged THEN None ELSE selected
          /\ retired' = pending /\ UNCHANGED pending
 Reply(t,data,err) ==
     /\ t \in pending /\ pending' = pending \ {t} /\ retired' = retired \ {t}
+    /\ UNCHANGED selected
     /\ IF t = owner
        THEN /\ owner' = None /\ error' = err
-            /\ IF data = {None} THEN UNCHANGED <<snapshot,selected>>
-               ELSE /\ snapshot' = data
-                    /\ selected' = IF selected \in data THEN selected ELSE None
-       ELSE UNCHANGED <<owner,snapshot,selected,error>>
-Next == Reset \/ (\E i \in Labels \cup {None} : Choose(i)) \/
+            /\ snapshot' = IF data = {None} THEN snapshot ELSE data
+       ELSE UNCHANGED <<owner,snapshot,error>>
+Next == Reset(TRUE) \/ Reset(FALSE) \/ (\E i \in Labels : Choose(i)) \/
         (\E t \in Tokens : Begin(t) \/
            (\E d \in (SUBSET Labels) \cup {{None}}, e \in BOOLEAN : Reply(t,d,e)))
 Spec == Init /\ [][Next]_vars
-SelectionPresent == selected = None \/ selected \in snapshot
+RefreshKeepsDestination == [][pending \ pending' # {} =>
+                                UNCHANGED selected]_vars
 OnePublisher == pending \ retired = IF owner = None THEN {} ELSE {owner}
 RetiredCannotPublish == [][retired \ retired' # {} => UNCHANGED <<snapshot,selected,error,owner>>]_vars
 =============================================================================

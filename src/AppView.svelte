@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTauri } from "@tauri-apps/api/core";
   import { focusContent, focusList, isDetailEscape, onFocusKeydown, rowKeydown } from "./lib/focus";
-  import { installMenu, type Destination } from "./lib/menu";
+  import { installMenu, type MenuAction } from "./lib/menu";
   import { onMount, tick, untrack } from "svelte";
   import {
     ArrowClockwise,
@@ -29,6 +29,7 @@
   import { buildTree, packageContents } from "./lib/model";
   import { paletteQueryFor, type PaletteAction } from "./lib/palette";
   import { pageShortcut, pages, type Page } from "./lib/pages";
+  import { isExternalTarget } from "./lib/target";
   import { createIndex } from "./lib/search";
   import { isMacPlatform, matchAppShortcut } from "./lib/shortcuts";
   import ResizableSidebar from "./lib/ResizableSidebar.svelte";
@@ -69,6 +70,7 @@
     const node = tree?.byPath.get(selection.path);
     return node ? packageContents(node) : null;
   });
+  const missingPackage = $derived(view.page === "targets" && selection?.kind === "package" && !pkg);
   const invocation = $derived(view.invocation);
 
   let opening = $state(false);
@@ -200,7 +202,7 @@
 
   // An open run form keeps its edits; the prompt owns the keyboard too.
   function openRunShortcut() {
-    if (!canOpenPalette) return;
+    if (!canOpenPalette || missingPackage) return;
     if (pkg) {
       if (canRunPackage(view, pkg)) {
         openRunDialog(pkg.primaryCmd, pkg.pattern);
@@ -232,7 +234,7 @@
     }
   }
 
-  function activate(destination: Destination) {
+  function activate(destination: MenuAction) {
     if (!canOpenPalette || (!surface && document.querySelector("dialog[open]"))) return;
     if (destination === "quick-open" || destination === "commands") {
       paletteQuery = paletteQueryFor(destination, surface?.kind === "palette" ? paletteQuery : "");
@@ -547,6 +549,8 @@
                       phaseData={view.targetPhase}
                       phaseError={view.targetPhaseError}
                       tab={view.targetTab}
+                      showSource={view.showSource}
+                      onshowsource={session.setShowSource}
                       flags={view.targetFlags}
                       wsRoot={st.workspace}
                       canRun={canSend(view, selectedTarget)}
@@ -558,7 +562,9 @@
                     />
                   {/key}
                 {/if}
-                {#if !detail && view.targetDetailError}
+                {#if !target && !isExternalTarget(selectedTarget)}
+                  <p class="dim">Not Found — {selectedTarget}</p>
+                {:else if !detail && view.targetDetailError}
                   <Notice
                     tone="error"
                     onaction={() =>
@@ -580,6 +586,8 @@
                     onopenflags={openRunDialog}
                   />
                 {/key}
+              {:else if selection?.kind === "package"}
+                <p class="dim">Not Found — //{selection.path}</p>
               {/if}
             </div>
           {:else if view.snapshotLoading}
@@ -671,7 +679,7 @@
       workspace={st.workspace}
       searchInvocationIds={session.searchInvocationIds}
       invocations={view.paletteRows}
-      canRun={pkg ? canRunPackage(view, pkg) : canSend(view, selectedTarget ?? "//...")}
+      canRun={!missingPackage && (pkg ? canRunPackage(view, pkg) : canSend(view, selectedTarget ?? "//..."))}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
       {isMac}
       onselect={onPaletteSelect}

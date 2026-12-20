@@ -2,7 +2,13 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_FILTER, invocationStatus, localDay } from "../src/lib/invocation.ts";
 import { createSession, emptyView } from "../src/lib/session.ts";
-import type { AppState, OwnedInvocation, TargetIndex, WorkspaceState } from "../src/lib/types.ts";
+import type {
+  AppState,
+  ExplorerSelection,
+  OwnedInvocation,
+  TargetIndex,
+  WorkspaceState,
+} from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
 // Keep the dated fixtures inside the default 30-day window.
@@ -192,12 +198,16 @@ test("AppView renders the target tree and snapshot errors", async (t) => {
     ],
   };
 
-  function output(snapshot: TargetIndex | null, snapshotError: string | null): string {
+  function output(
+    snapshot: TargetIndex | null,
+    snapshotError: string | null,
+    selection: ExplorerSelection | null = null,
+  ): string {
     const view = Object.assign(emptyView("targets"), {
       core: CORE,
       state: WS,
       content: { kind: "targets" },
-      selection: null,
+      selection,
       snapshot,
       snapshotError,
       snapshotLoading: false,
@@ -219,6 +229,14 @@ test("AppView renders the target tree and snapshot errors", async (t) => {
     assert.ok(html.includes("//:cached"));
     assert.match(html, /<h2>Targets<\/h2>/);
     assert.match(html, /<div class="page-center">\s*<\/div>/);
+  });
+
+  await t.test("missing destinations show Not Found while external targets can still load", () => {
+    const target = (label: string) => output(CACHED, null, { kind: "target", label });
+    assert.match(target("//:gone"), /Not Found — \/\/:gone/);
+    assert.doesNotMatch(target("//:gone"), /Loading target details/);
+    assert.match(output(CACHED, null, { kind: "package", path: "gone" }), /Not Found — \/\/gone/);
+    assert.match(target("@repo//:external"), /Loading target details/);
   });
 
   await t.test("a refresh error keeps the previous tree visible", () => {

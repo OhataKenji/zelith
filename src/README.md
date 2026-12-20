@@ -30,9 +30,10 @@ keep their state in their views.
   package table's direct targets, its `//path:all` heading and action
   pattern, and primary command — a scope note explains that Bazel may match
   unlisted targets. The session owns target reads and the views own tree
-  expansion. Explorer history derives the selection from a cursor in a
-  fixed ring buffer. Back and Forward share up to 100 other selections.
-  Switching workspaces clears the buffer.
+  expansion. The window session keeps up to 101 Targets
+  destinations, including the current visit. Back and Forward restore the
+  selection, tab and source view. Refresh keeps missing destinations visible
+  as Not Found. Switching workspaces clears navigation history.
   Folders with no direct targets link
   to child folders and show their subtree counts.
   Run, Query, and the command palette share the target search index derived

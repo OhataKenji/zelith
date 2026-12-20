@@ -4,6 +4,15 @@ _OhataKenji_
 _Last update: 2026/10/17_
 _Status: 以下は 2026/10/17 時点の仕様であり、現行仕様ではない。used by 要件は廃止済み。現行の取得と表示は [Target の段階的な取得](./target-loading.md) を参照。_
 
+## 現行の移動履歴
+
+[Session](../../src/lib/session.ts) はウィンドウごとに [移動履歴](./navigation.md) を持つ。
+Targets で別のパッケージやラベルを開くと、Workspace の絶対パスとタブを引き継ぎ、ソース表示をオフにして履歴に追加する。
+タブやソース表示を変えると現在の項目だけを更新する。「戻る」「進む」で各項目の表示を復元する。
+
+履歴は現在位置を含めて最大 101 件とする。再取得や探索範囲の変更で対象が見つからなくなっても、履歴に残して `Not Found` と表示する。
+現時点では Workspace を切り替えると履歴を消去する。
+
 ## Goal
 
 mock の tree と関係4行(deps / data / used by / files)を、対象 workspace の実データで表示できるようにする。

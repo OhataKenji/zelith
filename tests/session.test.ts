@@ -547,6 +547,20 @@ test("tab navigation keeps an accepted start but drops its reply's routing", asy
   assert.equal(h.view.error, null);
 });
 
+test("switching to Source cancels a delayed Console transition", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
+  h.session.start("build", "//app:first");
+  h.session.setShowSource(true);
+  pendingRequest(h, "start_invocation").reply.resolve({ id: "source-inv", state: READY });
+  await settle();
+  assert.equal(h.view.page, "targets");
+  assert.equal(h.view.showSource, true);
+  assert.equal(h.view.selectedInvocationId, null);
+});
+
 test("disposal ignores a start reply after unmount", async () => {
   const h = harness();
   await initReady(h);
@@ -1341,7 +1355,7 @@ test("scope change invalidates stale target results and readers name the workspa
   await settle();
   const oldScopeRefresh = lastPendingRequest(h, "refresh");
   assert.deepEqual(oldScopeRefresh.args?.scope, { include: ["//app/..."] });
-  // Rescoped state arrives: selection, snapshot, and in-flight detail drop.
+  // Rescoped state arrives: keep the destination but drop the snapshot and in-flight detail.
   h.emit(
     "app-state",
     coreState({
@@ -1352,7 +1366,7 @@ test("scope change invalidates stale target results and readers name the workspa
   await settle();
   const newScopeRefresh = lastPendingRequest(h, "refresh");
   assert.deepEqual(newScopeRefresh.args?.scope, { include: ["//other/..."] });
-  assert.equal(h.view.selection, null);
+  assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
   const clearedSnapshot = h.view.snapshot;
   assert.equal(clearedSnapshot, null);
   newScopeRefresh.reply.resolve({
@@ -1367,7 +1381,7 @@ test("scope change invalidates stale target results and readers name the workspa
   await settle();
   assert.equal(h.view.snapshot?.meta.fetchedAt, 2);
   assert.equal(h.view.snapshot?.targets.length, 0);
-  assert.equal(h.view.selection, null);
+  assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
   assert.equal(h.view.targetDetail, null);
   assert.equal(phaseRequests(h, "configured").length, 0);
   assert.equal(phaseRequests(h, "actions").length, 0);
@@ -1592,7 +1606,33 @@ test("explorer history skips repeats and drops forward entries on a new selectio
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:second" });
 });
 
-test("refresh removes a missing selection between back and forward entries", async () => {
+test("Back and Forward restore the tab and source preference for each visit", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  const first = { kind: "target", label: "//app:first" } as const;
+  h.session.select(first);
+  h.session.setShowSource(true);
+  h.session.select({ kind: "target", label: "//app:second" });
+  assert.equal(h.view.showSource, false);
+  h.session.setTargetTab("actions");
+  h.session.navigateExplorer("back");
+  assert.deepEqual(h.view.selection, first);
+  assert.equal(h.view.showSource, true);
+  assert.equal(h.view.targetTab, "definition");
+  h.session.select({ ...first });
+  assert.equal(h.view.showSource, true);
+  h.session.setShowSource(false);
+  h.session.setTargetTab("configured");
+  h.session.navigateExplorer("forward");
+  assert.equal(h.view.targetTab, "actions");
+  h.session.navigateExplorer("back");
+  assert.equal(h.view.showSource, false);
+  assert.equal(h.view.targetTab, "configured");
+  assert.equal(h.view.canGoBack, false);
+});
+
+test("refresh retains a missing selection between back and forward entries", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -1608,11 +1648,13 @@ test("refresh removes a missing selection between back and forward entries", asy
     error: null,
   });
   await settle();
-  assert.equal(h.view.selection, null);
+  assert.deepEqual(h.view.selection, { kind: "target", label: "//app:second" });
   assert.equal(h.view.canGoBack, true);
   assert.equal(h.view.canGoForward, true);
   h.session.navigateExplorer("forward");
   assert.deepEqual(h.view.selection, first);
+  h.session.navigateExplorer("back");
+  assert.deepEqual(h.view.selection, { kind: "target", label: "//app:second" });
   h.session.navigateExplorer("back");
   assert.deepEqual(h.view.selection, pkg);
 });
@@ -1646,10 +1688,10 @@ test("reload keeps an existing package selected, including a grouping directory"
   }
   assert.equal(h.view.canGoBack, true);
   await replaceTargets("app/lib");
-  assert.equal(h.view.canGoBack, false);
+  assert.equal(h.view.canGoBack, true);
   assert.deepEqual(h.view.selection, selection);
   await replaceTargets("apple");
-  assert.equal(h.view.selection, null);
+  assert.deepEqual(h.view.selection, selection);
 });
 
 test("a workspace switch drops the package even if the new workspace contains it", async () => {
@@ -2104,9 +2146,9 @@ test("reselecting a target resumes a phase read deferred on another page", async
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
-  h.session.setTargetTab("configured");
   await applyFlags(h, "--config=opt");
   h.session.select({ kind: "target", label: "//app:second" });
+  h.session.setTargetTab("configured");
   await settle();
   const detailReq = pendingRequest(h, "get_target_detail");
   assert.equal(detailReq.args?.label, "//app:second");
