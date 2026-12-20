@@ -3,7 +3,7 @@
   import { ArrowClockwise } from "phosphor-svelte";
   import Notice from "./Notice.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { analyticsQuery, type InvocationFilter } from "./invocation";
+  import { analyticsQuery, patternChoice, type InvocationFilter } from "./invocation";
   import InvocationFilters from "./InvocationFilters.svelte";
   import {
     OUTCOMES,
@@ -386,7 +386,7 @@
     {#if data.patterns.length}
       <section class="card">
         <h2>Target patterns</h2>
-        <p class="dim">Complete pattern lists by total duration</p>
+        <p class="dim">Top 10 by total duration, grouped by Bazel root and pattern</p>
         <div class="scroll-x">
         <table class="lens-table patterns">
           <thead
@@ -398,19 +398,17 @@
           >
           <tbody>
             {#each data.patterns as t}
-              <tr class:active={value.pattern === t.pattern}>
-                <td
-                  ><button
-                    type="button"
-                    class="plain mono target-link"
-                    onclick={() =>
-                      onchange({
-                        ...value,
-                        pattern:
-                          value.pattern === t.pattern ? null : t.pattern,
-                      })}>{t.pattern}</button
-                  ></td
-                >
+              {@const choice = patternChoice(value, t, data.workspaces)}
+              <tr class:active={choice?.active}>
+                <td>
+                  <button type="button" class="table-link target-link"
+                    disabled={view.loading || !choice}
+                    aria-pressed={choice?.active}
+                    onclick={() => choice && onchange(choice.next)}>
+                    <span class="label">{choice?.label}</span>
+                    <span class="mono">{t.pattern}</span>
+                  </button>
+                </td>
                 <td>{t.invocations}</td>
                 <td>{fmtMs(t.totalMs)}</td>
                 <td>{fmtMs(t.p50Ms)}</td>
@@ -504,8 +502,9 @@
     background: var(--accent);
   }
 
-  .target-link:hover {
-    text-decoration: underline;
+  .target-link {
+    display: grid;
+    gap: 2px;
   }
 
   .day-hit {

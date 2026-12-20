@@ -52,6 +52,9 @@ pub struct Day {
 #[serde(rename_all = "camelCase")]
 pub struct PatternDuration {
     pub pattern: String,
+    pub root_relpath: Option<String>,
+    /// Identifies the source only when the Git-relative root is unknown.
+    pub workspace_id: Option<String>,
     pub invocations: i64,
     pub total_ms: i64,
     pub p50_ms: i64,
@@ -361,6 +364,8 @@ fn aggregate(
                     total_ms: r.get(2)?,
                     p50_ms: r.get(3)?,
                     p95_ms: r.get(4)?,
+                    root_relpath: r.get(5)?,
+                    workspace_id: r.get(6)?,
                 })
             },
         )?
@@ -423,36 +428,32 @@ fn days_sql() -> String {
     )
 }
 
-// Daily filtering never removes invocations from the all-pattern ranking:
-// this query carries no :pattern predicate at all.
+// The ranking ignores :pattern. Untimed rows count as invocations but sort
+// after all timed rows, so COUNT(ms) keeps them out of both percentiles.
 fn patterns_sql() -> String {
     format!(
-        "WITH matched AS MATERIALIZED (
-            SELECT target_pattern AS pattern,
+        "WITH matched AS (
+            SELECT target_pattern AS pattern,root_relpath,
+                CASE WHEN root_relpath IS NULL THEN workspace_id END AS fallback_id,
                 MAX(finished_at_ms - started_at_ms,0) AS ms
-            FROM invocation WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
+            FROM invocation JOIN workspace ON workspace.id=invocation.workspace_id
+            WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
                 AND target_pattern<>''
         ),
-        top AS (
-            SELECT pattern,COUNT(*) AS invocations,COALESCE(SUM(ms),0) AS total_ms
-            FROM matched GROUP BY pattern
-            ORDER BY total_ms DESC,pattern LIMIT {PATTERN_LIMIT}
-        ),
         ranked AS (
-            SELECT pattern,
-                MAX(CASE WHEN rn=(n*50+99)/100 THEN ms END) AS p50,
-                MAX(CASE WHEN rn=(n*95+99)/100 THEN ms END) AS p95
-            FROM (
-                SELECT pattern,ms,
-                    ROW_NUMBER() OVER (PARTITION BY pattern ORDER BY ms) AS rn,
-                    COUNT(*) OVER (PARTITION BY pattern) AS n
-                FROM matched WHERE ms IS NOT NULL
-            ) GROUP BY pattern
+            SELECT *,
+                ROW_NUMBER() OVER (bucket ORDER BY ms NULLS LAST) AS rn,
+                COUNT(ms) OVER bucket AS n
+            FROM matched
+            WINDOW bucket AS (PARTITION BY pattern,root_relpath,fallback_id)
         )
-        SELECT top.pattern,top.invocations,top.total_ms,
-            COALESCE(ranked.p50,0),COALESCE(ranked.p95,0)
-        FROM top LEFT JOIN ranked USING(pattern)
-        ORDER BY top.total_ms DESC,top.pattern"
+        SELECT pattern,COUNT(*),COALESCE(SUM(ms),0) AS total_ms,
+            COALESCE(MAX(CASE WHEN rn=(n*50+99)/100 THEN ms END),0),
+            COALESCE(MAX(CASE WHEN rn=(n*95+99)/100 THEN ms END),0),
+            root_relpath,fallback_id
+        FROM ranked GROUP BY pattern,root_relpath,fallback_id
+        ORDER BY total_ms DESC,pattern,root_relpath NULLS LAST,fallback_id
+        LIMIT {PATTERN_LIMIT}"
     )
 }
 
@@ -840,10 +841,11 @@ mod tests {
 
         let result = f.query(f.filter());
         assert_eq!(result.patterns.len(), 3);
-        assert_eq!(result.patterns[0].pattern, "//a:x");
-        assert_eq!(result.patterns[0].invocations, 3);
-        assert_eq!(result.patterns[0].total_ms, 40_000);
-        assert_eq!(result.patterns[0].p50_ms, 10_000);
+        let first = &result.patterns[0];
+        assert_eq!(first.pattern, "//a:x");
+        assert_eq!(first.invocations, 3);
+        assert_eq!(first.total_ms, 40_000);
+        assert_eq!((first.p50_ms, first.p95_ms), (10_000, 30_000));
         assert_eq!(result.patterns[1].pattern, "//b:y");
         assert_eq!(result.patterns[1].invocations, 1);
     }
@@ -1337,25 +1339,67 @@ mod tests {
     }
 
     #[test]
-    fn repo_url_scopes_pattern_aggregates() {
+    fn ranking_combines_matching_roots_across_worktrees_and_separates_other_roots() {
         let f = grouped();
+        let start = f.noon_ms();
+        let second = f.root.join("second");
+        f.insert_ms(&second, start, Some(start + 800), Some(0), "//a:x");
+        f.set_git(&f.root.join("third"), SHARED_URL, Some("tools"));
+
         let result = f.query(f.filter());
-        let patterns: Vec<(&str, i64, i64, i64, i64)> = result
+        let patterns = result
             .patterns
             .iter()
             .map(|p| {
                 (
                     p.pattern.as_str(),
+                    p.root_relpath.as_deref(),
                     p.invocations,
                     p.total_ms,
                     p.p50_ms,
                     p.p95_ms,
                 )
             })
-            .collect();
+            .collect::<Vec<_>>();
         assert_eq!(
             patterns,
-            [("//a:x", 2, 1000, 100, 900), ("//b:y", 1, 200, 200, 200)]
+            [
+                ("//a:x", Some("app"), 2, 900, 100, 800),
+                ("//a:x", Some("tools"), 1, 900, 900, 900),
+                ("//b:y", Some("app"), 1, 200, 200, 200),
+            ]
+        );
+        assert!(result.patterns.iter().all(|p| p.workspace_id.is_none()));
+    }
+
+    #[test]
+    fn unknown_roots_use_distinct_workspace_ids_even_when_a_root_matches_an_id() {
+        let f = grouped();
+        let third = f.ws_id(&f.root.join("third"));
+        let second = f.root.join("second");
+        f.set_git(&f.ws, SHARED_URL, Some(&third));
+        f.set_git(&second, SHARED_URL, None);
+        let start = f.noon_ms();
+        f.insert_ms(&second, start, Some(start + 900), Some(0), "//a:x");
+        f.insert_ms(&f.ws, start, Some(start + 800), Some(0), "//a:x");
+
+        let result = f.query(f.filter());
+        let scopes = result
+            .patterns
+            .iter()
+            .filter(|p| p.pattern == "//a:x")
+            .map(|p| (p.root_relpath.as_deref(), p.workspace_id.as_deref()))
+            .collect::<Vec<_>>();
+        let second_id = f.ws_id(&second);
+        let mut ids = [third.as_str(), second_id.as_str()];
+        ids.sort();
+        assert_eq!(
+            scopes,
+            [
+                (Some(third.as_str()), None),
+                (None, Some(ids[0])),
+                (None, Some(ids[1])),
+            ]
         );
     }
 

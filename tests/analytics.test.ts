@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { DEFAULT_FILTER, analyticsQuery } from "../src/lib/invocation.ts";
+import { DEFAULT_FILTER, analyticsQuery, patternChoice } from "../src/lib/invocation.ts";
 import assert from "node:assert/strict";
 import {
   analyticsDateError,
@@ -219,4 +219,27 @@ test("workspace selection uses its ID and retains the available paths", async ()
   h.calls[0].resolve({ ...RESULT, filter, workspaces });
   await changed;
   assert.deepEqual(h.view.data?.workspaces, workspaces);
+});
+
+test("ranking selects the root and exact patterns, then clears just the patterns", () => {
+  const workspace = { id: "1", path: "/main/app", rootRelpath: "app" };
+  const row = { rootRelpath: "app", workspaceId: null, pattern: "//:a //:b" };
+  const filter = { ...DEFAULT_FILTER, cmd: "test", workspace, pattern: row.pattern };
+  const choice = patternChoice(filter, row, [workspace]);
+  assert.ok(choice);
+  assert.equal(choice.active, false);
+  assert.deepEqual(choice.next, { ...filter, rootRelpath: "app" });
+  const repeat = patternChoice(choice.next, row, [workspace]);
+  assert.equal(repeat?.active, true);
+  assert.deepEqual(repeat?.next, { ...filter, rootRelpath: "app", pattern: null });
+});
+
+test("ranking scopes an unknown root to its owning workspace", () => {
+  const workspace = { id: "1", path: "/owner", rootRelpath: null };
+  const row = { rootRelpath: null, workspaceId: workspace.id, pattern: "//:a" };
+  const choice = patternChoice(DEFAULT_FILTER, row, [workspace]);
+  assert.ok(choice);
+  assert.deepEqual(choice.next, { ...DEFAULT_FILTER, workspace, pattern: row.pattern });
+  assert.equal(patternChoice(choice.next, row, [workspace])?.active, true);
+  assert.equal(patternChoice(choice.next, { ...row, workspaceId: "2" }, [workspace]), null);
 });

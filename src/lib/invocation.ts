@@ -1,4 +1,4 @@
-import type { AnalyticsFilter, DailyAnalytics } from "./analytics.ts";
+import type { AnalyticsFilter, DailyAnalytics, PatternScope } from "./analytics.ts";
 import { targetError } from "./target.ts";
 import type {
   BazelCommand,
@@ -48,6 +48,32 @@ export const DEFAULT_FILTER: InvocationFilter = {
 export function analyticsQuery(filter: InvocationFilter): AnalyticsFilter {
   const { workspace, status: _status, ...shared } = filter;
   return { ...shared, workspaceId: workspace?.id ?? null };
+}
+
+/** Repeated selection clears only the pattern. Scope filters may predate the click. */
+export function patternChoice(
+  filter: InvocationFilter,
+  row: PatternScope & { pattern: string },
+  workspaces: DailyAnalytics["workspaces"],
+): { active: boolean; label: string; next: InvocationFilter } | null {
+  const workspace =
+    row.rootRelpath === null ? workspaces.find((w) => w.id === row.workspaceId) : filter.workspace;
+  if (workspace === undefined) return null;
+  const active =
+    filter.pattern === row.pattern &&
+    filter.rootRelpath === row.rootRelpath &&
+    (row.workspaceId === null || filter.workspace?.id === row.workspaceId);
+  return {
+    active,
+    label:
+      row.rootRelpath === null ? `Workspace ${workspace?.path}` : `Bazel root ${row.rootRelpath}`,
+    next: {
+      ...filter,
+      rootRelpath: row.rootRelpath,
+      workspace,
+      pattern: active ? null : row.pattern,
+    },
+  };
 }
 
 export function dateRange(
