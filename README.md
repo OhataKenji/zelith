@@ -43,45 +43,45 @@ Or [download a release](https://github.com/OhataKenji/zelith/releases) for macOS
 2. For large workspaces, narrow Target patterns to a package tree such as `//app/...`.
 3. Click Open workspace, then select a target under Targets to build, test, or run.
 
+Package builds and tests can include targets outside the list.
+
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 
 ## Features
 
 ### Workspace
 
-Find build outputs and test logs, or change which packages Zelith scans.
+Find build outputs and test logs. Choose which packages to scan and set up recording for terminal builds.
 
 ![The Workspace tab shows where Bazel stores build output and test logs](docs/screenshots/workspace-info.png)
 
 ### Targets
 
-Inspect a target’s resolved dependencies in Configured and the commands Bazel runs in Actions.
-
-Package builds and tests can include targets outside the list. To request just one target, select its row.
+Build, test, or run targets. Inspect their definitions, resolved dependencies, and the commands that produce each output.
 
 ![The CcStrip action for //rates:rate_server shows its command, inputs, and output](docs/screenshots/target-actions.png)
 
 ### Modules
 
-Trace Bzlmod dependencies and see why Bazel chose a particular version.
+Explore direct and transitive Bzlmod dependencies. See which modules require a dependency and why Bazel picked its version.
 
 ![The root module depends on c-ares through gRPC](docs/screenshots/module-explain.png)
 
 ### Query
 
-Build `query`, `cquery`, and `aquery` expressions visually and explore the dependency graph.
+Write `query`, `cquery`, and `aquery` expressions visually or in code. Explore dependency graphs, configured targets, and build actions.
 
 ![The Query builder shows the generated Bazel command and a graph of targets and their shared dependencies](docs/screenshots/query-graph.png)
 
 ### History
 
-Track builds across worktrees. Use Timing to find slow steps and Compare to spot flag changes between runs.
+Follow builds across worktrees. Check logs and test results, find slow steps, and compare flags between runs.
 
 ![A rate_server build with a nine-second phase selected on the main thread](docs/screenshots/history-timing.png)
 
 ### Analytics
 
-See which target patterns account for the most build time and track build and test times (p50 and p95) on your machine.
+Track daily results, build times, and cache hits. Select a day to investigate individual runs in History.
 
 ![Daily build and test counts, grouped by result](docs/screenshots/analytics-invocations.png)
 
