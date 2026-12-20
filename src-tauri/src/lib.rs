@@ -495,7 +495,7 @@ async fn get_comparison(
     workspace: String,
     left_id: String,
     right_id: Option<String>,
-) -> Result<Option<InvocationDetail>, String> {
+) -> Result<Option<detail::ComparisonInvocation>, String> {
     let (data, ws, left_id) = saved_invocation_scope(&app, core.inner(), &workspace, &left_id)?;
     let live: Vec<_> = {
         let state = core.state.lock().expect("application state lock poisoned");
@@ -503,7 +503,7 @@ async fn get_comparison(
     };
     tauri::async_runtime::spawn_blocking(move || {
         store::comparison_record(&data, &ws, &left_id, right_id.as_deref(), &live)
-            .map(|record| record.map(|r| detail::record_detail(&data, &ws, r)))
+            .map(|record| record.map(|r| detail::comparison_invocation(&data, &ws, r)))
             .map_err(|e| e.to_string())
     })
     .await

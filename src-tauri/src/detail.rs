@@ -38,17 +38,32 @@ pub enum Section<T> {
 #[tracing::instrument(target = "zelith::operations", name = "invocation.detail", skip_all)]
 pub fn invocation_detail(data: &Path, workspace: &Path, id: &str) -> io::Result<InvocationDetail> {
     let record = store::read_record(data, workspace, id)?;
-    Ok(record_detail(data, workspace, record))
+    let (log, bep) = read_sections(data, workspace, id, bep::View::Detail);
+    Ok(InvocationDetail { record, log, bep })
 }
 
-pub(crate) fn record_detail(
+#[derive(Serialize)]
+pub struct ComparisonInvocation {
+    record: InvocationRecord,
+    bep: Section<Bep>,
+}
+
+pub(crate) fn comparison_invocation(
     data: &Path,
     workspace: &Path,
     record: InvocationRecord,
-) -> InvocationDetail {
-    let (log, bep) = match store::event_artifact(data, workspace, &record.id)
-        .map_err(io::Error::from)
-    {
+) -> ComparisonInvocation {
+    let (_, bep) = read_sections(data, workspace, &record.id, bep::View::Comparison);
+    ComparisonInvocation { record, bep }
+}
+
+fn read_sections(
+    data: &Path,
+    workspace: &Path,
+    id: &str,
+    view: bep::View,
+) -> (Section<String>, Section<Bep>) {
+    match store::event_artifact(data, workspace, id).map_err(io::Error::from) {
         Err(error) => {
             if error.kind() == io::ErrorKind::NotFound {
                 (Section::Missing, Section::Missing)
@@ -56,9 +71,10 @@ pub(crate) fn record_detail(
                 event_failure(bep::EventFailure::Read, error.to_string())
             }
         }
-        Ok((file, complete)) => event_sections(&file, complete, file.metadata().map(|m| m.len())),
-    };
-    InvocationDetail { record, log, bep }
+        Ok((file, complete)) => {
+            event_sections(&file, complete, file.metadata().map(|m| m.len()), view)
+        }
+    }
 }
 
 /// Log and build-result views of the open event artifact. A stream that fails
@@ -68,6 +84,7 @@ fn event_sections(
     file: impl Read,
     complete: bool,
     length: io::Result<u64>,
+    view: bep::View,
 ) -> (Section<String>, Section<Bep>) {
     let length = match length {
         Ok(length) => length,
@@ -77,7 +94,7 @@ fn event_sections(
     if length == 0 && !complete {
         return (Section::Pending, Section::Pending);
     }
-    let parsed = bep::parse_zstd(file, length);
+    let parsed = bep::parse_zstd(file, length, view);
     if let Some(failure) = parsed.failure
         && parsed.events == 0
     {
@@ -199,11 +216,23 @@ mod tests {
     }
 
     #[test]
+    fn comparison_serializes_only_record_and_bep() {
+        let f = Fixture::new();
+        f.complete();
+        let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
+        let comparison = comparison_invocation(&f.data, &f.ws, detail.record.clone());
+        let mut expected = serde_json::to_value(detail).unwrap();
+        expected.as_object_mut().unwrap().remove("log");
+        assert_eq!(serde_json::to_value(comparison).unwrap(), expected);
+    }
+
+    #[test]
     fn missing_snapshot_length_fails_both_sections() {
         let sections = event_sections(
             io::empty(),
             true,
             Err(io::Error::other("metadata unavailable")),
+            bep::View::Detail,
         );
         assert!(matches!(
             sections,
