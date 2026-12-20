@@ -1685,9 +1685,21 @@ test("Back never attaches another owner's Console to a reused invocation ID", as
   await initReady(h);
   await loadHistory(h, [OTHER_RECORD]);
   h.session.selectInvocation(OTHER_RECORD.id);
-  h.session.showPage("query");
-  h.emit("app-state", coreState({ revision: 2, invocations: [owned(OTHER_RECORD.id, WS)] }));
+  const opened = h.session.openWorkspace(OTHER, { include: ["//..."] });
+  pendingRequest(h, "open_workspace").reply.resolve({
+    workspace: OTHER,
+    state: coreState({
+      revision: 2,
+      workspaces: [wsEntry(WS), wsEntry(OTHER)],
+      invocations: [owned(OTHER_RECORD.id, WS)],
+    }),
+  });
+  await opened;
   h.session.navigate("back");
+  assert.partialDeepStrictEqual(lastPendingRequest(h, "list_history").args, {
+    workspace: WS,
+    selectedId: OTHER_RECORD.id,
+  });
   await loadMatches(h, []);
   assert.equal(h.view.invocation, null);
   h.session.stop(OTHER_RECORD.id);
@@ -1715,6 +1727,22 @@ test("Back restores module keys without loading the graph and reports vanished k
   assert.equal(h.view.modules?.selectedKey, null);
   h.session.navigate("forward");
   assert.equal(h.view.modules?.selectedKey, node.key);
+  const opened = h.session.openWorkspace(OTHER, { include: ["//..."] });
+  pendingRequest(h, "open_workspace").reply.resolve({
+    workspace: OTHER,
+    state: coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
+  });
+  await opened;
+  h.session.navigate("back");
+  assert.equal(h.view.modules?.selectedKey, null);
+  assert.equal(h.view.missingModule, null);
+  assert.equal(requestCount(h, "get_modules"), 1);
+  h.session.navigate("back");
+  const restored = h.session.loadModules();
+  h.session.navigate("forward");
+  lastPendingRequest(h, "get_modules").reply.resolve({ ...MODULES_SNAPSHOT, modules: [node] });
+  await restored;
+  assert.equal(h.view.modules?.selectedKey, node.key);
   const reload = h.session.loadModules();
   lastPendingRequest(h, "get_modules").reply.resolve(MODULES_SNAPSHOT);
   await reload;
@@ -1725,7 +1753,7 @@ test("Back restores module keys without loading the graph and reports vanished k
   h.session.showPage("modules");
   assert.equal(h.view.missingModule, null);
   assert.equal(h.view.modules?.selectedKey, null);
-  assert.equal(requestCount(h, "get_modules"), 2);
+  assert.equal(requestCount(h, "get_modules"), 3);
 });
 
 test("explorer history skips repeats and drops forward entries on a new selection", async () => {
@@ -1843,7 +1871,7 @@ test("reload keeps an existing package selected, including a grouping directory"
   assert.deepEqual(h.view.selection, selection);
 });
 
-test("a workspace switch drops the package even if the new workspace contains it", async () => {
+test("Back restores the package only in its original workspace", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -1858,12 +1886,81 @@ test("a workspace switch drops the package even if the new workspace contains it
   });
   await settle();
   assert.equal(h.view.selection, null);
-  assert.equal(h.view.canGoBack, false);
+  assert.equal(h.view.canGoBack, true);
   await loadSnapshot(h);
   abandoned.reply.resolve({ snapshot: SNAPSHOT, error: null });
   await settle();
   assert.equal(h.view.state?.workspace, OTHER);
   assert.equal(h.view.selection, null);
+  h.session.navigate("back");
+  assert.equal(h.view.state?.workspace, WS);
+  assert.deepEqual(h.view.selection, { kind: "package", path: "app" });
+});
+
+test("Back and Forward restore the execution root and scope without reopening either repository", async () => {
+  const h = harness();
+  await initReady(h);
+  const target = { kind: "target", label: "//app:first" } as const;
+  h.session.select(target);
+  h.session.setShowSource(true);
+  const scope = { include: ["//..."] };
+  const opened = h.session.openWorkspace(OTHER, scope);
+  const state = coreState({
+    revision: 2,
+    lastWorkspace: OTHER,
+    workspaces: [wsEntry(WS), wsEntry(OTHER, { scope })],
+  });
+  pendingRequest(h, "open_workspace").reply.resolve({ workspace: OTHER, state });
+  await opened;
+  h.session.select(target);
+  h.session.navigate("back");
+  assert.equal(h.view.selection, null);
+  h.session.navigate("back");
+  assert.equal(h.view.state?.workspace, WS);
+  assert.equal(h.view.core?.lastWorkspace, OTHER);
+  assert.equal(h.view.showSource, true);
+  assert.deepEqual(lastPendingRequest(h, "refresh").args, {
+    workspace: WS,
+    scope: { include: ["//app/..."] },
+  });
+  await loadSnapshot(h);
+  assert.deepEqual(lastPendingRequest(h, "get_target_detail").args, {
+    workspace: WS,
+    label: target.label,
+  });
+  h.session.start("build", target.label);
+  assert.equal(pendingRequest(h, "start_invocation").args?.workspace, WS);
+  h.session.navigate("forward");
+  assert.deepEqual(lastPendingRequest(h, "refresh").args, { workspace: OTHER, scope });
+  h.session.navigate("forward");
+  await loadSnapshot(h);
+  assert.equal(lastPendingRequest(h, "get_target_detail").args?.workspace, OTHER);
+  pendingRequest(h, "start_invocation").reply.resolve({ id: "late", state });
+  await settle();
+  assert.equal(h.view.page, "targets");
+  assert.equal(h.view.showSource, false);
+  assert.equal(requestCount(h, "start_invocation"), 1);
+  assert.equal(requestCount(h, "open_workspace"), 1);
+});
+
+test("Back supersedes a pending scope save and refuses a now unregistered Forward destination", async () => {
+  const h = harness();
+  await initReady(h);
+  const scope = { include: ["//..."] };
+  const opened = h.session.openWorkspace(OTHER, scope);
+  const state = coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] });
+  pendingRequest(h, "open_workspace").reply.resolve({ workspace: OTHER, state });
+  await opened;
+  const saving = h.session.openWorkspace(OTHER, scope);
+  h.session.navigate("back");
+  lastPendingRequest(h, "open_workspace").reply.resolve({ workspace: OTHER, state });
+  assert.equal(await saving, false);
+  assert.equal(h.view.state?.workspace, WS);
+  h.emit("app-state", coreState({ revision: 3 }));
+  h.session.navigate("forward");
+  assert.match(h.view.error ?? "", /Not Found.*other/);
+  assert.equal(h.view.state?.workspace, WS);
+  assert.equal(h.view.canGoForward, true);
 });
 
 test("an accepted refresh re-reads the selected target even when fetchedAt is unchanged", async () => {
@@ -3018,6 +3115,11 @@ test("History and Analytics keep separate filters until the workspace changes", 
   await settle();
   assert.deepEqual(h.view.invocationFilter, DEFAULT_FILTER);
   assert.deepEqual(h.view.analyticsFilter, DEFAULT_FILTER);
+  h.session.navigate("back");
+  assert.deepEqual(h.view.analyticsFilter, analytics);
+  assert.deepEqual(h.view.invocationFilter, DEFAULT_FILTER);
+  h.session.navigate("back");
+  assert.deepEqual(h.view.invocationFilter, { ...analytics, start: day, end: day });
 });
 
 test("a chart day waits for the longest build even when a live row is available", async () => {

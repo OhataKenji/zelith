@@ -45,7 +45,7 @@ export function emptyModulesState(): ModulesState {
 }
 
 export interface Modules {
-  load: () => Promise<void>;
+  load: (desiredKey: () => string | null) => Promise<void>;
   select: (key: string | null) => void;
   explain: () => Promise<void>;
   readonly state: ModulesState;
@@ -69,14 +69,13 @@ export function createModules(
     changed();
   }
 
-  async function load() {
+  async function load(desiredKey: () => string | null) {
     if (phase !== "idle" || !bazelAvailable()) return;
     update("loading", { loadError: null });
     try {
       const snapshot = await transport.invoke<ModulesSnapshot>(COMMANDS.getModules, { workspace });
-      const selectedKey = snapshot.modules.some((node) => node.key === state.selectedKey)
-        ? state.selectedKey
-        : null;
+      const key = desiredKey();
+      const selectedKey = snapshot.modules.some((node) => node.key === key) ? key : null;
       update("idle", { snapshot, selectedKey, explanation: null });
     } catch (error) {
       update("idle", { loadError: String(error) });

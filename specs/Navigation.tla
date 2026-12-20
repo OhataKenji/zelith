@@ -1,14 +1,16 @@
 ---- MODULE Navigation ----
-\* One active workspace. TargetNavigation checks target details separately.
+\* Two registered paths share one history. TargetNavigation checks target details separately.
 \* HistoryFilter expands the representative filters and chart day below.
 EXTENDS Naturals, Sequences
 CONSTANT Capacity
-VARIABLES back, page, pages, forward
-vars == <<back, page, pages, forward>>
+Paths == {"left", "right"}
+VARIABLES back, page, pages, forward, path
+vars == <<back, page, pages, forward, path>>
 Current == pages[page]
+Visit == [workspace |-> path, view |-> Current]
 
 \* Observe the visit sequence independently of how each action changes the stacks.
-entries == back \o <<Current>> \o forward
+entries == back \o <<Visit>> \o forward
 cursor == Len(back) + 1
 
 History(filter, id) == [page |-> "history", filter |-> filter, id |-> id]
@@ -16,28 +18,34 @@ Chart(result, split) == [page |-> "analytics", result |-> result, split |-> spli
 Query(kind) == [page |-> "query", kind |-> kind]
 Module(key) == [page |-> "modules", key |-> key]
 Defaults == [workspace |-> [page |-> "workspace"], targets |-> [page |-> "targets"],
-             modules |-> Module("root"), query |-> Query("query"),
+             modules |-> Module("none"), query |-> Query("query"),
              analytics |-> Chart("all", FALSE), history |-> History("all", "auto")]
 
 Init ==
   /\ back = <<>>
+  /\ path = "left"
   /\ page = "workspace"
   /\ pages = Defaults
   /\ forward = <<>>
 
 Replace(d) ==
   /\ pages' = [pages EXCEPT ![d.page] = d]
-  /\ UNCHANGED <<back, page, forward>>
+  /\ UNCHANGED <<back, page, forward, path>>
 
-Open(d) ==
+Open(w, d) ==
+  /\ path' = w
   /\ page' = d.page
-  /\ pages' = [pages EXCEPT ![d.page] = d]
+  /\ LET slots == IF w = path THEN pages ELSE Defaults
+     IN pages' = [slots EXCEPT ![d.page] = d]
 
-Push(d) ==
-  IF d = Current THEN UNCHANGED vars
-  ELSE /\ back' = Append(IF Len(back) = Capacity - 1 THEN Tail(back) ELSE back, Current)
+PushAt(w, d) ==
+  IF w = path /\ d = Current THEN UNCHANGED vars
+  ELSE /\ back' = Append(IF Len(back) = Capacity - 1 THEN Tail(back) ELSE back, Visit)
        /\ forward' = <<>>
-       /\ Open(d)
+       /\ Open(w, d)
+
+Push(d) == PushAt(path, d)
+Switch == \E w \in Paths \ {path} : PushAt(w, Defaults[page])
 
 Menu == \E p \in DOMAIN Defaults : Push(pages[p])
 Edit ==
@@ -63,17 +71,18 @@ Day ==
   /\ Current.page = "analytics"
   /\ Push(History(IF Current.result = "failed" THEN "failedDay" ELSE "day", "auto"))
 
+Restore(v) == Open(v.workspace, v.view)
 Travel ==
   \/ /\ back # <<>>
-     /\ Open(back[Len(back)])
+     /\ Restore(back[Len(back)])
      /\ back' = SubSeq(back, 1, Len(back) - 1)
-     /\ forward' = <<Current>> \o forward
+     /\ forward' = <<Visit>> \o forward
   \/ /\ forward # <<>>
-     /\ Open(Head(forward))
-     /\ back' = Append(back, Current)
+     /\ Restore(Head(forward))
+     /\ back' = Append(back, Visit)
      /\ forward' = Tail(forward)
 
-Next == Menu \/ Edit \/ Pick \/ Day \/ Travel
+Next == Switch \/ Menu \/ Edit \/ Pick \/ Day \/ Travel
 Spec == Init /\ [][Next]_vars
 
 ValidHistory ==
@@ -102,16 +111,21 @@ EditKeepsNeighbors ==
              /\ \A i \in DOMAIN entries : i # cursor => entries'[i] = entries[i]]_vars
 
 IndependentViews ==
-  [][\A p \in DOMAIN Defaults : p # Current'.page => pages'[p] = pages[p]]_vars
+  [][\A p \in DOMAIN Defaults : p # Current'.page =>
+       pages'[p] = IF path' = path THEN pages[p] ELSE Defaults[p]]_vars
 
 DayAddsHistory ==
   [][Day => /\ cursor' = Len(entries')
-            /\ entries'[cursor'-1] = Current
+            /\ entries'[cursor'-1] = Visit
             /\ Current'.page = "history" /\ Current'.id = "auto"
             /\ Current'.filter = IF Current.result = "failed" THEN "failedDay" ELSE "day"]_vars
+
+SwitchAddsVisit ==
+  [][Switch => /\ path' # path /\ pages' = Defaults /\ page' = page
+               /\ cursor' = Len(entries') /\ entries'[cursor'-1] = Visit]_vars
 
 MoveRestoresView ==
   [][Travel => /\ UNCHANGED entries
                /\ cursor' \in {cursor - 1, cursor + 1}
-               /\ Current' = entries[cursor']]_vars
+               /\ Visit' = entries[cursor']]_vars
 ====

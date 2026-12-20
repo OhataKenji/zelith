@@ -21,15 +21,21 @@ Reply(t,r,p) == /\ t \in calls /\ calls' = calls \ {t}
                 /\ UNCHANGED <<latest, live>>
 Reject(t) == /\ t \in calls /\ calls' = calls \ {t}
              /\ UNCHANGED <<latest, workspace, revision, live, badPick>>
+\* Navigation checks the stacks. A successful move retires even a same-path open.
+Travel == /\ live /\ workspace \in Paths
+          /\ latest' = "none" /\ workspace' \in Paths
+          /\ UNCHANGED <<calls, revision, live, badPick>>
 Dispose == /\ live /\ live' = FALSE /\ UNCHANGED <<calls, latest, workspace, revision, badPick>>
 Quiet == /\ ~live /\ calls = {} /\ UNCHANGED vars
 Next == (\E t \in Requests : Open(t) \/ Reject(t))
         \/ (\E p \in Paths, r \in 1..MaxRevision :
                Push(r,p) \/ (\E t \in Requests : Reply(t,r,p)))
+        \/ Travel
         \/ Dispose \/ Quiet
 Spec == Init /\ [][Next]_vars
 LatestSelects == ~badPick
 MonotoneSnapshot == [][revision' >= revision]_vars
-NoRestoreAfterOpen == [][latest # "none" /\ calls' = calls => workspace' = workspace]_vars
+NoRestoreAfterOpen == [][latest # "none" /\ calls' = calls /\ ~Travel => workspace' = workspace]_vars
+TravelRetiresOpen == [][Travel => latest' \notin calls' /\ UNCHANGED <<calls, revision>>]_vars
 Frozen == [][~live => UNCHANGED <<revision, workspace>>]_vars
 =============================================================================

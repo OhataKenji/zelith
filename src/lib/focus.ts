@@ -59,7 +59,7 @@ export function onFocusKeydown(event: KeyboardEvent): void {
   event.stopPropagation();
   if (event.repeat || document.querySelector("dialog[open]")) return;
   const regions = Array.from(
-    document.querySelectorAll<HTMLElement>("[data-focus-region]:not([hidden])"),
+    document.querySelectorAll<HTMLElement>("[data-focus-region]:not([hidden], [hidden] *)"),
   );
   const current = regions.find((region) => region.contains(document.activeElement));
   const next = nextRegion(regions, current, event.shiftKey);
@@ -67,11 +67,15 @@ export function onFocusKeydown(event: KeyboardEvent): void {
 }
 
 export function focusContent(): void {
-  document.querySelector<HTMLElement>('[data-focus-region="content"]:not([hidden])')?.focus();
+  document
+    .querySelector<HTMLElement>('[data-focus-region="content"]:not([hidden], [hidden] *)')
+    ?.focus();
 }
 
 export function focusList(): void {
-  const list = document.querySelector<HTMLElement>('[data-focus-region="list"]:not([hidden])');
+  const list = document.querySelector<HTMLElement>(
+    '[data-focus-region="list"]:not([hidden], [hidden] *)',
+  );
   if (list) entry(list).focus();
   else focusContent();
 }
