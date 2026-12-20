@@ -2730,10 +2730,10 @@ test("a late Recent reply cannot replace the Analytics filter after a palette lo
   h.emit("invocations-changed", null);
   h.session.selectInvocation({ record: offWindowRecord() });
   h.session.showPage("analytics");
-  h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "test" });
+  h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, cmd: "test" });
   lastPendingRequest(h, "list_invocations").reply.resolve(history([offWindowRecord()]));
   await settle();
-  assert.equal(h.view.invocationFilter.cmd, "test");
+  assert.equal(h.view.analyticsFilter.cmd, "test");
 });
 
 test("a failed off-window lookup surfaces the history error", async () => {
@@ -2783,12 +2783,55 @@ test("an empty chart day clears a pinned lookup before opening History", async (
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
 });
 
+test("History and Analytics keep separate filters until the workspace changes", async () => {
+  const h = harness(undefined, "history");
+  await initReady(h);
+  const running = { ...DEFAULT_FILTER, status: "running" } as const;
+  h.session.setInvocationFilter(running);
+  h.session.showPage("analytics");
+  assert.deepEqual(h.view.analyticsFilter, DEFAULT_FILTER);
+  const analytics = {
+    ...DEFAULT_FILTER,
+    start: "2026-11-01",
+    end: "2026-11-30",
+    cmd: "test",
+    outcome: "failed",
+    workspace: { path: OTHER, id: "other" },
+    pattern: "//app:all",
+  } as const;
+  h.session.setAnalyticsFilter(analytics);
+  h.session.showPage("history");
+  assert.deepEqual(h.view.invocationFilter, running);
+  h.session.showPage("analytics");
+  assert.deepEqual(h.view.analyticsFilter, analytics);
+
+  const day = "2026-11-02";
+  h.session.openHistoryDay(day);
+  assert.deepEqual(h.view.invocationFilter, { ...analytics, start: day, end: day });
+  assert.partialDeepStrictEqual(lastPendingRequest(h, "list_history").args, {
+    workspace: WS,
+    status: "all",
+    filter: { start: day, end: day, workspaceId: "other", outcome: "failed" },
+  });
+  h.session.showPage("analytics");
+  assert.deepEqual(h.view.analyticsFilter, analytics);
+
+  void h.session.openWorkspace(OTHER, { include: ["//..."] });
+  pendingRequest(h, "open_workspace").reply.resolve({
+    workspace: OTHER,
+    state: coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
+  });
+  await settle();
+  assert.deepEqual(h.view.invocationFilter, DEFAULT_FILTER);
+  assert.deepEqual(h.view.analyticsFilter, DEFAULT_FILTER);
+});
+
 test("a chart day waits for the longest build even when a live row is available", async () => {
   const startedAt = new Date(2026, 10, 1, 12).getTime();
   const live = owned("live", WS, { startedAt });
   const h = harness(Promise.resolve(coreState({ invocations: [live] })), "analytics");
   await initReady(h);
-  h.session.setInvocationFilter({ ...DEFAULT_FILTER, workspace: { path: WS, id: "ws" } });
+  h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, workspace: { path: WS, id: "ws" } });
   h.session.openHistoryDay("2026-11-01");
   assert.equal(h.view.selectedInvocationId, null);
   assert.partialDeepStrictEqual(pendingRequest(h, "list_history").args, {
@@ -2806,6 +2849,7 @@ test("a start reply displays its live row even before the state event arrives", 
     await initReady(h);
     await loadSnapshot(h);
     await loadHistory(h, []);
+    h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, cmd: "test" });
     h.session.setInvocationFilter({ ...DEFAULT_FILTER, status, cmd: "*" });
     h.session.start("build", "//app:first");
     await settle();
@@ -2815,6 +2859,7 @@ test("a start reply displays its live row even before the state event arrives", 
     });
     await settle();
     assert.equal(h.view.invocation?.execution?.id, "new");
+    assert.equal(h.view.analyticsFilter.cmd, "test");
     assert.deepEqual(
       h.view.invocationFilter,
       status === "failed" ? DEFAULT_FILTER : { ...DEFAULT_FILTER, status, cmd: "*" },
@@ -2861,7 +2906,7 @@ test("opening the same saved build from Analytics retries failed detail", async 
   pendingRequest(h, "get_invocation").reply.reject(new Error("temporary"));
   await settle();
   h.session.showPage("analytics");
-  h.session.setInvocationFilter({
+  h.session.setAnalyticsFilter({
     ...DEFAULT_FILTER,
     workspace: { path: WS, id: "ws" },
     outcome: null,
@@ -2879,7 +2924,7 @@ test("History loads on entry independently of Recent", async () => {
   const h = harness();
   await initReady(h);
   h.session.showPage("analytics");
-  h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "build" });
+  h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, cmd: "build" });
   pendingRequest(h, "list_invocations").reply.reject(new Error("Recent unavailable"));
   await settle();
   assert.equal(requestCount(h, "list_history"), 0);
