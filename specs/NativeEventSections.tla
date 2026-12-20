@@ -38,4 +38,9 @@ CapIsLocal == phase = "done" /\ cause = "eof" /\ complete /\ capped =>
 PendingUnsealed == (log = "pending" \/ bep = "pending") =>
                    ~complete /\ cause = "unflushed" /\ ~seen
 CompleteLog == log = "ok" => complete /\ cause = "eof"
+\* Both reads scan the same sections. Only the IPC response differs.
+Detail == [record |-> "saved", log |-> log, bep |-> bep]
+Comparison == [record |-> Detail.record, bep |-> Detail.bep]
+ComparisonOmitsLog == phase = "done" =>
+    Comparison = [k \in (DOMAIN Detail \ {"log"}) |-> Detail[k]]
 ====

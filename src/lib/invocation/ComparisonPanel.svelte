@@ -87,7 +87,7 @@
     const request = { kind: "loading" } as const;
     comparison = request;
     try {
-      const detail = await invoke<InvocationDetail | null>(COMMANDS.getComparison, {
+      const detail = await invoke<ComparisonInvocation | null>(COMMANDS.getComparison, {
         workspace,
         leftId: left.record.id,
         rightId,
@@ -98,7 +98,7 @@
         return;
       }
       input = detail.record.id;
-      comparison = { kind: "ready", right: { record: detail.record, bep: detail.bep } };
+      comparison = { kind: "ready", right: detail };
       commit?.(detail.record.id);
     } catch (cause) {
       if (comparison === request) comparison = { kind: "failed", error: String(cause) };

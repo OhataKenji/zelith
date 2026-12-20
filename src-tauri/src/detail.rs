@@ -18,6 +18,21 @@ pub struct InvocationDetail {
     pub bep: Section<Bep>,
 }
 
+#[derive(Serialize)]
+pub struct ComparisonInvocation {
+    record: InvocationRecord,
+    bep: Section<Bep>,
+}
+
+impl InvocationDetail {
+    pub fn into_comparison(self) -> ComparisonInvocation {
+        ComparisonInvocation {
+            record: self.record,
+            bep: self.bep,
+        }
+    }
+}
+
 /// Observation availability is independent of the process exit code.
 /// Only complete and partial observations carry data.
 #[derive(Debug, Serialize)]
@@ -196,6 +211,19 @@ mod tests {
         assert_eq!(detail.record.exit_code, Some(0));
         assert!(matches!(detail.log, Section::Ok { .. }));
         assert!(matches!(detail.bep, Section::Ok { .. }));
+    }
+
+    #[test]
+    fn comparison_serializes_only_record_and_bep() {
+        let f = Fixture::new();
+        f.complete();
+        let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
+        let mut expected = serde_json::to_value(&detail).unwrap();
+        expected.as_object_mut().unwrap().remove("log");
+        assert_eq!(
+            serde_json::to_value(detail.into_comparison()).unwrap(),
+            expected
+        );
     }
 
     #[test]

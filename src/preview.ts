@@ -536,7 +536,11 @@ export function installPreview(): void {
     get_comparison: (payload) => {
       const { workspace } = wsEntry(payload?.workspace);
       const { record: left } = getInvocation(workspace, payload?.leftId);
-      if (payload?.rightId != null) return getInvocation(workspace, payload.rightId);
+      const comparison = (id: unknown) => {
+        const { record, bep } = getInvocation(workspace, id);
+        return { record, bep };
+      };
+      if (payload?.rightId != null) return comparison(payload.rightId);
       if (!left.cmd || !left.pattern) return null;
       const previous = records
         .toSorted((a, b) => b.startedAt - a.startedAt || a.id.localeCompare(b.id))
@@ -550,7 +554,7 @@ export function installPreview(): void {
             record.exitCode === 0 &&
             !ownedFor(record.id),
         );
-      return previous ? getInvocation(workspace, previous.id) : null;
+      return previous ? comparison(previous.id) : null;
     },
     get_invocation: (payload) => {
       const workspace = String(payload?.workspace ?? "");
