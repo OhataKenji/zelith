@@ -36,6 +36,12 @@ test("WorkspaceSwitcher renders a single trigger and split actions", async (t) =
     assert.doesNotMatch(html, /ws-home|ws-path-row|Workspace home/);
   });
 
+  await t.test("WebKit can focus the menu without adding a Tab stop", () => {
+    const menu = output({}).match(/<div[^>]*class="[^"]*ws-menu[^"]*"[^>]*>/)?.[0];
+    assert.ok(menu);
+    assert.match(menu, /\btabindex="-1"/);
+  });
+
   await t.test("missing workspace falls back to the Zelith label", () => {
     const html = output({ workspace: null });
     const trigger = html.match(/<summary[^>]*>[\s\S]*?<\/summary>/)?.[0];
