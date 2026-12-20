@@ -98,30 +98,16 @@ Track daily results, build times, and cache hits. Select a day to investigate in
 
 ![Daily build and test counts, grouped by result](docs/screenshots/analytics-invocations.png)
 
-## Keymap
+## Desktop keymap
 
-In the desktop app, press `⌘P` (macOS) or `Ctrl+P` (Linux) to find a target. Use `↑` and `↓` to choose a result and press `Enter` to open it.
+| Action                                      | macOS | Linux          |
+| ------------------------------------------- | ----- | -------------- |
+| Find a target or past invocation            | `⌘P`  | `Ctrl+P`       |
+| Open the run dialog for the selected target | `⌘⇧R` | `Ctrl+Shift+R` |
+| Search commands                             | `⌘⇧P` | `Ctrl+Shift+P` |
+| Move focus between panes                    | `F6`  | `F6`           |
 
-| Action                                                      | macOS     | Linux             |
-| ----------------------------------------------------------- | --------- | ----------------- |
-| Open a workspace                                            | `⌘O`      | `Ctrl+O`          |
-| Switch pages in the order shown under [Features](#features) | `⌘1`–`⌘6` | `Ctrl+1`–`Ctrl+6` |
-| Search targets and invocations with Quick Open              | `⌘P`      | `Ctrl+P`          |
-| Open the command palette                                    | `⌘⇧P`     | `Ctrl+Shift+P`    |
-| Open the dialog to build, test, or run                      | `⌘⇧R`     | `Ctrl+Shift+R`    |
-| Show or hide the sidebar                                    | `⌘B`      | `Ctrl+B`          |
-
-### Navigation on both platforms
-
-| Keys              | Action                                         |
-| ----------------- | ---------------------------------------------- |
-| `F6` / `Shift+F6` | Move to the next or previous pane              |
-| `↑` / `↓`         | Move to the previous or next row               |
-| `Home` / `End`    | Jump to the first or last row                  |
-| `→` / `←`         | Expand or collapse a folder in the target tree |
-| `Space`           | Select a row and keep focus in the list        |
-| `Enter`           | Select a row and move focus to its details     |
-| `Esc`             | Return from details to the list                |
+Press `Space` to select a target and stay in the list. Use `Enter` to move to its details and `Esc` to return.
 
 ## Development
 
