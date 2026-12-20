@@ -227,6 +227,7 @@ test("ranking selects the root and exact patterns, then clears just the patterns
   const filter = { ...DEFAULT_FILTER, cmd: "test", workspace, pattern: row.pattern };
   const choice = patternChoice(filter, row, [workspace]);
   assert.ok(choice);
+  assert.equal(choice.root, "app");
   assert.equal(choice.active, false);
   assert.deepEqual(choice.next, { ...filter, rootRelpath: "app" });
   const repeat = patternChoice(choice.next, row, [workspace]);
@@ -239,6 +240,7 @@ test("ranking scopes an unknown root to its owning workspace", () => {
   const row = { rootRelpath: null, workspaceId: workspace.id, pattern: "//:a" };
   const choice = patternChoice(DEFAULT_FILTER, row, [workspace]);
   assert.ok(choice);
+  assert.equal(choice.root, "/owner");
   assert.deepEqual(choice.next, { ...DEFAULT_FILTER, workspace, pattern: row.pattern });
   assert.equal(patternChoice(choice.next, row, [workspace])?.active, true);
   assert.equal(patternChoice(choice.next, { ...row, workspaceId: "2" }, [workspace]), null);

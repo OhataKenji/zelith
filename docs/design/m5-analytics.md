@@ -24,6 +24,7 @@ flowchart LR
 - Invocationsは日別件数をok/failed/interrupted/unknownの積み上げ棒で表示する。
 - Total durationは日別の合計実行時間、Durationは日別のp50/p95所要時間を表示する。
 - Target patterns は[ルートと入力パターンの組](./workspace-model.md#一覧と集計)ごとに所要時間を合計し、全体の上位 10 件を表示する。複数のパターンは結合した `target_pattern` 全体を使う。
+- Target patterns 列の右に Bazel root 列を常に表示する。Git ルート直下は `.`、配下は相対パス、相対パスが不明なら実行元の Workspace の絶対パスを表示する。
 - 行を選ぶと、入力パターンと Bazel root で絞り込む。選択済みの Workspace は維持する。ルートが不明な行では、Bazel root の代わりに実行元の Workspace を使う。同じ行を再び選ぶと入力パターンだけを解除する。
 - SVGで日付と値の軸、期間を表示する。当日は「集計途中」と示す。
 - AnalyticsとHistoryはそれぞれ最後に使った条件を保持する。Workspaceを切り替えると両方の条件を初期値に戻す。日付の解除で直近30日に戻る。HistoryのStatusはプロセスの状態も扱い、集計には使わない。StatusとResultは、All以外を選ぶともう一方がAllに戻る。Historyでは期間とStatusもFiltersの変更件数に含める。

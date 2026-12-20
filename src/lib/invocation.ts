@@ -55,18 +55,20 @@ export function patternChoice(
   filter: InvocationFilter,
   row: PatternScope & { pattern: string },
   workspaces: DailyAnalytics["workspaces"],
-): { active: boolean; label: string; next: InvocationFilter } | null {
+): { active: boolean; root: string; next: InvocationFilter } | null {
   const workspace =
-    row.rootRelpath === null ? workspaces.find((w) => w.id === row.workspaceId) : filter.workspace;
-  if (workspace === undefined) return null;
+    row.rootRelpath === null
+      ? (workspaces.find((w) => w.id === row.workspaceId) ?? null)
+      : filter.workspace;
+  const root = row.rootRelpath ?? workspace?.path;
+  if (root === undefined) return null;
   const active =
     filter.pattern === row.pattern &&
     filter.rootRelpath === row.rootRelpath &&
     (row.workspaceId === null || filter.workspace?.id === row.workspaceId);
   return {
     active,
-    label:
-      row.rootRelpath === null ? `Workspace ${workspace?.path}` : `Bazel root ${row.rootRelpath}`,
+    root,
     next: {
       ...filter,
       rootRelpath: row.rootRelpath,

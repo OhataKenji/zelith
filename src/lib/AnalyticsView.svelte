@@ -386,29 +386,33 @@
     {#if data.patterns.length}
       <section class="card">
         <h2>Target patterns</h2>
-        <p class="dim">Top 10 by total duration, grouped by Bazel root and pattern</p>
+        <p class="dim">Top 10 by total duration</p>
         <div class="scroll-x">
         <table class="lens-table patterns">
-          <thead
-            ><tr
-              ><th>Target patterns</th><th>Invocations</th><th>Total</th><th>p50</th><th
-                >p95</th
-              ></tr
-            ></thead
-          >
+          <thead>
+            <tr>
+              <th>Target patterns</th>
+              <th>Bazel root</th>
+              <th>Invocations</th>
+              <th>Total</th>
+              <th>p50</th>
+              <th>p95</th>
+            </tr>
+          </thead>
           <tbody>
             {#each data.patterns as t}
               {@const choice = patternChoice(value, t, data.workspaces)}
               <tr class:active={choice?.active}>
                 <td>
-                  <button type="button" class="table-link target-link"
+                  <button type="button" class="table-link mono"
+                    aria-label={choice ? `${t.pattern} (${choice.root})` : undefined}
                     disabled={view.loading || !choice}
                     aria-pressed={choice?.active}
                     onclick={() => choice && onchange(choice.next)}>
-                    <span class="label">{choice?.label}</span>
-                    <span class="mono">{t.pattern}</span>
+                    {t.pattern}
                   </button>
                 </td>
+                <td class="dim">{choice?.root}</td>
                 <td>{t.invocations}</td>
                 <td>{fmtMs(t.totalMs)}</td>
                 <td>{fmtMs(t.p50Ms)}</td>
@@ -484,10 +488,16 @@
   .patterns :is(th, td) {
     padding: 7px 10px;
     text-align: right;
+    white-space: nowrap;
   }
 
-  .patterns tr > :first-child {
+  .patterns tr > :nth-child(-n + 2) {
     text-align: left;
+  }
+
+  .patterns td:nth-child(-n + 2) {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .patterns thead th {
@@ -500,11 +510,6 @@
 
   .patterns tr.active {
     background: var(--accent);
-  }
-
-  .target-link {
-    display: grid;
-    gap: 2px;
   }
 
   .day-hit {
