@@ -17,7 +17,21 @@ History と Analytics では、Git の `origin` の取得 URL（`repo_url`）が
 
 **Workspace** は Zelith で開く 1 つの Bazel ルートを指す。
 Bazel コマンド 1 回の呼び出しを **invocation** と呼ぶ。**invocation ID** は [SQLite](../../src-tauri/src/store/database.rs) の `invocation.id` に対応する。
-同じリポジトリの `app` と `tools` がそれぞれ Bazel ルートなら、両方に `//:test` があっても別のターゲットを指す。
+
+### Bazel ルートが入れ子の場合
+
+Git ルートの `repo/` と、その配下の `app/`、`tools/` にそれぞれ `MODULE.bazel` と `BUILD` を置き、各 `BUILD` に `test` を定義する。
+各 Workspace で `bazel query //...` を実行すると、次のラベルが得られる（Bazel 9.3.1）。
+
+| 開いた Workspace | Git ルートからの相対パス（`root_relpath`） | `bazel query //...` の結果              |
+| ---------------- | ------------------------------------------ | --------------------------------------- |
+| `repo/`          | `.`                                        | `//:test`、`//app:test`、`//tools:test` |
+| `repo/app/`      | `app`                                      | `//:test`                               |
+| `repo/tools/`    | `tools`                                    | `//:test`                               |
+
+`//:test` は各 Workspace で異なる定義を指す。
+一方、`app/BUILD` の同じ定義を、`repo/` からは `//app:test`、`repo/app/` からは `//:test` と参照する。
+それぞれのルートでこのラベルを指定してビルドすると、Analytics のランキングでは別の行に集計される。
 
 ## Overview
 
