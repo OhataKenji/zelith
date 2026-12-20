@@ -107,7 +107,27 @@
   font: 12px var(--mono);
 }
 
-.source-location:hover {
+.source-location > button {
+  display: inline-flex;
+  font: inherit;
+  color: inherit;
+}
+
+.source-location > button[aria-haspopup] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.modal.source-dialog {
+  width: min(920px, 92vw);
+}
+
+.source-dialog .build-source {
+  margin: 0;
+  max-height: 72vh;
+}
+
+.source-location > button:hover {
   color: var(--primary);
 }
 

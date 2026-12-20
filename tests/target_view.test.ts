@@ -89,7 +89,8 @@ test("TargetView renders target details", async (t) => {
     phaseData?: TargetPhaseData | null;
     phaseError?: string | null;
     tab?: TargetTab;
-    showSource?: boolean;
+    showBuild?: boolean;
+    buildText?: string;
     flags?: string;
     target?: Target;
     index?: TargetIndex;
@@ -107,14 +108,16 @@ test("TargetView renders target details", async (t) => {
         phaseData: options.phaseData ?? null,
         phaseError: options.phaseError ?? null,
         tab: options.tab ?? "definition",
-        showSource: options.showSource ?? false,
+        buildText: options.buildText ?? null,
+        buildError: null,
+        showBuild: options.showBuild ?? false,
         flags: options.flags ?? "",
         wsRoot: "/ws",
         onselect: () => {},
         onrun: () => {},
         onopenflags: () => {},
         ontab: () => {},
-        onshowsource: () => {},
+        onshowbuild: () => {},
         onapply: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
@@ -682,12 +685,13 @@ test("TargetView renders target details", async (t) => {
     };
     const html = view({ target });
     assert.match(html, /aria-pressed="true">Attributes/);
-    assert.match(html, /aria-pressed="false">Source/);
+    assert.match(html, /aria-haspopup="dialog">app\/lib\/BUILD:1/);
     assert.doesNotMatch(html, /my_macro/);
-    const restored = view({ target, showSource: true });
-    assert.match(restored, /aria-pressed="true">Source/);
-    assert.match(restored, /my_macro/);
-    assert.doesNotMatch(view(), /Definition view/);
+    const restored = view({ showBuild: true, buildText: "java_library()" });
+    assert.match(restored, /aria-pressed="true"[^>]*>BUILD/);
+    assert.match(restored, /java_library/);
+    assert.doesNotMatch(restored, /aria-haspopup="dialog"/);
+    assert.match(view({ showBuild: true }), /Loading BUILD/);
     assert.doesNotMatch(view({ target, tab: "configured" }), /Definition view/);
   });
 
@@ -754,12 +758,14 @@ test("TargetView renders target details", async (t) => {
         phaseData: { actions: actionPage([]) },
         phaseError: null,
         tab: "definition",
-        showSource: false,
+        buildText: null,
+        buildError: null,
+        showBuild: false,
         flags: "",
         wsRoot: "/ws",
         onselect: () => {},
         ontab: () => {},
-        onshowsource: () => {},
+        onshowbuild: () => {},
         onapply: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");

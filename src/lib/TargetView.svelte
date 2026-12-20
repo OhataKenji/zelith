@@ -31,7 +31,9 @@
     phaseData,
     phaseError,
     tab,
-    showSource,
+    showBuild,
+    buildText,
+    buildError,
     flags,
     wsRoot,
     canRun = true,
@@ -39,7 +41,7 @@
     onrun,
     onopenflags,
     ontab,
-    onshowsource,
+    onshowbuild,
     onapply,
   }: {
     index: TargetIndex;
@@ -49,7 +51,9 @@
     phaseData: TargetPhaseData | null;
     phaseError: string | null;
     tab: TargetTab;
-    showSource: boolean;
+    showBuild: boolean;
+    buildText: string | null;
+    buildError: string | null;
     flags: string;
     wsRoot: string;
     canRun?: boolean;
@@ -57,7 +61,7 @@
     onrun?: (cmd: BazelCommand, pattern: string) => void;
     onopenflags?: (cmd: BazelCommand, pattern: string) => void;
     ontab: (tab: TargetTab) => void;
-    onshowsource: (show: boolean) => void;
+    onshowbuild: (show: boolean) => void;
     onapply: (flags: string) => void;
   } = $props();
   const configured = $derived(
@@ -66,9 +70,11 @@
   const actions = $derived(
     phaseData && "actions" in phaseData ? phaseData.actions : null,
   );
-  function centerDefinition(panel: HTMLElement) {
-    const mark = panel.querySelector("mark");
-    if (mark) panel.scrollTop = mark.offsetTop - (panel.clientHeight - mark.offsetHeight) / 2;
+  let sourceOpen = $state(false);
+  function openSource(sourceDialog: HTMLDialogElement) {
+    sourceDialog.showModal();
+    const mark = sourceDialog.querySelector("mark");
+    mark?.scrollIntoView({ block: "center" });
   }
 
   const customFlags = $derived(flags.trim() !== "");
@@ -279,6 +285,14 @@
   {/if}
 {/snippet}
 
+{#snippet buildCode(text: string, lineNumber?: number)}
+  {@const lines = highlightBuild(text)}
+  <div class="build-source card">
+    <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
+    <pre>{#each lines as line, i}{#if i + 1 === lineNumber}<mark>{@render sourceLine(line)}</mark>{:else}{@render sourceLine(line)}{/if}{/each}</pre>
+  </div>
+{/snippet}
+
   <header class="row wrap target-head">
     <div class="grow">
       <h1>{target.label}</h1>
@@ -288,12 +302,25 @@
           {/if}</span>
         {#if target.location}
           {@const file = absolutePath(target.location.file)}
-          <CopyButton
-            class="plain source-location"
-            text={file}
-            label={`Copy absolute path ${file}`}
-            caption={`${displayPath(file, root)}:${target.location.line}`}
-          />
+          {@const location = target.location}
+          {@const caption = `${displayPath(file, root)}:${location.line}`}
+          <div class="source-location">
+            {#if location.source !== undefined}
+              <button type="button" class="plain" aria-haspopup="dialog" onclick={() => (sourceOpen = true)}>{caption}</button>
+              {#if sourceOpen}
+                <dialog class="modal source-dialog" use:openSource aria-label={caption} onclose={() => (sourceOpen = false)}>
+                  <form method="dialog" class="modal-head row">
+                    <span class="grow">{caption}</span>
+                    <button type="submit" class="plain" aria-label="Close">✕</button>
+                  </form>
+                  {@render buildCode(location.source, location.line)}
+                </dialog>
+              {/if}
+            {:else}
+              <span>{caption}</span>
+            {/if}
+            <CopyButton class="plain" text={file} label={`Copy absolute path ${file}`} />
+          </div>
         {/if}
       </div>
     </div>
@@ -334,19 +361,18 @@
   </div>
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
     {#if tab === "definition"}
-      {@const source = target.location?.source}
-      {#if source !== undefined}
-        <div class="sub-switch definition-switch" role="group" aria-label="Definition view">
-          <button type="button" aria-pressed={!showSource} onclick={() => onshowsource(false)}>Attributes</button>
-          <button type="button" aria-pressed={showSource} onclick={() => onshowsource(true)}>Source</button>
-        </div>
-      {/if}
-      {#if showSource && source !== undefined && target.location}
-        {@const lines = highlightBuild(source)}
-        <div class="build-source card" use:centerDefinition>
-          <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
-          <pre>{#each lines as line, i}{#if i + 1 === target.location.line}<mark>{@render sourceLine(line)}</mark>{:else}{@render sourceLine(line)}{/if}{/each}</pre>
-        </div>
+      <div class="sub-switch definition-switch" role="group" aria-label="Definition view">
+        <button type="button" aria-pressed={!showBuild} onclick={() => onshowbuild(false)}>Attributes</button>
+        <button type="button" aria-pressed={showBuild} title="bazel query --output=build" onclick={() => onshowbuild(true)}>BUILD</button>
+      </div>
+      {#if showBuild}
+        {#if buildError}
+          <p role="alert">{buildError}</p>
+        {:else if buildText !== null}
+          {@render buildCode(buildText)}
+        {:else}
+          <p class="dim" role="status">Loading BUILD…</p>
+        {/if}
       {:else}
         {@render attributes(detail.attributes)}
         <h2 class="caption target-section-head">Rules Output</h2>

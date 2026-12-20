@@ -38,7 +38,7 @@ keep their state in their views.
   pattern, and primary command — a scope note explains that Bazel may match
   unlisted targets. The session owns target reads and the views own tree
   expansion. Back and Forward restore the target
-  selection, tab and source view. Refresh keeps missing destinations visible
+  selection, tab and BUILD view. Refresh keeps missing destinations visible
   as Not Found.
   Folders with no direct targets link
   to child folders and show their subtree counts.
@@ -48,7 +48,7 @@ keep their state in their views.
   the recent 100 rows. Selecting an older match pins it in History.
 - Target reads have two lifetimes: static detail once per selection, then one
   phase reader for the active target detail tab (configured or actions) under the
-  workspace's applied build flags; Definition issues no phase read. The UI
+  workspace's applied build flags; Definition loads BUILD on demand with a separate query cached for the selection. The UI
   stages the Configured tab's three `read_target` steps — configuration,
   transitions, outputs — each a `config(label, target)` cquery scoped to the
   selected target's own configuration, so a tab, flag, or

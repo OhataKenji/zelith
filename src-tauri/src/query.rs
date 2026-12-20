@@ -1,7 +1,7 @@
-//! Ad-hoc Bazel graph queries for the query editor.
+//! Bazel queries for the query editor and target BUILD view.
 //!
 //! Distinct from ingest's fixed `bazel query //...` snapshot fetch: the
-//! expression and the output format come from the editor. Execution registers
+//! expression and the output format come from the frontend. Execution registers
 //! its own owned invocation like every other Bazel operation, and keeps
 //! bounded output: the first bytes of stdout and the tail of stderr. Action
 //! queries capture more stdout to parse the table, but share the Raw limit.
@@ -149,7 +149,7 @@ fn argv(req: &QueryRequest) -> Result<Vec<String>, String> {
     let mut args = build_flags(req.kind, &req.flags)?;
     args.push(format!("--output={}", req.output));
     match (req.kind, req.output.as_str()) {
-        (QueryKind::Query, "label" | "graph") => {
+        (QueryKind::Query, "label" | "graph" | "build") => {
             if req.output == "graph" {
                 args.push("--nograph:factored".into());
             }
@@ -202,7 +202,7 @@ pub fn run(
     app: AppHandle,
     core: Arc<Core>,
     request: &QueryRequest,
-    graph: actions::Request,
+    graph: Option<actions::Request>,
 ) -> Result<QueryOutput, String> {
     let (mut child, id) = spawn_query(&core, request)?;
     let _slot = runner::InvocationGuard {
@@ -215,8 +215,11 @@ pub fn run(
     // a full pipe; each reader sends its capture once, at end of stream.
     let (out_tx, out_rx) = mpsc::channel();
     let mut out_pipe = child.stdout.take().expect("stdout piped");
-    let json = request.kind == QueryKind::Aquery;
-    let cap = if json { AQUERY_JSON_CAP } else { STDOUT_CAP };
+    let cap = if graph.is_some() {
+        AQUERY_JSON_CAP
+    } else {
+        STDOUT_CAP
+    };
     thread::spawn(move || {
         let _ = out_tx.send(capture_head(&mut out_pipe, cap));
     });
@@ -240,7 +243,7 @@ pub fn run(
         .map_err(|error| format!("failed to read query stderr: {error}"))?;
     let stderr_tail = String::from_utf8_lossy(stderr.as_deref().unwrap_or_default()).into_owned();
     query_output(
-        json.then_some(graph),
+        graph,
         (exit >= 0).then_some(exit),
         &stdout,
         truncated,
@@ -323,6 +326,11 @@ mod tests {
 
     #[test]
     fn query_arguments_put_the_expression_last() {
+        let build = request(QueryKind::Query, "build");
+        assert_eq!(
+            argv(&build).unwrap(),
+            ["--output=build", "--", "//app:chosen"]
+        );
         let req = request(QueryKind::Query, "label");
         assert_eq!(
             argv(&req).unwrap(),

@@ -15,7 +15,7 @@ function destination(workspace: string): TargetsDestination {
     page: "targets",
     selection: { kind: "target", label: "//:same" },
     tab: "definition",
-    showSource: false,
+    showBuild: false,
   };
 }
 
@@ -42,8 +42,8 @@ test("replacing a visit leaves the forward branch and previous state intact", ()
   const first = destination("/a");
   const second = destination("/b");
   const back = move(push(replace(createNavigation("/a", "targets"), first), second), "back");
-  const changed = replace(back, { ...first, showSource: true });
-  assert.deepEqual(current(changed), { ...first, showSource: true });
+  const changed = replace(back, { ...first, showBuild: true });
+  assert.deepEqual(current(changed), { ...first, showBuild: true });
   assert.equal(current(back), first);
   assert.equal(current(move(changed, "forward")), second);
 });

@@ -1,44 +1,53 @@
 --------------------------- MODULE TargetLoader ----------------------------
-\* One workspace object, downstream of TargetSnapshot. "target" means a
-\* selected label present in its index; package/no selection is FALSE.
-\* A tab or flag change retains static detail and retires the phase wrapper.
-\* A target change replaces both. There may be one retired in-flight read,
-\* which must drain before the replacement can start (ws.targetBusy).
-VARIABLES target, page, tab, detail, phase, job, current
-vars == <<target,page,tab,detail,phase,job,current>>
+\* One workspace object, downstream of TargetSnapshot. A selection owns
+\* detail and BUILD. Tab or flag changes retire only a phase read.
+\* One retired job may still occupy the shared slot (ws.targetBusy).
+VARIABLES target, page, tab, detail, phase, build, showBuild, job, current
+vars == <<target,page,tab,detail,phase,build,showBuild,job,current>>
 Tabs == {"definition","actions","configured"}
-\* A successful detail reply carries the values and any docs together.
 Ready == {"plain","documented"}
 Init == /\ target = FALSE /\ page = TRUE /\ tab = "definition"
         /\ detail = "empty" /\ phase = "empty" /\ job = "idle" /\ current = FALSE
-Needed(t,p,b,d,f) == CASE ~t -> "idle"
-                       [] d = "empty" -> "detail"
-                       [] d \in Ready /\ p /\ b # "definition" /\ f = "empty" -> "phase"
-                       [] OTHER -> "idle"
-\* Scheduling and the old job's finally block are atomic at the IPC boundary.
-Schedule(t,p,b,d,f,retire) ==
+        /\ build = "empty" /\ showBuild = FALSE
+
+Needed == CASE ~target -> "idle"
+            [] detail = "empty" -> "detail"
+            [] detail \in Ready /\ page /\ tab # "definition" /\ phase = "empty" -> "phase"
+            [] detail \in Ready /\ page /\ tab = "definition" /\ showBuild /\ build = "empty" -> "build"
+            [] OTHER -> "idle"
+Schedule(retire) ==
     IF job = "idle"
-    THEN /\ job' = Needed(t,p,b,d,f) /\ current' = (job' # "idle")
+    THEN /\ job' = Needed' /\ current' = (job' # "idle")
     ELSE /\ job' = job /\ current' = (current /\ ~retire)
+
+\* Back/forward may restore BUILD for the new selection.
 Select(t) == /\ target' = t /\ detail' = "empty" /\ phase' = "empty"
-             /\ Schedule(t,page,tab,"empty","empty",TRUE) /\ UNCHANGED <<page,tab>>
+             /\ build' = "empty" /\ showBuild' \in (IF t THEN BOOLEAN ELSE {FALSE})
+             /\ UNCHANGED <<page,tab>> /\ Schedule(TRUE)
 Configure(b) == /\ tab' = b /\ phase' = "empty"
-                /\ Schedule(target,page,b,detail,"empty",TRUE) /\ UNCHANGED <<target,page,detail>>
-Navigate == /\ page' = ~page /\ Schedule(target,page',tab,detail,phase,FALSE)
-            /\ UNCHANGED <<target,tab,detail,phase>>
+                /\ UNCHANGED <<target,page,detail,build,showBuild>> /\ Schedule(job = "phase")
+Toggle == /\ target /\ page /\ detail \in Ready /\ tab = "definition"
+          /\ showBuild' = ~showBuild
+          /\ build' = IF showBuild' /\ build = "failed" THEN "empty" ELSE build
+          /\ UNCHANGED <<target,page,tab,detail,phase>> /\ Schedule(FALSE)
+Navigate == /\ page' = ~page
+            /\ UNCHANGED <<target,tab,detail,phase,build,showBuild>> /\ Schedule(FALSE)
 Finish(v) ==
     /\ job # "idle"
     /\ detail' = IF current /\ job = "detail" THEN v ELSE detail
     /\ phase' = IF current /\ job = "phase" /\ page THEN v ELSE phase
-    /\ job' = Needed(target,page,tab,detail',phase') /\ current' = (job' # "idle")
-    /\ UNCHANGED <<target,page,tab>>
-Next == Navigate \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
+    /\ build' = IF current /\ job = "build" THEN v ELSE build
+    /\ UNCHANGED <<target,page,tab,showBuild>>
+    /\ job' = Needed' /\ current' = (job' # "idle")
+Next == Navigate \/ Toggle \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
         (\E v \in (IF job = "detail" THEN Ready ELSE {"ready"}) \cup {"failed"} : Finish(v))
 Spec == Init /\ [][Next]_vars
-NoBusyLeak == job = "idle" => Needed(target,page,tab,detail,phase) = "idle"
+NoBusyLeak == job = "idle" => Needed = "idle"
 PhaseAfterDetail == current /\ job = "phase" => target /\ tab # "definition" /\ detail \in Ready
+BuildAfterDetail == current /\ job = "build" => target /\ detail \in Ready /\ build = "empty"
 NoDetailReload == detail \in Ready => ~(current /\ job = "detail")
 NoRetiredPublication == [][(~current \/ job = "idle") =>
                             (detail' \in Ready => detail' = detail) /\
+                            (build' = "ready" => build = "ready") /\
                             (phase' = "ready" => phase = "ready")]_vars
 =============================================================================

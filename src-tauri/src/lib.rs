@@ -282,7 +282,7 @@ fn stop_invocation(
     runner::stop(app, core.inner().clone(), &ws, &id)
 }
 
-/// Run an ad-hoc `bazel query` from the query editor as its own owned
+/// Run a query for the editor or target BUILD view as its own owned
 /// invocation. The blocking work is spawned so this command does not hold
 /// the main thread for the whole query.
 #[tauri::command]
@@ -295,7 +295,9 @@ async fn run_query(
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
-    let graph = app.state::<actions::Graphs>().editor.begin();
+    // A target BUILD query must leave the editor's action graph available.
+    let graph = (request.kind == query::QueryKind::Aquery)
+        .then(|| app.state::<actions::Graphs>().editor.begin());
     match tauri::async_runtime::spawn_blocking(move || query::run(app, core, &request, graph)).await
     {
         Ok(result) => result,

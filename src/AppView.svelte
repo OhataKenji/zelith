@@ -550,8 +550,10 @@
                       phaseData={view.targetPhase}
                       phaseError={view.targetPhaseError}
                       tab={view.targetTab}
-                      showSource={view.showSource}
-                      onshowsource={session.setShowSource}
+                      showBuild={view.showBuild}
+                      buildText={view.buildText}
+                      buildError={view.buildError}
+                      onshowbuild={session.setShowBuild}
                       flags={view.targetFlags}
                       wsRoot={st.workspace}
                       canRun={canSend(view, selectedTarget)}

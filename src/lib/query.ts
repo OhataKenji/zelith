@@ -5,7 +5,7 @@ import type { Target, ActionPage } from "./types.ts";
 
 export type QueryKind = "query" | "cquery" | "aquery";
 export type ResultView = "raw" | "graph" | "table";
-export type OutputFormat = "label" | "graph" | "transitions" | "jsonproto";
+export type OutputFormat = "build" | "label" | "graph" | "transitions" | "jsonproto";
 
 export function outputFormatFor(
   kind: QueryKind,

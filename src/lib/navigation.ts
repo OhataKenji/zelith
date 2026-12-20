@@ -8,7 +8,7 @@ export interface TargetsDestination {
   readonly page: "targets";
   readonly selection: ExplorerSelection | null;
   readonly tab: TargetTab;
-  readonly showSource: boolean;
+  readonly showBuild: boolean;
 }
 
 export type Breakdown = "result" | "workspace";
@@ -55,7 +55,7 @@ export function createNavigation(workspace: string, page: Page): Navigation {
         page: "targets",
         selection: null,
         tab: "definition",
-        showSource: false,
+        showBuild: false,
       },
       history: { workspace, page: "history", filter: DEFAULT_FILTER, ...DEFAULT_DETAIL },
       query: { workspace, page: "query", kind: "query" },
