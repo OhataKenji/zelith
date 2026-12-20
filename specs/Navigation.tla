@@ -3,9 +3,14 @@
 \* HistoryFilter expands the representative filters and chart day below.
 EXTENDS Naturals, Sequences
 CONSTANT Capacity
-VARIABLES entries, cursor, remembered
-vars == <<entries, cursor, remembered>>
-Current == entries[cursor]
+VARIABLES back, page, pages, forward
+vars == <<back, page, pages, forward>>
+Current == pages[page]
+
+\* Observe the visit sequence independently of how each action changes the stacks.
+entries == back \o <<Current>> \o forward
+cursor == Len(back) + 1
+
 History(filter, id) == [page |-> "history", filter |-> filter, id |-> id]
 Chart(result, split) == [page |-> "analytics", result |-> result, split |-> split]
 Query(kind) == [page |-> "query", kind |-> kind]
@@ -15,24 +20,26 @@ Defaults == [workspace |-> [page |-> "workspace"], targets |-> [page |-> "target
              analytics |-> Chart("all", FALSE), history |-> History("all", "auto")]
 
 Init ==
-  /\ entries = <<Defaults.workspace>>
-  /\ cursor = 1
-  /\ remembered = Defaults
+  /\ back = <<>>
+  /\ page = "workspace"
+  /\ pages = Defaults
+  /\ forward = <<>>
 
-Apply(d) == remembered' = [remembered EXCEPT ![d.page] = d]
+Replace(d) ==
+  /\ pages' = [pages EXCEPT ![d.page] = d]
+  /\ UNCHANGED <<back, page, forward>>
+
+Open(d) ==
+  /\ page' = d.page
+  /\ pages' = [pages EXCEPT ![d.page] = d]
 
 Push(d) ==
   IF d = Current THEN UNCHANGED vars
-  ELSE /\ entries' = Append(SubSeq(entries, IF cursor = Capacity THEN 2 ELSE 1, cursor), d)
-       /\ cursor' = Len(entries')
-       /\ Apply(d)
+  ELSE /\ back' = Append(IF Len(back) = Capacity - 1 THEN Tail(back) ELSE back, Current)
+       /\ forward' = <<>>
+       /\ Open(d)
 
-Replace(d) ==
-  /\ entries' = [entries EXCEPT ![cursor] = d]
-  /\ UNCHANGED cursor
-  /\ Apply(d)
-
-Menu == \E p \in DOMAIN Defaults : Push(remembered[p])
+Menu == \E p \in DOMAIN Defaults : Push(pages[p])
 Edit ==
   CASE Current.page = "query" -> \E k \in {"query", "cquery"} : Replace(Query(k))
     [] Current.page = "analytics" ->
@@ -56,24 +63,28 @@ Day ==
   /\ Current.page = "analytics"
   /\ Push(History(IF Current.result = "failed" THEN "failedDay" ELSE "day", "auto"))
 
-Move(i) ==
-  /\ i \in DOMAIN entries
-  /\ cursor' = i
-  /\ UNCHANGED entries
-  /\ Apply(entries[i])
+Travel ==
+  \/ /\ back # <<>>
+     /\ Open(back[Len(back)])
+     /\ back' = SubSeq(back, 1, Len(back) - 1)
+     /\ forward' = <<Current>> \o forward
+  \/ /\ forward # <<>>
+     /\ Open(Head(forward))
+     /\ back' = Append(back, Current)
+     /\ forward' = Tail(forward)
 
-Travel == Move(cursor - 1) \/ Move(cursor + 1)
 Next == Menu \/ Edit \/ Pick \/ Day \/ Travel
 Spec == Init /\ [][Next]_vars
 
 ValidHistory ==
   /\ Len(entries) <= Capacity
   /\ cursor \in DOMAIN entries
-  /\ remembered[Current.page] = Current
+  /\ DOMAIN pages = DOMAIN Defaults
+  /\ \A p \in DOMAIN pages : pages[p].page = p
 
 MenuRestoresView ==
-  [][Menu => /\ UNCHANGED remembered
-             /\ Current' = remembered[Current'.page]
+  [][Menu => /\ UNCHANGED pages
+             /\ Current' = pages[Current'.page]
              /\ (Current' = Current \/ cursor' = Len(entries'))]_vars
 
 PickUpdatesHistory ==
@@ -91,7 +102,7 @@ EditKeepsNeighbors ==
              /\ \A i \in DOMAIN entries : i # cursor => entries'[i] = entries[i]]_vars
 
 IndependentViews ==
-  [][\A p \in DOMAIN Defaults : p # Current'.page => remembered'[p] = remembered[p]]_vars
+  [][\A p \in DOMAIN Defaults : p # Current'.page => pages'[p] = pages[p]]_vars
 
 DayAddsHistory ==
   [][Day => /\ cursor' = Len(entries')
@@ -101,6 +112,6 @@ DayAddsHistory ==
 
 MoveRestoresView ==
   [][Travel => /\ UNCHANGED entries
-               /\ Current' = entries[cursor']
-               /\ remembered'[Current'.page] = entries[cursor']]_vars
+               /\ cursor' \in {cursor - 1, cursor + 1}
+               /\ Current' = entries[cursor']]_vars
 ====

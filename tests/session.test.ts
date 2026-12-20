@@ -1721,6 +1721,9 @@ test("Back restores module keys without loading the graph and reports vanished k
   h.session.showPage("workspace");
   h.session.navigate("back");
   assert.equal(h.view.missingModule, node.key);
+  h.session.showPage("workspace");
+  h.session.showPage("modules");
+  assert.equal(h.view.missingModule, null);
   assert.equal(h.view.modules?.selectedKey, null);
   assert.equal(requestCount(h, "get_modules"), 2);
 });

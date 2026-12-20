@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   current,
-  EMPTY_NAVIGATION,
+  createNavigation,
   move,
   push,
   replace,
   type TargetsDestination,
-  type Navigation,
 } from "../src/lib/navigation.ts";
 
 function destination(workspace: string): TargetsDestination {
@@ -21,26 +20,28 @@ function destination(workspace: string): TargetsDestination {
 }
 
 test("the current visit shares the 101-entry bound with Back and Forward", () => {
-  let navigation: Navigation = EMPTY_NAVIGATION;
+  let navigation = createNavigation("/ws", "targets");
   assert.equal(move(navigation, "back"), navigation);
   assert.equal(move(navigation, "forward"), navigation);
   for (let i = 0; i < 110; i++) navigation = push(navigation, destination("/ws" + i));
-  assert.equal(navigation.entries.length, 101);
+  assert.equal(navigation.back.length, 100);
   assert.equal(move(navigation, "forward"), navigation);
   for (let i = 109; i >= 9; i--) {
-    assert.equal(current(navigation)?.workspace, "/ws" + i);
+    assert.equal(current(navigation).workspace, "/ws" + i);
     navigation = move(navigation, "back");
   }
   assert.equal(move(navigation, "back"), navigation);
-  assert.equal(current(navigation)?.workspace, "/ws9");
+  assert.equal(current(navigation).workspace, "/ws9");
   const branch = push(navigation, destination("/new"));
-  assert.deepEqual(branch.entries, [destination("/ws9"), destination("/new")]);
+  assert.deepEqual(branch.back, [destination("/ws9")]);
+  assert.equal(move(branch, "forward"), branch);
+  assert.deepEqual(current(branch), destination("/new"));
 });
 
 test("replacing a visit leaves the forward branch and previous state intact", () => {
   const first = destination("/a");
   const second = destination("/b");
-  const back = move(push(push(EMPTY_NAVIGATION, first), second), "back");
+  const back = move(push(replace(createNavigation("/a", "targets"), first), second), "back");
   const changed = replace(back, { ...first, showSource: true });
   assert.deepEqual(current(changed), { ...first, showSource: true });
   assert.equal(current(back), first);
