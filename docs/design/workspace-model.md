@@ -82,9 +82,9 @@ Analytics のランキングは、Bazel ルートの相対パスと入力パタ�
 
 ### Compare
 
-実行元の Workspace、コマンド、入力パターンが一致する過去の invocation から、最後に成功したものを自動選択する。
-手動では worktree 間の比較を可能にするため、取得 URL と相対パスが両方とも既知で一致する別の Workspace も許可する。
-[比較画面](./invocation-diff.md) を開くたびに、[Destination](./navigation.md#destination) が指定する左右の invocation ID から実行元を確認する。
+[比較画面](./invocation-diff.md) では、左と実行元の Workspace、コマンド、入力パターンが一致する直前の成功を自動選択する。
+手動では [History の閲覧範囲](#overview) にある記録を選べる。Bazel ルートが異なる場合や不明な場合も比較できる。
+[移動先](./navigation.md#destination) を復元するときも、左右の記録が現在の閲覧範囲にあることを確認する。
 
 ## Alternatives Considered
 

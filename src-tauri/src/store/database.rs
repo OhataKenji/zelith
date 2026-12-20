@@ -247,8 +247,9 @@ pub fn read_record(
     )?)
 }
 
-/// Anchor both choices to the visible left invocation. The selected workspace
-/// grants access to history but need not be the workspace that ran either build.
+/// Recheck the left invocation even when the UI has cached its details.
+/// Manual choices have the same visibility as History. Automatic choices
+/// must have run in the left invocation's workspace.
 pub(crate) fn comparison_record(
     data: &Path,
     ws: &Path,
@@ -262,19 +263,10 @@ pub(crate) fn comparison_record(
     let path = ws.as_os_str().as_bytes();
     let left_id = id(left_id)?;
     let store = Store::open(data)?;
-    let select = format!(
-        "WITH anchor AS (
-            SELECT r.workspace_id,r.cmd,r.target_pattern,r.started_at_ms,w.repo_url,w.root_relpath
-            {WORKSPACE_SCOPE} AND r.id=?2
-         )
-         SELECT {RECORD_COLS} FROM anchor a
-         JOIN invocation r JOIN workspace w ON w.id=r.workspace_id"
-    );
     if let Some(right_id) = right_id {
-        // SQL equality fails closed if either workspace lacks Git metadata.
         let sql = format!(
-            "{select} WHERE r.id=?3 AND (w.id=a.workspace_id OR
-                (w.repo_url=a.repo_url AND w.root_relpath=a.root_relpath))"
+            "SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id=?3
+             AND EXISTS (SELECT 1 {WORKSPACE_SCOPE} AND r.id=?2)"
         );
         return Ok(Some(store.conn.query_row(
             &sql,
@@ -285,8 +277,15 @@ pub(crate) fn comparison_record(
 
     let live = serde_json::to_string(live).expect("serialize live invocation IDs");
     let sql = format!(
-        "{select} WHERE r.workspace_id=a.workspace_id
-           AND r.started_at_ms<a.started_at_ms AND r.exit_code=0
+        "WITH anchor AS (
+            SELECT r.workspace_id,r.cmd,r.target_pattern,r.started_at_ms
+            {WORKSPACE_SCOPE} AND r.id=?2
+         )
+         SELECT {RECORD_COLS} FROM anchor a
+         JOIN invocation r ON r.workspace_id=a.workspace_id
+         JOIN workspace w ON w.id=r.workspace_id
+         WHERE r.exit_code=0
+           AND r.started_at_ms<a.started_at_ms
            AND r.cmd=NULLIF(a.cmd,'') AND r.target_pattern=NULLIF(a.target_pattern,'')
            AND r.id NOT IN (SELECT value FROM json_each(?3))
          ORDER BY r.started_at_ms DESC,r.id LIMIT 1"
@@ -1035,39 +1034,32 @@ mod tests {
     }
 
     #[test]
-    fn manual_comparison_rechecks_both_execution_roots() {
+    fn manual_comparison_rechecks_history_visibility_across_roots() {
         let (current, left) = shared_repo_pair();
         let left_id = &left.stream.invocation_id;
         let right_id = &current.stream.invocation_id;
         let compare = |ws: &Path, right: &str| {
             comparison_record(&current.data, ws, left_id, Some(right), &[])
         };
+        let mut git = GitMetadata::read(&left.ws);
+        git.root_relpath = Some("tools".into());
+        refresh_workspace(&current.data, &left.ws, &git).unwrap();
         assert_eq!(
             compare(&current.ws, right_id).unwrap().unwrap().id,
             *right_id
         );
 
-        let mut git = GitMetadata::read(&left.ws);
-        git.root_relpath = Some("tools".into());
-        refresh_workspace(&current.data, &left.ws, &git).unwrap();
-        assert_eq!(
-            compare(&current.ws, right_id).unwrap_err().kind,
-            ErrorKind::Missing
-        );
         git.root_relpath = None;
         refresh_workspace(&current.data, &left.ws, &git).unwrap();
-        refresh_workspace(&current.data, &current.ws, &git).unwrap();
         assert_eq!(
-            compare(&current.ws, right_id).unwrap_err().kind,
-            ErrorKind::Missing
+            compare(&current.ws, right_id).unwrap().unwrap().id,
+            *right_id
         );
 
         git.repo_url = None;
-        git.root_relpath = Some(".".into());
         refresh_workspace(&current.data, &left.ws, &git).unwrap();
-        refresh_workspace(&current.data, &current.ws, &git).unwrap();
         assert_eq!(
-            compare(&current.ws, left_id).unwrap_err().kind,
+            compare(&current.ws, right_id).unwrap_err().kind,
             ErrorKind::Missing
         );
         assert_eq!(

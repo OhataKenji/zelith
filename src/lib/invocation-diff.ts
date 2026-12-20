@@ -141,24 +141,6 @@ function testSummary(invocation: ComparisonInvocation): string | undefined {
     : `${passed}/${tests.length} passed\n${failed.join("\n")}`;
 }
 
-/** History already limits other workspaces to the same Git origin.
- * The backend rechecks both IDs when loading the selected comparison. */
-export function comparisonCandidates(
-  left: InvocationRecord | undefined,
-  history: readonly InvocationRecord[],
-  runningIds: readonly string[],
-): InvocationRecord[] {
-  if (!left?.workspace) return [];
-  const running = new Set(runningIds);
-  return history.filter(
-    (rec) =>
-      rec.id !== left.id &&
-      !running.has(rec.id) &&
-      (rec.workspace === left.workspace ||
-        (left.rootRelpath != null && rec.rootRelpath === left.rootRelpath)),
-  );
-}
-
 export function comparisonRows(
   left: ComparisonInvocation | null,
   right: ComparisonInvocation | null,

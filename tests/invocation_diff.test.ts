@@ -1,10 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  comparisonLabels,
-  comparisonRows,
-  comparisonCandidates,
-} from "../src/lib/invocation-diff.ts";
+import { comparisonLabels, comparisonRows } from "../src/lib/invocation-diff.ts";
 import type { ComparisonInvocation, ComparisonPart } from "../src/lib/invocation-diff.ts";
 import type { Bep, InvocationRecord, Section } from "../src/lib/types.ts";
 
@@ -325,22 +321,6 @@ test("spawn cache hits and tests row", () => {
   assert.equal(row(rows, "Spawn cache hits").right, "0 spawns");
   assert.equal(row(rows, "Tests").left, "1/2 passed\n//app:b (FAILED)");
   assert.equal(row(rows, "Tests").right, "2/2 passed");
-});
-
-test("comparison suggestions within repository history follow the left execution root", () => {
-  const left = { id: "current", workspace: "/checkout", rootRelpath: "." };
-  const same = { id: "same", workspace: left.workspace };
-  const worktree = { id: "worktree", workspace: "/other", rootRelpath: "." };
-  const history = [
-    left,
-    same,
-    worktree,
-    { ...worktree, id: "running" },
-    { ...worktree, id: "nested", rootRelpath: "nested" },
-    { ...worktree, id: "unknown", rootRelpath: null },
-  ];
-  assert.deepEqual(comparisonCandidates(left, history, ["running"]), [same, worktree]);
-  assert.deepEqual(comparisonCandidates({ ...left, rootRelpath: null }, history, []), [same]);
 });
 
 test("comparison labels disambiguate builds with the same ID prefix", () => {

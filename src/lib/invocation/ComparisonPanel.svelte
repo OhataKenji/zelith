@@ -5,7 +5,6 @@
   import {
     comparisonLabels,
     comparisonRows,
-    comparisonCandidates,
     type ComparisonInvocation,
   } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
@@ -54,8 +53,9 @@
   const rightReady = $derived(right !== null && !runningIds.includes(right.record.id));
   const rightActive = $derived(right !== null && runningIds.includes(right.record.id));
   const historyCandidates = $derived.by(() => {
+    const running = new Set(runningIds);
     const byLabel = new Map<string, string>();
-    const candidates = comparisonCandidates(left?.record, history, runningIds);
+    const candidates = history.filter((rec) => rec.id !== left?.record.id && !running.has(rec.id));
     const labels = comparisonLabels(candidates);
     const targets = candidates.map((rec, index) => {
       const label = labels[index];
