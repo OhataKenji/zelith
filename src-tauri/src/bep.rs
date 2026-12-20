@@ -220,14 +220,8 @@ pub struct Parsed {
     pub events: usize,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum View {
-    Detail,
-    Comparison,
-}
-
 /// Decode only the saved snapshot into the bounded BEP display.
-pub fn parse_zstd<R: Read>(input: R, length: u64, view: View) -> Parsed {
+pub fn parse_zstd<R: Read>(input: R, length: u64) -> Parsed {
     let mut compressed = CountingRead {
         inner: input.take(length),
         count: 0,
@@ -238,7 +232,7 @@ pub fn parse_zstd<R: Read>(input: R, length: u64, view: View) -> Parsed {
         Ok(decoder)
     });
     let mut parsed = match decoder {
-        Ok(decoder) => parse_detail(decoder, u64::MAX, view),
+        Ok(decoder) => parse_detail(decoder, u64::MAX),
         Err(_) => Parsed {
             bep: Bep {
                 truncated: true,
@@ -260,14 +254,11 @@ pub fn parse_zstd<R: Read>(input: R, length: u64, view: View) -> Parsed {
 /// One bounded pass builds both display sections. No event collection survives
 /// a frame, and reaching the BEP display limit does not stop log extraction.
 #[tracing::instrument(target = "zelith::operations", name = "detail.bep_parse", skip_all)]
-pub fn parse_detail<R: Read>(mut input: R, mut remaining: u64, view: View) -> Parsed {
+pub fn parse_detail<R: Read>(mut input: R, mut remaining: u64) -> Parsed {
     let mut parsed = Parsed::default();
     let mut display_size = json_size(&parsed.bep);
     while let Some(event) = next_event(&mut input, &mut remaining, &mut parsed) {
         parsed.events += 1;
-        if view == View::Comparison && matches!(event.payload, Some(Payload::Progress(_))) {
-            continue;
-        }
         if let Some(Payload::Progress(progress)) = &event.payload {
             append_tail(&mut parsed.log, &progress.stderr);
             append_tail(&mut parsed.log, &progress.stdout);
@@ -468,7 +459,7 @@ fn append_tail(log: &mut String, value: &str) {
 }
 #[cfg(test)]
 pub fn parse<R: Read>(input: R) -> Bep {
-    parse_detail(input, u64::MAX, View::Detail).bep
+    parse_detail(input, u64::MAX).bep
 }
 
 /// Read a protobuf uint64 delimiter. `None` means incomplete or malformed.
@@ -1173,7 +1164,7 @@ mod tests {
     #[test]
     fn one_scan_bounds_the_bep_display_and_marks_it_truncated() {
         let stream = over_limit_stream();
-        let parsed = parse_detail(stream.as_slice(), stream.len() as u64, View::Detail);
+        let parsed = parse_detail(stream.as_slice(), stream.len() as u64);
         assert_eq!(parsed.failure, None);
         assert!(parsed.bep.truncated);
         assert!(serde_json::to_vec(&parsed.bep).unwrap().len() <= DISPLAY_LIMIT);
@@ -1181,19 +1172,9 @@ mod tests {
     }
 
     #[test]
-    fn comparison_keeps_the_same_projection_without_collecting_progress() {
-        let stream = over_limit_stream();
-        let comparison = parse_detail(stream.as_slice(), stream.len() as u64, View::Comparison);
-        let detail = parse_detail(stream.as_slice(), stream.len() as u64, View::Detail);
-        assert!(comparison.log.is_empty());
-        assert_eq!(comparison.events, detail.events);
-        assert_eq!(comparison.bep, detail.bep);
-    }
-
-    #[test]
     fn the_unicode_log_tail_survives_the_display_limit() {
         let stream = over_limit_stream();
-        let parsed = parse_detail(stream.as_slice(), stream.len() as u64, View::Detail);
+        let parsed = parse_detail(stream.as_slice(), stream.len() as u64);
         assert!(parsed.log.len() <= LOG_LIMIT);
         assert!(parsed.log.ends_with("tail"));
         assert!(parsed.log.starts_with('界'));
@@ -1201,7 +1182,7 @@ mod tests {
 
     #[test]
     fn frame_length_cannot_allocate_past_the_file_snapshot() {
-        let parsed = parse_detail([0x80, 0x80, 0x80, 0x04].as_slice(), 4, View::Detail);
+        let parsed = parse_detail([0x80, 0x80, 0x80, 0x04].as_slice(), 4);
         assert_eq!(parsed.failure, Some(EventFailure::Parse));
         assert_eq!(parsed.events, 0);
     }
@@ -1562,7 +1543,7 @@ mod zstd_tests {
     #[test]
     fn zstd_progress_is_decoded() {
         let encoded = zstd(&frame());
-        let parsed = parse_zstd(encoded.as_slice(), encoded.len() as u64, View::Detail);
+        let parsed = parse_zstd(encoded.as_slice(), encoded.len() as u64);
         assert_eq!(parsed.log, "output");
         assert_eq!(parsed.events, 1);
         assert_eq!(parsed.failure, None);
@@ -1573,7 +1554,7 @@ mod zstd_tests {
         let mut encoded = zstd(&frame());
         let length = encoded.len() as u64;
         encoded.extend(b"later invalid zstd");
-        let parsed = parse_zstd(encoded.as_slice(), length, View::Detail);
+        let parsed = parse_zstd(encoded.as_slice(), length);
         assert_eq!(parsed.log, "output");
         assert_eq!(parsed.failure, None);
     }
@@ -1583,7 +1564,7 @@ mod zstd_tests {
         let frame = frame();
         let mut encoded = zstd(&frame);
         encoded.truncate(encoded.len() - 1);
-        let parsed = parse_zstd(encoded.as_slice(), encoded.len() as u64, View::Detail);
+        let parsed = parse_zstd(encoded.as_slice(), encoded.len() as u64);
         assert_eq!(parsed.log, "output");
         assert_eq!(parsed.failure, Some(EventFailure::Parse));
     }
@@ -1594,7 +1575,7 @@ mod zstd_tests {
         let mut encoded = zstd(&frame);
         let last = encoded.len() - 1;
         encoded[last] ^= 1;
-        let parsed = parse_zstd(encoded.as_slice(), encoded.len() as u64, View::Detail);
+        let parsed = parse_zstd(encoded.as_slice(), encoded.len() as u64);
         assert_eq!(parsed.log, "output");
         assert_eq!(parsed.failure, Some(EventFailure::Parse));
     }
@@ -1602,11 +1583,11 @@ mod zstd_tests {
     #[test]
     fn physical_input_failure_is_a_read_error() {
         for kind in [io::ErrorKind::Other, io::ErrorKind::UnexpectedEof] {
-            let parsed = parse_zstd(FailingRead(kind), 1, View::Detail);
+            let parsed = parse_zstd(FailingRead(kind), 1);
             assert_eq!(parsed.failure, Some(EventFailure::Read));
             let encoded = zstd(&frame());
             let input = encoded.as_slice().chain(FailingRead(kind));
-            let parsed = parse_zstd(input, encoded.len() as u64 + 1, View::Detail);
+            let parsed = parse_zstd(input, encoded.len() as u64 + 1);
             assert_eq!(parsed.log, "output");
             assert_eq!(parsed.failure, Some(EventFailure::Read));
         }

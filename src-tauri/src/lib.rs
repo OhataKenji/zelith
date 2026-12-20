@@ -503,7 +503,7 @@ async fn get_comparison(
     };
     tauri::async_runtime::spawn_blocking(move || {
         store::comparison_record(&data, &ws, &left_id, right_id.as_deref(), &live)
-            .map(|record| record.map(|r| detail::comparison_invocation(&data, &ws, r)))
+            .map(|record| record.map(|r| detail::record_detail(&data, &ws, r).into_comparison()))
             .map_err(|e| e.to_string())
     })
     .await

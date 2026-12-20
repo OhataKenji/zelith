@@ -944,7 +944,7 @@ mod tests {
         );
         let file = artifact(&f.data, &f.ws, &record.id, "bep.binpb.zst").unwrap();
         let len = file.metadata().unwrap().len();
-        let parsed = crate::bep::parse_zstd(file, len, crate::bep::View::Detail);
+        let parsed = crate::bep::parse_zstd(file, len);
         assert_eq!(parsed.log, "errout");
         assert!(!f.dir().join("log.txt").exists());
         assert!(!f.dir().join("bep.json").exists());
@@ -1269,7 +1269,7 @@ mod tests {
         let file = artifact(&f.data, &f.ws, &f.stream.invocation_id, "bep.binpb.zst").unwrap();
         let length = file.metadata().unwrap().len();
         assert!(length < crate::bep::DISPLAY_LIMIT as u64);
-        let parsed = crate::bep::parse_zstd(file, length, crate::bep::View::Detail);
+        let parsed = crate::bep::parse_zstd(file, length);
         assert!(parsed.bep.truncated);
         assert!(parsed.bep.options.is_none());
         assert_eq!(parsed.failure, None);
