@@ -42,7 +42,7 @@ flowchart LR
   D --> E[v5 を検証して版と一括確定]
   E --> F[利用開始]
   B -->|検証済み v5| F
-  B -->|未対応・不正| G[変更せず拒否]
+  B -->|未対応・不正| G[記録とスキーマを保って拒否]
 ```
 
 ## Detailed Design
@@ -52,7 +52,7 @@ flowchart LR
 `Store::open` はファイル検査と接続設定を担う。DB の作成・移行・検証は [migration::prepare](../../src-tauri/src/store/migration.rs) が担う。
 新規作成用に v0.3.0 のテーブルと索引の定義を固定し、以後は版ごとの SQL を順に並べる。
 新規作成も同じ差分を通す。次の変更は [SQL ファイル](../../src-tauri/src/store/migrations/)を追加し、`UPGRADES` の末尾に登録する。配布済みの SQL は変更しない。
-[CI](../../.github/workflows/ci.yml) はマージ先の履歴をたどり、直近のリリースタグにある移行 SQL の変更、削除、改名を拒否する。未配布の SQL は追加・修正できる。
+[CI](../../.github/workflows/ci.yml) はマージ先の履歴をたどり、直近のリリースタグにある移行 SQL の変更、削除、改名を拒否する。Rust テストで連番の SQL ファイルと登録順・件数も照合する。
 
 | 差分    | 追加する列                                                                                         | 既存の記録                                                         |
 | ------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
@@ -60,19 +60,27 @@ flowchart LR
 | v4 → v5 | `workspace` に `root_relpath TEXT` を追加                                                          | NULL は Unknown として扱う。通常の再登録やイベント受信時に更新する |
 
 移行中に Git を起動したり、過去のイベントを読み直したりしない。
-移行元の確認には同じ版までの SQL を実行したメモリ上の DB を使い、表・列・索引・外部キーの定義を照合する。
-列の追加順によって `invocation` の列位置が配布済み v4 と異なるため、読み書きと検証には列名を使う。
+
+### スキーマの照合
+
+SQLite が [sqlite_schema](https://www.sqlite.org/schematab.html) に保存した CREATE 文を、版ごとに既知の定義と照合する。列の一覧だけでは `CHECK` 制約や外部キーの違いを検出できない。
+
+自動移行の導入前に作成された v3、v4、開発版 v5 は列順や空白が異なる。
+それぞれの作成 SQL からメモリ上で差分を適用し、各段階の定義をプロセス内で一度だけ記録する。
+新しい版には差分だけを追加する。[導入前の定義](../../src-tauri/src/store/migrations/baselines/) は増やさない。
+定義は空白も含めて比較する。手動で書き直した同等の SQL は対象外とする。
 
 ### いつ変更を確定するか
 
 1. 既存のプロセス内ロックとファイル検査を維持する。新規作成は本体と補助ファイルがすべて存在しない場合に限る。既存の空ファイルや版 0 は拒否する。
-2. [user_version](https://www.sqlite.org/pragma.html#pragma_user_version) を読む。v3 未満は非対応として拒否し、未来版は `NewerSchema` で拒否する。現行版は必要な列を検証し、移行用の書き込みロックを取らない。
-3. 新規・移行時は [BEGIN IMMEDIATE](https://www.sqlite.org/lang_transaction.html#deferred_immediate_and_exclusive_transactions) で書き込み権を取る。取得後に版を再確認する。別の接続が移行済みなら再適用しない。旧版は必要な表、列、索引と追加予定の列が未作成であることを確かめる。
+2. [user_version](https://www.sqlite.org/pragma.html#pragma_user_version) を読む。既存の v3 未満は非対応として拒否し、未来版は `NewerSchema` で拒否する。未知の構文を破損と誤認しないよう、スキーマを読み込むことがある `synchronous=FULL` は版の確認後に設定する。現行版は定義を検証し、移行用の書き込みロックを取らない。
+3. 新規・移行時は [BEGIN IMMEDIATE](https://www.sqlite.org/lang_transaction.html#deferred_immediate_and_exclusive_transactions) で書き込み権を取る。取得後に版と定義を確認する。別の接続が移行済みなら再適用しない。
 4. 新規なら初期定義を作り、未適用の差分を順に実行する。最新の構造を検証し、版番号の更新まで同じトランザクションで確定する。途中で失敗したら全差分を取り消す。
 5. 接続の `foreign_keys=ON`、`trusted_schema=OFF`、`synchronous=FULL` はトランザクション前に設定する。永続化される [WAL 設定](https://www.sqlite.org/pragma.html#pragma_journal_mode) は既存 DB の検証・移行に成功した後、トランザクション外で行う。新規作成時の同期処理は維持する。
 
 ロック競合や空き容量不足は既存のエラー種別を保つ。History と Analytics で空の履歴と読み取り失敗を区別し、受信失敗時は成功応答を返さない。
 確定後に接続設定や同期で失敗した場合、次回は確定済みの版から開く。
+拒否時に保つのは記録・スキーマ・版番号である。SQLite の [チェックポイント処理](https://www.sqlite.org/wal.html)で、確定済みの記録が WAL から DB 本体に移ることがある。
 
 ## Alternatives Considered
 

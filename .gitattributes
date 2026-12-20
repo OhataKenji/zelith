@@ -1,1 +1,3 @@
 *.binpb binary
+src-tauri/src/store/migrations/**/*.sql text eol=lf
+src-tauri/tests/fixtures/zelith-v*.sql text eol=lf

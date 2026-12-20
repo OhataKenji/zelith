@@ -1,8 +1,8 @@
 //! Create and upgrade history from the same sequence of released schemas.
 
 use super::{ErrorKind, StoreError, fail};
-use rusqlite::types::Value;
-use rusqlite::{Connection, ErrorCode, TransactionBehavior};
+use rusqlite::{Connection, TransactionBehavior};
+use std::sync::OnceLock;
 
 const BASE: i64 = 3;
 const INITIAL: &str = include_str!("migrations/003.sql");
@@ -13,28 +13,30 @@ const UPGRADES: &[&str] = &[
 pub(super) const CURRENT: i64 = BASE + UPGRADES.len() as i64;
 
 pub(super) fn prepare(conn: &mut Connection, fresh: bool) -> Result<(), StoreError> {
-    if version(conn, fresh)? == CURRENT {
-        return validate_current(conn);
+    // Setting synchronous can parse DDL that only a newer SQLite understands.
+    let found = version(conn, fresh)?;
+    conn.execute_batch("PRAGMA synchronous=FULL;")?;
+    if found == CURRENT {
+        return validate_schema(conn, CURRENT);
     }
 
     // Another process may have finished upgrading while we waited for the writer lock.
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let applied = match version(&tx, fresh)? {
-        CURRENT => return validate_current(&tx),
+        CURRENT => return validate_schema(&tx, CURRENT),
         0 => {
             tx.execute_batch(INITIAL)?;
             0
         }
         old => {
-            let count = (old - BASE) as usize;
-            validate_source(&tx, &UPGRADES[..count])?;
-            count
+            validate_schema(&tx, old)?;
+            (old - BASE) as usize
         }
     };
     for sql in &UPGRADES[applied..] {
         tx.execute_batch(sql)?;
     }
-    validate_current(&tx)?;
+    validate_schema(&tx, CURRENT)?;
     tx.pragma_update(None, "user_version", CURRENT)?;
     tx.commit()?;
     Ok(())
@@ -50,51 +52,46 @@ fn version(conn: &Connection, fresh: bool) -> Result<i64, StoreError> {
     }
 }
 
-// Compare metadata rather than CREATE statements. Released v4 put the metrics
-// before the attempt columns, whereas ALTER TABLE appends them at the end.
-fn validate_source(conn: &Connection, applied: &[&str]) -> Result<(), StoreError> {
-    let expected = Connection::open_in_memory()?;
-    expected.execute_batch(INITIAL)?;
-    for sql in applied {
-        expected.execute_batch(sql)?;
+// SQLite stores CHECKs, foreign keys and indexes in the original CREATE statements.
+type Schema = Vec<String>;
+
+fn schema(conn: &Connection) -> rusqlite::Result<Schema> {
+    conn.prepare(
+        "SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name",
+    )?
+    .query_map([], |row| row.get(0))?
+    .collect()
+}
+
+// Before automatic migrations, each version created its own tables. ALTER TABLE
+// preserves the original column order and formatting, so keep each starting point.
+fn known_schemas() -> rusqlite::Result<&'static [(i64, Schema)]> {
+    static SCHEMAS: OnceLock<Vec<(i64, Schema)>> = OnceLock::new();
+    if let Some(schemas) = SCHEMAS.get() {
+        return Ok(schemas);
     }
-    for sql in [
-        "SELECT type, name, tbl_name FROM sqlite_schema
-         WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name",
-        "SELECT t.name, t.type, c.name, c.type, c.[notnull], c.dflt_value, c.pk, c.hidden
-         FROM pragma_table_list t JOIN pragma_table_xinfo(t.name) c
-         WHERE t.schema = 'main' AND t.name NOT GLOB 'sqlite_*' ORDER BY t.name, c.name",
-        "SELECT i.name, i.[unique], i.partial, c.name, c.[desc], c.coll
-         FROM sqlite_schema t JOIN pragma_index_list(t.name) i JOIN pragma_index_xinfo(i.name) c
-         WHERE t.type = 'table' ORDER BY i.name, c.seqno",
-        "SELECT * FROM pragma_foreign_key_list('invocation')",
+
+    let mut schemas = Vec::new();
+    for (start, ddl) in [
+        (BASE, INITIAL),
+        (4, include_str!("migrations/baselines/004.sql")),
+        (5, include_str!("migrations/baselines/005.sql")),
     ] {
-        if metadata(conn, sql)? != metadata(&expected, sql)? {
-            return Err(fail(ErrorKind::Corrupt));
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(ddl)?;
+        schemas.push((start, schema(&db)?));
+        for (version, sql) in (start + 1..).zip(&UPGRADES[(start - BASE) as usize..]) {
+            db.execute_batch(sql)?;
+            schemas.push((version, schema(&db)?));
         }
     }
-    Ok(())
+    Ok(SCHEMAS.get_or_init(|| schemas))
 }
 
-fn metadata(conn: &Connection, sql: &str) -> rusqlite::Result<Vec<Vec<Value>>> {
-    let mut stmt = conn.prepare(sql)?;
-    let columns = stmt.column_count();
-    stmt.query_map([], |row| (0..columns).map(|i| row.get(i)).collect())?
-        .collect()
-}
-
-fn validate_current(conn: &Connection) -> Result<(), StoreError> {
-    for sql in [
-        "SELECT id, workspace_id, cmd, target_pattern, started_at_ms, finished_at_ms, exit_code,
-                spawn_cache_hits, spawn_total, analysis_ms, execution_ms, attempt, received_complete
-         FROM invocation LIMIT 0",
-        "SELECT id, canonical_path, repo_url, root_relpath FROM workspace LIMIT 0",
-    ] {
-        conn.prepare(sql)
-            .map_err(|error| match error.sqlite_error_code() {
-                Some(ErrorCode::Unknown) => fail(ErrorKind::Corrupt),
-                _ => StoreError::from(error),
-            })?;
+fn validate_schema(conn: &Connection, version: i64) -> Result<(), StoreError> {
+    let actual = schema(conn)?;
+    if !known_schemas()?.contains(&(version, actual)) {
+        return Err(fail(ErrorKind::Corrupt));
     }
     Ok(())
 }
@@ -103,7 +100,27 @@ fn validate_current(conn: &Connection) -> Result<(), StoreError> {
 mod tests {
     use super::*;
     use crate::store::events::test_support::Fixture;
+    use std::path::Path;
     use std::time::Duration;
+    use std::{fs, io, iter};
+
+    #[test]
+    fn registered_migrations_match_every_sql_file_in_version_order() -> io::Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/store/migrations");
+        let files = fs::read_dir(&dir)?.collect::<io::Result<Vec<_>>>()?;
+        let file_count = files
+            .iter()
+            .filter(|f| f.path().extension() == Some("sql".as_ref()))
+            .count();
+        assert_eq!(file_count, 1 + UPGRADES.len());
+
+        let registered = iter::once(INITIAL).chain(UPGRADES.iter().copied());
+        for (version, sql) in (BASE..).zip(registered) {
+            let path = dir.join(format!("{version:03}.sql"));
+            assert_eq!(fs::read_to_string(&path)?, sql, "{}", path.display());
+        }
+        Ok(())
+    }
 
     #[test]
     fn busy_commit_keeps_v3_intact_and_allows_retry() -> Result<(), StoreError> {

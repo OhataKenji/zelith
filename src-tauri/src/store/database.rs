@@ -148,9 +148,7 @@ impl Store {
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
         conn.busy_timeout(Duration::from_secs(2))?;
-        conn.execute_batch(
-            "PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL;",
-        )?;
+        conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")?;
         super::migration::prepare(&mut conn, !exists)?;
         // Changing the journal mode persists, so only do it for a validated database.
         conn.execute_batch("PRAGMA journal_mode=WAL;")?;
@@ -727,6 +725,74 @@ mod tests {
             assert_eq!(fs::read(path).unwrap(), bytes, "{change}");
         }
     }
+
+    #[test]
+    fn opens_the_pre_migration_v5_schema_only_with_its_unique_constraint() {
+        let v5 = V4
+            .replace("repo_url TEXT", "repo_url TEXT,root_relpath TEXT")
+            .replace("user_version=4", "user_version=5");
+        let f = Fixture::new();
+        drop(released_db(&f, &v5));
+        Store::open(&f.data).unwrap();
+
+        let f = Fixture::new();
+        drop(released_db(
+            &f,
+            &v5.replace("BLOB NOT NULL UNIQUE", "BLOB NOT NULL"),
+        ));
+        assert_eq!(Store::open(&f.data).err().unwrap().kind, ErrorKind::Corrupt);
+    }
+
+    #[test]
+    fn rejects_changed_constraints_without_upgrading_history() -> rusqlite::Result<()> {
+        for (version, schema) in [
+            (3, V3.replace("CHECK(attempt>=0)", "CHECK(attempt=0)")),
+            (
+                4,
+                V4.replace("repo_url TEXT", "repo_url TEXT REFERENCES workspace(id)"),
+            ),
+        ] {
+            let f = Fixture::new();
+            let conn = released_db(&f, &schema);
+            conn.execute_batch(
+                "PRAGMA journal_mode=WAL;
+                 INSERT INTO invocation(id,cmd) VALUES('old','test');",
+            )?;
+            let schema_version =
+                || conn.query_row("PRAGMA schema_version", [], |r| r.get::<_, i64>(0));
+            let before = schema_version()?;
+
+            assert_eq!(Store::open(&f.data).err().unwrap().kind, ErrorKind::Corrupt);
+
+            assert_eq!(schema_version()?, before);
+            let stored_version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            let query = "SELECT cmd FROM invocation WHERE id='old'";
+            let cmd: String = conn.query_row(query, [], |r| r.get(0))?;
+            assert_eq!(stored_version, version);
+            assert_eq!(cmd, "test");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn reports_newer_version_before_parsing_unknown_schema() -> rusqlite::Result<()> {
+        let f = Fixture::new();
+        let conn = released_db(&f, V4);
+        conn.pragma_update(None, "user_version", CURRENT + 1)?;
+        // Simulate a table option that this SQLite version cannot parse.
+        conn.execute_batch(
+            "PRAGMA writable_schema=ON;
+             UPDATE sqlite_schema SET sql=sql || ' FUTURE_OPTION' WHERE name='workspace';
+             PRAGMA writable_schema=OFF;",
+        )?;
+        drop(conn);
+        assert_eq!(
+            Store::open(&f.data).err().unwrap().kind,
+            ErrorKind::NewerSchema
+        );
+        Ok(())
+    }
+
     #[test]
     fn corrupt_newer_and_orphan_sidecars_are_not_reset() {
         let f = Fixture::new();
