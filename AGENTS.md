@@ -13,6 +13,16 @@ See [README.md](README.md) for the project overview and
   [.github/pull_request_template.md](.github/pull_request_template.md),
   including instructions in HTML comments.
 
+## Observability
+
+- When adding or changing latency-sensitive Rust operations, check the
+  existing [OpenTelemetry spans](docs/development.md#development-traces).
+- Add spans where needed to distinguish external waits (such as Bazel)
+  from local I/O and CPU-intensive work.
+- Use the `zelith::operations` tracing target and default to `skip_all`
+  with `#[tracing::instrument]`. Never record sensitive data.
+- Avoid per-item spans in hot loops.
+
 ## /README.md
 
 The root README is the entry point for first-time visitors.
