@@ -344,42 +344,50 @@ test("TargetView renders target details", async (t) => {
     return render(TargetDoc, { props: { text } }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
 
-  await t.test("renders cc_binary outputs after an omitted paragraph close", () => {
-    const doc = renderDoc(
-      "<p>It produces an executable binary.</p>\n\n<br/>The <code>name</code> matters." +
-        '<p>Outputs<h4 id="outputs" onclick="bad()">Implicit output targets</h4>\n' +
-        "<ul><li><code><var>name</var>.stripped</code></li></ul>",
-    );
-    assert.match(doc, /<p>Outputs<\/p><h4>Implicit output targets<\/h4>\s*<ul>/);
-    assert.ok(doc.includes("<li><code><var>name</var>.stripped</code></li>"));
+  await t.test("keeps all six heading levels outside paragraphs and Markdown lists", () => {
+    for (const tag of ["h1", "h2", "h3", "h4", "h5", "h6"]) {
+      const heading = `<${tag} id="section" onclick="bad()">Title</${tag}>`;
+      const expected = `<${tag}>Title</${tag}>`;
+      assert.equal(renderDoc(`<p>Intro${heading}`).trim(), `<p>Intro</p>${expected}`);
+      assert.equal(renderDoc(`- Item\n${heading}`).trim(), `<ul><li>Item</li></ul>\n${expected}`);
+    }
+    assert.equal(renderDoc("<h7>Other</h7>").trim(), "&lt;h7>Other&lt;/h7>");
   });
 
-  await t.test("renders cc_library inclusion tables without source styles", () => {
-    const doc = renderDoc(
-      '<table class="table">' +
-        "<thead><tr><th>Including file</th><th>Allowed inclusions</th></tr></thead>" +
-        '<tbody><tr><td style="color:red">foo.cc</td><td>foo.h bar.h</td></tr></tbody></table>',
-    );
-    assert.ok(doc.includes("<table><thead><tr><th>Including file</th>"));
-    assert.ok(doc.includes("<tbody><tr><td>foo.cc</td><td>foo.h bar.h</td></tr></tbody></table>"));
+  await t.test("renders a heading followed by a list with nested inline markup", () => {
+    const doc = renderDoc("<h4>Maps</h4>\n<ul><li><code><var>city</var>.svg</code></li></ul>");
+    assert.match(doc, /<h4>Maps<\/h4>\s*<ul><li><code><var>city<\/var>.svg<\/code><\/li><\/ul>/);
   });
 
-  await t.test("keeps rules_go notes, providers and test commands distinct", () => {
+  await t.test("keeps table structure and discards source styles", () => {
     const doc = renderDoc(
-      "***Note:*** Use `main`.\n\n**Providers:**\n- [GoInfo]\n- [GoArchive]\n\n```\nbazel test //...\n```",
+      '<table class="palette"><thead><tr><th>Shade</th></tr></thead>' +
+        '<tbody><tr><td style="color:red">Coral</td></tr></tbody></table>',
     );
-    assert.ok(doc.includes("<strong><em>Note:</em></strong> Use <code>main</code>"));
+    assert.equal(
+      doc.trim(),
+      "<table><thead><tr><th>Shade</th></tr></thead><tbody><tr><td>Coral</td></tr></tbody></table>",
+    );
+  });
+
+  await t.test("separates Markdown emphasis, reference lists and fenced commands", () => {
+    const doc = renderDoc(
+      "***Tip:*** Try `ink`.\n\n**Colors**\n- [Blue]\n- [Gold]\n\n```\npaint sky\n```",
+    );
+    assert.ok(doc.includes("<strong><em>Tip:</em></strong> Try <code>ink</code>"));
     assert.match(
       doc,
-      /<strong>Providers:<\/strong>\s*<ul>\s*<li>\[GoInfo\]<\/li>\s*<li>\[GoArchive\]<\/li>\s*<\/ul>\s*<pre><code>\s*bazel test/,
+      /<strong>Colors<\/strong>\s*<ul>\s*<li>\[Blue\]<\/li>\s*<li>\[Gold\]<\/li>\s*<\/ul>\s*<pre><code>\s*paint sky/,
     );
   });
 
-  await t.test("preserves rules_rust directory trees and Rust source", () => {
-    const doc = renderDoc("```output\nsrc/\n    lib.rs\n```\n```rust\nfn new() -> Vec<u8> {}\n```");
+  await t.test("preserves indentation and angle brackets across adjacent code fences", () => {
+    const doc = renderDoc(
+      "```output\nmaps/\n    bay.svg\n```\n```rust\nlet tiles: Vec<Tile> = vec![];\n```",
+    );
     assert.match(
       doc,
-      /<pre><code>\s*src\/\n    lib.rs\s*<\/code><\/pre>\s*<pre><code>\s*fn new\(\) -> Vec&lt;u8> /,
+      /<pre><code>\s*maps\/\n    bay.svg\s*<\/code><\/pre>\s*<pre><code>\s*let tiles: Vec&lt;Tile>/,
     );
   });
 
@@ -430,20 +438,16 @@ test("TargetView renders target details", async (t) => {
     );
   });
 
-  await t.test("renders rules_python references and version history", () => {
+  await t.test("renders MyST references and version history", () => {
     const doc = renderDoc(
-      ":::{seealso}\n{obj}`PyInfo` and {flag}`--precompile`\n:::\n:::{versionadded} 1.1.0\n:::\n:::{versionchanged} 2.3.2\nUpdated\n:::",
+      ":::{seealso}\n{obj}`MapInfo` and {flag}`--draw-grid`\n:::\n:::{versionadded} 1.1.0\n:::\n:::{versionchanged} 2.3.2\nUpdated\n:::",
     );
     assert.ok(
-      doc.includes("<strong>See also</strong><code>PyInfo</code> and <code>--precompile</code>"),
+      doc.includes("<strong>See also</strong><code>MapInfo</code> and <code>--draw-grid</code>"),
     );
     assert.equal(
-      renderDoc("{any}`RULES_PYTHON_ADDITIONAL_INTERPRETER_ARGS`").trim(),
-      "<code>RULES_PYTHON_ADDITIONAL_INTERPRETER_ARGS</code>",
-    );
-    assert.equal(
-      renderDoc("{rule}`py_binary` and {rule}`py_test` targets.").trim(),
-      "<code>py_binary</code> and <code>py_test</code> targets.",
+      renderDoc("{any}`Palette` from {rule}`draw_map`").trim(),
+      "<code>Palette</code> from <code>draw_map</code>",
     );
     assert.ok(doc.includes("<strong>Added in 1.1.0</strong></aside>"));
     assert.ok(doc.includes("<strong>Changed in 2.3.2</strong>Updated</aside>"));

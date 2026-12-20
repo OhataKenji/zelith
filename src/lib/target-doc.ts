@@ -1,24 +1,19 @@
 // Only these constants can become elements. All other output is Svelte text.
+const blocks = ["p", "ul", "ol", "li", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "table"] as const;
 const tags = [
+  ...blocks,
   "code",
-  "pre",
   "var",
   "b",
   "strong",
   "em",
   "i",
   "sup",
-  "h4",
-  "table",
   "thead",
   "tbody",
   "tr",
   "th",
   "td",
-  "p",
-  "ul",
-  "ol",
-  "li",
 ] as const;
 type Element = { tag: (typeof tags)[number]; children: DocNode[] };
 export type DocNode =
@@ -65,7 +60,7 @@ function dedent(text: string) {
 const inline =
   /(?:\{(?:obj|flag|type|any|rule)\})?(?<!`)(?<ticks>`{1,2})(?!`)(?<code>(?:[^`\n]|\n(?![ \t]*(?:$|[-+*]\s|\d+[.)]\s)))+)\k<ticks>(?!`)/;
 const item = /(?:^|\r?\n)(?:[ \t]*\r?\n)?[ \t]*(?<bullet>[-+*]|\d+[.)])[ \t]+(?=\S)/;
-const boundary = /(?<end>\r?\n[ \t]*\r?\n|\r?\n(?=:::|<(?:p|ul|ol|pre|h4|table)\b))/;
+const boundary = /(?<end>\r?\n[ \t]*\r?\n|\r?\n(?=:::|<(?:p|ul|ol|pre|h[1-6]|table)\b))/;
 // Keep Bazel globs and names like __pkg__ literal. Skip code when finding the closing mark.
 const emphasis =
   /(?<![\w*_])(?<mark>\*{1,3}|_)(?![\s*_/.])(?<label>(?:[^`\n]|`[^`\n]+`)+?)(?<!\s)\k<mark>(?![\w*_])/;
@@ -103,7 +98,7 @@ function parse(source: string, depth: number): DocNode[] {
   }
 
   function open(tag: Element["tag"], selfClosing = false) {
-    if (["p", "ul", "ol", "li", "pre", "h4", "table"].includes(tag)) close("p");
+    if (blocks.some((block) => block === tag)) close("p");
     if (tag === "li") close("li");
     // Bound recursion in the rendering snippet for deeply nested input.
     if (stack.length >= depth) return;
