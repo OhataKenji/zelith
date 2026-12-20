@@ -14,7 +14,7 @@ use crate::runner;
 use crate::state::Core;
 use crate::{actions, runargs};
 use serde::{Deserialize, Serialize};
-use std::process::Child;
+use std::process::{Child, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread;
@@ -294,7 +294,14 @@ fn query_output(
 /// Register the query as its own owned invocation and spawn it atomically.
 fn spawn_query(core: &Core, req: &QueryRequest) -> Result<(Child, String), String> {
     let args = argv(req)?;
-    runner::spawn_query(core, &req.workspace, req.kind.as_str(), &req.expr, &args)
+    runner::spawn_query(
+        core,
+        &req.workspace,
+        req.kind.as_str(),
+        &req.expr,
+        &args,
+        Stdio::piped(),
+    )
 }
 
 /// Receive a reader's capture. Even a confirmed exit is bounded: a descendant

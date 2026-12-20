@@ -13,10 +13,11 @@ use crate::snapshot::{self, Status, Target, TargetIndex};
 use crate::state::Core;
 use serde::{Deserialize, Serialize};
 use std::io::{BufReader, ErrorKind, Read};
-use std::process::{Child, ChildStdout};
+use std::process::{Child, Stdio};
 use std::sync::Arc;
 use std::thread;
 use tauri::AppHandle;
+use tempfile::NamedTempFile;
 
 /// Maximum retained stderr diagnostic payload. Read storage, allocation
 /// capacity, UTF-8 conversion, and total process memory are separate.
@@ -58,13 +59,7 @@ pub fn request(
     let query = scope.validated()?.rules_query();
     let outcome = fetch(
         &core,
-        runner::spawn_query(
-            &core,
-            ws,
-            "query",
-            &query,
-            &query_args(&query, "label_kind"),
-        ),
+        spawn_read(&core, ws, "query", &query, query_args(&query, "label_kind")),
         || core.emit(&app),
         snapshot::parse_label_kind,
         |targets: &Vec<Target>| !targets.is_empty(),
@@ -95,7 +90,7 @@ pub fn target_detail(
     let query = crate::scope::target_query(label)?;
     let (query, status) = match fetch(
         &core,
-        runner::spawn_query(&core, ws, "query", &query, &query_args(&query, "proto")),
+        spawn_read(&core, ws, "query", &query, query_args(&query, "proto")),
         || core.emit(&app),
         query_proto::parse_query,
         |query: &ParsedQuery| !query.rules.is_empty(),
@@ -164,8 +159,8 @@ impl TargetRead {
         Ok((args, kind.as_str(), expr))
     }
 
-    /// Parse this step's stdout into its bare payload.
-    fn parse(self, input: BufReader<ChildStdout>) -> Result<ParsedRead, String> {
+    /// Parse this step's result into its bare payload.
+    fn parse(self, input: impl std::io::BufRead) -> Result<ParsedRead, String> {
         let data = match self {
             Self::Configuration => {
                 configured::parse_configuration(input).map(TargetReadData::Configuration)
@@ -211,7 +206,7 @@ pub fn read_target(
     let (args, cmd, expr) = step.command(label, flags)?;
     match fetch(
         &core,
-        runner::spawn_query(&core, ws, cmd, &expr, &args),
+        spawn_read(&core, ws, cmd, &expr, args),
         || core.emit(&app),
         move |input| step.parse(input),
         |_| false,
@@ -238,16 +233,82 @@ fn query_args(query: &str, output: &str) -> Vec<String> {
     args
 }
 
-/// Run one scoped query and parse stdout.
+#[derive(Debug)]
+struct ReadProcess {
+    child: Child,
+    id: String,
+    output: Option<NamedTempFile>,
+}
+
+fn spawn_read(
+    core: &Core,
+    ws: &str,
+    cmd: &str,
+    expr: &str,
+    mut args: Vec<String>,
+) -> Result<ReadProcess, String> {
+    let output = route_output(&mut args)?;
+    let stdout = if output.is_some() {
+        Stdio::null()
+    } else {
+        Stdio::piped()
+    };
+    let (child, id) = runner::spawn_query(core, ws, cmd, expr, &args, stdout)?;
+    Ok(ReadProcess { child, id, output })
+}
+
+/// Keep binary results out of Bazel's text-only BEP Progress events.
+fn route_output(args: &mut Vec<String>) -> Result<Option<NamedTempFile>, String> {
+    let end = args
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(args.len());
+    if !args[..end].iter().any(|arg| arg == "--output=proto") {
+        return Ok(None);
+    }
+    let file = NamedTempFile::new().map_err(|e| format!("cannot create query output: {e}"))?;
+    let path = file
+        .path()
+        .to_str()
+        .ok_or("query output path is not UTF-8")?;
+    args.insert(end, format!("--output_file={path}"));
+    Ok(Some(file))
+}
+
+fn read_result<T: Send + 'static>(
+    core: &Core,
+    id: &str,
+    child: &mut Child,
+    output: Option<NamedTempFile>,
+    parse: impl FnOnce(BufReader<Box<dyn Read>>) -> Result<T, String> + Send + 'static,
+) -> Result<(i32, Result<T, String>), String> {
+    if let Some(file) = output {
+        let exit = runner::wait_query(core, id, child)?;
+        return Ok((exit, parse(BufReader::new(Box::new(file)))));
+    }
+    let stdout = child.stdout.take().expect("stdout piped");
+    let handle = thread::spawn(move || parse(BufReader::new(Box::new(stdout))));
+    let exit = runner::wait_query(core, id, child)?;
+    let parsed = handle
+        .join()
+        .unwrap_or_else(|_| Err("query output parser failed".to_string()));
+    Ok((exit, parsed))
+}
+
+/// Stream text while Bazel runs. Only read a proto file after Bazel exits.
 #[tracing::instrument(target = "zelith::operations", name = "bazel.query", skip_all)]
 fn fetch<T: Send + 'static>(
     core: &Core,
-    spawned: Result<(Child, String), String>,
+    spawned: Result<ReadProcess, String>,
     emit: impl Fn(),
-    parse: impl FnOnce(BufReader<ChildStdout>) -> Result<T, String> + Send + 'static,
+    parse: impl FnOnce(BufReader<Box<dyn Read>>) -> Result<T, String> + Send + 'static,
     has_data: impl Fn(&T) -> bool,
 ) -> Outcome<T> {
-    let (mut child, id) = match spawned {
+    let ReadProcess {
+        mut child,
+        id,
+        output,
+    } = match spawned {
         Ok(spawned) => spawned,
         Err(summary) => {
             return Outcome::Failed(IngestError {
@@ -262,13 +323,10 @@ fn fetch<T: Send + 'static>(
         emit: &emit,
     };
     emit();
-    // Read stdout and drain stderr concurrently so the child cannot block.
-    let stdout = child.stdout.take().expect("stdout piped");
-    let parse_handle = thread::spawn(move || parse(BufReader::new(stdout)));
     let mut stderr = child.stderr.take().expect("stderr piped");
     let stderr_handle = thread::spawn(move || capture_stderr_tail(&mut stderr));
-    let exit = match runner::wait_query(core, &id, &mut child) {
-        Ok(exit) => exit,
+    let (exit, parsed) = match read_result(core, &id, &mut child, output, parse) {
+        Ok(result) => result,
         Err(summary) => {
             return Outcome::Failed(IngestError {
                 exit_code: None,
@@ -276,16 +334,13 @@ fn fetch<T: Send + 'static>(
             });
         }
     };
-    let parsed = parse_handle
-        .join()
-        .unwrap_or_else(|_| Err("query output parser failed".to_string()));
     let stderr_bytes = stderr_handle.join().unwrap_or_default();
     let stderr_tail = String::from_utf8_lossy(&stderr_bytes);
     let code = (exit >= 0).then_some(exit);
     let data = match parsed {
         Ok(data) => data,
         Err(parse_error) => {
-            // A nonzero Bazel exit can truncate stdout, so the parser error
+            // A nonzero Bazel exit can truncate output, so the parser error
             // alone misleads; keep the real stderr diagnostic alongside it.
             let summary = if code != Some(0) && !stderr_tail.trim().is_empty() {
                 format!("{} ({})", summarize(&stderr_tail), parse_error)
@@ -429,6 +484,7 @@ shift
 for arg do
   case "$arg" in
     --output=*) output=$arg ;;
+    --output_file=*) file=${arg#--output_file=} ; printf %s "$file" > output-path ;;
     -*) ;;
     *) scenario=$arg ;;
   esac
@@ -445,9 +501,10 @@ if [ "$scenario" != failed ]; then
   case "$output" in
     --output=label_kind) printf 'cc_library rule //app:chosen\n' ;;
     --output=proto)
+      printf "wrapper output"
       case "$scenario" in
-        malformed-*) cat bad.pb ;;
-        *) cat query.pb ;;
+        malformed-*) cat bad.pb > "$file" ;;
+        *) cat query.pb > "$file" ;;
       esac
       ;;
     *) exit 99 ;;
@@ -480,12 +537,12 @@ exit "$code"
     fn fetch_list(fixture: &QueryFixture, scenario: &str) -> Outcome<Vec<Target>> {
         fetch(
             &fixture.core,
-            runner::spawn_query(
+            spawn_read(
                 &fixture.core,
                 fixture.workspace.to_str().unwrap(),
                 "query",
                 scenario,
-                &query_args(scenario, "label_kind"),
+                query_args(scenario, "label_kind"),
             ),
             || (),
             snapshot::parse_label_kind,
@@ -494,25 +551,29 @@ exit "$code"
     }
 
     fn fetch_detail(fixture: &QueryFixture, scenario: &str) -> Outcome<ParsedQuery> {
-        fetch(
+        let result = fetch(
             &fixture.core,
-            runner::spawn_query(
+            spawn_read(
                 &fixture.core,
                 fixture.workspace.to_str().unwrap(),
                 "query",
                 scenario,
-                &query_args(scenario, "proto"),
+                query_args(scenario, "proto"),
             ),
             || (),
             query_proto::parse_query,
             |query: &ParsedQuery| !query.rules.is_empty(),
-        )
+        );
+        let path = fs::read_to_string(fixture.workspace.join("output-path")).unwrap();
+        assert!(!std::path::Path::new(&path).exists());
+        result
     }
 
     #[test]
     fn heavy_stderr_does_not_block_target_list_success() {
         let fixture = QueryFixture::new();
         let load = target_load(fetch_list(&fixture, "success"));
+        assert!(!fixture.workspace.join("output-path").exists());
         let snapshot = load.snapshot.expect("success carries an index");
         assert!(load.error.is_none());
         assert!(matches!(snapshot.meta.status, Status::Ok));
@@ -586,12 +647,12 @@ exit "$code"
     #[test]
     fn spawn_query_rejects_an_unregistered_workspace_without_a_child() {
         let fixture = QueryFixture::new();
-        let spawned = runner::spawn_query(
+        let spawned = spawn_read(
             &fixture.core,
             "/missing",
             "query",
             "success",
-            &query_args("success", "label_kind"),
+            query_args("success", "label_kind"),
         );
         assert_eq!(spawned.unwrap_err(), "workspace is not open");
         assert!(fixture.core.state.lock().unwrap().invocations.is_empty());
@@ -637,6 +698,20 @@ exit "$code"
                 "--noimplicit_deps"
             ]
         );
+    }
+
+    #[test]
+    fn only_binary_inspector_reads_get_a_file_before_the_expression() {
+        for step in [TargetRead::Configuration, TargetRead::Actions] {
+            let (mut args, _, expr) = step.command("//app:t", "--config=opt").unwrap();
+            let file = route_output(&mut args).unwrap().unwrap();
+            let flag = format!("--output_file={}", file.path().display());
+            assert!(args.ends_with(&[flag, "--".into(), expr]));
+        }
+        for step in [TargetRead::Transitions, TargetRead::Outputs] {
+            let (mut args, _, _) = step.command("//app:t", "").unwrap();
+            assert!(route_output(&mut args).unwrap().is_none());
+        }
     }
 
     #[test]
