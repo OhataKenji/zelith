@@ -336,9 +336,55 @@ function aqueryOutput(expr: string, exact: boolean, output: OutputFormat): Query
   return actionsOutput(matched);
 }
 
+function previewTarget(label: string) {
+  const selected = capture.targets.find((item) => item.label === label);
+  if (!selected) throw new Error("Target not found");
+  const attributes = new Map<string, TargetInput[]>();
+  const row = (name: string) => {
+    const values = attributes.get(name) ?? [];
+    attributes.set(name, values);
+    return values;
+  };
+  for (const { attr, to } of capture.edges.filter((edge) => edge.from === label)) {
+    row(attr).push({ label: to });
+  }
+  const ruleOutput: string[] = [];
+  for (const { role, path } of capture.files.filter((file) => file.owner === label)) {
+    if (role === "out") ruleOutput.push(`//${selected.pkg}:${displayPath(path, selected.pkg)}`);
+    else row(role).push({ file: path });
+  }
+  // Bazel 7 does not emit rule documentation in the captured query.
+  return {
+    target: structuredClone(selected),
+    ruleDoc: null,
+    ruleOutput,
+    attributes: Array.from(attributes, ([name, inputs]) => ({
+      name,
+      inputs,
+      explicitlySpecified: true,
+      type: capture.attributeTypes[name] ?? null,
+      doc: null,
+    })),
+    status: "ok" as const,
+  };
+}
+
+function previewBuild(label: string): QueryOutput {
+  const { target, attributes } = previewTarget(label);
+  const lines = [`${target.ruleClass}(`, `    name = ${JSON.stringify(target.name)},`];
+  for (const { name, inputs } of attributes) {
+    const values = inputs.map((item) =>
+      JSON.stringify("label" in item ? item.label : displayPath(item.file, target.pkg)),
+    );
+    lines.push(`    ${name} = [${values.join(", ")}],`);
+  }
+  return queryOk([...lines, ")"].join("\n"));
+}
+
 /** Baseline fallback for expressions without a captured preset: an exact
  * target label selects that owner, anything else selects the whole demo. */
 function fallbackQueryOutput({ kind, output, expr }: QueryRequest): QueryOutput {
+  if (kind === "query" && output === "build") return previewBuild(JSON.parse(expr));
   const exact = capture.targets.some((t) => t.label === expr);
   const selected = exact ? [expr] : capture.targets.map((t) => t.label);
   const selectedSet = new Set(selected);
@@ -407,36 +453,7 @@ export function installPreview(): void {
     get_target_detail: (payload): TargetDetail => {
       wsEntry(payload?.workspace);
       const label = String(payload?.label);
-      const selected = capture.targets.find((item) => item.label === label);
-      if (!selected) throw new Error("Target not found");
-      const attributes = new Map<string, TargetInput[]>();
-      const row = (name: string) => {
-        const values = attributes.get(name) ?? [];
-        attributes.set(name, values);
-        return values;
-      };
-      for (const { attr, to } of capture.edges.filter((edge) => edge.from === label)) {
-        row(attr).push({ label: to });
-      }
-      const ruleOutput: string[] = [];
-      for (const { role, path } of capture.files.filter((file) => file.owner === label)) {
-        if (role === "out") ruleOutput.push(`//${selected.pkg}:${displayPath(path, selected.pkg)}`);
-        else row(role).push({ file: path });
-      }
-      // Bazel 7 does not emit rule documentation in the captured query.
-      return {
-        target: structuredClone(selected),
-        ruleDoc: null,
-        ruleOutput,
-        attributes: Array.from(attributes, ([name, inputs]) => ({
-          name,
-          inputs,
-          explicitlySpecified: true,
-          type: capture.attributeTypes[name] ?? null,
-          doc: null,
-        })),
-        status: "ok",
-      };
+      return previewTarget(label);
     },
     action_page: (args) => previewPage(Number(args?.id), Number(args?.offset)),
     action_detail: (args) => previewDetail(Number(args?.id), Number(args?.index)),

@@ -116,7 +116,6 @@
 }
 
 .build-source {
-  position: relative;
   display: flex;
   gap: 16px;
   max-height: 52vh;
@@ -134,11 +133,6 @@
 .build-source .dim {
   text-align: right;
   user-select: none;
-}
-
-.build-source mark {
-  background: color-mix(in srgb, var(--primary) 16%, transparent);
-  color: var(--primary);
 }
 
 .target-section-head {

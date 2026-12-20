@@ -2,6 +2,7 @@
   import { highlightBuild, type SourcePart } from "./build-source";
   import { SvelteSet } from "svelte/reactivity";
   import { ArrowRight, Question } from "phosphor-svelte";
+  import type { SessionView } from "./session";
   import type {
     BazelCommand,
     TargetDetail,
@@ -31,7 +32,7 @@
     phaseData,
     phaseError,
     tab,
-    showSource,
+    targetBuild,
     flags,
     wsRoot,
     canRun = true,
@@ -39,7 +40,7 @@
     onrun,
     onopenflags,
     ontab,
-    onshowsource,
+    onshowbuild,
     onapply,
   }: {
     index: TargetIndex;
@@ -49,7 +50,7 @@
     phaseData: TargetPhaseData | null;
     phaseError: string | null;
     tab: TargetTab;
-    showSource: boolean;
+    targetBuild: SessionView["targetBuild"];
     flags: string;
     wsRoot: string;
     canRun?: boolean;
@@ -57,7 +58,7 @@
     onrun?: (cmd: BazelCommand, pattern: string) => void;
     onopenflags?: (cmd: BazelCommand, pattern: string) => void;
     ontab: (tab: TargetTab) => void;
-    onshowsource: (show: boolean) => void;
+    onshowbuild: (show: boolean) => void;
     onapply: (flags: string) => void;
   } = $props();
   const configured = $derived(
@@ -66,11 +67,6 @@
   const actions = $derived(
     phaseData && "actions" in phaseData ? phaseData.actions : null,
   );
-  function centerDefinition(panel: HTMLElement) {
-    const mark = panel.querySelector("mark");
-    if (mark) panel.scrollTop = mark.offsetTop - (panel.clientHeight - mark.offsetHeight) / 2;
-  }
-
   const customFlags = $derived(flags.trim() !== "");
   const tabs = [
     { id: "definition" as const, label: "Definition" },
@@ -334,20 +330,11 @@
   </div>
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
     {#if tab === "definition"}
-      {@const source = target.location?.source}
-      {#if source !== undefined}
-        <div class="sub-switch definition-switch" role="group" aria-label="Definition view">
-          <button type="button" aria-pressed={!showSource} onclick={() => onshowsource(false)}>Attributes</button>
-          <button type="button" aria-pressed={showSource} onclick={() => onshowsource(true)}>Source</button>
-        </div>
-      {/if}
-      {#if showSource && source !== undefined && target.location}
-        {@const lines = highlightBuild(source)}
-        <div class="build-source card" use:centerDefinition>
-          <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
-          <pre>{#each lines as line, i}{#if i + 1 === target.location.line}<mark>{@render sourceLine(line)}</mark>{:else}{@render sourceLine(line)}{/if}{/each}</pre>
-        </div>
-      {:else}
+      <div class="sub-switch definition-switch" role="group" aria-label="Definition view">
+        <button type="button" aria-pressed={targetBuild === null} onclick={() => onshowbuild(false)}>Attributes</button>
+        <button type="button" aria-pressed={targetBuild !== null} title="bazel query --output=build" onclick={() => onshowbuild(true)}>BUILD</button>
+      </div>
+      {#if !targetBuild}
         {@render attributes(detail.attributes)}
         <h2 class="caption target-section-head">Rules Output</h2>
         <div class="chips card target-outputs">
@@ -357,6 +344,16 @@
             <span class="dim">None</span>
           {/each}
         </div>
+      {:else if targetBuild.phase === "failed"}
+        <p role="alert">{targetBuild.error}</p>
+      {:else if targetBuild.phase === "ready"}
+        {@const lines = highlightBuild(targetBuild.value)}
+        <div class="build-source card">
+          <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
+          <pre>{#each lines as line}{@render sourceLine(line)}{/each}</pre>
+        </div>
+      {:else}
+        <p class="dim" role="status">Loading BUILD…</p>
       {/if}
     {:else}
       {@render flagsBar()}

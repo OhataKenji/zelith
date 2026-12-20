@@ -24,7 +24,7 @@ import {
 } from "./invocation.ts";
 import type { PackageContents } from "./model.ts";
 import { createModules, type Modules } from "./modules.ts";
-import type { QueryKind } from "./query.ts";
+import type { QueryKind, QueryOutput } from "./query.ts";
 import type { Page } from "./pages.ts";
 import { isExternalTarget, targetError } from "./target.ts";
 import type {
@@ -75,6 +75,7 @@ interface SavedReader extends Reader<InvocationDetail> {
 interface TargetReaders {
   /** Static detail: fetched once per selection, independent of tab/flags. */
   detail: Reader<TargetDetail>;
+  build: Reader<string>;
   /** The active non-Definition phase's tagged result; replaced whenever its
    * tab (re)activates or the applied flags change. */
   phase: Reader<TargetPhaseData>;
@@ -157,6 +158,7 @@ function readError<T>(state?: ReadState<T>): string | null {
 function targetReaders(): TargetReaders {
   return {
     detail: reader(),
+    build: reader(),
     phase: reader(),
   };
 }
@@ -373,7 +375,7 @@ function sessionView(state: SessionState) {
     targetDetail: target?.detail.state.value ?? null,
     targetDetailError: readError(target?.detail.state),
     targetTab: destination?.tab ?? "definition",
-    showSource: destination?.showSource ?? false,
+    targetBuild: destination?.showBuild && target ? target.build.state : null,
     targetFlags: ws?.targetFlags ?? "",
     targetPhase: target?.phase.state.value ?? null,
     targetPhaseError: readError(target?.phase.state),
@@ -441,7 +443,7 @@ export interface Session {
   select: (selection: ExplorerSelection) => void;
   navigate: (direction: "back" | "forward") => void;
   setTargetTab: (tab: TargetTab) => void;
-  setShowSource: (showSource: boolean) => void;
+  setShowBuild: (showBuild: boolean) => void;
   applyTargetFlags: (flags: string) => void;
 }
 
@@ -496,8 +498,7 @@ export function createSession(
     return current() && next.phase === "ready";
   }
 
-  /** The active non-Definition phase read; a no-op on Definition or away.
-   * Configured stages its three `read_target` steps so a stale context
+  /** Configured stages its three `read_target` steps so a stale context
    * stops between them; leaving the targets page aborts without recording
    * an error and the next visit restarts the read. */
   async function readPhase(
@@ -507,7 +508,6 @@ export function createSession(
     current: () => boolean,
   ) {
     const phase = ws.nav.pages.targets.tab;
-    if (state.page !== "targets" || phase === "definition") return;
     const slot = target.phase;
     if (slot.state.phase !== "empty") return;
     const active = () => current() && state.page === "targets";
@@ -540,7 +540,7 @@ export function createSession(
 
   /**
    * The selected target's reads: static detail once per selection, then only
-   * the active non-Definition phase while the targets page is showing. Tab
+   * the active BUILD or phase read while the targets page is showing. Tab
    * and flag changes replace `ws.target`, so every awaited step re-checks
    * that its reader is still current before scheduling another read.
    */
@@ -588,11 +588,37 @@ export function createSession(
         );
         if (!loaded) return;
       }
-      await readPhase(ws, target, args, current);
+      if (state.page !== "targets") return;
+      const { tab, showBuild } = ws.nav.pages.targets;
+      if (tab !== "definition") await readPhase(ws, target, args, current);
+      else if (showBuild) await readBuild(ws, target.build, args.label);
     } finally {
       ws.targetBusy = false;
       if (!disposed && state.workspace === ws && ws.target !== target) loadTarget();
     }
+  }
+
+  // The BUILD result belongs to the selection, even across tab and flag changes.
+  async function readBuild(ws: Workspace, slot: Reader<string>, label: string) {
+    if (slot.state.phase !== "empty") return;
+    await read(
+      slot,
+      async () => {
+        const request = {
+          workspace: ws.path,
+          kind: "query",
+          expr: JSON.stringify(label),
+          output: "build",
+        };
+        const result = await transport.invoke<QueryOutput>(COMMANDS.runQuery, { request });
+        if (result.exitCode !== 0 || !result.stdout.trim()) {
+          throw new Error(result.stderrTail.trim() || "Bazel returned no BUILD output.");
+        }
+        if (result.stdoutTruncated) throw new Error("BUILD output exceeds the display limit.");
+        return result.stdout;
+      },
+      () => state.workspace === ws && ws.target.build === slot,
+    );
   }
 
   function acceptSnapshot(ws: Workspace, snapshot: TargetIndex | null) {
@@ -1091,18 +1117,20 @@ export function createSession(
     reloadTargetPhase(ws);
   }
 
-  function setShowSource(showSource: boolean) {
+  function setShowBuild(showBuild: boolean) {
     const ws = state.workspace;
     if (
       disposed ||
       state.page !== "targets" ||
       ws?.nav.pages.targets.selection?.kind !== "target" ||
-      ws.nav.pages.targets.showSource === showSource
+      ws.nav.pages.targets.showBuild === showBuild
     )
       return;
     state.startFeedback = null;
-    ws.nav = replace(ws.nav, { ...ws.nav.pages.targets, showSource });
+    ws.nav = replace(ws.nav, { ...ws.nav.pages.targets, showBuild });
+    if (showBuild && ws.target.build.state.phase === "failed") ws.target.build = reader();
     publish();
+    if (showBuild) loadTarget();
   }
 
   /** Applies build flags; the active non-Definition phase reloads, even
@@ -1145,7 +1173,7 @@ export function createSession(
       present(ws, ws.nav);
       return;
     }
-    visit(ws, repeat ? targets : { ...targets, selection, showSource: false });
+    visit(ws, repeat ? targets : { ...targets, selection, showBuild: false });
   }
 
   function restorableWorkspace(snapshot: AppState): string | null {
@@ -1377,7 +1405,7 @@ export function createSession(
     select,
     navigate,
     setTargetTab,
-    setShowSource,
+    setShowBuild,
     applyTargetFlags,
   };
 }

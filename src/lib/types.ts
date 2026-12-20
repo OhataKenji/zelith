@@ -26,7 +26,6 @@ export type ExplorerSelection =
 
 /** Location attached to a build target when the core has source metadata. */
 export interface TargetLocation {
-  source?: string;
   file: string;
   line: number;
 }

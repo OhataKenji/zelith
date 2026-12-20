@@ -2,6 +2,7 @@ import { previewActions as actionPage } from "../src/preview/actions.ts";
 import type { CapturedAction } from "../src/preview/actions.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { SessionView } from "../src/lib/session.ts";
 import type {
   ConfiguredTarget,
   Target,
@@ -89,7 +90,7 @@ test("TargetView renders target details", async (t) => {
     phaseData?: TargetPhaseData | null;
     phaseError?: string | null;
     tab?: TargetTab;
-    showSource?: boolean;
+    targetBuild?: SessionView["targetBuild"];
     flags?: string;
     target?: Target;
     index?: TargetIndex;
@@ -107,14 +108,14 @@ test("TargetView renders target details", async (t) => {
         phaseData: options.phaseData ?? null,
         phaseError: options.phaseError ?? null,
         tab: options.tab ?? "definition",
-        showSource: options.showSource ?? false,
+        targetBuild: options.targetBuild ?? null,
         flags: options.flags ?? "",
         wsRoot: "/ws",
         onselect: () => {},
         onrun: () => {},
         onopenflags: () => {},
         ontab: () => {},
-        onshowsource: () => {},
+        onshowbuild: () => {},
         onapply: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
@@ -675,20 +676,15 @@ test("TargetView renders target details", async (t) => {
     assert.doesNotMatch(exact, />Show more</);
   });
 
-  await t.test("Definition offers source only when available and opens on attributes", () => {
-    const target = {
-      ...PARSER,
-      location: { file: "/ws/app/lib/BUILD", line: 1, source: "my_macro()" },
-    };
-    const html = view({ target });
-    assert.match(html, /aria-pressed="true">Attributes/);
-    assert.match(html, /aria-pressed="false">Source/);
-    assert.doesNotMatch(html, /my_macro/);
-    const restored = view({ target, showSource: true });
-    assert.match(restored, /aria-pressed="true">Source/);
-    assert.match(restored, /my_macro/);
-    assert.doesNotMatch(view(), /Definition view/);
-    assert.doesNotMatch(view({ target, tab: "configured" }), /Definition view/);
+  await t.test("Definition defaults to attributes and offers BUILD without a file location", () => {
+    assert.match(view(), /aria-pressed="true">Attributes/);
+    const restored = view({ targetBuild: { phase: "ready", value: "java_library()" } });
+    assert.match(restored, /aria-pressed="true"[^>]*>BUILD/);
+    assert.match(restored, /java_library/);
+    assert.match(view({ targetBuild: { phase: "loading", value: null } }), /Loading BUILD/);
+    const failed = view({ targetBuild: { phase: "failed", value: null, error: "Query failed" } });
+    assert.match(failed, /role="alert">Query failed/);
+    assert.doesNotMatch(view({ tab: "configured" }), /Definition view/);
   });
 
   await t.test("header shows the label, rule class, and relative source location", () => {
@@ -703,6 +699,7 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, />\s*app\/lib\/BUILD\.bazel:14\s*</);
 
     assert.ok(html.includes('aria-label="Copy absolute path /ws/app/lib/BUILD.bazel"'));
+    assert.doesNotMatch(html, /aria-haspopup="dialog"/);
     assert.ok(!view().includes("BUILD.bazel"));
   });
 
@@ -754,12 +751,12 @@ test("TargetView renders target details", async (t) => {
         phaseData: { actions: actionPage([]) },
         phaseError: null,
         tab: "definition",
-        showSource: false,
+        targetBuild: null,
         flags: "",
         wsRoot: "/ws",
         onselect: () => {},
         ontab: () => {},
-        onshowsource: () => {},
+        onshowbuild: () => {},
         onapply: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
