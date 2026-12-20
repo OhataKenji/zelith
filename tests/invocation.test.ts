@@ -201,6 +201,7 @@ test("Analytics drilldown keeps the chart's command, recorded result, workspace 
     cmd: null,
   });
   const matching = (cmd: string | null) => filterInvocations(rows, { ...filter, cmd });
+  assert.deepEqual(filterInvocations(rows, { ...filter, rootRelpath: "tools" }), []);
   assert.deepEqual(matching(null), [rows[0]]);
   assert.deepEqual(matching("*"), rows.slice(0, 2));
   assert.deepEqual(matching("query"), [rows[1]]);

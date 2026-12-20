@@ -45,15 +45,6 @@ export const DEFAULT_FILTER: InvocationFilter = {
   pattern: null,
 };
 
-export function workspacesForRoot(
-  workspaces: DailyAnalytics["workspaces"],
-  rootRelpath: string | null,
-): DailyAnalytics["workspaces"] {
-  return rootRelpath === null
-    ? workspaces
-    : workspaces.filter((w) => w.rootRelpath === rootRelpath);
-}
-
 export function analyticsQuery(filter: InvocationFilter): AnalyticsFilter {
   const { workspace, status: _status, ...shared } = filter;
   return { ...shared, workspaceId: workspace?.id ?? null };

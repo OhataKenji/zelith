@@ -12,8 +12,8 @@ keep their state in their views.
   root and screen together using the registered scope, without changing the
   startup workspace. Modules resolves a pending key after a manual graph load.
 - History and Analytics keep separate filters until the workspace changes.
-  Bazel root filters by the Git-relative path across worktrees. Changing it
-  clears Workspace only if the selected workspace no longer matches.
+  Bazel root (Git-relative path) and Workspace (execution origin) each keep
+  their options and selection when the other changes. Rows must match both.
   Selecting a chart day copies the Analytics filters into History for that day
   and resets Status to All. History alone applies
   process status. The Filters button counts changes including status and counts

@@ -10,13 +10,10 @@ vars == <<status, history, analytics>>
 Statuses == {"all", "failed", "running"}
 CommandScopes == {"core", "all", "exact"}
 Results == {"all", "failed"}
-Root == [main |-> "app", feature |-> "app", tools |-> "tools", unknown |-> None]
 Roots == {"app", "tools", None}
-Candidates(r) == {w \in DOMAIN Root : r = None \/ Root[w] = r}
-SelectRoot(f, r) ==
-  [f EXCEPT !.root = r, !.workspace = IF @ \in Candidates(r) THEN @ ELSE None]
+Workspaces == {"feature/app", "main/tools", None}
 
-Filters == [root: Roots, workspace: DOMAIN Root \cup {None},
+Filters == [root: Roots, workspace: Workspaces,
             commands: CommandScopes, result: Results, day: Days \cup {None}]
 Default == [root |-> None, workspace |-> None, commands |-> "core", result |-> "all", day |-> None]
 
@@ -24,10 +21,6 @@ TypeOK ==
   /\ status \in Statuses
   /\ history \in Filters
   /\ analytics \in Filters
-
-ValidWorkspace ==
-  \A f \in {history, analytics} :
-    f.workspace = None \/ f.root = None \/ Root[f.workspace] = f.root
 
 ExclusiveStatusAndResult == status = "all" \/ history.result = "all"
 
@@ -51,8 +44,8 @@ SetResult(r) ==
   /\ UNCHANGED analytics
 
 ChangeScope(f, updated) ==
-  \/ \E r \in Roots : updated = SelectRoot(f, r)
-  \/ \E w \in Candidates(f.root) \cup {None} : updated = [f EXCEPT !.workspace = w]
+  \/ \E r \in Roots : updated = [f EXCEPT !.root = r]
+  \/ \E w \in Workspaces : updated = [f EXCEPT !.workspace = w]
 
 SetAnalytics(f) ==
   /\ analytics' = f
@@ -122,7 +115,9 @@ CommandsPreservesOthers ==
   [][(\E c \in CommandScopes : SetCommands(c)) =>
        UNCHANGED <<status, history.day, history.result, history.root, history.workspace>>]_vars
 
-RootRetainsCompatibleWorkspace ==
-  \A f \in {history, analytics}, r \in Roots :
-       f.workspace \in Candidates(r) => SelectRoot(f, r).workspace = f.workspace
+IndependentScopeEdits ==
+  [][(ChangeScope(history, history') =>
+        UNCHANGED history.root \/ UNCHANGED history.workspace) /\
+     (ChangeScope(analytics, analytics') =>
+        UNCHANGED analytics.root \/ UNCHANGED analytics.workspace)]_vars
 ====

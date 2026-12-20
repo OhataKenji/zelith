@@ -3,7 +3,7 @@
   import { SlidersHorizontal } from "phosphor-svelte";
   import { OUTCOMES, analyticsDateError, type DailyAnalytics } from "./analytics";
   import { COMMANDS } from "./commands";
-  import { DEFAULT_FILTER, dateRange, workspacesForRoot, type InvocationFilter } from "./invocation";
+  import { DEFAULT_FILTER, dateRange, type InvocationFilter } from "./invocation";
 
   let {
     value,
@@ -64,21 +64,13 @@
   let candidates = $state.raw<DailyAnalytics["workspaces"]>([]);
   let loading = $state(false);
   let loadError = $state(false);
-  const available = $derived(compact ? candidates : workspaces);
+  const options = $derived(compact ? candidates : workspaces);
   const roots = $derived.by(() => {
-    const paths = new Set(available.map(w => w.rootRelpath));
+    const paths = new Set(options.map(w => w.rootRelpath));
     // Keep restored selections visible while workspace options load.
     paths.add(value.rootRelpath);
     return [...paths].filter(root => root !== null).sort();
   });
-  const options = $derived(workspacesForRoot(available, value.rootRelpath));
-
-  function selectRoot(rootRelpath: string | null) {
-    const choices = available.length || !value.workspace ? available : [value.workspace];
-    const workspace = workspacesForRoot(choices, rootRelpath).find(w => w.id === value.workspace?.id);
-    patch({ rootRelpath, workspace: workspace ?? null });
-  }
-
   const period = $derived(dates.start === dates.end ? dates.start : dates.start + " – " + dates.end);
   const changes = $derived([
     hasDates,
@@ -154,7 +146,7 @@
       {/if}
     </div>
     <label>Bazel root<select title={value.rootRelpath ?? undefined} class="field" value={value.rootRelpath ?? ""}
-      onchange={(e) => selectRoot(e.currentTarget.value || null)}>
+      onchange={(e) => patch({ rootRelpath: e.currentTarget.value || null })}>
       <option value="">All roots</option>
       {#each roots as root}<option value={root}>{root}</option>{/each}
     </select></label>

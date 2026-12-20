@@ -206,6 +206,14 @@ test("workspace selection limits records to the chosen workspace", () => {
   assert.deepEqual(all.days[1].workspaceCounts, {});
   const rooted = previewAnalytics(records, { ...PERIOD, rootRelpath: "app" }, NOW);
   assert.deepEqual(rooted.days[0].workspaceCounts, { "/two": 1 });
+  const conflict = previewAnalytics(
+    records,
+    { ...PERIOD, rootRelpath: "app", workspaceId: "/one" },
+    NOW,
+  );
+  assert.equal(conflict.days[0].count, 0);
+  assert.deepEqual(conflict.patterns, []);
+  assert.deepEqual(conflict.workspaces, all.workspaces);
   const selected = previewAnalytics(records, { ...PERIOD, workspaceId: "/two" }, NOW);
   assert.equal(selected.days[0].count, 1);
   assert.deepEqual(selected.days[0].workspaceCounts, { "/two": 1 });

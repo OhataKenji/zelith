@@ -56,27 +56,32 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
       assert.equal(select.match(/<option/g)?.length, 1);
     });
 
-    await t.test("Bazel roots are distinct and limit the Workspace choices", async () => {
+    await t.test("Bazel root and Workspace keep all choices independently", async () => {
       const { default: Filters } = await server!.ssrLoadModule("/src/lib/InvocationFilters.svelte");
+      const workspace = { id: "3", path: "/main", rootRelpath: "." };
       const html = render(Filters, {
         props: {
           workspace: "/main/app",
-          value: { ...DEFAULT_FILTER, rootRelpath: "app" },
+          value: { ...DEFAULT_FILTER, rootRelpath: "app", workspace },
           workspaces: [
             { id: "1", path: "/main/app", rootRelpath: "app" },
             { id: "2", path: "/other/app", rootRelpath: "app" },
-            { id: "3", path: "/main", rootRelpath: "." },
+            workspace,
             { id: "4", path: "/unknown", rootRelpath: null },
+            { id: "5", path: "/main/tools", rootRelpath: "tools" },
           ],
           onchange: () => {},
         },
       }).body.replace(/<!--[\s\S]*?-->/g, "");
       const roots = tag(html, /Bazel root\s*<select[\s\S]*?<\/select>/);
-      assert.equal(roots.match(/<option/g)?.length, 3);
+      assert.equal(roots.match(/<option/g)?.length, 4);
+      assert.match(roots, />tools<\/option>/);
       assert.match(roots, />\.<\/option>/);
       assert.match(roots, /selected=""[^>]*>app<\/option>/);
       const choices = tag(html, /<select[^>]*aria-label="Workspace path"[\s\S]*?<\/select>/);
-      assert.equal(choices.match(/<option/g)?.length, 3);
+      assert.equal(choices.match(/<option/g)?.length, 6);
+      assert.match(choices, /selected=""[^>]*>\/main<\/option>/);
+      assert.match(choices, /\/unknown/);
       assert.match(choices, /\/main\/app/);
       assert.match(choices, /\/other\/app/);
     });

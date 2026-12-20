@@ -1293,6 +1293,26 @@ mod tests {
     }
 
     #[test]
+    fn mismatched_root_and_workspace_leave_history_and_analytics_empty() {
+        let f = grouped();
+        f.set_git(&f.root.join("third"), SHARED_URL, Some("tools"));
+        let filter = Filter {
+            root_relpath: Some("tools".into()),
+            workspace_id: Some(f.ws_id(&f.root.join("second"))),
+            ..f.filter()
+        };
+        let result = f.query(filter.clone());
+        assert_eq!(total(&result), 0);
+        assert!(result.patterns.is_empty());
+        assert_eq!(result.workspaces.len(), 3);
+
+        let history = (filter, "all".into());
+        let (rows, _) =
+            crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
+        assert!(rows.is_empty());
+    }
+
+    #[test]
     fn repo_url_scopes_daily_aggregates() {
         let f = grouped();
         let result = f.query(f.filter());
