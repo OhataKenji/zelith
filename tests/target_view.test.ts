@@ -344,6 +344,45 @@ test("TargetView renders target details", async (t) => {
     return render(TargetDoc, { props: { text } }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
 
+  await t.test("renders cc_binary outputs after an omitted paragraph close", () => {
+    const doc = renderDoc(
+      "<p>It produces an executable binary.</p>\n\n<br/>The <code>name</code> matters." +
+        '<p>Outputs<h4 id="outputs" onclick="bad()">Implicit output targets</h4>\n' +
+        "<ul><li><code><var>name</var>.stripped</code></li></ul>",
+    );
+    assert.match(doc, /<p>Outputs<\/p><h4>Implicit output targets<\/h4>\s*<ul>/);
+    assert.ok(doc.includes("<li><code><var>name</var>.stripped</code></li>"));
+  });
+
+  await t.test("renders cc_library inclusion tables without source styles", () => {
+    const doc = renderDoc(
+      '<table class="table">' +
+        "<thead><tr><th>Including file</th><th>Allowed inclusions</th></tr></thead>" +
+        '<tbody><tr><td style="color:red">foo.cc</td><td>foo.h bar.h</td></tr></tbody></table>',
+    );
+    assert.ok(doc.includes("<table><thead><tr><th>Including file</th>"));
+    assert.ok(doc.includes("<tbody><tr><td>foo.cc</td><td>foo.h bar.h</td></tr></tbody></table>"));
+  });
+
+  await t.test("keeps rules_go notes, providers and test commands distinct", () => {
+    const doc = renderDoc(
+      "***Note:*** Use `main`.\n\n**Providers:**\n- [GoInfo]\n- [GoArchive]\n\n```\nbazel test //...\n```",
+    );
+    assert.ok(doc.includes("<strong><em>Note:</em></strong> Use <code>main</code>"));
+    assert.match(
+      doc,
+      /<strong>Providers:<\/strong>\s*<ul>\s*<li>\[GoInfo\]<\/li>\s*<li>\[GoArchive\]<\/li>\s*<\/ul>\s*<pre><code>\s*bazel test/,
+    );
+  });
+
+  await t.test("preserves rules_rust directory trees and Rust source", () => {
+    const doc = renderDoc("```output\nsrc/\n    lib.rs\n```\n```rust\nfn new() -> Vec<u8> {}\n```");
+    assert.match(
+      doc,
+      /<pre><code>\s*src\/\n    lib.rs\s*<\/code><\/pre>\s*<pre><code>\s*fn new\(\) -> Vec&lt;u8> /,
+    );
+  });
+
   await t.test("keeps multiline inline code separate from the next option", () => {
     const doc = renderDoc("Use `pip install\n**pkg**` with `index_url`.");
     assert.match(doc, /Use <code>pip install\s+\*\*pkg\*\*<\/code> with <code>index_url<\/code>\./);
@@ -397,6 +436,14 @@ test("TargetView renders target details", async (t) => {
     );
     assert.ok(
       doc.includes("<strong>See also</strong><code>PyInfo</code> and <code>--precompile</code>"),
+    );
+    assert.equal(
+      renderDoc("{any}`RULES_PYTHON_ADDITIONAL_INTERPRETER_ARGS`").trim(),
+      "<code>RULES_PYTHON_ADDITIONAL_INTERPRETER_ARGS</code>",
+    );
+    assert.equal(
+      renderDoc("{rule}`py_binary` and {rule}`py_test` targets.").trim(),
+      "<code>py_binary</code> and <code>py_test</code> targets.",
     );
     assert.ok(doc.includes("<strong>Added in 1.1.0</strong></aside>"));
     assert.ok(doc.includes("<strong>Changed in 2.3.2</strong>Updated</aside>"));

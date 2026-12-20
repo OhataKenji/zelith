@@ -194,7 +194,25 @@
   font: 12px/1.5 var(--font-sans);
 }
 
-.target-doc :is(p, pre, ul, ol) {
+/* HTML source wraps at arbitrary columns. Keep plain docs and code verbatim. */
+.target-doc:has(> :is(p, h4, table)) {
+  white-space: normal;
+}
+
+.target-doc h4 {
+  margin: 0.8em 0 0.4em;
+  font: inherit;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.target-doc :is(th, td) {
+  border: var(--divider);
+  padding: 0.25em 0.6em;
+  text-align: start;
+}
+
+.target-doc :is(p, pre, ul, ol, table) {
   margin: 0.4em 0;
 }
 
