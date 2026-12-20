@@ -47,7 +47,7 @@ const STOP_UNCONFIRMED: &str = "Could not confirm the stop";
 
 enum Output {
     Terminal(File),
-    Pipes,
+    Query(Stdio),
 }
 
 /// What one spawned operation is: where it runs and what it runs. The id is
@@ -77,7 +77,7 @@ fn spawn_bazel(
     let bazel = state.bazel.as_ref().ok_or("no bazel")?;
     let endpoint = receiver_endpoint(&state)?;
     let id = uuid::Uuid::new_v4().to_string();
-    let bes = matches!(output, Output::Pipes).then_some(endpoint);
+    let bes = matches!(output, Output::Query(_)).then_some(endpoint);
     let mut command = Command::new(bazel);
     command
         .current_dir(workspace)
@@ -104,8 +104,9 @@ pub(crate) fn spawn_query(
     cmd: &str,
     expr: &str,
     args: &[String],
+    stdout: Stdio,
 ) -> Result<(Child, String), String> {
-    let (child, _, id) = spawn_bazel(core, Path::new(ws), cmd, expr, args, Output::Pipes)?;
+    let (child, _, id) = spawn_bazel(core, Path::new(ws), cmd, expr, args, Output::Query(stdout))?;
     Ok((child, id))
 }
 
@@ -135,10 +136,10 @@ fn spawn(
             let (child, terminal, capture) = crate::terminal::spawn(command, &log)?;
             (child, Some(terminal), Some(capture), Some(log))
         }
-        Output::Pipes => (
+        Output::Query(stdout) => (
             command
                 .stdin(Stdio::null())
-                .stdout(Stdio::piped())
+                .stdout(stdout)
                 .stderr(Stdio::piped())
                 .process_group(0)
                 .spawn()?,
@@ -2124,7 +2125,7 @@ mod tests {
                 pattern: "//pkg:*",
                 id,
             },
-            Output::Pipes,
+            Output::Query(Stdio::piped()),
         )
         .unwrap();
         assert!(capture.is_none());
@@ -2422,7 +2423,7 @@ mod tests {
                 pattern: "//:b",
                 id: "late",
             },
-            Output::Pipes,
+            Output::Query(Stdio::piped()),
         )
         .err()
         .expect("shutdown must reject the start");
