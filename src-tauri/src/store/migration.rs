@@ -2,7 +2,6 @@
 
 use super::{ErrorKind, StoreError, fail};
 use rusqlite::{Connection, TransactionBehavior};
-use std::sync::OnceLock;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (3, include_str!("migrations/003.sql")),
@@ -11,34 +10,31 @@ const MIGRATIONS: &[(i64, &str)] = &[
 ];
 pub(super) const CURRENT: i64 = MIGRATIONS.last().expect("missing initial migration").0;
 
-fn pending_migrations(applied: i64) -> impl Iterator<Item = (i64, &'static str)> {
-    MIGRATIONS
-        .iter()
-        .copied()
-        .filter(move |&(version, _)| version > applied)
-}
-
 pub(super) fn prepare(conn: &mut Connection, fresh: bool) -> Result<(), StoreError> {
     // Setting synchronous can parse DDL that only a newer SQLite understands.
     let found = version(conn, fresh)?;
     conn.execute_batch("PRAGMA synchronous=FULL;")?;
     if found == CURRENT {
-        return validate_schema(conn, CURRENT);
+        return Ok(());
     }
 
     // Another process may have finished upgrading while we waited for the writer lock.
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let applied = version(&tx, fresh)?;
     if applied == CURRENT {
-        return validate_schema(&tx, CURRENT);
+        return Ok(());
     }
-    if applied != 0 {
-        validate_schema(&tx, applied)?;
+    for &(target, sql) in MIGRATIONS {
+        if target <= applied {
+            continue;
+        }
+        match tx.execute_batch(sql) {
+            Err(e) if e.sqlite_extended_error_code() == Some(rusqlite::ffi::SQLITE_ERROR) => {
+                return Err(fail(ErrorKind::MigrationFailed(target)));
+            }
+            result => result?,
+        }
     }
-    for (_, sql) in pending_migrations(applied) {
-        tx.execute_batch(sql)?;
-    }
-    validate_schema(&tx, CURRENT)?;
     tx.pragma_update(None, "user_version", CURRENT)?;
     tx.commit()?;
     Ok(())
@@ -50,57 +46,8 @@ fn version(conn: &Connection, fresh: bool) -> Result<i64, StoreError> {
         0 if fresh => Ok(0),
         _ if version > CURRENT => Err(fail(ErrorKind::NewerSchema)),
         _ if MIGRATIONS.iter().any(|&(target, _)| target == version) => Ok(version),
-        _ => Err(fail(ErrorKind::Corrupt)),
+        _ => Err(fail(ErrorKind::UnsupportedSchema)),
     }
-}
-
-// SQLite stores CHECKs, foreign keys and indexes in the original CREATE statements.
-type Schema = Vec<String>;
-
-fn schema(conn: &Connection) -> rusqlite::Result<Schema> {
-    conn.prepare(
-        "SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name",
-    )?
-    .query_map([], |row| row.get(0))?
-    .collect()
-}
-
-// Before automatic migrations, each version created its own tables. ALTER TABLE
-// preserves the original column order and formatting, so keep each starting point.
-fn known_schemas() -> rusqlite::Result<&'static [(i64, Schema)]> {
-    static SCHEMAS: OnceLock<Vec<(i64, Schema)>> = OnceLock::new();
-    if let Some(schemas) = SCHEMAS.get() {
-        return Ok(schemas);
-    }
-
-    // ALTER TABLE ADD COLUMN repo_url leaves one space after the comma.
-    // Match that v3 lineage exactly, including its later upgrades.
-    let (v3, initial) = MIGRATIONS[0];
-    let altered = initial.replace(",repo_url TEXT", ", repo_url TEXT");
-    let mut schemas = Vec::new();
-    for (start, ddl) in [
-        MIGRATIONS[0],
-        (v3, altered.as_str()),
-        (4, include_str!("migrations/baselines/004.sql")),
-        (5, include_str!("migrations/baselines/005.sql")),
-    ] {
-        let db = Connection::open_in_memory()?;
-        db.execute_batch(ddl)?;
-        schemas.push((start, schema(&db)?));
-        for (version, sql) in pending_migrations(start) {
-            db.execute_batch(sql)?;
-            schemas.push((version, schema(&db)?));
-        }
-    }
-    Ok(SCHEMAS.get_or_init(|| schemas))
-}
-
-fn validate_schema(conn: &Connection, version: i64) -> Result<(), StoreError> {
-    let actual = schema(conn)?;
-    if !known_schemas()?.contains(&(version, actual)) {
-        return Err(fail(ErrorKind::Corrupt));
-    }
-    Ok(())
 }
 
 #[cfg(test)]
