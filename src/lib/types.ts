@@ -312,15 +312,21 @@ export interface CacheMetrics {
   remoteAnalysisCache?: CounterPair;
 }
 
+export interface TestKey {
+  readonly label: string;
+  readonly configuration?: string;
+}
+
 /** Parsed build-event data retained for inspection in the invocation view. */
 export interface Bep {
   targets: Array<{ label: string; ok: boolean; aspect?: string; configuration?: string }>;
-  tests: Array<{
-    label: string;
-    status: string;
-    totalNumCached?: number;
-    totalRunCount?: number;
-  }>;
+  tests: Array<
+    TestKey & {
+      status: string;
+      totalNumCached?: number;
+      totalRunCount?: number;
+    }
+  >;
   originalCommandLine?: string;
   canonicalCommandLine?: string;
   options?: {

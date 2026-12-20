@@ -275,6 +275,17 @@ test("unloaded sides render placeholders without highlights", () => {
   assert.ok(rightMissing.rightParts.every((part) => !part.changed));
 });
 
+test("Compare distinguishes failures of the same label in different configurations", () => {
+  function failure(configuration: string) {
+    const tests = [{ label: "//pkg:check", configuration, status: "FAILED" }];
+    return invocation({}, { status: "ok", data: { targets: [], tests, truncated: false } });
+  }
+  const tests = row(comparisonRows(failure("cfg-a"), failure("cfg-b")), "Tests");
+  assert.equal(tests.status, "changed");
+  assert.equal(tests.left, "0/1 passed\n//pkg:check [cfg-a] (FAILED)");
+  assert.equal(tests.right, "0/1 passed\n//pkg:check [cfg-b] (FAILED)");
+});
+
 test("spawn cache hits, tests row, and previousSuccessfulInvocation", () => {
   const left = invocation(
     { id: "cur", cmd: "test", pattern: "//app:t", exitCode: 3, startedAt: 3000 },

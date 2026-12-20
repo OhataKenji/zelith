@@ -63,8 +63,9 @@ keep their state in their views.
   wait until History reopens. Returning always refreshes the selected saved
   detail, so a missed notice can recover even if the list looks unchanged.
 - The Timing tab loads the profile on demand; the session does not cache it.
-- A History detail tab change pins the selected invocation and its workspace.
-  Each visit keeps its tab and successful comparison ID. The first comparison
+- Changing tabs or toggling a test log pins the selected invocation and its workspace.
+  Each visit keeps its tab, successful comparison ID and expanded test's label
+  and configuration. Only the matching failed row requests the log. The first comparison
   updates the visit. Changing the comparison adds a visit. Selecting another
   row starts on All. Only input and fetched data stay in `ComparisonPanel`.
 - The selected workspace keeps the module graph, selection, and explanation across

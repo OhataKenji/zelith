@@ -1495,9 +1495,12 @@
       }
     },
     "log": "Computing main repo mapping: \nLoading: \nLoading: 0 packages loaded\nAnalyzing: target //dispatch:quote_contract_test (1 packages loaded, 0 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (1 packages loaded, 0 targets configured)\n\nINFO: Analyzed target //dispatch:quote_contract_test (21 packages loaded, 2403 targets configured).\n[6,887 / 6,888] Testing //dispatch:quote_contract_test; 0s darwin-sandbox\nINFO: Found 1 test target...\nTarget //dispatch:quote_contract_test up-to-date:\n  bazel-bin/dispatch/quote_contract_test\nINFO: Elapsed time: 2.942s, Critical Path: 2.13s\nINFO: 8 processes: 4 internal, 4 darwin-sandbox.\nINFO: Build completed successfully, 8 total actions\nINFO: \n//dispatch:quote_contract_test                                           PASSED in 1.5s\n\nExecuted 1 out of 1 test: 1 test passes.\nThere were tests whose specified size is too big. Use the --test_verbose_timeout_warnings command line option to see which ones these are.\n",
-    "testLogs": {
-      "//dispatch:quote_contract_test": "Executing tests from //dispatch:quote_contract_test\n-----------------------------------------------------------------------------\n"
-    }
+    "testLogs": [
+      {
+        "label": "//dispatch:quote_contract_test",
+        "log": "Executing tests from //dispatch:quote_contract_test\n-----------------------------------------------------------------------------\n"
+      }
+    ]
   },
   {
     "record": {
@@ -11239,9 +11242,12 @@
       }
     },
     "log": "Analyzing: target //dispatch:quote_contract_test (1 packages loaded, 0 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (88 packages loaded, 11 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (118 packages loaded, 4468 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (121 packages loaded, 6334 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (197 packages loaded, 11059 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (265 packages loaded, 15561 targets configured)\nAnalyzing: target //dispatch:quote_contract_test (267 packages loaded, 15868 targets configured)\nINFO: Analyzed target //dispatch:quote_contract_test (271 packages loaded, 16871 targets configured).\n[3,564 / 6,881] Compiling rates/tariff.cc; 1s darwin-sandbox ... (9 actions, 8 running)\n[6,829 / 6,881] Compiling rates/rate_server.cc; 2s darwin-sandbox ... (8 actions running)\n[6,880 / 6,881] Linking rates/rate_server; 0s darwin-sandbox\n[6,881 / 6,882] Testing //dispatch:quote_contract_test; 0s darwin-sandbox\n[6,881 / 6,882] Testing //dispatch:quote_contract_test; 3s darwin-sandbox\nINFO: Found 1 test target...\nTarget //dispatch:quote_contract_test up-to-date:\n  bazel-bin/dispatch/quote_contract_test\nINFO: Elapsed time: 672.577s, Critical Path: 46.03s\nINFO: 6882 processes: 2435 internal, 4447 darwin-sandbox.\nINFO: Build completed successfully, 6882 total actions\n//dispatch:quote_contract_test                                           PASSED in 3.2s\nExecuted 1 out of 1 test: 1 test passes.\n",
-    "testLogs": {
-      "//dispatch:quote_contract_test": "Executing tests from //dispatch:quote_contract_test\n-----------------------------------------------------------------------------\n"
-    }
+    "testLogs": [
+      {
+        "label": "//dispatch:quote_contract_test",
+        "log": "Executing tests from //dispatch:quote_contract_test\n-----------------------------------------------------------------------------\n"
+      }
+    ]
   },
   {
     "record": {

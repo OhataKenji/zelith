@@ -3405,6 +3405,29 @@ test("Invocation active tab survives page navigation and resets on workspace swi
   assert.equal(h.view.invocationTab, "All");
 });
 
+test("Opening and closing test logs edits the visit and preserves Forward", async () => {
+  const h = harness();
+  await initReady(h);
+  const start = h.view.page;
+  h.session.showPage("history");
+  await loadMatches(h, [COMPLETED_RECORD]);
+  const label = "//pkg:check";
+  h.session.setTestLog({ label, configuration: "a" });
+  h.session.setTestLog({ label, configuration: "b" });
+  h.session.selectInvocation("other");
+  assert.equal(h.view.testLog, null);
+  h.session.navigate("back");
+  assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
+  assert.deepEqual(h.view.testLog, { label, configuration: "b" });
+  h.session.setTestLog(null);
+  h.session.navigate("forward");
+  assert.equal(h.view.selectedInvocationId, "other");
+  h.session.navigate("back");
+  assert.equal(h.view.testLog, null);
+  h.session.navigate("back");
+  assert.equal(h.view.page, start);
+});
+
 test("Compare replaces the first pair, pushes a change and ignores retries and stale replies", async () => {
   const h = harness();
   await initReady(h);

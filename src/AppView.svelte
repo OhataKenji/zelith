@@ -619,6 +619,7 @@
                 onstop={session.stop}
                 onrerun={openRunDialog}
                 onselecttarget={selectTarget}
+                ontestlog={session.setTestLog}
                 ontab={session.setInvocationTab}
                 oncompare={session.setCompareTarget}
               />

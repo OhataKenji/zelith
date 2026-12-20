@@ -523,7 +523,7 @@ async fn prepare_invocation_timing(
     ))
 }
 
-/// Return the test log referenced by BEP for one test label.
+/// Return the test log referenced by BEP for one test label and configuration.
 #[tauri::command]
 #[tracing::instrument(
     target = "zelith::operations",
@@ -536,10 +536,20 @@ async fn get_test_log(
     workspace: String,
     id: String,
     label: String,
+    configuration: Option<String>,
 ) -> Result<detail::Section<String>, String> {
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        detail::invocation_test_log(&data, &ws, &id, &label).map_err(|e| e.to_string())
+        detail::invocation_test_log(
+            &data,
+            &ws,
+            &id,
+            store::TestKey {
+                label: &label,
+                configuration: configuration.as_deref(),
+            },
+        )
+        .map_err(|e| e.to_string())
     })
     .await
     .map_err(|_| "test log worker failed".to_string())?

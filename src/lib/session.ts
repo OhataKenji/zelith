@@ -46,6 +46,7 @@ import type {
   TargetReadStep,
   TargetScope,
   TargetTab,
+  TestKey,
   WorkspaceInfo,
   WorkspaceState,
 } from "./types.ts";
@@ -367,6 +368,7 @@ function sessionView(state: SessionState) {
     modules: ws?.modules.state ?? null,
     missingModule: missingModule(state),
     invocationTab: pages?.history.tab ?? "All",
+    testLog: pages?.history.testLog ?? null,
     compareTargetId: pages?.history.compareTargetId ?? null,
     compareOwner: ws?.compareOwner,
     starting: state.startFeedback !== null,
@@ -418,6 +420,7 @@ export interface Session {
   setBreakdown: (breakdown: Breakdown) => void;
   setAnalyticsFilter: (filter: InvocationFilter) => void;
   openHistoryDay: (day: string) => void;
+  setTestLog: (test: TestKey | null) => void;
   setInvocationTab: (tab: InvocationTab) => void;
   setCompareTarget: (owner: symbol | undefined, targetId: string) => void;
   showPage: (page: Page) => void;
@@ -934,16 +937,19 @@ export function createSession(
     if (ws?.info.state.phase === "empty") loadWorkspaceInfo();
   }
 
-  function setInvocationTab(tab: InvocationTab) {
+  function updateDetail(change: { tab: InvocationTab } | { testLog: TestKey | null }) {
     const ws = state.workspace;
     if (disposed || !ws || state.page !== "history") return;
     const history = ws.nav.pages.history;
     const id = state.selectedInvocationId;
-    if (!id || history.tab === tab) return;
+    if (!id) return;
+    if ("tab" in change) {
+      if (history.tab === change.tab) return;
+      ws.compareOwner = Symbol();
+    } else if (history.tab !== "All" && history.tab !== "Targets") return;
     const workspace =
       selectedRow(state, invocationRows(state))?.record.workspace ?? history.invocation?.workspace;
-    ws.compareOwner = Symbol();
-    ws.nav = replace(ws.nav, { ...history, invocation: { id, workspace }, tab });
+    ws.nav = replace(ws.nav, { ...history, invocation: { id, workspace }, ...change });
     state.startFeedback = null;
     publish();
   }
@@ -1346,7 +1352,8 @@ export function createSession(
     setQueryKind,
     setBreakdown,
     openHistoryDay,
-    setInvocationTab,
+    setInvocationTab: (tab) => updateDetail({ tab }),
+    setTestLog: (testLog) => updateDetail({ testLog }),
     setCompareTarget,
     showPage,
     loadDetail: readSavedDetail,

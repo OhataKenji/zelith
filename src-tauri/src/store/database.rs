@@ -416,14 +416,14 @@ pub fn test_log(
     data: &Path,
     ws: &Path,
     invocation_id: &str,
-    label: &str,
+    key: super::TestKey<'_>,
 ) -> io::Result<(File, bool)> {
     let (dir, _) = attempt_dir(data, ws, invocation_id, false).map_err(io::Error::from)?;
     let logs = dir.child("test_logs", false)?;
-    match logs.artifact(&super::test_log_name(label, false)) {
+    match logs.artifact(&key.log_name(false)) {
         Ok(file) => Ok((file, false)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            Ok((logs.artifact(&super::test_log_name(label, true))?, true))
+            Ok((logs.artifact(&key.log_name(true))?, true))
         }
         Err(error) => Err(error),
     }

@@ -19,14 +19,15 @@
   import TargetsPanel from "./invocation/TargetsPanel.svelte";
   import { tabKeydown } from "./tabs";
   import { formatOptions, rerunPrompt } from "./invocation/options";
-  import type { BazelCommand } from "./types";
+  import type { BazelCommand, TestKey } from "./types";
 
-  let { view, reload, onstop, onrerun, onselecttarget, ontab, oncompare }: {
+  let { view, reload, onstop, onrerun, onselecttarget, ontab, ontestlog, oncompare }: {
     view: SessionView;
     reload: () => void;
     onstop: (id: string) => void;
     onrerun?: (cmd: BazelCommand, pattern: string, flags: string, notice?: string) => void;
     onselecttarget?: (label: string) => void;
+    ontestlog?: (test: TestKey | null) => void;
     ontab?: (tab: InvocationTab) => void;
     oncompare?: (owner: symbol | undefined, targetId: string) => void;
   } = $props();
@@ -150,6 +151,8 @@
                     index={targetIndex}
                     workspace={view.state?.workspace ?? ""}
                     invocationId={shown.id}
+                    testLog={view.testLog}
+                    {ontestlog}
                     {canRerunTest}
                     {onselecttarget}
                     onreruntest={!execution && sameWorkspace && shown?.cmd === "test" && onrerun

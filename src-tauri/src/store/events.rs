@@ -1,7 +1,7 @@
 //! Connection-local event writer. SQL holds only invocation facts and the
 //! current receiving attempt; acknowledgements follow EOF, flush and SQL.
 use super::securefs::Dir;
-use super::{ErrorKind, Store, StoreError, database, fail, id};
+use super::{ErrorKind, Store, StoreError, TestKey, database, fail, id};
 use crate::protocol::generated::command_line::{
     CommandLine, CommandLineSection, command_line_section::SectionType,
 };
@@ -223,10 +223,6 @@ impl Receipt {
             }),
             _ => None,
         };
-        // TODO: Add a user config option to collect test logs for all tests, not only failed ones.
-        let test_log = test_summary_log(&event)
-            .filter(|(_, _, passed)| !passed)
-            .map(|(label, uri, _)| (label, uri));
         if let ReceiptSink::Recording {
             dir,
             writer,
@@ -244,7 +240,7 @@ impl Receipt {
             profile_uri
                 .map_or(Ok(()), |uri| copy_profile(uri, dir))
                 .unwrap_or_else(|e| log::warn!("Could not copy invocation profile: {e}"));
-            save_test_log(test_log, dir, test_logs_bytes);
+            save_test_log(test_summary_log(&event), dir, test_logs_bytes);
         }
         let save_facts = matches!(event.payload, Some(Payload::Started(_)))
             || (!had_workspace && self.facts.workspace.is_some());
@@ -478,37 +474,43 @@ impl Receipt {
     }
 }
 
-fn test_summary_log(event: &bep::BuildEvent) -> Option<(&str, &str, bool)> {
+fn test_summary_log(event: &bep::BuildEvent) -> Option<(TestKey<'_>, &str)> {
     let Id::TestSummary(id) = event.id.as_ref()?.id.as_ref()? else {
         return None;
     };
     let Payload::TestSummary(summary) = event.payload.as_ref()? else {
         return None;
     };
-    let passed = summary.overall_status == 1;
-    let files = if passed {
-        &summary.passed
-    } else {
-        &summary.failed
-    };
-    let uri = files.iter().find_map(|f| match &f.file {
+    if summary.overall_status == bep::TestStatus::Passed as i32 {
+        return None;
+    }
+    let uri = summary.failed.iter().find_map(|f| match &f.file {
         Some(bep::file::File::Uri(uri)) if uri.starts_with("file://") => Some(uri.as_str()),
         _ => None,
     })?;
-    Some((&id.label, uri, passed))
+    Some((
+        TestKey {
+            label: &id.label,
+            configuration: id
+                .configuration
+                .as_ref()
+                .map(|configuration| configuration.id.as_str()),
+        },
+        uri,
+    ))
 }
 
-fn save_test_log(entry: Option<(&str, &str)>, dir: &Dir, used: &mut usize) {
-    let Some((label, uri)) = entry else {
+fn save_test_log(entry: Option<(TestKey<'_>, &str)>, dir: &Dir, used: &mut usize) {
+    let Some((key, uri)) = entry else {
         return;
     };
-    if let Err(error) = write_test_log_file(label, uri, dir, used, Dir::sync) {
+    if let Err(error) = write_test_log_file(key, uri, dir, used, Dir::sync) {
         log::warn!("Could not save test log: {error}");
     }
 }
 
 fn write_test_log_file(
-    label: &str,
+    key: TestKey<'_>,
     uri: &str,
     dir: &Dir,
     used: &mut usize,
@@ -519,13 +521,11 @@ fn write_test_log_file(
         return Ok(());
     }
     let logs_dir = dir.child("test_logs", true)?;
-    if logs_dir.exists(&super::test_log_name(label, false))?
-        || logs_dir.exists(&super::test_log_name(label, true))?
-    {
+    if logs_dir.exists(&key.log_name(false))? || logs_dir.exists(&key.log_name(true))? {
         return Ok(());
     }
     let (text, truncated) = read_local_test_log(uri, cap)?;
-    let name = super::test_log_name(label, truncated);
+    let name = key.log_name(truncated);
     let tmp = format!("{name}.tmp");
     let mut encoder = Encoder::new(BufWriter::new(logs_dir.file(&tmp, true)?), 0)?;
     encoder.write_all(text.as_bytes())?;
@@ -1380,6 +1380,13 @@ mod tests {
         assert_eq!(publication.id, f.stream.invocation_id);
     }
 
+    fn test_key(label: &str) -> TestKey<'_> {
+        TestKey {
+            label,
+            configuration: None,
+        }
+    }
+
     #[test]
     fn test_logs_save_per_test_zstd_and_survive_source_deletion() {
         let f = Fixture::new();
@@ -1389,13 +1396,13 @@ mod tests {
 
         let dir = Dir::root(&f.data).unwrap().child("tlogs", true).unwrap();
         let mut used = 0;
-        save_test_log(Some(("//pkg:fail", &uri)), &dir, &mut used);
+        save_test_log(Some((test_key("//pkg:fail"), &uri)), &dir, &mut used);
         std::fs::remove_file(&src).unwrap();
 
         let path = f
             .data
             .join("tlogs/test_logs")
-            .join(super::super::test_log_name("//pkg:fail", false));
+            .join(test_key("//pkg:fail").log_name(false));
         let raw = std::fs::read(path).unwrap();
         let decoded = String::from_utf8(zstd::stream::decode_all(raw.as_slice()).unwrap()).unwrap();
         assert_eq!(decoded, "FAIL: boom\n");
@@ -1410,22 +1417,15 @@ mod tests {
         let uri = Url::from_file_path(src).unwrap();
         let dir = Dir::root(&f.data).unwrap();
         let mut used = TEST_LOGS_TOTAL_LIMIT - 4;
-        let result = write_test_log_file("//:one", uri.as_str(), &dir, &mut used, |_| {
+        let result = write_test_log_file(test_key("//:one"), uri.as_str(), &dir, &mut used, |_| {
             Err(io::Error::other("directory sync failed"))
         });
         assert!(result.is_err());
         assert_eq!(used, TEST_LOGS_TOTAL_LIMIT);
-        save_test_log(Some(("//:two", uri.as_str())), &dir, &mut used);
+        save_test_log(Some((test_key("//:two"), uri.as_str())), &dir, &mut used);
         let logs = dir.child("test_logs", false).unwrap();
-        assert!(
-            logs.exists(&super::super::test_log_name("//:one", false))
-                .unwrap()
-        );
-        assert!(
-            !logs
-                .exists(&super::super::test_log_name("//:two", false))
-                .unwrap()
-        );
+        assert!(logs.exists(&test_key("//:one").log_name(false)).unwrap());
+        assert!(!logs.exists(&test_key("//:two").log_name(false)).unwrap());
     }
 
     #[test]
@@ -1437,12 +1437,12 @@ mod tests {
         let uri = Url::from_file_path(&src).unwrap().to_string();
         let dir = Dir::root(&f.data).unwrap().child("tlogs", true).unwrap();
         let mut used = TEST_LOGS_TOTAL_LIMIT - 8;
-        save_test_log(Some(("//pkg:fail", &uri)), &dir, &mut used);
+        save_test_log(Some((test_key("//pkg:fail"), &uri)), &dir, &mut used);
 
         let path = f
             .data
             .join("tlogs/test_logs")
-            .join(super::super::test_log_name("//pkg:fail", true));
+            .join(test_key("//pkg:fail").log_name(true));
         let raw = std::fs::File::open(path).unwrap();
         let decoded = String::from_utf8(zstd::stream::decode_all(raw).unwrap()).unwrap();
         assert_eq!(decoded, "last\n");

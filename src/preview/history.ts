@@ -1,5 +1,5 @@
 import { summarizeRunners } from "../lib/invocation.ts";
-import type { Bep } from "../lib/types.ts";
+import type { Bep, TestKey } from "../lib/types.ts";
 
 export interface CapturedInvocation {
   record: {
@@ -12,7 +12,7 @@ export interface CapturedInvocation {
   };
   log: string;
   bep: Bep;
-  testLogs?: Record<string, string>;
+  testLogs?: Array<TestKey & { log: string }>;
   timing?: { analysisMs?: number; executionMs?: number };
   arguments?: string;
   stdout?: string;
