@@ -17,6 +17,7 @@ pub enum ErrorKind {
     Capacity,
     NewerSchema,
     UnsupportedSchema,
+    MigrationFailed(i64),
     Missing,
     Conflict,
     Invalid,
@@ -32,6 +33,9 @@ impl fmt::Display for StoreError {
         f.write_str(match self.kind {
             ErrorKind::Corrupt => "history database is damaged or not a SQLite database",
             ErrorKind::UnsupportedSchema => "unsupported history database version",
+            ErrorKind::MigrationFailed(version) => {
+                return write!(f, "history database migration to v{version} failed");
+            }
             ErrorKind::Permission => "history storage permission or file safety error",
             ErrorKind::DiskFull => "history storage is full",
             ErrorKind::Capacity => "history capacity limit reached",
@@ -862,7 +866,7 @@ mod tests {
     }
 
     #[test]
-    fn failed_v5_migration_rolls_back_v4_and_preserves_history() -> rusqlite::Result<()> {
+    fn failed_v5_migration_rolls_back_v4_and_allows_retry() -> Result<(), StoreError> {
         let f = Fixture::new();
         let conn = released_db(&f, V3);
         // The final ALTER fails because the column already exists.
@@ -870,16 +874,29 @@ mod tests {
             "ALTER TABLE workspace ADD COLUMN root_relpath TEXT;
              INSERT INTO invocation(id,cmd) VALUES('old','test');",
         )?;
-        assert!(Store::open(&f.data).is_err());
+        let error = Store::open(&f.data).err().unwrap();
+        assert_eq!(error.kind, ErrorKind::MigrationFailed(5));
         assert_eq!(
             conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?,
             3
         );
         assert!(!conn.column_exists(None, "invocation", "spawn_cache_hits")?);
-        let cmd: String = conn.query_row("SELECT cmd FROM invocation WHERE id='old'", [], |r| {
-            r.get(0)
-        })?;
+        let query = "SELECT cmd FROM invocation WHERE id='old'";
+        let cmd: String = conn.query_row(query, [], |r| r.get(0))?;
         assert_eq!(cmd, "test");
+
+        conn.execute_batch("ALTER TABLE workspace DROP COLUMN root_relpath;")?;
+        let store = Store::open(&f.data)?;
+        let db = &store.conn;
+        let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        assert_eq!(version, CURRENT);
+        let cmd: String = db.query_row(
+            "SELECT cmd FROM invocation WHERE id='old' AND spawn_cache_hits IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
+        assert_eq!(cmd, "test");
+        assert!(db.column_exists(None, "workspace", "root_relpath")?);
         Ok(())
     }
 

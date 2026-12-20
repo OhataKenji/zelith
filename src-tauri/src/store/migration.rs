@@ -10,13 +10,6 @@ const MIGRATIONS: &[(i64, &str)] = &[
 ];
 pub(super) const CURRENT: i64 = MIGRATIONS.last().expect("missing initial migration").0;
 
-fn pending_migrations(applied: i64) -> impl Iterator<Item = (i64, &'static str)> {
-    MIGRATIONS
-        .iter()
-        .copied()
-        .filter(move |&(version, _)| version > applied)
-}
-
 pub(super) fn prepare(conn: &mut Connection, fresh: bool) -> Result<(), StoreError> {
     // Setting synchronous can parse DDL that only a newer SQLite understands.
     let found = version(conn, fresh)?;
@@ -31,8 +24,16 @@ pub(super) fn prepare(conn: &mut Connection, fresh: bool) -> Result<(), StoreErr
     if applied == CURRENT {
         return Ok(());
     }
-    for (_, sql) in pending_migrations(applied) {
-        tx.execute_batch(sql)?;
+    for &(target, sql) in MIGRATIONS {
+        if target <= applied {
+            continue;
+        }
+        match tx.execute_batch(sql) {
+            Err(e) if e.sqlite_extended_error_code() == Some(rusqlite::ffi::SQLITE_ERROR) => {
+                return Err(fail(ErrorKind::MigrationFailed(target)));
+            }
+            result => result?,
+        }
     }
     tx.pragma_update(None, "user_version", CURRENT)?;
     tx.commit()?;

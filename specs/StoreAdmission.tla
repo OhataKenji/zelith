@@ -97,6 +97,9 @@ AtomicSchemaChange == [][\A d \in Roots : disk'[d] # disk[d] =>
            /\ disk'[d] = "empty" /\ phase'[c] = "synchronous"
         \/ phase[c] = "commit" /\ disk[d] \in (Pending \cup {"empty"})
            /\ disk'[d] = "current" /\ phase'[c] = "configure")]_vars
+FailedUpgradeRollsBack == [][\A c \in Clients :
+    phase[c] \in (Stages \cup {"commit"}) /\ phase'[c] = "error"
+    => UNCHANGED <<disk, writes>>]_vars
 RefuseInvalid == [][\A c \in Clients :
     MustReject(c) => phase'[c] = "error" /\ UNCHANGED disk]_vars
 \* Finite non-recurring clients, assuming local operations eventually step.
