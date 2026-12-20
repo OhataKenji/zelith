@@ -14,6 +14,7 @@ use crate::protocol::generated::command_line::{
 };
 use prost::Message;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::io::{self, Read};
 
 const MAX_FRAME_SIZE: u32 = 16 * 1024 * 1024;
@@ -256,17 +257,23 @@ pub fn parse_zstd<R: Read>(input: R, length: u64) -> Parsed {
 #[tracing::instrument(target = "zelith::operations", name = "detail.bep_parse", skip_all)]
 pub fn parse_detail<R: Read>(mut input: R, mut remaining: u64) -> Parsed {
     let mut parsed = Parsed::default();
+    let mut log = VecDeque::new();
     let mut display_size = json_size(&parsed.bep);
     while let Some(event) = next_event(&mut input, &mut remaining, &mut parsed) {
         parsed.events += 1;
         if let Some(Payload::Progress(progress)) = &event.payload {
-            append_tail(&mut parsed.log, &progress.stderr);
-            append_tail(&mut parsed.log, &progress.stdout);
+            append_tail(&mut log, &progress.stderr);
+            append_tail(&mut log, &progress.stdout);
         }
         let mut delta = Bep::default();
         project(event, &mut delta);
         merge_bounded(&mut parsed.bep, delta, &mut display_size);
     }
+    // Only the first code point can be split when retaining a byte suffix.
+    while log.front().is_some_and(|byte| byte & 0xc0 == 0x80) {
+        log.pop_front();
+    }
+    parsed.log = String::from_utf8(log.into()).expect("progress strings are UTF-8");
     parsed.bep.truncated |= parsed.failure.is_some();
     parsed
 }
@@ -438,25 +445,13 @@ fn merge_bounded(bep: &mut Bep, delta: Bep, size: &mut usize) {
         bep.truncated |= !replace(&mut bep.cache_metrics, Some(merged), 16, size);
     }
 }
-fn append_tail(log: &mut String, value: &str) {
-    if value.len() >= LOG_LIMIT {
-        let mut start = value.len() - LOG_LIMIT;
-        while !value.is_char_boundary(start) {
-            start += 1;
-        }
-        log.clear();
-        log.push_str(&value[start..]);
-    } else {
-        log.push_str(value);
-        let mut start = log.len().saturating_sub(LOG_LIMIT);
-        while !log.is_char_boundary(start) {
-            start += 1;
-        }
-        if start > 0 {
-            log.drain(..start);
-        }
-    }
+fn append_tail(log: &mut VecDeque<u8>, value: &str) {
+    let bytes = &value.as_bytes()[value.len().saturating_sub(LOG_LIMIT)..];
+    let excess = (log.len() + bytes.len()).saturating_sub(LOG_LIMIT);
+    log.drain(..excess);
+    log.extend(bytes);
 }
+
 #[cfg(test)]
 pub fn parse<R: Read>(input: R) -> Bep {
     parse_detail(input, u64::MAX).bep
@@ -1178,6 +1173,31 @@ mod tests {
         assert!(parsed.log.len() <= LOG_LIMIT);
         assert!(parsed.log.ends_with("tail"));
         assert!(parsed.log.starts_with('界'));
+    }
+
+    #[test]
+    fn wrapped_tail_matches_the_utf8_suffix_in_stderr_then_stdout_order() {
+        let mut stream = Vec::new();
+        let mut full = String::new();
+        for i in 0..1025 {
+            let stderr = format!("{i}{}", "界".repeat(1500));
+            let stdout = format!("🚀{i}");
+            full.push_str(&stderr);
+            full.push_str(&stdout);
+            stream.extend(event(BuildEvent {
+                payload: Some(Payload::Progress(crate::protocol::bep::Progress {
+                    stderr,
+                    stdout,
+                })),
+                ..Default::default()
+            }));
+        }
+        let mut start = full.len() - LOG_LIMIT;
+        while !full.is_char_boundary(start) {
+            start += 1;
+        }
+        let parsed = parse_detail(stream.as_slice(), stream.len() as u64);
+        assert_eq!(parsed.log, full[start..]);
     }
 
     #[test]
