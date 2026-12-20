@@ -72,11 +72,10 @@ pub fn fetch_info(core: &Core, workspace: &str) -> Result<WorkspaceInfo, String>
     Ok(parse_bazel_info(&String::from_utf8_lossy(&out.stdout)))
 }
 
-/// A directory is a Bazel workspace root if it has MODULE.bazel or
-/// WORKSPACE(.bazel).
+/// Check only the selected directory, including nested Bazel roots.
 #[must_use]
 pub fn is_workspace(dir: &Path) -> bool {
-    ["MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"]
+    ["MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"]
         .iter()
         .any(|f| dir.join(f).is_file())
 }
@@ -107,24 +106,60 @@ fn is_executable(p: &Path) -> bool {
     p.is_file()
 }
 
-#[must_use]
-pub fn repo_url(ws: &Path) -> Option<String> {
-    repo_url_from(
-        std::process::Command::new("git")
-            .arg("-C")
-            .arg(ws)
-            .args(["remote", "get-url", "origin"]),
-    )
+#[derive(Default)]
+pub struct GitMetadata {
+    pub repo_url: Option<String>,
+    pub root_relpath: Option<String>,
 }
 
-fn repo_url_from(command: &mut std::process::Command) -> Option<String> {
-    let output = command.output().ok()?;
+impl GitMetadata {
+    pub fn read(ws: &Path) -> Self {
+        let repo_url =
+            git_output(ws, &["remote", "get-url", "origin"]).filter(|origin| safe_origin(origin));
+        let root_relpath =
+            git_output(ws, &["rev-parse", "--show-prefix"]).map(|prefix| match prefix.as_str() {
+                "" => ".".to_owned(),
+                path => path.trim_end_matches('/').to_owned(),
+            });
+        Self {
+            repo_url,
+            root_relpath,
+        }
+    }
+}
+
+fn git_output(ws: &Path, args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(ws)
+        .args(args)
+        .output()
+        .ok()?;
     if !output.status.success() {
         return None;
     }
-    let url = String::from_utf8(output.stdout).ok()?;
-    let url = url.trim_end_matches(['\r', '\n']);
-    (!url.is_empty()).then(|| url.to_owned())
+    let text = String::from_utf8(output.stdout).ok()?;
+    Some(text.trim_end_matches(['\r', '\n']).to_owned())
+}
+
+// Keep the original spelling for grouping. Never retain query strings or
+// fragments, which may carry access tokens.
+fn safe_origin(origin: &str) -> bool {
+    if origin.is_empty() || origin.contains(['?', '#', '\r', '\n']) {
+        return false;
+    }
+    if let Some((scheme, _)) = origin.split_once("://") {
+        return !origin.contains('\\')
+            && url::Url::parse(origin).is_ok_and(|url| {
+                url.scheme().eq_ignore_ascii_case(scheme)
+                    && url.password().is_none()
+                    && (url.username().is_empty() || url.scheme() == "ssh")
+            });
+    }
+    // Local paths and scp-style SSH remotes have no password field.
+    origin.split_once('@').is_none_or(|(user, host_path)| {
+        !user.contains([':', '/']) && host_path.contains(':') && !host_path.contains('@')
+    })
 }
 
 const SAVED_FILE: &str = "workspace.json";
@@ -286,7 +321,7 @@ mod tests {
         let repo = dir.path().join("repo");
         test_support::repo(&repo, "git@example.com:2222/org/re.po.git");
         assert_eq!(
-            repo_url(&repo).as_deref(),
+            GitMetadata::read(&repo).repo_url.as_deref(),
             Some("git@example.com:2222/org/re.po.git")
         );
     }
@@ -320,7 +355,11 @@ mod tests {
             ],
         );
         for ws in [&source, &clone, &worktree] {
-            assert_eq!(repo_url(ws).as_deref(), Some(origin), "{ws:?}");
+            assert_eq!(
+                GitMetadata::read(ws).repo_url.as_deref(),
+                Some(origin),
+                "{ws:?}"
+            );
         }
     }
 
@@ -329,21 +368,46 @@ mod tests {
         let dir = TempDir::new();
         let no_origin = dir.path().join("no-origin");
         test_support::init(&no_origin);
-        assert_eq!(repo_url(&no_origin), None);
+        let git = GitMetadata::read(&no_origin);
+        assert_eq!(git.repo_url, None);
+        assert_eq!(git.root_relpath.as_deref(), Some("."));
         let plain = dir.path().join("plain");
         std::fs::create_dir(&plain).unwrap();
-        assert_eq!(repo_url(&plain), None);
-        assert_eq!(repo_url(&dir.path().join("missing")), None);
+        let git = GitMetadata::read(&plain);
+        assert_eq!(git.repo_url, None);
+        assert_eq!(git.root_relpath, None);
+        assert_eq!(
+            GitMetadata::read(&dir.path().join("missing")).repo_url,
+            None
+        );
     }
 
     #[test]
-    fn repo_url_is_none_when_git_cannot_run() {
-        let mut command = std::process::Command::new("/nonexistent/zelith-git");
-        command
-            .arg("-C")
-            .arg("/")
-            .args(["remote", "get-url", "origin"]);
-        assert_eq!(repo_url_from(&mut command), None);
+    fn credentials_are_rejected_before_grouping() {
+        for origin in [
+            "https://token@example.com/repo",
+            "http://user:password@example.com/repo",
+            r"https://domain\user:password@example.com/repo",
+            "ssh://git:password@example.com/repo",
+            "https://example.com/repo?access_token=secret",
+            "https://example.com/repo#token",
+            "helper::https://token@example.com/repo",
+            "user:password@example.com:repo",
+        ] {
+            assert!(!safe_origin(origin), "{origin}");
+        }
+    }
+
+    #[test]
+    fn repo_bazel_marks_only_its_own_directory() {
+        let dir = TempDir::new();
+        let nested = dir.path().join("nested");
+        std::fs::create_dir(&nested).unwrap();
+        std::fs::write(dir.path().join("REPO.bazel"), "").unwrap();
+        assert!(is_workspace(dir.path()));
+        assert!(!is_workspace(&nested));
+        std::fs::write(nested.join("REPO.bazel"), "").unwrap();
+        assert!(is_workspace(&nested));
     }
 
     #[test]

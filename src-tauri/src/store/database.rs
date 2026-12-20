@@ -1,4 +1,5 @@
 use super::securefs::Dir;
+use crate::workspace::GitMetadata;
 use rusqlite::{Connection, OpenFlags, params};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -147,17 +148,17 @@ impl Store {
         )?;
         conn.busy_timeout(Duration::from_secs(2))?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version > 4 {
+        if version > 5 {
             return Err(fail(ErrorKind::NewerSchema));
         }
         // Refuse old databases before changing journal mode or their schema.
-        if exists && version != 4 {
+        if exists && version != 5 {
             return Err(fail(ErrorKind::Corrupt));
         }
         conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")?;
         if !exists {
             let tx = conn.transaction()?;
-            tx.execute_batch("CREATE TABLE workspace(id TEXT NOT NULL PRIMARY KEY,canonical_path BLOB NOT NULL UNIQUE,repo_url TEXT);
+            tx.execute_batch("CREATE TABLE workspace(id TEXT NOT NULL PRIMARY KEY,canonical_path BLOB NOT NULL UNIQUE,repo_url TEXT,root_relpath TEXT);
                 CREATE INDEX workspace_repo_url ON workspace(repo_url);
                 CREATE TABLE invocation(id TEXT NOT NULL PRIMARY KEY,workspace_id TEXT REFERENCES workspace(id),
                     cmd TEXT,target_pattern TEXT,started_at_ms INTEGER,finished_at_ms INTEGER,exit_code INTEGER,
@@ -165,13 +166,13 @@ impl Store {
                     attempt INTEGER NOT NULL DEFAULT 0 CHECK(attempt>=0),
                     received_complete INTEGER NOT NULL DEFAULT 0 CHECK(received_complete IN (0,1)));
                 CREATE INDEX invocation_workspace_started ON invocation(workspace_id,started_at_ms DESC,id);
-                PRAGMA user_version=4;")?;
+                PRAGMA user_version=5;")?;
             tx.commit()?;
             db.sync_all()?;
             root.sync()?;
         }
         conn.prepare("SELECT id,workspace_id,cmd,target_pattern,started_at_ms,finished_at_ms,exit_code,spawn_cache_hits,spawn_total,analysis_ms,execution_ms,attempt,received_complete FROM invocation LIMIT 0").map_err(|_| fail(ErrorKind::Corrupt))?;
-        conn.prepare("SELECT id,canonical_path,repo_url FROM workspace LIMIT 0")
+        conn.prepare("SELECT id,canonical_path,repo_url,root_relpath FROM workspace LIMIT 0")
             .map_err(|_| fail(ErrorKind::Corrupt))?;
         Ok(Self {
             conn,
@@ -377,13 +378,13 @@ pub fn artifact(data: &Path, ws: &Path, invocation_id: &str, name: &str) -> io::
         .map_err(Into::into)
 }
 
-pub fn refresh_workspace(data: &Path, ws: &Path, repo_url: Option<&str>) -> Result<(), StoreError> {
+pub fn refresh_workspace(data: &Path, ws: &Path, git: &GitMetadata) -> Result<(), StoreError> {
     let ws = workspace_path(ws)?;
     let mut store = Store::open(data)?;
     let tx = store
         .conn
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    save_workspace(&tx, ws.as_os_str().as_bytes(), repo_url)?;
+    save_workspace(&tx, ws.as_os_str().as_bytes(), git)?;
     tx.commit()?;
     Ok(())
 }
@@ -391,11 +392,12 @@ pub fn refresh_workspace(data: &Path, ws: &Path, repo_url: Option<&str>) -> Resu
 pub(super) fn save_workspace(
     tx: &rusqlite::Transaction<'_>,
     path: &[u8],
-    repo_url: Option<&str>,
+    git: &GitMetadata,
 ) -> Result<String, StoreError> {
     tx.execute(
-        "INSERT INTO workspace(id,canonical_path,repo_url) VALUES(?1,?2,?3) ON CONFLICT(canonical_path) DO UPDATE SET repo_url=excluded.repo_url",
-        params![uuid::Uuid::new_v4().to_string(), path, repo_url],
+        "INSERT INTO workspace(id,canonical_path,repo_url,root_relpath) VALUES(?1,?2,?3,?4)
+         ON CONFLICT(canonical_path) DO UPDATE SET repo_url=excluded.repo_url,root_relpath=excluded.root_relpath",
+        params![uuid::Uuid::new_v4().to_string(), path, git.repo_url, git.root_relpath],
     )?;
     Ok(tx.query_row(
         "SELECT id FROM workspace WHERE canonical_path=?1",
@@ -585,7 +587,7 @@ mod tests {
                 .conn
                 .pragma_update(None, "journal_mode", "DELETE")
                 .unwrap();
-            store.conn.pragma_update(None, "user_version", 3).unwrap();
+            store.conn.pragma_update(None, "user_version", 4).unwrap();
         }
         let path = f.data.join("zelith.db");
         let bytes = fs::read(&path).unwrap();
@@ -605,7 +607,7 @@ mod tests {
         assert_eq!(Store::open(&f.data).err().unwrap().kind, ErrorKind::Corrupt);
         fs::remove_file(f.data.join("zelith.db")).unwrap();
         let store = Store::open(&f.data).unwrap();
-        store.conn.pragma_update(None, "user_version", 5).unwrap();
+        store.conn.pragma_update(None, "user_version", 6).unwrap();
         drop(store);
         assert_eq!(
             Store::open(&f.data).err().unwrap().kind,

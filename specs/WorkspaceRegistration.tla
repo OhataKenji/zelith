@@ -7,12 +7,13 @@ vars == <<stage, input, saved, registry, last, revision, dto>>
 \* Native registry (not the UI token/delivery protocol in Workspace.tla).
 \* lib.rs open_workspace / restore_workspace; workspace.rs is_workspace,
 \* load_saved and save; scope.rs Scope::validated. Two roots, including a
-\* second spelling of a, two normalized scopes and two possible git origins.
+\* second spelling of a, two normalized scopes and two usable Git origins.
 Roots == {"a","b"}
 Paths == Roots \cup {"aliasA"}
 Canon(p) == IF p = "aliasA" THEN "a" ELSE p
 Scopes == {"all","narrow"}
-Origins == {"none","origin1","origin2"}
+Origins == {"none","origin1","origin2","credentialed"}
+PublicOrigin(o) == IF o = "credentialed" THEN "none" ELSE o
 Inputs == [path : Paths, scope : Scopes]
 Unavailable(reason) == [path |-> reason, scope |-> "none"]
 Unused == Unavailable("missing")
@@ -25,7 +26,7 @@ Init == /\ stage \in Startup /\ input = Unused
         /\ dto = [rev |-> 0, preferred |-> "none", rows |-> [p \in {} |-> p]]
 
 Register(req,o) ==
-    /\ registry' = [registry EXCEPT ![Canon(req.path)] = [scope |-> req.scope, origin |-> o]]
+    /\ registry' = [registry EXCEPT ![Canon(req.path)] = [scope |-> req.scope, origin |-> PublicOrigin(o)]]
     /\ last' = Canon(req.path)
 \* Readable, parseable preference (path-only is a valid default scope);
 \* environment may still deny app-data, marker, canonicalization or UTF-8.
@@ -72,6 +73,7 @@ Next == Restore \/ (\E req \in Inputs \cup Invalid : Begin(req))
         \/ Validate \/ Save \/ Snapshot \/ (stage = "ready" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars
 
+NoCredentials == \A p \in Keys : registry[p].origin # "credentialed"
 PreferredRegistered == last = "none" \/ last \in Keys
 InvalidCannotPublish == [][stage = "validate" /\ input \in Invalid =>
     UNCHANGED <<registry,last,saved,revision,dto>>]_vars
