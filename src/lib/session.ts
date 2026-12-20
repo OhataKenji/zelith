@@ -859,8 +859,15 @@ export function createSession(
     );
   }
 
-  function selectWorkspace(path: string) {
-    if (disposed || state.workspace?.path === path) return;
+  function visitWorkspace(path: string) {
+    const ws = state.workspace;
+    if (ws?.path === path) return;
+    const initial = createNavigation(path, state.page);
+    selectWorkspace(ws ? push(ws.nav, currentDestination(initial)) : initial);
+  }
+
+  function selectWorkspace(nav: Navigation) {
+    const path = currentDestination(nav).workspace;
     state.workspace?.modules.dispose();
 
     state.workspace = {
@@ -874,7 +881,7 @@ export function createSession(
       targetFlags: "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       invocationTab: "All",
-      nav: createNavigation(path, state.page),
+      nav,
       autoInvocationId: null,
       recent: { records: [], diagnostics: [] },
       history: { records: [], diagnostics: [] },
@@ -979,11 +986,11 @@ export function createSession(
       publish();
       return;
     }
-    // Back retains a missing key. The menu reopens only a resolved module.
+    // Keep a pending key until a graph confirms whether the module exists.
     const destination = ws.nav.pages[page];
     visit(
       ws,
-      destination.page === "modules"
+      destination.page === "modules" && ws.modules.state.snapshot
         ? { ...destination, key: ws.modules.state.selectedKey }
         : destination,
     );
@@ -1046,6 +1053,11 @@ export function createSession(
     syncHistory({ retryFailed: true });
   }
 
+  function loadModules() {
+    const ws = state.workspace;
+    return ws?.modules.load(() => ws.nav.pages.modules.key);
+  }
+
   function selectModule(key: string | null) {
     const ws = state.workspace;
     if (disposed || !ws || ws.nav.page !== "modules" || ws.nav.pages.modules.key === key) return;
@@ -1099,7 +1111,17 @@ export function createSession(
     const ws = state.workspace;
     if (disposed || !ws) return;
     const next = move(ws.nav, direction);
-    if (next !== ws.nav) present(ws, next);
+    if (next === ws.nav) return;
+    const path = currentDestination(next).workspace;
+    if (!wsEntry(state.core, path)) {
+      state.error = `Workspace Not Found — ${path}`;
+      publish();
+      return;
+    }
+    workspaceRequest = null;
+    state.error = null;
+    if (path === ws.path) present(ws, next);
+    else selectWorkspace(next);
   }
 
   function select(selection: ExplorerSelection) {
@@ -1136,7 +1158,7 @@ export function createSession(
     if (before === null) state.error = null;
 
     const restore = restorableWorkspace(snapshot);
-    if (restore !== null) selectWorkspace(restore);
+    if (restore !== null) visitWorkspace(restore);
     // A workspace selected above already reset its readers; only an unchanged
     // selection needs its target context reconciled against the new snapshot.
     if (state.workspace !== null && state.workspace === wsBefore) {
@@ -1221,7 +1243,7 @@ export function createSession(
       // apply; only the latest request owns the selection.
       applyState(result.state);
       if (workspaceRequest !== request) return false;
-      selectWorkspace(result.workspace);
+      visitWorkspace(result.workspace);
       publish();
       return true;
     } catch (error) {
@@ -1325,7 +1347,7 @@ export function createSession(
     openWorkspace,
     loadWorkspaceInfo,
     refresh: refreshSnapshot,
-    loadModules: (): Promise<void> | undefined => state.workspace?.modules.load(),
+    loadModules,
     selectModule,
     explainModule: (): Promise<void> | undefined => state.workspace?.modules.explain(),
     searchInvocationIds: (workspace, query) =>

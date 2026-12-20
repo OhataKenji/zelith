@@ -427,8 +427,9 @@
         />
       {/key}
     </main>
-  {:else}
-    <div class="lens-workspace">
+  {/if}
+  {#if core && st}
+    <div class="lens-workspace" hidden={surface?.kind === "workspace"}>
       <nav data-focus-region="navigation" class="stack rail" aria-label="Workspace domains">
         {#each pages as { id, label } (id)}
           {@const Icon = pageIcons[id]}
@@ -611,7 +612,7 @@
               </div>
             {/key}
           {:else}
-            {#key view.selectedInvocationId}
+            {#key `${st.workspace}:${view.selectedInvocationId}`}
               <InvocationView
                 {view}
                 reload={session.loadDetail}

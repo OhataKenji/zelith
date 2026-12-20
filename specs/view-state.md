@@ -61,11 +61,12 @@ a native disclosure. The model names link to the checked transition systems.
 ## Remount and verification boundaries
 
 `AppView` keys prompts by seed, workspace views by path, target details by label
-and snapshot time, packages by pattern, saved invocations by ID and consoles by
-execution workspace/ID. Within History, Timing, Compare and test results use
-workspace and invocation ID. Query and Analytics stay mounted across tab
-switches. Their workspace keys retire editors and requests on a workspace
-change. Action disclosures use the result payload as their key.
+and snapshot time, packages by pattern, saved invocations by workspace/ID
+and consoles by execution workspace/ID. Within History, Timing, Compare and
+test results use workspace and invocation ID. Query and Analytics stay mounted
+across tab switches and while the workspace prompt hides the current workspace.
+Their workspace keys retire editors and requests on a workspace change. Action
+disclosures use the result payload as their key.
 
 The models observe requests to focus, scroll, display a native dialog, run a
 timer, write the clipboard or attach a URL. Focus placement, layout, keyboard

@@ -72,13 +72,18 @@ export function replace(nav: Navigation, destination: Destination): Navigation {
   return { ...nav, pages: { ...nav.pages, [destination.page]: destination } };
 }
 
+function activate(nav: Navigation, destination: Destination): Navigation {
+  const { workspace, page } = destination;
+  const base = current(nav).workspace === workspace ? nav : createNavigation(workspace, page);
+  return { ...replace(base, destination), page };
+}
+
 // The active page occupies the 101st slot.
 const MAX_BACK = 100;
 
 export function push(nav: Navigation, destination: Destination): Navigation {
   return {
-    ...replace(nav, destination),
-    page: destination.page,
+    ...activate(nav, destination),
     back: [...nav.back, current(nav)].slice(-MAX_BACK),
     forward: [],
   };
@@ -89,8 +94,7 @@ export function move(nav: Navigation, direction: "back" | "forward"): Navigation
   const destination = back ? nav.back.at(-1) : nav.forward[0];
   if (!destination) return nav;
   return {
-    ...replace(nav, destination),
-    page: destination.page,
+    ...activate(nav, destination),
     back: back ? nav.back.slice(0, -1) : [...nav.back, current(nav)],
     forward: back ? [current(nav), ...nav.forward] : nav.forward.slice(1),
   };

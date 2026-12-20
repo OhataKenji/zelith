@@ -50,7 +50,7 @@ function harness(available = true) {
     () => {},
   );
   return {
-    load: controller.load,
+    load: () => controller.load(() => controller.state.selectedKey),
     select: controller.select,
     explain: controller.explain,
     dispose: controller.dispose,
