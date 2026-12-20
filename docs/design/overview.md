@@ -126,7 +126,7 @@ SQLite は workspace、コマンド、対象パターン、時刻、ビルド終
 正規化した絶対パスが同じ workspace は ID を保ち、取得できない値や認証情報を含む URL は `NULL` で上書きします。
 詳細は要求時に BEP と profile を読み、解析結果を永続化しません。
 profile の原本は gzip で 512 MiB まで保存します。同梱の Perfetto ビューアは gzip 64 MiB までを直接読み込みます。
-DB は WAL と `PRAGMA user_version=5` を使います。v4 は移行せず、未対応のスキーマや破損は利用不能として表示します。
+DB は WAL と `PRAGMA user_version` を使います。初回アクセス時に [v3 と v4 を v5 に自動移行](./history-db-migration.md)します。未対応のスキーマや破損は利用不能として表示します。
 破損時に DB を再作成せず、履歴や成果物の自動整理を行いません。
 履歴と成果物の保存規則は [M4](./m4-invocation-history.md) を参照してください。
 

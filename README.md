@@ -24,7 +24,7 @@
 ## Getting Started
 
 > [!WARNING]
-> Zelith is in development. Expect breaking changes. Local data may not carry over to new versions.
+> Zelith is in development. Expect breaking changes.
 
 ### Step 1: Install
 
@@ -45,6 +45,8 @@ Choose a package from [GitHub Releases](https://github.com/OhataKenji/zelith/rel
 
 - macOS (Apple Silicon): DMG
 - Linux (x86_64 or ARM64): AppImage or `.deb`
+
+**Upgrading from Zelith v0.3.0–v0.5.0?** Zelith automatically upgrades your build history the first time it opens the database. Older releases cannot open the upgraded database. Saved failure logs from earlier releases remain on disk but are unavailable in the test log viewer.
 
 ### Step 2: Open a workspace
 
