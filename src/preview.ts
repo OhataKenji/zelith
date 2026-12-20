@@ -371,14 +371,12 @@ function previewTarget(label: string) {
 
 function previewBuild(label: string): QueryOutput {
   const { target, attributes } = previewTarget(label);
-  const lines = [target.ruleClass + "(", "    name = " + JSON.stringify(target.name) + ","];
+  const lines = [`${target.ruleClass}(`, `    name = ${JSON.stringify(target.name)},`];
   for (const { name, inputs } of attributes) {
     const values = inputs.map((item) =>
-      "label" in item ? item.label : displayPath(item.file, target.pkg),
+      JSON.stringify("label" in item ? item.label : displayPath(item.file, target.pkg)),
     );
-    lines.push(
-      "    " + name + " = [" + values.map((value) => JSON.stringify(value)).join(", ") + "],",
-    );
+    lines.push(`    ${name} = [${values.join(", ")}],`);
   }
   return queryOk([...lines, ")"].join("\n"));
 }

@@ -2,6 +2,7 @@
   import { highlightBuild, type SourcePart } from "./build-source";
   import { SvelteSet } from "svelte/reactivity";
   import { ArrowRight, Question } from "phosphor-svelte";
+  import type { SessionView } from "./session";
   import type {
     BazelCommand,
     TargetDetail,
@@ -31,9 +32,7 @@
     phaseData,
     phaseError,
     tab,
-    showBuild,
-    buildText,
-    buildError,
+    targetBuild,
     flags,
     wsRoot,
     canRun = true,
@@ -51,9 +50,7 @@
     phaseData: TargetPhaseData | null;
     phaseError: string | null;
     tab: TargetTab;
-    showBuild: boolean;
-    buildText: string | null;
-    buildError: string | null;
+    targetBuild: SessionView["targetBuild"];
     flags: string;
     wsRoot: string;
     canRun?: boolean;
@@ -334,22 +331,10 @@
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
     {#if tab === "definition"}
       <div class="sub-switch definition-switch" role="group" aria-label="Definition view">
-        <button type="button" aria-pressed={!showBuild} onclick={() => onshowbuild(false)}>Attributes</button>
-        <button type="button" aria-pressed={showBuild} title="bazel query --output=build" onclick={() => onshowbuild(true)}>BUILD</button>
+        <button type="button" aria-pressed={targetBuild === null} onclick={() => onshowbuild(false)}>Attributes</button>
+        <button type="button" aria-pressed={targetBuild !== null} title="bazel query --output=build" onclick={() => onshowbuild(true)}>BUILD</button>
       </div>
-      {#if showBuild}
-        {#if buildError}
-          <p role="alert">{buildError}</p>
-        {:else if buildText !== null}
-          {@const lines = highlightBuild(buildText)}
-          <div class="build-source card">
-            <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
-            <pre>{#each lines as line}{@render sourceLine(line)}{/each}</pre>
-          </div>
-        {:else}
-          <p class="dim" role="status">Loading BUILD…</p>
-        {/if}
-      {:else}
+      {#if !targetBuild}
         {@render attributes(detail.attributes)}
         <h2 class="caption target-section-head">Rules Output</h2>
         <div class="chips card target-outputs">
@@ -359,6 +344,16 @@
             <span class="dim">None</span>
           {/each}
         </div>
+      {:else if targetBuild.phase === "failed"}
+        <p role="alert">{targetBuild.error}</p>
+      {:else if targetBuild.phase === "ready"}
+        {@const lines = highlightBuild(targetBuild.value)}
+        <div class="build-source card">
+          <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
+          <pre>{#each lines as line}{@render sourceLine(line)}{/each}</pre>
+        </div>
+      {:else}
+        <p class="dim" role="status">Loading BUILD…</p>
       {/if}
     {:else}
       {@render flagsBar()}

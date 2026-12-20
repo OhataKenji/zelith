@@ -2,6 +2,7 @@ import { previewActions as actionPage } from "../src/preview/actions.ts";
 import type { CapturedAction } from "../src/preview/actions.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { SessionView } from "../src/lib/session.ts";
 import type {
   ConfiguredTarget,
   Target,
@@ -89,8 +90,7 @@ test("TargetView renders target details", async (t) => {
     phaseData?: TargetPhaseData | null;
     phaseError?: string | null;
     tab?: TargetTab;
-    showBuild?: boolean;
-    buildText?: string;
+    targetBuild?: SessionView["targetBuild"];
     flags?: string;
     target?: Target;
     index?: TargetIndex;
@@ -108,9 +108,7 @@ test("TargetView renders target details", async (t) => {
         phaseData: options.phaseData ?? null,
         phaseError: options.phaseError ?? null,
         tab: options.tab ?? "definition",
-        buildText: options.buildText ?? null,
-        buildError: null,
-        showBuild: options.showBuild ?? false,
+        targetBuild: options.targetBuild ?? null,
         flags: options.flags ?? "",
         wsRoot: "/ws",
         onselect: () => {},
@@ -680,10 +678,12 @@ test("TargetView renders target details", async (t) => {
 
   await t.test("Definition defaults to attributes and offers BUILD without a file location", () => {
     assert.match(view(), /aria-pressed="true">Attributes/);
-    const restored = view({ showBuild: true, buildText: "java_library()" });
+    const restored = view({ targetBuild: { phase: "ready", value: "java_library()" } });
     assert.match(restored, /aria-pressed="true"[^>]*>BUILD/);
     assert.match(restored, /java_library/);
-    assert.match(view({ showBuild: true }), /Loading BUILD/);
+    assert.match(view({ targetBuild: { phase: "loading", value: null } }), /Loading BUILD/);
+    const failed = view({ targetBuild: { phase: "failed", value: null, error: "Query failed" } });
+    assert.match(failed, /role="alert">Query failed/);
     assert.doesNotMatch(view({ tab: "configured" }), /Definition view/);
   });
 
@@ -751,9 +751,7 @@ test("TargetView renders target details", async (t) => {
         phaseData: { actions: actionPage([]) },
         phaseError: null,
         tab: "definition",
-        buildText: null,
-        buildError: null,
-        showBuild: false,
+        targetBuild: null,
         flags: "",
         wsRoot: "/ws",
         onselect: () => {},

@@ -10,10 +10,14 @@ Init == /\ target = FALSE /\ page = TRUE /\ tab = "definition"
         /\ detail = "empty" /\ phase = "empty" /\ job = "idle" /\ current = FALSE
         /\ build = "empty" /\ showBuild = FALSE
 
+InspectorJob ==
+    IF tab = "definition"
+    THEN IF showBuild /\ build = "empty" THEN "build" ELSE "idle"
+    ELSE IF phase = "empty" THEN "phase" ELSE "idle"
+
 Needed == CASE ~target -> "idle"
             [] detail = "empty" -> "detail"
-            [] detail \in Ready /\ page /\ tab # "definition" /\ phase = "empty" -> "phase"
-            [] detail \in Ready /\ page /\ tab = "definition" /\ showBuild /\ build = "empty" -> "build"
+            [] detail \in Ready /\ page -> InspectorJob
             [] OTHER -> "idle"
 Schedule(retire) ==
     IF job = "idle"

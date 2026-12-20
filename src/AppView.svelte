@@ -550,9 +550,7 @@
                       phaseData={view.targetPhase}
                       phaseError={view.targetPhaseError}
                       tab={view.targetTab}
-                      showBuild={view.showBuild}
-                      buildText={view.buildText}
-                      buildError={view.buildError}
+                      targetBuild={view.targetBuild}
                       onshowbuild={session.setShowBuild}
                       flags={view.targetFlags}
                       wsRoot={st.workspace}

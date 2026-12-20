@@ -375,9 +375,7 @@ function sessionView(state: SessionState) {
     targetDetail: target?.detail.state.value ?? null,
     targetDetailError: readError(target?.detail.state),
     targetTab: destination?.tab ?? "definition",
-    buildText: target?.build.state.value ?? null,
-    buildError: readError(target?.build.state),
-    showBuild: destination?.showBuild ?? false,
+    targetBuild: destination?.showBuild && target ? target.build.state : null,
     targetFlags: ws?.targetFlags ?? "",
     targetPhase: target?.phase.state.value ?? null,
     targetPhaseError: readError(target?.phase.state),
@@ -500,8 +498,7 @@ export function createSession(
     return current() && next.phase === "ready";
   }
 
-  /** The active non-Definition phase read; a no-op on Definition or away.
-   * Configured stages its three `read_target` steps so a stale context
+  /** Configured stages its three `read_target` steps so a stale context
    * stops between them; leaving the targets page aborts without recording
    * an error and the next visit restarts the read. */
   async function readPhase(
@@ -511,7 +508,6 @@ export function createSession(
     current: () => boolean,
   ) {
     const phase = ws.nav.pages.targets.tab;
-    if (state.page !== "targets" || phase === "definition") return;
     const slot = target.phase;
     if (slot.state.phase !== "empty") return;
     const active = () => current() && state.page === "targets";
@@ -592,12 +588,10 @@ export function createSession(
         );
         if (!loaded) return;
       }
+      if (state.page !== "targets") return;
       const { tab, showBuild } = ws.nav.pages.targets;
-      if (state.page === "targets" && tab === "definition" && showBuild) {
-        await readBuild(ws, target.build, args.label);
-      } else {
-        await readPhase(ws, target, args, current);
-      }
+      if (tab !== "definition") await readPhase(ws, target, args, current);
+      else if (showBuild) await readBuild(ws, target.build, args.label);
     } finally {
       ws.targetBusy = false;
       if (!disposed && state.workspace === ws && ws.target !== target) loadTarget();

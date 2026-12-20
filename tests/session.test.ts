@@ -551,7 +551,7 @@ test("switching to BUILD cancels a delayed Console transition", async () => {
   pendingRequest(h, "start_invocation").reply.resolve({ id: "source-inv", state: READY });
   await settle();
   assert.equal(h.view.page, "targets");
-  assert.equal(h.view.showBuild, true);
+  assert.ok(h.view.targetBuild);
   assert.equal(h.view.selectedInvocationId, null);
 });
 
@@ -1622,7 +1622,7 @@ test("opening a target directly adds one visit and Query restores each command k
   h.session.setQueryKind("aquery");
   h.session.navigate("back");
   assert.equal(h.view.page, "targets");
-  assert.equal(h.view.showBuild, true);
+  assert.ok(h.view.targetBuild);
   h.session.navigate("back");
   assert.equal(h.view.page, "query");
   assert.equal(h.view.queryKind, "cquery");
@@ -1820,20 +1820,20 @@ test("Back and Forward restore the tab and BUILD preference for each visit", asy
   h.session.select(first);
   h.session.setShowBuild(true);
   h.session.select({ kind: "target", label: "//app:second" });
-  assert.equal(h.view.showBuild, false);
+  assert.equal(h.view.targetBuild, null);
   h.session.setTargetTab("actions");
   h.session.navigate("back");
   assert.deepEqual(h.view.selection, first);
-  assert.equal(h.view.showBuild, true);
+  assert.ok(h.view.targetBuild);
   assert.equal(h.view.targetTab, "definition");
   h.session.select({ ...first });
-  assert.equal(h.view.showBuild, true);
+  assert.ok(h.view.targetBuild);
   h.session.setShowBuild(false);
   h.session.setTargetTab("configured");
   h.session.navigate("forward");
   assert.equal(h.view.targetTab, "actions");
   h.session.navigate("back");
-  assert.equal(h.view.showBuild, false);
+  assert.equal(h.view.targetBuild, null);
   assert.equal(h.view.targetTab, "configured");
   assert.equal(h.view.canGoBack, true);
 });
@@ -1947,7 +1947,7 @@ test("Back and Forward restore the execution root and scope without reopening ei
   h.session.navigate("back");
   assert.equal(h.view.state?.workspace, WS);
   assert.equal(h.view.core?.lastWorkspace, OTHER);
-  assert.equal(h.view.showBuild, true);
+  assert.ok(h.view.targetBuild);
   assert.deepEqual(lastPendingRequest(h, "refresh").args, {
     workspace: WS,
     scope: { include: ["//app/..."] },
@@ -1967,7 +1967,7 @@ test("Back and Forward restore the execution root and scope without reopening ei
   pendingRequest(h, "start_invocation").reply.resolve({ id: "late", state });
   await settle();
   assert.equal(h.view.page, "targets");
-  assert.equal(h.view.showBuild, false);
+  assert.equal(h.view.targetBuild, null);
   assert.equal(requestCount(h, "start_invocation"), 1);
   assert.equal(requestCount(h, "open_workspace"), 1);
 });
@@ -2241,14 +2241,16 @@ test("BUILD queries a quoted external label once and retries a failed read", asy
   });
   first.reply.resolve({ exitCode: 1, stderrTail: "query failed" });
   await settle();
-  assert.match(h.view.buildError ?? "", /query failed/);
+  const failed = h.view.targetBuild;
+  assert.equal(failed?.phase, "failed");
+  assert.match(failed.error, /query failed/);
   h.session.setShowBuild(false);
   h.session.setShowBuild(true);
   lastPendingRequest(h, "run_query").reply.resolve({ exitCode: 0, stdout: "cc_library()" });
   await settle();
   h.session.setShowBuild(false);
   h.session.setShowBuild(true);
-  assert.equal(h.view.buildText, "cc_library()");
+  assert.deepEqual(h.view.targetBuild, { phase: "ready", value: "cc_library()" });
   assert.equal(requestCount(h, "run_query"), 2);
 });
 
@@ -2264,9 +2266,13 @@ test("a late BUILD reply cannot replace a new target", async () => {
   h.session.select({ kind: "target", label: "//app:second" });
   pendingRequest(h, "run_query").reply.resolve({ exitCode: 0, stdout: "stale" });
   await settle();
-  assert.equal(h.view.buildText, null);
-  assert.equal(h.view.showBuild, false);
-  assert.equal(lastPendingRequest(h, "get_target_detail").args?.label, "//app:second");
+  assert.equal(h.view.targetBuild, null);
+  const second = lastPendingRequest(h, "get_target_detail");
+  assert.equal(second.args?.label, "//app:second");
+  second.reply.resolve(targetDetail("//app:second"));
+  await settle();
+  h.session.setShowBuild(true);
+  assert.deepEqual(h.view.targetBuild, { phase: "loading", value: null });
 });
 
 test("definition loads only static detail; each tab reads only its own phase", async () => {
