@@ -26,36 +26,22 @@
 > [!WARNING]
 > Zelith is in development. Expect breaking changes.
 
-### Step 1: Install
+### Install
 
-#### Option 1: Homebrew (macOS on Apple Silicon, Linux on ARM64 or AMD64)
-
-Register this repository as a [third-party tap](https://docs.brew.sh/Taps). Installing by full name [trusts only the Zelith cask](https://docs.brew.sh/Tap-Trust).
+Zelith requires Bazelisk or Bazel on your `PATH`.
 
 ```sh
 brew tap ohatakenji/zelith https://github.com/OhataKenji/zelith.git
 brew install --cask ohatakenji/zelith/zelith
 ```
 
-To upgrade, run `brew update` followed by `brew upgrade --cask ohatakenji/zelith/zelith`.
+Or [download a release](https://github.com/OhataKenji/zelith/releases) for macOS (Apple Silicon) or Linux (x86_64 or ARM64).
 
-#### Option 2: Download a release
-
-Choose a package from [GitHub Releases](https://github.com/OhataKenji/zelith/releases):
-
-- macOS (Apple Silicon): DMG
-- Linux (x86_64 or ARM64): AppImage or `.deb`
-
-### Step 2: Open a workspace
-
-**Requires:** Bazelisk or Bazel on your `PATH`.
+### Open a workspace
 
 1. Click **Choose folder…** and select the root of a Bazel workspace you trust.
-2. Click **Open workspace**.
-
-You're ready when your targets appear under **Targets**.
-
-For large workspaces, set **Target patterns** to a smaller scope such as `//app/...` before opening.
+2. For large workspaces, narrow **Target patterns** to a package tree such as `//app/...`.
+3. Click **Open workspace**, then select a target under **Targets** to build, test, or run.
 
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 
@@ -63,60 +49,47 @@ For large workspaces, set **Target patterns** to a smaller scope such as `//app/
 
 ### Workspace
 
-Find your build output and test logs. Choose which packages Zelith scans. To record terminal builds too, copy the settings shown here into your `.bazelrc`.
+Find build outputs and test logs, or change which packages Zelith scans.
 
 ![The Workspace tab shows where Bazel stores build output and test logs](docs/screenshots/workspace-info.png)
 
 ### Targets
 
-In **Targets** and **History**, press `⌘B` / `Ctrl+B` or use the sidebar button next to the workspace name to toggle the list. Drag its right edge to resize it, or focus the edge and press the left or right arrow key.
+Inspect a target’s resolved dependencies in **Configured** and the commands Bazel runs in **Actions**.
 
-Browse packages to find a target. Build, test, or run it. Click **?** beside the rule name to read its documentation. In **Definition**, click **?** beside an attribute to see its type and documentation when available. Attribute documentation renders Sphinx admonitions such as `.. note::` and MyST blocks such as `:::{warning}`. Open **Configured** for resolved outputs and dependencies. **Actions** shows each action's command, inputs, and outputs.
-
-Counts show targets discovered within your workspace's target patterns, and each package lists its direct targets under its `//path:all` heading. A note explains that Bazel may build or test targets the list doesn't show. To run just one target, select its row instead.
+Package builds and tests can include targets outside the list. To request just one target, select its row.
 
 ![The CcStrip action for //rates:rate_server shows its command, inputs, and output](docs/screenshots/target-actions.png)
 
 ### Modules
 
-Select a Bzlmod module. Follow **Required by** to see what depends on it, or choose **Explain** to see why Bazel picked that version.
+Trace Bzlmod dependencies and see why Bazel chose a particular version.
 
 ![The root module depends on c-ares through gRPC](docs/screenshots/module-explain.png)
 
 ### Query
 
-Use the visual query builder to write `query`, `cquery`, and `aquery` expressions without memorizing Bazel's query syntax.
+Build `query`, `cquery`, and `aquery` expressions visually and explore the dependency graph.
 
 ![The Query builder shows the generated Bazel command and a graph of targets and their shared dependencies](docs/screenshots/query-graph.png)
 
 ### History
 
-Follow builds across worktrees. If you started a build in Zelith, you can stop it from any worktree. After a run, check its logs and test results. Use **Timing** to see what took time or **Compare** to see which flags changed between runs.
+Track builds across worktrees. Use **Timing** to find slow steps and **Compare** to spot flag changes between runs.
 
 ![A rate_server build with a nine-second phase selected on the main thread](docs/screenshots/history-timing.png)
 
 ### Analytics
 
-See daily results and run times (p50 and p95) for builds and tests recorded on your machine. Filter the charts by workspace, command, or target pattern. The ranking lists target patterns by total build time.
+See which target patterns account for the most build time and track build and test times (p50 and p95) on your machine.
 
 ![Daily build and test counts, grouped by result](docs/screenshots/analytics-invocations.png)
 
 ## Record terminal invocations
 
-Zelith records commands run in the app. To also record terminal commands, add to `.bazelrc`:
+Zelith records builds and tests run in the app. To include terminal runs, copy the settings from **Workspace** into your workspace’s `.bazelrc` and keep Zelith open.
 
-```bazelrc
-build --bes_backend=grpc://127.0.0.1:4718
-build --experimental_build_event_upload_strategy=local
-build --bes_timeout=5s
-build --experimental_collect_system_network_usage
-```
-
-While Zelith is open, run `bazel build //...`.
-
-If port 4718 is already in use, Zelith listens on a different port — open the
-Workspace page for a one-off `--bes_backend` flag to pass to Bazel for that
-session instead of editing `.bazelrc`.
+If **Workspace** shows a temporary port, pass the displayed `--bes_backend` flag on each command for that session. Keep the temporary port out of `.bazelrc`.
 
 ## Development
 
