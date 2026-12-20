@@ -6,11 +6,11 @@ import {
   move,
   push,
   replace,
-  type Destination,
+  type TargetsDestination,
   type Navigation,
 } from "../src/lib/navigation.ts";
 
-function destination(workspace: string): Destination {
+function destination(workspace: string): TargetsDestination {
   return {
     workspace,
     page: "targets",
@@ -42,7 +42,7 @@ test("replacing a visit leaves the forward branch and previous state intact", ()
   const second = destination("/b");
   const back = move(push(push(EMPTY_NAVIGATION, first), second), "back");
   const changed = replace(back, { ...first, showSource: true });
-  assert.equal(current(changed)?.showSource, true);
-  assert.equal(current(back)?.showSource, false);
+  assert.deepEqual(current(changed), { ...first, showSource: true });
+  assert.equal(current(back), first);
   assert.equal(current(move(changed, "forward")), second);
 });

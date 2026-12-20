@@ -13,13 +13,16 @@
     PLOT,
     segments,
   } from "./analytics";
+  import type { Breakdown } from "./navigation";
   import type { InvocationRecord } from "./types";
 
-  let { workspace, active, invocations, value, onchange, onselectday }: {
+  let { workspace, active, invocations, value, onchange, breakdown, onbreakdownchange, onselectday }: {
     workspace: string;
     active: boolean;
     invocations: InvocationRecord[];
     value: InvocationFilter;
+    breakdown: Breakdown;
+    onbreakdownchange: (value: Breakdown) => void;
     onchange: (filter: InvocationFilter) => void;
     onselectday?: (day: string) => void;
   } = $props();
@@ -29,7 +32,6 @@
   onDestroy(controller.dispose);
   let filters: ReturnType<typeof InvocationFilters>;
   let chartWidth = $state(0);
-  let breakdown = $state<"result" | "workspace">("result");
   $effect(() => {
     if (!active) return;
     void invocations;
@@ -249,7 +251,7 @@
       <h2>Invocations</h2>
       <p class="dim">{data.filter.start} to {data.filter.end} · Invocations without a recorded start time are excluded.</p>
       <label class="row tight caption breakdown"
-        >Breakdown <select class="field" bind:value={breakdown} aria-label="Breakdown"
+        >Breakdown <select class="field" value={breakdown} onchange={(event) => onbreakdownchange(event.currentTarget.value as Breakdown)} aria-label="Breakdown"
           ><option value="result">Result</option><option value="workspace">Workspace</option></select
         ></label
       >

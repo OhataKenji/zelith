@@ -6,12 +6,14 @@
 
   let {
     view,
+    missingKey,
     bazelAvailable,
     onload,
     onselect,
     onexplain,
   }: {
     view: ModulesState;
+    missingKey: string | null;
     bazelAvailable: boolean;
     onload: () => void;
     onselect: (key: string | null) => void;
@@ -81,6 +83,9 @@
       <Notice tone={snapshot ? "warning" : "error"} onaction={disabled ? undefined : onload}>
         {view.loadError}
       </Notice>
+    {/if}
+    {#if missingKey}
+      <Notice tone="error">Not Found — {missingKey}</Notice>
     {/if}
     {#if snapshot?.warning}
       {@render bazelWarning("module graph", snapshot.warning)}

@@ -298,7 +298,7 @@
   {@const { record, execution } = row}
   {@const startedAt = new Date(record.startedAt ?? NaN)}
   {@const status = rowStatus(row)}
-  {@const active = view.page === "history" && view.selectedInvocationId === record.id}
+  {@const active = view.page === "history" && view.invocation === row}
   {@const owner = execution?.workspace}
   {@const workspace = owner ?? record.workspace}
   <li>
@@ -365,15 +365,15 @@
         onopennew={() => openWorkspacePrompt()}
         onreturn={st && surface?.kind === "workspace" ? closeWorkspacePrompt : undefined}
       />
-      {#if st && view.page === "targets" && surface?.kind !== "workspace"}
-        <div class="explorer-navigation">
+      {#if st && surface?.kind !== "workspace"}
+        <div class="page-navigation">
           <button
             type="button"
             class="button button-ghost icon-button"
             aria-label="Go back"
             title="Go back"
             disabled={!view.canGoBack}
-            onclick={() => session.navigateExplorer("back")}
+            onclick={() => session.navigate("back")}
           >
             <ArrowLeft size={17} />
           </button>
@@ -383,7 +383,7 @@
             aria-label="Go forward"
             title="Go forward"
             disabled={!view.canGoForward}
-            onclick={() => session.navigateExplorer("forward")}
+            onclick={() => session.navigate("forward")}
           >
             <ArrowRight size={17} />
           </button>
@@ -627,6 +627,8 @@
         <div class="page-center" hidden={view.page !== "query"}>
           {#key st.workspace}
             <QueryView
+              kind={view.queryKind}
+              onkindchange={session.setQueryKind}
               {targetIndex}
               workspace={st.workspace}
               bazelAvailable={core !== null && core.bazel !== null}
@@ -641,6 +643,8 @@
               active={view.page === "analytics"}
               invocations={view.invocations}
               value={view.analyticsFilter}
+              breakdown={view.breakdown}
+              onbreakdownchange={session.setBreakdown}
               onchange={session.setAnalyticsFilter}
               onselectday={session.openHistoryDay}
             />
@@ -652,6 +656,7 @@
         {#key st.workspace}
           <ModulesView
             view={view.modules}
+            missingKey={view.missingModule}
             bazelAvailable={core.bazel !== null}
             onload={session.loadModules}
             onselect={session.selectModule}

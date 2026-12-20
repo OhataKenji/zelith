@@ -6,6 +6,9 @@ fetched data and calls IPC. Forms, Query, Analytics, comparison, and Console
 keep their state in their views.
 
 - Rust owns processes by workspace and invocation ID.
+- All six pages share up to 101 visits per window, including the current
+  destination. Back and Forward restore page selections and conditions.
+  Switching workspaces clears navigation history.
 - History and Analytics keep separate filters until the workspace changes.
   Selecting a chart day copies the Analytics filters into History for that day
   and resets Status to All. History alone applies
@@ -30,10 +33,9 @@ keep their state in their views.
   package table's direct targets, its `//path:all` heading and action
   pattern, and primary command — a scope note explains that Bazel may match
   unlisted targets. The session owns target reads and the views own tree
-  expansion. The window session keeps up to 101 Targets
-  destinations, including the current visit. Back and Forward restore the
+  expansion. Back and Forward restore the target
   selection, tab and source view. Refresh keeps missing destinations visible
-  as Not Found. Switching workspaces clears navigation history.
+  as Not Found.
   Folders with no direct targets link
   to child folders and show their subtree counts.
   Run, Query, and the command palette share the target search index derived

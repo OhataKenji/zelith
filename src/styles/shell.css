@@ -33,7 +33,7 @@
   display: flex;
 }
 
-.explorer-navigation {
+.page-navigation {
   display: flex;
   flex-shrink: 0;
   margin-left: 8px;
@@ -216,13 +216,13 @@
     width: 420px;
   }
 
-  .toolbar:has(.explorer-navigation) {
+  .toolbar:has(.page-navigation) {
     grid-template-columns: minmax(300px, 1fr) auto 1fr;
   }
 }
 
 @media (max-width: 760px) {
-  .toolbar:has(.explorer-navigation) {
+  .toolbar:has(.page-navigation) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
@@ -240,11 +240,11 @@
     width: clamp(160px, 44vw, 300px);
   }
 
-  .explorer-navigation {
+  .page-navigation {
     margin-left: 4px;
   }
 
-  .toolbar:has(.explorer-navigation) .toolbar-search {
+  .toolbar:has(.page-navigation) .toolbar-search {
     max-width: calc(100vw - 212px);
   }
 

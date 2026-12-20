@@ -1,12 +1,31 @@
+import type { InvocationFilter } from "./invocation.ts";
+import type { QueryKind } from "./query.ts";
 import type { ExplorerSelection, TargetTab } from "./types.ts";
 
-export interface Destination {
+export interface TargetsDestination {
   readonly workspace: string;
   readonly page: "targets";
-  readonly selection: ExplorerSelection;
+  readonly selection: ExplorerSelection | null;
   readonly tab: TargetTab;
   readonly showSource: boolean;
 }
+
+export type Breakdown = "result" | "workspace";
+
+export interface HistoryDestination {
+  readonly workspace: string;
+  readonly page: "history";
+  readonly filter: InvocationFilter;
+  readonly invocation: { id: string; workspace?: string } | null;
+}
+
+export type Destination =
+  | TargetsDestination
+  | HistoryDestination
+  | { workspace: string; page: "workspace" }
+  | { workspace: string; page: "modules"; key: string | null }
+  | { workspace: string; page: "query"; kind: QueryKind }
+  | { workspace: string; page: "analytics"; filter: InvocationFilter; breakdown: Breakdown };
 
 export interface Navigation {
   readonly entries: readonly Destination[];

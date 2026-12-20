@@ -48,6 +48,7 @@ test("module page and browser preview", async (t) => {
   function output(overrides: Partial<ModulesState> = {}, bazelAvailable = true): string {
     return render(ModulesView, {
       props: {
+        missingKey: null,
         view: { ...emptyModulesState(), ...overrides },
         bazelAvailable,
         onload: () => {},

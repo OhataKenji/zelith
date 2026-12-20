@@ -30,6 +30,8 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
       return render(AnalyticsView, {
         props: {
           value: DEFAULT_FILTER,
+          breakdown: "result",
+          onbreakdownchange: () => {},
           onchange: () => {},
           workspace: "/workspace",
           active: true,
