@@ -538,11 +538,13 @@ export function installPreview(): void {
       wsEntry(workspace);
       const record = records.find((inv) => inv.id === payload?.id && inv.workspace === workspace);
       if (!record) throw new Error("Preview invocation not found");
-      const label = String(payload?.label ?? "");
-      const logs = captured.get(record.id)?.testLogs;
-      return logs && Object.hasOwn(logs, label)
-        ? { status: "ok" as const, data: logs[label] }
-        : { status: "missing" as const };
+      const entry = captured
+        .get(record.id)
+        ?.testLogs?.find(
+          ({ label, configuration }) =>
+            label === payload?.label && configuration === payload?.configuration,
+        );
+      return entry ? { status: "ok" as const, data: entry.log } : { status: "missing" as const };
     },
     // The app sends this command with the AnalyticsFilter shape.
     get_analytics: (payload) => {

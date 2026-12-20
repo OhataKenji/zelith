@@ -112,6 +112,45 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
     assert.deepEqual(rows(withoutContext), ["✗ //pkg:fail_test FAILED"]);
   });
 
+  await t.test("a restored log never opens a passing row or a different configuration", () => {
+    const label = "//pkg:check";
+    const html = output(
+      [],
+      [
+        { label, configuration: "none", status: "PASSED" },
+        { label, configuration: "cfg-b", status: "FAILED" },
+        { label, status: "FAILED" },
+      ],
+      { workspace: "/ws", invocationId: "inv-1", testLog: { label, configuration: "none" } },
+    );
+    assert.deepEqual(rows(html), [
+      "✓ //pkg:check Configuration: none PASSED",
+      "✗ //pkg:check Configuration: cfg-b View log FAILED",
+      "✗ //pkg:check View log FAILED",
+    ]);
+    assert.doesNotMatch(html, /role="region"/);
+  });
+
+  await t.test("only the first failure per configuration offers the saved log", () => {
+    const label = "//pkg:check";
+    const html = output(
+      [],
+      [
+        { label, configuration: "a", status: "PASSED" },
+        { label, configuration: "b", status: "FAILED" },
+        { label, configuration: "a", status: "FAILED" },
+        { label, configuration: "b", status: "TIMEOUT" },
+      ],
+      { workspace: "/ws", invocationId: "inv-1" },
+    );
+    assert.deepEqual(rows(html), [
+      "✓ //pkg:check Configuration: a PASSED",
+      "✗ //pkg:check Configuration: b View log FAILED",
+      "✗ //pkg:check Configuration: a View log FAILED",
+      "✗ //pkg:check Configuration: b TIMEOUT",
+    ]);
+  });
+
   await t.test("shows cached indicator on cached test rows", () => {
     const html = output(
       [],

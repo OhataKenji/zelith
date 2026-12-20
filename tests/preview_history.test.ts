@@ -52,7 +52,12 @@ test("preview module explanations and test logs refer to the selected label", ()
     assert.ok(explanations[key].includes(key));
   }
   for (const item of captures) {
-    for (const { label } of item.bep.tests) assert.ok(item.testLogs?.[label]?.includes(label));
+    for (const test of item.bep.tests) {
+      const entry = item.testLogs?.find(
+        ({ label, configuration }) => label === test.label && configuration === test.configuration,
+      );
+      assert.ok(entry?.log.includes(test.label));
+    }
   }
 });
 

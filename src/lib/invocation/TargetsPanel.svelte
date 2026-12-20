@@ -1,8 +1,8 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { COMMANDS } from "../commands";
-  import type { Bep, Section, TargetIndex } from "../types";
-  import { sectionData, sectionMessage, sectionNoticeTone } from "../invocation";
+  import type { Bep, Section, TargetIndex, TestKey } from "../types";
+  import { sectionData, sectionMessage, sectionNoticeTone, testName } from "../invocation";
   import LogPanel from "./LogPanel.svelte";
   import Notice from "../Notice.svelte";
 
@@ -11,6 +11,8 @@
     index = null,
     workspace = "",
     invocationId = "",
+    testLog = null,
+    ontestlog,
     canRerunTest,
     onselecttarget,
     onreruntest,
@@ -19,6 +21,8 @@
     index?: TargetIndex | null;
     workspace?: string;
     invocationId?: string;
+    testLog?: TestKey | null;
+    ontestlog?: (test: TestKey | null) => void;
     canRerunTest?: (pattern: string) => boolean;
     onselecttarget?: (label: string) => void;
     onreruntest?: (pattern: string) => void;
@@ -28,13 +32,25 @@
   const stripMainRepo = (label: string) => (label.startsWith("@@//") ? label.slice(2) : label);
   const canReadLog = $derived(Boolean(workspace && invocationId));
 
-  let openLabel = $state<string | null>(null);
+  // Repeated summaries keep their rows, but share the first failure's log.
+  const logKey = ({ label, configuration }: TestKey) => JSON.stringify([label, configuration]);
+  const logRows = $derived.by(() => {
+    const rows = new Map<string, Bep["tests"][number]>();
+    for (const test of bep?.tests ?? []) {
+      if (test.status === "PASSED") continue;
+      const key = logKey(test);
+      if (!rows.has(key)) rows.set(key, test);
+    }
+    return rows;
+  });
+  const openTest = $derived(testLog && canReadLog ? logRows.get(logKey(testLog)) : null);
   const logPromise = $derived(
-    openLabel && canReadLog
+    openTest
       ? invoke<Section<string>>(COMMANDS.getTestLog, {
           workspace,
           id: invocationId,
-          label: openLabel,
+          label: openTest.label,
+          configuration: openTest.configuration,
         })
       : null,
   );
@@ -83,19 +99,23 @@
       {#each bep.tests as test}
         {@const pattern = stripMainRepo(test.label)}
         {@const disabled = canRerunTest ? !canRerunTest(pattern) : false}
-        {@const isOpen = openLabel === test.label}
+        {@const isOpen = openTest === test}
         <li>
           <div class="wrap test-row">
             <span class:success={test.status === "PASSED"} class:failed={test.status !== "PASSED"}
               >{test.status === "PASSED" ? "✓" : "✗"}</span
             >
-            <div class="wrap result-identity">{@render targetLabel(test.label)}</div>
-            {#if test.status !== "PASSED" && canReadLog}
+            <div class="wrap result-identity">
+              {@render targetLabel(test.label)}
+              {#if test.configuration}<div class="label result-context">Configuration: <code>{test.configuration}</code></div>{/if}
+            </div>
+            {#if canReadLog && logRows.get(logKey(test)) === test}
               <button
                 type="button"
                 class="button button-ghost result-action"
                 aria-expanded={isOpen}
-                onclick={() => (openLabel = isOpen ? null : test.label)}
+                aria-label={`${isOpen ? "Hide" : "View"} log for ${testName(test)}`}
+                onclick={() => ontestlog?.(isOpen ? null : { label: test.label, configuration: test.configuration })}
               >{isOpen ? "Hide log" : "View log"}</button>
             {/if}
             {#if onreruntest && test.status !== "PASSED"}
@@ -103,7 +123,7 @@
                 type="button"
                 class="button result-action"
                 {disabled}
-                aria-label={`Re-run ${test.label}`}
+                aria-label={`Re-run ${testName(test)}`}
                 onclick={() => onreruntest(pattern)}
               >
                 Re-run…
@@ -117,7 +137,7 @@
             <span class="no-shrink label">{test.status}</span>
           </div>
           {#if isOpen && logPromise}
-            <div class="stack-spaced test-log-drawer" role="region" aria-label="Test log for {test.label}">
+            <div class="stack-spaced test-log-drawer" role="region" aria-label={`Test log for ${testName(test)}`}>
               {#await logPromise}
                 <LogPanel section={undefined} loading={true} />
               {:then result}

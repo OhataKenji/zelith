@@ -1,7 +1,7 @@
 import type { Page } from "./pages.ts";
 import { DEFAULT_FILTER, type InvocationFilter, type InvocationTab } from "./invocation.ts";
 import type { QueryKind } from "./query.ts";
-import type { ExplorerSelection, TargetTab } from "./types.ts";
+import type { ExplorerSelection, TargetTab, TestKey } from "./types.ts";
 
 export interface TargetsDestination {
   readonly workspace: string;
@@ -18,11 +18,17 @@ export interface HistoryDestination {
   readonly page: "history";
   readonly filter: InvocationFilter;
   readonly tab: InvocationTab;
+  readonly testLog: TestKey | null;
   readonly compareTargetId: string | null;
   readonly invocation: { id: string; workspace?: string } | null;
 }
 
-export const DEFAULT_DETAIL = { invocation: null, tab: "All", compareTargetId: null } as const;
+export const DEFAULT_DETAIL = {
+  invocation: null,
+  tab: "All",
+  testLog: null,
+  compareTargetId: null,
+} as const;
 
 export type Destination =
   | TargetsDestination

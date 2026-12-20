@@ -1,5 +1,5 @@
 import DiffMatchPatch from "diff-match-patch";
-import { summarizeRunners } from "./invocation.ts";
+import { summarizeRunners, testName } from "./invocation.ts";
 import type { InvocationDetail, InvocationRecord } from "./types.ts";
 import { quoteShellArgument } from "./invocation/options.ts";
 
@@ -134,7 +134,7 @@ function testSummary(invocation: ComparisonInvocation): string | undefined {
   const passed = tests.filter((t) => t.status === "PASSED").length;
   const failed = tests
     .filter((t) => t.status !== "PASSED")
-    .map((t) => `${t.label} (${t.status})`)
+    .map((t) => `${testName(t)} (${t.status})`)
     .sort();
   return failed.length === 0
     ? `${passed}/${tests.length} passed`

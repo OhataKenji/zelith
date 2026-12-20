@@ -7,7 +7,12 @@ import type {
   ProcessDiagnostic,
   NamedCount,
   Section,
+  TestKey,
 } from "./types.ts";
+
+export function testName({ label, configuration }: TestKey): string {
+  return configuration ? `${label} [${configuration}]` : label;
+}
 
 /** Display status and label for one invocation record. */
 export interface InvocationStatus {

@@ -6,7 +6,7 @@
 //! The BES receiver writes these artifacts; this module only reads.
 
 use crate::bep::{self, Bep};
-use crate::store::{self, InvocationRecord};
+use crate::store::{self, InvocationRecord, TestKey};
 use serde::Serialize;
 use std::io::{self, Read};
 use std::path::Path;
@@ -129,10 +129,10 @@ pub fn invocation_test_log(
     data: &Path,
     workspace: &Path,
     id: &str,
-    label: &str,
+    key: TestKey<'_>,
 ) -> io::Result<Section<String>> {
     store::read_record(data, workspace, id)?;
-    let (file, truncated) = match store::test_log(data, workspace, id, label) {
+    let (file, truncated) = match store::test_log(data, workspace, id, key) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Section::Missing),
         Err(error) => {
             return Ok(Section::ReadError {
@@ -278,49 +278,29 @@ mod tests {
         let other = f.root.join("other");
         fs::create_dir(&other).unwrap();
         assert!(invocation_detail(&f.data, &other, id).is_err());
-        assert!(invocation_test_log(&f.data, &other, id, "//pkg:t").is_err());
+        assert!(
+            invocation_test_log(
+                &f.data,
+                &other,
+                id,
+                TestKey {
+                    label: "//pkg:t",
+                    configuration: None
+                }
+            )
+            .is_err()
+        );
     }
 
-    #[test]
-    fn invocation_test_log_reads_per_test_zstd_and_reports_missing() {
-        let f = Fixture::new();
-        f.complete();
-        let id = &f.stream.invocation_id;
-        let logs_dir = f.dir().join("attempt/1/test_logs");
-        fs::create_dir_all(&logs_dir).unwrap();
-        fs::write(
-            logs_dir.join(store::test_log_name("//pkg:fail_test", false)),
-            zstd::stream::encode_all(b"FAIL: boom\n".as_slice(), 0).unwrap(),
-        )
-        .unwrap();
-
-        assert!(matches!(
-            invocation_test_log(&f.data, &f.ws, id, "//pkg:fail_test").unwrap(),
-            Section::Ok { ref data } if data == "FAIL: boom\n"
-        ));
-        assert!(matches!(
-            invocation_test_log(&f.data, &f.ws, id, "//pkg:missing").unwrap(),
-            Section::Missing
-        ));
-    }
-
-    #[test]
-    fn invocation_test_log_reports_truncation_and_returns_the_tail() {
-        let f = Fixture::new();
-        let label = "//pkg:fail_test";
-        let source = f.root.join("test.log");
-        let mut contents =
-            vec![b'x'; store::events::TEST_LOG_LIMIT + store::events::TEST_LOG_LIMIT / 32];
-        contents.extend_from_slice(b"\nFAIL: boom\n");
-        fs::write(&source, &contents).unwrap();
-        let mut receipt = store::events::Receipt::begin(&f.data, &f.stream).unwrap();
-        receipt.append(&f.ordered(1, f.started())).unwrap();
-        let summary = wire::BuildEvent {
+    fn failed_test(key: TestKey<'_>, source: &Path) -> wire::BuildEvent {
+        wire::BuildEvent {
             id: Some(wire::BuildEventId {
                 id: Some(wire::build_event_id::Id::TestSummary(
                     wire::build_event_id::TestSummaryId {
-                        label: label.into(),
-                        ..Default::default()
+                        label: key.label.into(),
+                        configuration: key
+                            .configuration
+                            .map(|id| wire::build_event_id::ConfigurationId { id: id.into() }),
                     },
                 )),
             }),
@@ -328,14 +308,80 @@ mod tests {
                 overall_status: wire::TestStatus::Failed as i32,
                 failed: vec![wire::File {
                     file: Some(wire::file::File::Uri(
-                        url::Url::from_file_path(&source).unwrap().to_string(),
+                        url::Url::from_file_path(source).unwrap().to_string(),
                     )),
                     ..Default::default()
                 }],
                 ..Default::default()
             })),
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn same_label_keeps_the_first_failure_log_for_each_configuration() {
+        let f = Fixture::new();
+        let mut receipt = store::events::Receipt::begin(&f.data, &f.stream).unwrap();
+        receipt.append(&f.ordered(1, f.started())).unwrap();
+        let source = f.root.join("test.log");
+        let key = |configuration| TestKey {
+            label: "//pkg:t",
+            configuration,
         };
+        let a = key(Some("../a/構成"));
+        let b = key(Some("none"));
+        fs::write(&source, "A").unwrap();
+        receipt
+            .append(&f.ordered(2, failed_test(a, &source)))
+            .unwrap();
+        fs::write(&source, "B").unwrap();
+        receipt
+            .append(&f.ordered(3, failed_test(b, &source)))
+            .unwrap();
+        receipt
+            .append(&f.ordered(4, failed_test(a, &source)))
+            .unwrap();
+        receipt.append(&f.ordered(5, f.finished())).unwrap();
+        receipt.finish().unwrap();
+        fs::remove_file(source).unwrap();
+
+        let id = &f.stream.invocation_id;
+        let Section::Ok { data } = invocation_detail(&f.data, &f.ws, id).unwrap().bep else {
+            panic!("expected complete BEP")
+        };
+        assert_eq!(
+            data.tests
+                .iter()
+                .map(|test| test.configuration.as_deref())
+                .collect::<Vec<_>>(),
+            [a.configuration, b.configuration, a.configuration]
+        );
+        let text = |test| match invocation_test_log(&f.data, &f.ws, id, test).unwrap() {
+            Section::Ok { data } => Some(data),
+            Section::Missing => None,
+            other => panic!("unexpected test log: {other:?}"),
+        };
+        assert_eq!(text(a).as_deref(), Some("A"));
+        assert_eq!(text(b).as_deref(), Some("B"));
+        assert_eq!(text(key(None)), None);
+        assert_eq!(text(key(Some("unknown"))), None);
+    }
+
+    #[test]
+    fn invocation_test_log_reports_truncation_and_returns_the_tail() {
+        let f = Fixture::new();
+        let key = TestKey {
+            label: "//pkg:fail_test",
+            configuration: None,
+        };
+        let source = f.root.join("test.log");
+        let mut contents =
+            vec![b'x'; store::events::TEST_LOG_LIMIT + store::events::TEST_LOG_LIMIT / 32];
+        contents.extend_from_slice(b"\nFAIL: boom\n");
+        fs::write(&source, &contents).unwrap();
+        let mut receipt = store::events::Receipt::begin(&f.data, &f.stream).unwrap();
+        receipt.append(&f.ordered(1, f.started())).unwrap();
+        let summary = failed_test(key, &source);
         receipt.append(&f.ordered(2, summary)).unwrap();
         receipt.append(&f.ordered(3, f.finished())).unwrap();
         receipt.finish().unwrap();
@@ -343,7 +389,7 @@ mod tests {
 
         let id = &f.stream.invocation_id;
         assert!(matches!(
-            invocation_test_log(&f.data, &f.ws, id, label).unwrap(),
+            invocation_test_log(&f.data, &f.ws, id, key).unwrap(),
             Section::Truncated { data, note }
                 if data == "FAIL: boom\n"
                     && note == "Showing the tail — the full log did not fit in storage."

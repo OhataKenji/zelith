@@ -9,11 +9,25 @@ mod securefs;
 pub use database::*;
 use database::{Store, fail, id};
 
-pub(crate) fn test_log_name(label: &str, truncated: bool) -> String {
-    let mut hash: u128 = 0x6c62272e07bb014262b821756295c58d;
-    for byte in label.as_bytes() {
-        hash = (hash ^ u128::from(*byte)).wrapping_mul(0x0000000001000000000000000000013b);
+#[derive(Clone, Copy)]
+pub(crate) struct TestKey<'a> {
+    pub label: &'a str,
+    pub configuration: Option<&'a str>,
+}
+
+impl TestKey<'_> {
+    pub fn log_name(self, truncated: bool) -> String {
+        // 0xff cannot occur in either UTF-8 field. Empty IDs mean no configuration.
+        let bytes = self
+            .label
+            .bytes()
+            .chain([0xff])
+            .chain(self.configuration.unwrap_or_default().bytes());
+        let mut hash: u128 = 0x6c62272e07bb014262b821756295c58d;
+        for byte in bytes {
+            hash = (hash ^ u128::from(byte)).wrapping_mul(0x0000000001000000000000000000013b);
+        }
+        let suffix = if truncated { ".truncated.zst" } else { ".zst" };
+        format!("test-{hash:032x}{suffix}")
     }
-    let suffix = if truncated { ".truncated.zst" } else { ".zst" };
-    format!("{hash:032x}{suffix}")
 }

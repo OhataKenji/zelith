@@ -3,7 +3,9 @@
 \* (`store.rs` / `store/database.rs`), and read-side section mapping (`detail.rs`).
 \* One attempt directory with a shared per-invocation byte budget.
 EXTENDS Naturals
-CONSTANT Tests, LogLimit, TotalBudget, MaxLog
+CONSTANT LogLimit, TotalBudget, MaxLog
+\* The missing configuration and the literal ID "none" must remain distinct.
+Tests == [label : {"//:test"}, configuration : {"", "none"}]
 VARIABLES fullFile, truncFile, savedLen, used, readSection, sync
 vars == <<fullFile, truncFile, savedLen, used, readSection, sync>>
 
@@ -70,6 +72,10 @@ SectionMatchesDisk ==
     \A t \in Tests :
         /\ (readSection[t] = "ok" => fullFile[t])
         /\ (readSection[t] = "truncated" => truncFile[t])
+
+ReadExactTest ==
+    [][\A t \in Tests : Read(t) =>
+        (readSection'[t] = "missing") = ~(fullFile[t] \/ truncFile[t])]_vars
 
 WriteOnce ==
     [][\A t \in Tests :

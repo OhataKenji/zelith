@@ -193,6 +193,8 @@ pub struct TargetResult {
 #[serde(rename_all = "camelCase")]
 pub struct TestSummary {
     pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub configuration: Option<String>,
     /// `overall_status` as Bazel names it, e.g. `PASSED` or `FAILED`.
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -622,6 +624,10 @@ fn project(event: BuildEvent, bep: &mut Bep) {
         (Id::TestSummary(id), Some(Payload::TestSummary(summary))) => {
             bep.tests.push(TestSummary {
                 label: id.label,
+                configuration: id
+                    .configuration
+                    .map(|configuration| configuration.id)
+                    .filter(|id| !id.is_empty()),
                 status: test_status(summary.overall_status).to_string(),
                 total_num_cached: u32::try_from(summary.total_num_cached).ok(),
                 total_run_count: u32::try_from(summary.total_run_count).ok(),
@@ -777,6 +783,7 @@ mod tests {
             parsed.tests,
             [TestSummary {
                 label: "//pkg:test".into(),
+                configuration: None,
                 status: "FAILED".into(),
                 total_num_cached: Some(0),
                 total_run_count: Some(0),
@@ -1003,6 +1010,7 @@ mod tests {
             parsed.tests,
             [TestSummary {
                 label: "//pkg:t".into(),
+                configuration: None,
                 status: "PASSED".into(),
                 total_num_cached: Some(0),
                 total_run_count: Some(0),
@@ -1491,6 +1499,7 @@ mod tests {
             parsed.tests,
             [TestSummary {
                 label: "//pkg:t".into(),
+                configuration: None,
                 status: "PASSED".into(),
                 total_num_cached: Some(2),
                 total_run_count: Some(4),
