@@ -75,7 +75,7 @@ profileの保存先と補助flagは上書きせず、Zelith実行もCLI実行も
 
 receiverは `BuildToolLogs` の `command.profile.gz` が参照するローカルfileを32 MiBまでコピーし、表示時にparseする。
 コピー失敗でもBEPの保存とACKは続ける。
-remote cache利用時の共通設定は[README](../../README.md#record-terminal-invocations)に従う。
+remote cache利用時の共通設定は[README](../../README.md#record-terminal-invocations-optional)に従う。
 profiling無効、plain JSON、remote URIでは計時情報を保存しない。
 
 profile の詳細度は Bazel の設定に従う。Bazel の既定では、大量の短い event をまとめる slim profile を使う。
