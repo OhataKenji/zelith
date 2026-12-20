@@ -6,7 +6,9 @@ fetched data and calls IPC. Forms, Query, Analytics, comparison, and Console
 keep their state in their views.
 
 - Rust owns processes by workspace and invocation ID.
-- History and Analytics share the session’s invocation filter. History alone applies
+- History and Analytics keep separate filters until the workspace changes.
+  Selecting a chart day copies the Analytics filters into History for that day
+  and resets Status to All. History alone applies
   process status. The Filters button counts changes including status and counts
   the date range once. Selecting a specific status clears the recorded result
   and vice versa. Reset filters restores all defaults.

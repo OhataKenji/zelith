@@ -632,8 +632,8 @@
               workspace={st.workspace}
               active={view.page === "analytics"}
               invocations={view.invocations}
-              value={invocationFilter}
-              onchange={session.setInvocationFilter}
+              value={view.analyticsFilter}
+              onchange={session.setAnalyticsFilter}
               onselectday={session.openHistoryDay}
             />
           {/key}

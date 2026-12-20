@@ -1,85 +1,102 @@
 ---- MODULE HistoryFilter ----
-\* Explicit state machine for History's filter controls (`src/lib/invocation.ts`
-\* and `src/AppView.svelte`). History defaults to build/test/run ("core"), can
-\* toggle between "core" and "all" commands independently of status/day, reveals
-\* all rows when the command palette selects a hidden invocation, opens a day
-\* from Analytics, and resets to default when the workspace changes.
-
-\* Days abstracts the shared date range. Other shared fields are orthogonal.
+\* Each workspace retains two independent filters. Menu navigation stutters.
+\* Analytics.tla checks that a day click uses the displayed chart. Here
+\* commands represents the command/workspace/pattern tuple, and result is
+\* the recorded outcome. History allows either a result or a live status.
 CONSTANTS Days, None
-
-VARIABLES status, commands, day
-
-vars == <<status, commands, day>>
+VARIABLES status, history, analytics
+vars == <<status, history, analytics>>
 
 Statuses == {"all", "failed", "running"}
 CommandScopes == {"core", "all", "exact"}
+Results == {"all", "failed"}
+Filters == [commands: CommandScopes, result: Results, day: Days \cup {None}]
+Default == [commands |-> "core", result |-> "all", day |-> None]
 
 TypeOK ==
   /\ status \in Statuses
-  /\ commands \in CommandScopes
-  /\ day \in Days \cup {None}
+  /\ history \in Filters
+  /\ analytics \in Filters
+
+ExclusiveStatusAndResult == status = "all" \/ history.result = "all"
 
 Init ==
   /\ status = "all"
-  /\ commands = "core"
-  /\ day = None
+  /\ history = Default
+  /\ analytics = Default
 
 SetStatus(s) ==
-  /\ s \in Statuses
   /\ status' = s
-  /\ UNCHANGED <<commands, day>>
+  /\ history' = IF s = "all" THEN history ELSE [history EXCEPT !.result = "all"]
+  /\ UNCHANGED analytics
 
 SetCommands(c) ==
-  /\ c \in CommandScopes
-  /\ commands' = c
-  /\ UNCHANGED <<status, day>>
+  /\ history' = [history EXCEPT !.commands = c]
+  /\ UNCHANGED <<status, analytics>>
 
-OpenFromAnalytics(d, c) ==
-  /\ d \in Days
-  /\ c \in CommandScopes
+SetResult(r) ==
+  /\ history' = [history EXCEPT !.result = r]
+  /\ status' = IF r = "all" THEN status ELSE "all"
+  /\ UNCHANGED analytics
+
+SetAnalytics(f) ==
+  /\ analytics' = f
+  /\ UNCHANGED <<status, history>>
+
+OpenFromAnalytics(d) ==
   /\ status' = "all"
-  /\ commands' = c
-  /\ day' = d
+  /\ history' = [analytics EXCEPT !.day = d]
+  /\ UNCHANGED analytics
 
 ClearDay ==
-  /\ day' = None
-  /\ UNCHANGED <<status, commands>>
+  /\ history' = [history EXCEPT !.day = None]
+  /\ UNCHANGED <<status, analytics>>
 
 RevealAll ==
   /\ status' = "all"
-  /\ commands' = "all"
-  /\ day' = None
+  /\ history' = [Default EXCEPT !.commands = "all"]
+  /\ UNCHANGED analytics
 
 ResetWorkspace ==
   /\ status' = "all"
-  /\ commands' = "core"
-  /\ day' = None
+  /\ history' = Default
+  /\ analytics' = Default
 
 Next ==
   \/ \E s \in Statuses : SetStatus(s)
   \/ \E c \in CommandScopes : SetCommands(c)
-  \/ \E d \in Days, c \in CommandScopes : OpenFromAnalytics(d, c)
+  \/ \E r \in Results : SetResult(r)
+  \/ \E f \in Filters : SetAnalytics(f)
+  \/ \E d \in Days : OpenFromAnalytics(d)
   \/ ClearDay
   \/ RevealAll
   \/ ResetWorkspace
 
 Spec == Init /\ [][Next]_vars
 
-\* RevealAll clears every filter so any hidden invocation is visible.
+IndependentEdits ==
+  [][~ResetWorkspace => (UNCHANGED analytics \/ UNCHANGED <<status, history>>)]_vars
+
+DayCopiesConditions ==
+  [][\A d \in Days : OpenFromAnalytics(d) =>
+       /\ status' = "all" /\ history'.day = d
+       /\ history'.commands = analytics.commands
+       /\ history'.result = analytics.result
+       /\ UNCHANGED analytics]_vars
+
 RevealShowsEverything ==
-  [][RevealAll => (status' = "all" /\ commands' = "all" /\ day' = None)]_vars
+  [][RevealAll => (status' = "all" /\ history'.commands = "all"
+                   /\ history'.day = None /\ history'.result = "all")]_vars
 
-\* Clearing the day preserves status and command scope.
 ClearDayPreservesOthers ==
-  [][ClearDay => (status' = status /\ commands' = commands)]_vars
+  [][ClearDay => UNCHANGED <<status, history.commands, history.result>>]_vars
 
-\* Changing status preserves command scope and day.
-StatusPreservesOthers ==
-  [][(\E s \in Statuses : SetStatus(s)) => (commands' = commands /\ day' = day)]_vars
+StatusOrResultPreservesOthers ==
+  [][((\E s \in Statuses : SetStatus(s)) \/ (\E r \in Results : SetResult(r))) =>
+       UNCHANGED <<history.commands, history.day>>]_vars
 
-\* Changing command scope preserves status and day.
 CommandsPreservesOthers ==
-  [][(\E c \in CommandScopes : SetCommands(c)) => (status' = status /\ day' = day)]_vars
+  [][(\E c \in CommandScopes : SetCommands(c)) =>
+       UNCHANGED <<status, history.day, history.result>>]_vars
 
 ====

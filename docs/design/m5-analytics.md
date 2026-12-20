@@ -1,6 +1,6 @@
 # M5: 日次集計グラフ
 
-_Last update: 2026/10/31_ · _Status: Approved_
+_Last update: 2026/12/20_ · _Status: Approved_
 
 M4の保存済みrecordを日付ごとに集計し、件数・結果内訳・合計時間・所要時間の推移と、
 target pattern列別のランキングを表示する。新しい観測と保存状態は追加しない。
@@ -25,8 +25,8 @@ flowchart LR
 - Total durationは日別の合計実行時間、Durationは日別のp50/p95所要時間を表示する。
 - Target patternsはtarget_pattern列別の合計時間ランキング(上位10)を一覧にする。複数patternは結合した列全体で集計し、行の選択でpattern列フィルタを切り替える。
 - SVGで日付と値の軸、期間を表示する。当日は「集計途中」と示す。
-- AnalyticsとHistoryで期間、workspace、cmd、outcome、target pattern列を共有する。どちらからでも個別に変更・解除できる。日付の解除で直近30日に戻る。HistoryのStatusはプロセスの状態も扱い、集計には使わない。StatusとResultは、All以外を選ぶともう一方がAllに戻る。Historyでは期間とStatusもFiltersの変更件数に含める。
-- グラフの日付を選ぶと期間をその日に絞り、StatusをAllにしてHistoryを開く。単日の履歴は所要時間の長い順に表示する。対象はHistoryが読み込んだ直近の記録と実行中の処理に限る。
+- AnalyticsとHistoryはそれぞれ最後に使った条件を保持する。Workspaceを切り替えると両方の条件を初期値に戻す。日付の解除で直近30日に戻る。HistoryのStatusはプロセスの状態も扱い、集計には使わない。StatusとResultは、All以外を選ぶともう一方がAllに戻る。Historyでは期間とStatusもFiltersの変更件数に含める。
+- グラフの日付を選ぶと、Analyticsのworkspace、cmd、Result（outcome）、target pattern列をHistoryにコピーする。Historyの期間は選択日、StatusはAllとし、Analyticsの条件は変えない。単日の履歴は所要時間の長い順に表示する。対象はHistoryが読み込んだ直近の記録と実行中の処理に限る。
 - zoom、crosshair、範囲選択、chartライブラリは追加しない。
 
 ## 集計ルール

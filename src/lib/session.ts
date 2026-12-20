@@ -93,6 +93,7 @@ interface Workspace {
   /** Active sub-tab in InvocationView; workspace-scoped, resets on workspace switch. */
   invocationTab: InvocationTab;
   invocationFilter: InvocationFilter;
+  analyticsFilter: InvocationFilter;
   recent: InvocationList;
   history: InvocationList;
 }
@@ -323,6 +324,7 @@ function sessionView(state: SessionState) {
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
     invocationFilter: ws?.invocationFilter ?? DEFAULT_FILTER,
+    analyticsFilter: ws?.analyticsFilter ?? DEFAULT_FILTER,
     snapshot: ws?.snapshot ?? null,
     snapshotLoading: ws !== null && ws.refresh !== null,
     snapshotError: ws?.snapshotError ?? null,
@@ -386,6 +388,7 @@ export interface Session {
   searchInvocationIds: (workspace: string, query: string) => Promise<InvocationRecord[]>;
   selectInvocation: (target: string | InvocationRow) => void;
   setInvocationFilter: (filter: InvocationFilter) => void;
+  setAnalyticsFilter: (filter: InvocationFilter) => void;
   openHistoryDay: (day: string) => void;
   setInvocationTab: (tab: InvocationTab) => void;
   setCompareTarget: (workspace: string, invocationId: string, targetId: string) => void;
@@ -644,12 +647,18 @@ export function createSession(
     if (dirty || phase === "empty" || (retryFailed && phase === "failed")) readSavedDetail();
   }
 
+  function setAnalyticsFilter(filter: InvocationFilter) {
+    if (disposed || !state.workspace) return;
+    state.workspace.analyticsFilter = filter;
+    publish();
+  }
+
   function openHistoryDay(day: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
     setPage("history");
     setHistorySelection(ws, null);
-    setInvocationFilter({ ...ws.invocationFilter, start: day, end: day, status: "all" });
+    setInvocationFilter({ ...ws.analyticsFilter, start: day, end: day, status: "all" });
   }
 
   function setInvocationFilter(filter: InvocationFilter, pin?: InvocationRow | string) {
@@ -788,6 +797,7 @@ export function createSession(
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       invocationTab: "All",
       invocationFilter: DEFAULT_FILTER,
+      analyticsFilter: DEFAULT_FILTER,
       recent: { records: [], diagnostics: [] },
       history: { records: [], diagnostics: [] },
     };
@@ -1172,6 +1182,7 @@ export function createSession(
       transport.invoke<InvocationRecord[]>(COMMANDS.searchInvocationIds, { workspace, query }),
     selectInvocation: openInvocation,
     setInvocationFilter,
+    setAnalyticsFilter,
     openHistoryDay,
     setInvocationTab,
     setCompareTarget,
