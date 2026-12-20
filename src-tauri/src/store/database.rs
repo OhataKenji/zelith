@@ -458,6 +458,7 @@ mod tests {
     use super::*;
     use crate::state::{Core, ProcessDiagnostic};
     use crate::store::events::test_support::Fixture;
+    use crate::store::migration::CURRENT;
     use std::fs;
     use std::os::unix::fs::{PermissionsExt, symlink};
 
@@ -677,7 +678,7 @@ mod tests {
                 .conn
                 .query_row("PRAGMA user_version", [], |r| r.get(0))
                 .unwrap();
-            assert_eq!(version, 5);
+            assert_eq!(version, CURRENT);
             let state: (i64, bool) = store
                 .conn
                 .query_row(
@@ -739,7 +740,10 @@ mod tests {
         assert_eq!(Store::open(&f.data).err().unwrap().kind, ErrorKind::Corrupt);
         fs::remove_file(f.data.join("zelith.db")).unwrap();
         let store = Store::open(&f.data).unwrap();
-        store.conn.pragma_update(None, "user_version", 6).unwrap();
+        store
+            .conn
+            .pragma_update(None, "user_version", CURRENT + 1)
+            .unwrap();
         drop(store);
         assert_eq!(
             Store::open(&f.data).err().unwrap().kind,

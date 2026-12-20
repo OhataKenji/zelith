@@ -765,6 +765,7 @@ pub(crate) mod test_support {
 mod tests {
     use super::test_support::Fixture;
     use super::*;
+    use crate::store::migration::CURRENT;
     use crate::store::{artifact, list, read_record};
 
     #[test]
@@ -1228,7 +1229,7 @@ mod tests {
         Store::open(&f.data)
             .unwrap()
             .conn
-            .pragma_update(None, "user_version", 6)
+            .pragma_update(None, "user_version", CURRENT + 1)
             .unwrap();
         assert_eq!(retry.finish().unwrap_err().kind, ErrorKind::NewerSchema);
         assert!(

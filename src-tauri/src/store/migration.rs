@@ -10,7 +10,7 @@ const UPGRADES: &[&str] = &[
     include_str!("migrations/004.sql"),
     include_str!("migrations/005.sql"),
 ];
-const CURRENT: i64 = BASE + UPGRADES.len() as i64;
+pub(super) const CURRENT: i64 = BASE + UPGRADES.len() as i64;
 
 pub(super) fn prepare(conn: &mut Connection, fresh: bool) -> Result<(), StoreError> {
     if version(conn, fresh)? == CURRENT {
