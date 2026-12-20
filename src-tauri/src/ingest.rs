@@ -257,13 +257,16 @@ fn spawn_read(
     Ok(ReadProcess { child, id, output })
 }
 
-/// Keep binary results out of Bazel's text-only BEP Progress events.
+/// Keep target lists and binary results out of BEP progress logs.
 fn route_output(args: &mut Vec<String>) -> Result<Option<NamedTempFile>, String> {
     let end = args
         .iter()
         .position(|arg| arg == "--")
         .unwrap_or(args.len());
-    if !args[..end].iter().any(|arg| arg == "--output=proto") {
+    if !args[..end]
+        .iter()
+        .any(|arg| matches!(arg.as_str(), "--output=proto" | "--output=label_kind"))
+    {
         return Ok(None);
     }
     let file = NamedTempFile::new().map_err(|e| format!("cannot create query output: {e}"))?;
@@ -295,7 +298,7 @@ fn read_result<T: Send + 'static>(
     Ok((exit, parsed))
 }
 
-/// Stream text while Bazel runs. Only read a proto file after Bazel exits.
+/// Stream stdout while Bazel runs. Read output files only after it exits.
 #[tracing::instrument(target = "zelith::operations", name = "bazel.query", skip_all)]
 fn fetch<T: Send + 'static>(
     core: &Core,
@@ -499,7 +502,9 @@ case "$scenario" in
 esac
 if [ "$scenario" != failed ]; then
   case "$output" in
-    --output=label_kind) printf 'cc_library rule //app:chosen\n' ;;
+    --output=label_kind)
+      printf "wrapper output"
+      printf 'cc_library rule //app:chosen\n' > "$file" ;;
     --output=proto)
       printf "wrapper output"
       case "$scenario" in
@@ -573,7 +578,8 @@ exit "$code"
     fn heavy_stderr_does_not_block_target_list_success() {
         let fixture = QueryFixture::new();
         let load = target_load(fetch_list(&fixture, "success"));
-        assert!(!fixture.workspace.join("output-path").exists());
+        let path = fs::read_to_string(fixture.workspace.join("output-path")).unwrap();
+        assert!(!std::path::Path::new(&path).exists());
         let snapshot = load.snapshot.expect("success carries an index");
         assert!(load.error.is_none());
         assert!(matches!(snapshot.meta.status, Status::Ok));

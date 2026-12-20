@@ -1,6 +1,6 @@
 # Target の段階的な取得
 
-_Last update: 2026/12/17_
+_Last update: 2026/12/21_
 
 ## 取得の流れ
 
@@ -8,9 +8,9 @@ Zelith は workspace を開いたとき、Scope 内の rule を `bazel query --o
 この結果にはツリーと検索に必要な label と rule class が入る。
 取得した一覧は GUI が表示中の workspace の分だけ保持し、refresh が成功したときに一括で置き換える。workspace を切り替えると破棄し、戻ったときは再取得する。
 
-内部の `query`、`cquery`、`aquery` で `--output=proto` を使うときは、`--output_file` で一時ファイルに出力する。
-これにより、バイナリが BEP のログに混ざるのを防ぐ。Bazel の終了後に結果を読み、一時ファイルを削除する。
-テキスト形式の結果は引き続き標準出力から読む。
+ターゲット一覧（`label_kind`）と内部の `query`、`cquery`、`aquery` の `proto` は、`--output_file` で一時ファイルに出力する。
+一覧全体とバイナリが BEP のログに混ざるのを防ぐ。Bazel の終了後に結果を読み、一時ファイルを削除する。
+`cquery` の `transitions` と `files` は標準出力から読む。
 
 利用者が target を選ぶと、Zelith はその rule と直接依存する source file だけを proto 形式で取得する。
 Definition と Configured では、外部リポジトリの依存先（`@repo//pkg:name`、`@@repo//pkg:name`）もクリックして詳細を取得できる。外部の rule はツリーや検索の一覧には追加しない。
