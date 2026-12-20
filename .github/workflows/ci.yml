@@ -96,8 +96,8 @@ jobs:
       - name: Build
         run: pnpm build
 
-  history:
-    name: Repository history (gitleaks / released migrations)
+  gitleaks:
+    name: gitleaks (secret scan)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -110,6 +110,14 @@ jobs:
 
       - name: Scan for secrets
         run: gitleaks git --redact .
+
+  migrations:
+    name: Check released migrations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Reject changes to released migrations
         run: |
@@ -173,7 +181,7 @@ jobs:
   # This always-run gate aggregates every job under one required check.
   ci:
     name: ci
-    needs: [changes, frontend, history, rust, actions-lint]
+    needs: [changes, frontend, gitleaks, migrations, rust, actions-lint]
     if: always()
     runs-on: ubuntu-latest
     steps:
