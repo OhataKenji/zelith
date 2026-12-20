@@ -73,9 +73,14 @@ fn known_schemas() -> rusqlite::Result<&'static [(i64, Schema)]> {
         return Ok(schemas);
     }
 
+    // ALTER TABLE ADD COLUMN repo_url leaves one space after the comma.
+    // Match that v3 lineage exactly, including its later upgrades.
+    let (v3, initial) = MIGRATIONS[0];
+    let altered = initial.replace(",repo_url TEXT", ", repo_url TEXT");
     let mut schemas = Vec::new();
     for (start, ddl) in [
         MIGRATIONS[0],
+        (v3, altered.as_str()),
         (4, include_str!("migrations/baselines/004.sql")),
         (5, include_str!("migrations/baselines/005.sql")),
     ] {

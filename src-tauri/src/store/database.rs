@@ -734,6 +734,31 @@ mod tests {
     }
 
     #[test]
+    fn opens_history_with_repo_url_added_by_alter_table() {
+        let v3 = V3.replace(
+            ",repo_url TEXT);",
+            "); ALTER TABLE workspace ADD COLUMN repo_url TEXT;",
+        );
+        let v4 = format!(
+            "{v3} {} PRAGMA user_version=4;",
+            include_str!("migrations/004.sql")
+        );
+        let v5 = format!(
+            "{v4} {} PRAGMA user_version=5;",
+            include_str!("migrations/005.sql")
+        );
+        for schema in [v5, v4, v3] {
+            let f = Fixture::new();
+            let incoming = Fixture::new();
+            let partial = uuid::Uuid::new_v4().to_string();
+            seed_released_history(&f, &incoming, &partial, &schema, None);
+
+            assert_preserved_history(&f);
+            assert_preserved_metrics(&f, None);
+        }
+    }
+
+    #[test]
     fn new_store_creates_only_workspace_and_invocation() {
         let f = Fixture::new();
         let store = Store::open(&f.data).unwrap();
