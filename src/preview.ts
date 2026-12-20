@@ -66,7 +66,7 @@ type PreviewRecord = InvocationRecord & {
   startedAt: number;
 };
 const records: PreviewRecord[] = history
-  .map((item) => capturedRecord(item, WORKSPACE, shift))
+  .map((item) => ({ ...capturedRecord(item, WORKSPACE, shift), rootRelpath: "." }))
   .toSorted((a, b) => b.startedAt - a.startedAt);
 const analyticsSamples = sampleActivity(records, NOW);
 const captured = new Map(history.map((h) => [h.record.id, h]));
@@ -84,6 +84,7 @@ const state: AppState = {
   workspaces: [
     {
       workspace: WORKSPACE,
+      rootRelpath: ".",
       scope: { include: ["//..."] },
     },
   ],
@@ -162,7 +163,7 @@ function finishOwned(id: string) {
 }
 
 function startInvocation(workspace: string, cmd: string, pattern: string, args: string) {
-  wsEntry(workspace);
+  const { rootRelpath } = wsEntry(workspace);
   const id = `preview-${crypto.randomUUID()}`;
   const now = Date.now();
   const replay = findReplay(history, cmd, pattern, args);
@@ -170,9 +171,13 @@ function startInvocation(workspace: string, cmd: string, pattern: string, args: 
   // Unrecorded commands remain interactive without inventing a successful build.
   if (replay) {
     captured.set(id, replay);
-    records.unshift({ ...capturedRecord(replay, workspace, now - replay.record.finishedAt), id });
+    records.unshift({
+      ...capturedRecord(replay, workspace, now - replay.record.finishedAt),
+      rootRelpath,
+      id,
+    });
   } else {
-    records.unshift({ id, workspace, cmd, pattern, startedAt: now });
+    records.unshift({ id, workspace, rootRelpath, cmd, pattern, startedAt: now });
   }
   const owned: OwnedInvocation = {
     id,
@@ -562,7 +567,7 @@ export function installPreview(): void {
       const scope = structuredClone(payload?.scope) as WorkspaceState["scope"];
       let entry = state.workspaces.find((item) => item.workspace === workspace);
       if (!entry) {
-        entry = { workspace, scope };
+        entry = { workspace, scope, rootRelpath: workspace === WORKSPACE ? "." : null };
         state.workspaces.push(entry);
       } else {
         entry.scope = scope;

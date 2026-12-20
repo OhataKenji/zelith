@@ -3,7 +3,7 @@
   import { ArrowClockwise } from "phosphor-svelte";
   import Notice from "./Notice.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { analyticsQuery, type InvocationFilter } from "./invocation";
+  import { analyticsQuery, workspacesForRoot, type InvocationFilter } from "./invocation";
   import InvocationFilters from "./InvocationFilters.svelte";
   import {
     OUTCOMES,
@@ -73,7 +73,7 @@
         color: `var(--${colors[kind]})`,
       }));
     }
-    return (data?.workspaces ?? []).map((w, index) => ({
+    return workspacesForRoot(data?.workspaces ?? [], data?.filter.rootRelpath ?? null).map((w, index) => ({
       key: w.id,
       label: w.path,
       color: `hsl(${(index * 137.508) % 360} 60% 50%)`,

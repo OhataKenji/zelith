@@ -184,6 +184,7 @@ export interface WorkspaceState {
   scope: TargetScope;
   /** Equal for matching Git origins within one app-state snapshot. */
   repositoryGroup?: number;
+  rootRelpath?: string | null;
 }
 
 /** The result of one target-list refresh: the parsed index, or the error
@@ -254,6 +255,7 @@ export type BazelCommand = "build" | "test" | "run";
 export interface InvocationRecord {
   id: string;
   workspace?: string;
+  rootRelpath?: string | null;
   cmd?: string;
   pattern?: string;
   startedAt?: number;

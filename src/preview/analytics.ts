@@ -2,7 +2,7 @@ import type { AnalyticsFilter, DailyAnalytics } from "../lib/analytics.ts";
 import { dateRange, matchesRecord, recordedOutcome } from "../lib/invocation.ts";
 import type { InvocationRecord } from "../lib/types.ts";
 
-type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt"> & {
+type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt" | "rootRelpath"> & {
   cmd: string;
   pattern: string;
   startedAt: number;
@@ -20,7 +20,7 @@ function sampleExitCode(sequence: number): number {
 
 /** Keep the charts populated without adding synthetic entries to History. */
 export function sampleActivity(
-  seeds: readonly Pick<AnalyticsRecord, "cmd" | "pattern" | "workspace">[],
+  seeds: readonly Pick<AnalyticsRecord, "cmd" | "pattern" | "workspace" | "rootRelpath">[],
   now: number,
 ): AnalyticsRecord[] {
   const samples: AnalyticsRecord[] = [];
@@ -34,7 +34,7 @@ export function sampleActivity(
     day.setDate(day.getDate() - (counts.length - 1 - index));
     const startedAt = day.setHours(0, 0, 0, 0);
     for (let i = 0; i < count; i++) {
-      const { cmd, pattern, workspace } = seeds[(index + i) % seeds.length];
+      const { cmd, pattern, workspace, rootRelpath } = seeds[(index + i) % seeds.length];
       const sequence = samples.length + 1;
       const spawnTotal = 40 + ((sequence * 17) % 80);
       const spawnCacheHits = Math.round(spawnTotal * (0.72 + 0.16 * Math.sin(index / 3)));
@@ -44,6 +44,7 @@ export function sampleActivity(
         cmd,
         pattern,
         workspace,
+        rootRelpath,
         startedAt,
         finishedAt: startedAt + analysisMs + executionMs,
         exitCode: sampleExitCode(sequence),
@@ -233,13 +234,11 @@ export function previewAnalytics(
   now: number,
 ): Omit<DailyAnalytics, "filter"> & { filter: ResolvedFilter } {
   const { filter, first, spanDays } = resolveFilter(requested, now);
-  const workspaces = [
-    ...new Set(
-      records
-        .map((inv) => inv.workspace)
-        .filter((workspace): workspace is string => workspace !== undefined),
-    ),
-  ].map((path) => ({ id: path, path }));
+  const roots = new Map<string, string | null>();
+  for (const { workspace, rootRelpath } of records) {
+    if (workspace !== undefined) roots.set(workspace, rootRelpath ?? null);
+  }
+  const workspaces = Array.from(roots, ([path, rootRelpath]) => ({ id: path, path, rootRelpath }));
   if (filter.workspaceId != null && !workspaces.some((w) => w.id === filter.workspaceId)) {
     throw new Error("invalid analytics filter");
   }

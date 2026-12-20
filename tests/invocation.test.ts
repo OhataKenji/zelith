@@ -164,7 +164,14 @@ test("a shared date range includes both local endpoints and keeps History order"
 test("Analytics drilldown keeps the chart's command, recorded result, workspace and pattern", () => {
   const day = "2026-11-01";
   const startedAt = new Date(2026, 10, 1, 12).getTime();
-  const record = { ...RECORD, workspace: "/workspace", pattern: "//:app", startedAt, exitCode: 0 };
+  const record = {
+    ...RECORD,
+    workspace: "/workspace",
+    rootRelpath: "app",
+    pattern: "//:app",
+    startedAt,
+    exitCode: 0,
+  };
   const run = owned({ startedAt });
   const rows = [
     { record },
@@ -177,7 +184,8 @@ test("Analytics drilldown keeps the chart's command, recorded result, workspace 
   ];
   const filter = {
     ...DEFAULT_FILTER,
-    workspace: { id: "workspace-id", path: record.workspace },
+    rootRelpath: "app",
+    workspace: { id: "workspace-id", path: record.workspace, rootRelpath: "app" },
     pattern: record.pattern,
     outcome: "ok" as const,
     start: day,
@@ -185,6 +193,7 @@ test("Analytics drilldown keeps the chart's command, recorded result, workspace 
   };
   assert.deepEqual(analyticsQuery(filter), {
     workspaceId: "workspace-id",
+    rootRelpath: "app",
     pattern: record.pattern,
     outcome: "ok",
     start: day,

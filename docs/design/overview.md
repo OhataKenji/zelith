@@ -100,7 +100,9 @@ Stop とアプリ終了は同じ遷移で停止を開始し、SIGINT を一度�
 期限までに終了を確認できなければ、シグナル送信の権限を無効にします。
 停止では所有するプロセスグループと、PTY が示すフォアグラウンドのグループにシグナルを試みます。
 
-履歴には現在の workspace と、その Git `origin` を共有する workspace の記録を表示します。
+History と Analytics は現在の workspace と、その Git `origin` を共有する workspace の記録を対象にします。
+件数の制限や集計の前に、[Bazel root の相対パスと実行元の Workspace](./workspace-model.md#overview) で絞り込みます。
+相対パスが不明な記録は All roots のときだけ含めます。ルートを変えて実行元が候補から外れたら、Workspace を All workspaces に戻します。
 History を開いたときとフィルターを確定したときに、条件に合う最新100件を取得します。初期表示は直近30日間の build、test、run です。
 実行中の記録と選択中の記録は、100件の範囲外でも取得します。
 コマンドパレットと Compare は、History の絞り込みに関係なく直近の履歴を使います。

@@ -3,7 +3,7 @@
   import { SlidersHorizontal } from "phosphor-svelte";
   import { OUTCOMES, analyticsDateError, type DailyAnalytics } from "./analytics";
   import { COMMANDS } from "./commands";
-  import { DEFAULT_FILTER, dateRange, type InvocationFilter } from "./invocation";
+  import { DEFAULT_FILTER, dateRange, workspacesForRoot, type InvocationFilter } from "./invocation";
 
   let {
     value,
@@ -64,10 +64,25 @@
   let candidates = $state.raw<DailyAnalytics["workspaces"]>([]);
   let loading = $state(false);
   let loadError = $state(false);
-  const options = $derived(compact ? candidates : workspaces);
+  const available = $derived(compact ? candidates : workspaces);
+  const roots = $derived.by(() => {
+    const paths = new Set(available.map(w => w.rootRelpath));
+    // Keep restored selections visible while workspace options load.
+    paths.add(value.rootRelpath);
+    return [...paths].filter(root => root !== null).sort();
+  });
+  const options = $derived(workspacesForRoot(available, value.rootRelpath));
+
+  function selectRoot(rootRelpath: string | null) {
+    const choices = available.length || !value.workspace ? available : [value.workspace];
+    const workspace = workspacesForRoot(choices, rootRelpath).find(w => w.id === value.workspace?.id);
+    patch({ rootRelpath, workspace: workspace ?? null });
+  }
+
   const period = $derived(dates.start === dates.end ? dates.start : dates.start + " – " + dates.end);
   const changes = $derived([
     hasDates,
+    value.rootRelpath !== null,
     value.workspace !== null,
     value.cmd !== null,
     value.outcome !== null,
@@ -77,6 +92,7 @@
   const summary = $derived([
     period,
     value.cmd === "*" ? "All commands" : (value.cmd ?? "build / test / run"),
+    value.rootRelpath && `Bazel root: ${value.rootRelpath}`,
     value.workspace?.path,
     value.outcome && `Result: ${value.outcome}`,
     value.status !== "all" && `Status: ${value.status}`,
@@ -137,7 +153,22 @@
           title="Reset dates to last 30 days" onclick={() => patch({ start: null, end: null })}>×</button>
       {/if}
     </div>
-    <label class="wide">Workspace <select class="field" aria-label="Workspace path" value={value.workspace?.id ?? ""}
+    <label>Bazel root<select title={value.rootRelpath ?? undefined} class="field" value={value.rootRelpath ?? ""}
+      onchange={(e) => selectRoot(e.currentTarget.value || null)}>
+      <option value="">All roots</option>
+      {#each roots as root}<option value={root}>{root}</option>{/each}
+    </select></label>
+    {#if compact}
+      <label>Status
+        <select class="field" value={value.status}
+          onchange={(e) => patch({ status: e.currentTarget.value as InvocationFilter["status"] })}>
+          {#each Object.entries(statuses) as [status, label]}
+            <option value={status}>{label}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
+    <label class:wide={compact}>Workspace <select title={value.workspace?.path} class="field" aria-label="Workspace path" value={value.workspace?.id ?? ""}
       onchange={(e) => patch({workspace:options.find(w => w.id === e.currentTarget.value) ?? null})}>
       <option value="">All workspaces</option>
       {#if value.workspace && !options.some(w => w.id === value.workspace?.id)}
@@ -180,16 +211,6 @@
       <option value="">All</option>
       {#each OUTCOMES as kind}<option>{kind}</option>{/each}
     </select></label>
-    {#if compact}
-      <label class="wide">Status
-        <select class="field" value={value.status}
-          onchange={(e) => patch({ status: e.currentTarget.value as InvocationFilter["status"] })}>
-          {#each Object.entries(statuses) as [status, label]}
-            <option value={status}>{label}</option>
-          {/each}
-        </select>
-      </label>
-    {/if}
     <label class="wide">Target patterns<input class="field" placeholder="//app:server" value={value.pattern ?? ""}
       onchange={(e) => patch({pattern:e.currentTarget.value || null})} /></label>
   </div>
@@ -246,7 +267,15 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
     gap: 10px;
   }
-  @container (min-width: 446px) and (max-width: 901px) {
+  .wide {
+    grid-column: 1/-1;
+  }
+  @container (min-width: 1054px) {
+    .filter-layout .wide {
+      grid-column: auto;
+    }
+  }
+  @container (min-width: 446px) and (max-width: 1053px) {
     .fields {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -273,9 +302,6 @@
     color: var(--foreground);
     background: var(--surface-panel);
     box-shadow: 0 8px 30px #0003;
-  }
-  .panel .wide {
-    grid-column: 1/-1;
   }
   .actions {
     margin-top: 16px;
