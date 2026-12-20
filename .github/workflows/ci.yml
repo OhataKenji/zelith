@@ -111,8 +111,8 @@ jobs:
       - name: Scan for secrets
         run: gitleaks git --redact .
 
-  migrations:
-    name: Check released migrations
+  reject-migration-deletions-and-edits:
+    name: Reject deletions, edits, or renames of released migrations
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -181,7 +181,7 @@ jobs:
   # This always-run gate aggregates every job under one required check.
   ci:
     name: ci
-    needs: [changes, frontend, gitleaks, migrations, rust, actions-lint]
+    needs: [changes, frontend, gitleaks, reject-migration-deletions-and-edits, rust, actions-lint]
     if: always()
     runs-on: ubuntu-latest
     steps:
