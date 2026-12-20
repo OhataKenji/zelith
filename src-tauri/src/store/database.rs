@@ -140,21 +140,70 @@ pub(super) struct Store {
 }
 impl Store {
     pub(super) fn open(data: &Path) -> Result<Self, StoreError> {
+        Self::connect(data, OpenFlags::SQLITE_OPEN_READ_WRITE)
+    }
+
+    pub(super) fn read(data: &Path) -> Result<Self, StoreError> {
+        Self::connect(data, OpenFlags::SQLITE_OPEN_READ_ONLY)
+    }
+
+    fn connect(data: &Path, mode: OpenFlags) -> Result<Self, StoreError> {
         static ACCESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let access = ACCESS.lock().expect("store access lock poisoned");
-        let root = Dir::root(data)?;
-        let exists = root.exists("zelith.db")?;
-        validate_sidecars(&root, exists)?;
+        let (root, conn) = if mode == OpenFlags::SQLITE_OPEN_READ_ONLY
+            && let Some(reader) = Self::current_reader(data)?
+        {
+            reader
+        } else {
+            // Initialization and migration require the same durable path as writes.
+            let root = Dir::root(data)?;
+            let exists = database_exists(&root)?;
+            let conn = Self::connection(&root, OpenFlags::SQLITE_OPEN_READ_WRITE, exists)?;
+            (root, conn)
+        };
+        Ok(Self {
+            conn,
+            root,
+            _access: access,
+        })
+    }
+
+    /// None requests initialization under the same access guard.
+    fn current_reader(data: &Path) -> Result<Option<(Dir, Connection)>, StoreError> {
+        let root = match Dir::existing_root(data) {
+            Ok(root) => root,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        let exists = database_exists(&root)?;
+        if !exists || root.exists("zelith.db-journal")? {
+            return Ok(None);
+        }
+        let conn = Self::connection(&root, OpenFlags::SQLITE_OPEN_READ_ONLY, exists)?;
+        // Only the writer may migrate a released schema or enable WAL.
+        if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?
+            != super::migration::CURRENT
+            || conn.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))? != "wal"
+        {
+            return Ok(None);
+        }
+        Ok(Some((root, conn)))
+    }
+
+    fn connection(root: &Dir, mode: OpenFlags, exists: bool) -> Result<Connection, StoreError> {
         let db = root.file("zelith.db", !exists)?;
         if exists && db.metadata()?.len() == 0 {
             return Err(fail(ErrorKind::Corrupt));
         }
         let mut conn = Connection::open_with_flags(
             root.path().join("zelith.db"),
-            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+            mode | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
         conn.busy_timeout(Duration::from_secs(2))?;
         conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")?;
+        if mode == OpenFlags::SQLITE_OPEN_READ_ONLY {
+            return Ok(conn);
+        }
         super::migration::prepare(&mut conn, !exists)?;
         // Changing the journal mode persists, so only do it after version checks and migrations.
         conn.execute_batch("PRAGMA journal_mode=WAL;")?;
@@ -162,12 +211,9 @@ impl Store {
             db.sync_all()?;
             root.sync()?;
         }
-        Ok(Self {
-            conn,
-            root,
-            _access: access,
-        })
+        Ok(conn)
     }
+
     pub(super) fn invocation_dir(
         &self,
         invocation_id: &str,
@@ -181,7 +227,8 @@ impl Store {
 }
 
 /// Check every existing sidecar before opening or creating the database.
-fn validate_sidecars(root: &Dir, exists: bool) -> Result<(), StoreError> {
+fn database_exists(root: &Dir) -> Result<bool, StoreError> {
+    let exists = root.exists("zelith.db")?;
     for name in ["zelith.db-wal", "zelith.db-shm", "zelith.db-journal"] {
         if !root.exists(name)? {
             continue;
@@ -191,10 +238,11 @@ fn validate_sidecars(root: &Dir, exists: bool) -> Result<(), StoreError> {
         }
         root.file(name, false)?;
     }
-    Ok(())
+    Ok(exists)
 }
 
 const RECORD_COLS: &str = "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path,w.root_relpath";
+const ATTEMPT_COLS: &str = "r.attempt,r.received_complete";
 const WORKSPACE_SCOPE: &str = "FROM invocation r JOIN workspace w ON w.id=r.workspace_id JOIN workspace current ON current.canonical_path=?1 WHERE (w.id=current.id OR w.repo_url=current.repo_url)";
 /// Number of recent records returned by [`list`], before any pinned records.
 pub const LIST_LIMIT: usize = 100;
@@ -226,11 +274,59 @@ pub fn read_record(
     invocation_id: &str,
 ) -> Result<InvocationRecord, StoreError> {
     let ws = workspace_path(ws)?;
-    let store = Store::open(data)?;
+    let store = Store::read(data)?;
     Ok(store.conn.query_row(
         &format!("SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id=?2"),
         params![ws.as_os_str().as_bytes(), id(invocation_id)?],
         row_record,
+    )?)
+}
+
+/// The record and attempt come from one scoped row. Artifact errors stay
+/// separate so the caller can still display the record.
+#[derive(Debug)]
+pub(crate) struct SavedInvocation {
+    pub record: InvocationRecord,
+    pub events: io::Result<(File, bool)>,
+}
+
+impl Store {
+    fn saved_invocation(&self, row: &rusqlite::Row<'_>) -> rusqlite::Result<SavedInvocation> {
+        let record = row_record(row)?;
+        let events = self.open_events(&record.id, row).map_err(Into::into);
+        Ok(SavedInvocation { record, events })
+    }
+
+    fn open_events(&self, id: &str, row: &rusqlite::Row<'_>) -> Result<(File, bool), StoreError> {
+        let dir = self.attempt_directory(id, row.get("attempt")?)?;
+        Ok((
+            dir.artifact("bep.binpb.zst")?,
+            row.get("received_complete")?,
+        ))
+    }
+
+    fn attempt_directory(&self, id: &str, attempt: i64) -> Result<Dir, StoreError> {
+        if attempt == 0 {
+            return Err(fail(ErrorKind::Missing));
+        }
+        Ok(self
+            .invocation_dir(id, false)?
+            .child("attempt", false)?
+            .child(&attempt.to_string(), false)?)
+    }
+}
+
+pub(crate) fn read_invocation(
+    data: &Path,
+    ws: &Path,
+    invocation_id: &str,
+) -> Result<SavedInvocation, StoreError> {
+    let ws = workspace_path(ws)?;
+    let store = Store::read(data)?;
+    Ok(store.conn.query_row(
+        &format!("SELECT {RECORD_COLS},{ATTEMPT_COLS} {WORKSPACE_SCOPE} AND r.id=?2"),
+        params![ws.as_os_str().as_bytes(), id(invocation_id)?],
+        |row| store.saved_invocation(row),
     )?)
 }
 
@@ -243,22 +339,22 @@ pub(crate) fn comparison_record(
     left_id: &str,
     right_id: Option<&str>,
     live: &[String],
-) -> Result<Option<InvocationRecord>, StoreError> {
+) -> Result<Option<SavedInvocation>, StoreError> {
     use rusqlite::OptionalExtension;
 
     let ws = workspace_path(ws)?;
     let path = ws.as_os_str().as_bytes();
     let left_id = id(left_id)?;
-    let store = Store::open(data)?;
+    let store = Store::read(data)?;
     let pair = format!(
-        "WITH visible AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE})
+        "WITH visible AS (SELECT {RECORD_COLS},{ATTEMPT_COLS} {WORKSPACE_SCOPE})
          SELECT r.* FROM visible a JOIN visible r WHERE a.id=?2"
     );
     if let Some(right_id) = right_id {
         return Ok(Some(store.conn.query_row(
             &format!("{pair} AND r.id=?3"),
             params![path, left_id, id(right_id)?],
-            row_record,
+            |row| store.saved_invocation(row),
         )?));
     }
 
@@ -273,7 +369,9 @@ pub(crate) fn comparison_record(
     );
     Ok(store
         .conn
-        .query_row(&sql, params![path, left_id, live], row_record)
+        .query_row(&sql, params![path, left_id, live], |row| {
+            store.saved_invocation(row)
+        })
         .optional()?)
 }
 
@@ -284,7 +382,7 @@ pub fn search_ids(
     query: &str,
 ) -> Result<Vec<InvocationRecord>, StoreError> {
     let ws = workspace_path(ws)?;
-    let store = Store::open(data)?;
+    let store = Store::read(data)?;
     Ok(store
         .conn
         .prepare(&format!(
@@ -325,7 +423,7 @@ pub(crate) fn list_history(
     use super::analytics::{self, COMMAND_RESULT, DATE_RANGE};
     let ws = workspace_path(ws)?;
     let path = ws.as_os_str().as_bytes();
-    let store = Store::open(data)?;
+    let store = Store::read(data)?;
     let mut recorded = Vec::new();
     if !diagnostics.is_empty() {
         let ids = serde_json::to_string(diagnostics).expect("serialize diagnostic IDs");
@@ -384,7 +482,7 @@ pub(crate) fn list_history(
 }
 
 pub fn frequent_workspaces(data: &Path) -> Result<Vec<PathBuf>, StoreError> {
-    let store = Store::open(data)?;
+    let store = Store::read(data)?;
     Ok(store
         .conn
         .prepare(
@@ -406,9 +504,13 @@ pub fn frequent_workspaces(data: &Path) -> Result<Vec<PathBuf>, StoreError> {
 }
 
 pub fn artifact(data: &Path, ws: &Path, invocation_id: &str, name: &str) -> io::Result<File> {
-    attempt_artifact(data, ws, invocation_id, name)
-        .map(|(file, _)| file)
-        .map_err(Into::into)
+    let require_complete = match name {
+        "bep.binpb.zst" => false,
+        "profile.json.gz" => true,
+        _ => return Err(fail(ErrorKind::Invalid).into()),
+    };
+    let dir = attempt_dir(data, ws, invocation_id, require_complete)?;
+    Ok(dir.artifact(name).map_err(StoreError::from)?)
 }
 
 pub fn refresh_workspace(data: &Path, ws: &Path, git: &GitMetadata) -> Result<(), StoreError> {
@@ -439,21 +541,13 @@ pub(super) fn save_workspace(
     )?)
 }
 
-pub(crate) fn event_artifact(
-    data: &Path,
-    ws: &Path,
-    invocation_id: &str,
-) -> Result<(File, bool), StoreError> {
-    attempt_artifact(data, ws, invocation_id, "bep.binpb.zst")
-}
-
 pub fn test_log(
     data: &Path,
     ws: &Path,
     invocation_id: &str,
     key: super::TestKey<'_>,
 ) -> io::Result<(File, bool)> {
-    let (dir, _) = attempt_dir(data, ws, invocation_id, false).map_err(io::Error::from)?;
+    let dir = attempt_dir(data, ws, invocation_id, false)?;
     let logs = dir.child("test_logs", false)?;
     match logs.artifact(&key.log_name(false)) {
         Ok(file) => Ok((file, false)),
@@ -464,42 +558,24 @@ pub fn test_log(
     }
 }
 
-/// Snapshot the current receipt and its checked FD before doing any parsing.
-fn attempt_artifact(
-    data: &Path,
-    ws: &Path,
-    invocation_id: &str,
-    name: &str,
-) -> Result<(File, bool), StoreError> {
-    if !matches!(name, "bep.binpb.zst" | "profile.json.gz") {
-        return Err(fail(ErrorKind::Invalid));
-    }
-    let (dir, complete) = attempt_dir(data, ws, invocation_id, name == "profile.json.gz")?;
-    Ok((dir.artifact(name)?, complete))
-}
-
 fn attempt_dir(
     data: &Path,
     ws: &Path,
     invocation_id: &str,
     require_complete: bool,
-) -> Result<(Dir, bool), StoreError> {
+) -> Result<Dir, StoreError> {
     let ws = workspace_path(ws)?;
     let invocation_id = id(invocation_id)?;
-    let store = Store::open(data)?;
+    let store = Store::read(data)?;
     let (attempt, complete): (i64, bool) = store.conn.query_row(
-        &format!("SELECT r.attempt,r.received_complete {WORKSPACE_SCOPE} AND r.id=?2"),
+        &format!("SELECT {ATTEMPT_COLS} {WORKSPACE_SCOPE} AND r.id=?2"),
         params![ws.as_os_str().as_bytes(), &invocation_id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    if attempt == 0 || (require_complete && !complete) {
+    if require_complete && !complete {
         return Err(fail(ErrorKind::Missing));
     }
-    let dir = store
-        .invocation_dir(&invocation_id, false)?
-        .child("attempt", false)?
-        .child(&attempt.to_string(), false)?;
-    Ok((dir, complete))
+    store.attempt_directory(&invocation_id, attempt)
 }
 #[cfg(test)]
 mod tests {
@@ -668,7 +744,13 @@ mod tests {
         assert_eq!(rows[0].pattern.as_deref(), Some("//:old"));
         assert_eq!(rows[0].root_relpath, None);
         assert_eq!(rows[0].exit_code, Some(1));
-        assert!(event_artifact(&f.data, &f.ws, id).unwrap().1);
+        assert!(
+            read_invocation(&f.data, &f.ws, id)
+                .unwrap()
+                .events
+                .unwrap()
+                .1
+        );
         artifact(&f.data, &f.ws, id, "profile.json.gz").unwrap();
     }
 
@@ -1311,7 +1393,7 @@ mod tests {
         let previous = |id: &str| {
             comparison_record(&current.data, &current.ws, id, None, &["running".into()]).unwrap()
         };
-        assert_eq!(previous(left_id).unwrap().id, "previous");
+        assert_eq!(previous(left_id).unwrap().record.id, "previous");
         assert!(previous(&current.stream.invocation_id).is_none());
     }
 
@@ -1342,7 +1424,7 @@ mod tests {
         let previous = |ws: &Path| {
             comparison_record(&current.data, ws, left_id, None, &[])
                 .unwrap()
-                .map(|r| r.id)
+                .map(|r| r.record.id)
         };
         assert_eq!(previous(&current.ws).as_ref(), Some(sibling_id));
         assert_eq!(previous(&left.ws).as_ref(), Some(sibling_id));
@@ -1372,14 +1454,14 @@ mod tests {
         git.root_relpath = Some("tools".into());
         refresh_workspace(&current.data, &left.ws, &git).unwrap();
         assert_eq!(
-            compare(&current.ws, right_id).unwrap().unwrap().id,
+            compare(&current.ws, right_id).unwrap().unwrap().record.id,
             *right_id
         );
 
         git.root_relpath = None;
         refresh_workspace(&current.data, &left.ws, &git).unwrap();
         assert_eq!(
-            compare(&current.ws, right_id).unwrap().unwrap().id,
+            compare(&current.ws, right_id).unwrap().unwrap().record.id,
             *right_id
         );
 
@@ -1393,7 +1475,10 @@ mod tests {
             compare(&left.ws, right_id).unwrap_err().kind,
             ErrorKind::Missing
         );
-        assert_eq!(compare(&left.ws, left_id).unwrap().unwrap().id, *left_id);
+        assert_eq!(
+            compare(&left.ws, left_id).unwrap().unwrap().record.id,
+            *left_id
+        );
     }
 
     #[test]
@@ -1498,6 +1583,19 @@ mod tests {
         );
     }
     #[test]
+    fn first_read_initializes_storage_and_later_reads_use_read_only_connections() {
+        let f = Fixture::new();
+        assert!(list(&f.data, &f.ws, &[]).unwrap().is_empty());
+        let reader = Store::read(&f.data).unwrap();
+        assert!(reader.conn.is_readonly(rusqlite::MAIN_DB).unwrap());
+        drop(reader);
+        f.complete();
+        let saved = read_invocation(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
+        assert_eq!(saved.record.id, f.stream.invocation_id);
+        assert!(saved.events.unwrap().1);
+    }
+
+    #[test]
     fn independent_readers_keep_sqlite_sidecars_safe() {
         let f = Fixture::new();
         f.complete();
@@ -1518,6 +1616,10 @@ mod tests {
         let f = Fixture::new();
         drop(Store::open(&f.data).unwrap());
         symlink(f.data.join("zelith.db"), f.data.join("zelith.db-wal")).unwrap();
+        assert_eq!(
+            Store::read(&f.data).err().unwrap().kind,
+            ErrorKind::Permission
+        );
         assert_eq!(
             Store::open(&f.data).err().unwrap().kind,
             ErrorKind::Permission

@@ -52,18 +52,12 @@ pub enum Section<T> {
 /// observation.
 #[tracing::instrument(target = "zelith::operations", name = "invocation.detail", skip_all)]
 pub fn invocation_detail(data: &Path, workspace: &Path, id: &str) -> io::Result<InvocationDetail> {
-    let record = store::read_record(data, workspace, id)?;
-    Ok(record_detail(data, workspace, record))
+    Ok(record_detail(store::read_invocation(data, workspace, id)?))
 }
 
-pub(crate) fn record_detail(
-    data: &Path,
-    workspace: &Path,
-    record: InvocationRecord,
-) -> InvocationDetail {
-    let (log, bep) = match store::event_artifact(data, workspace, &record.id)
-        .map_err(io::Error::from)
-    {
+pub(crate) fn record_detail(saved: store::SavedInvocation) -> InvocationDetail {
+    let store::SavedInvocation { record, events } = saved;
+    let (log, bep) = match events {
         Err(error) => {
             if error.kind() == io::ErrorKind::NotFound {
                 (Section::Missing, Section::Missing)
