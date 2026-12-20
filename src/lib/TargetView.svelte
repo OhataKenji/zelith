@@ -18,7 +18,7 @@
     isTestRule,
   } from "./model";
   import { isExternalTarget } from "./target";
-  import AttributeDoc from "./AttributeDoc.svelte";
+  import TargetDoc from "./TargetDoc.svelte";
   import { tabKeydown } from "./tabs";
   import ActionPair from "./ActionPair.svelte";
   import ActionsSection from "./TargetActions.svelte";
@@ -128,6 +128,12 @@
     >{/if}
 {/snippet}
 
+{#snippet documentation(id: string, text: string, open: boolean)}
+  <div {id} class="target-doc dim" hidden={!open}>
+    {#if open}<TargetDoc {text} />{/if}
+  </div>
+{/snippet}
+
 {#snippet attributes(rows: TargetAttribute[])}
   {@const defaults = tab === "definition" && detail?.attributes.some((attr) => !attr.explicitlySpecified)}
   {@const visible = Array.from(rows.entries()).filter(([, attr]) =>
@@ -163,9 +169,7 @@
             <code class="attribute-value">{JSON.stringify(attr.value)}</code>
           {/if}
           {#if docId && text}
-            <div id={docId} class="target-doc dim" hidden={!expanded.has(controls)}>
-              {#if expanded.has(controls)}<AttributeDoc {text} />{/if}
-            </div>
+            {@render documentation(docId, text, expanded.has(controls))}
           {/if}
         </dd>
       {/each}
@@ -304,7 +308,7 @@
       />
     {/if}
     {#if detail?.ruleDoc}
-      <div id="rule-doc" class="target-doc dim" hidden={!expanded.has("rule-doc")}>{detail.ruleDoc}</div>
+      {@render documentation("rule-doc", detail.ruleDoc, expanded.has("rule-doc"))}
     {/if}
   </header>
 {#if detail}

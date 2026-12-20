@@ -2,11 +2,13 @@
 \* One workspace object, downstream of TargetSnapshot. A selection owns
 \* detail and BUILD. Tab or flag changes retire only a phase read.
 \* One retired job may still occupy the shared slot (ws.targetBusy).
-VARIABLES target, page, tab, detail, phase, build, showBuild, job, current
-vars == <<target,page,tab,detail,phase,build,showBuild,job,current>>
+VARIABLES target, page, tab, detail, phase, build, showBuild, job, current, docOpen
+loader == <<target,page,tab,detail,phase,build,showBuild,job,current>>
+vars == <<loader, docOpen>>
 Tabs == {"definition","actions","configured"}
 Ready == {"plain","documented"}
-Init == /\ target = FALSE /\ page = TRUE /\ tab = "definition"
+Init == /\ docOpen = FALSE
+        /\ target = FALSE /\ page = TRUE /\ tab = "definition"
         /\ detail = "empty" /\ phase = "empty" /\ job = "idle" /\ current = FALSE
         /\ build = "empty" /\ showBuild = FALSE
 
@@ -43,8 +45,14 @@ Finish(v) ==
     /\ build' = IF current /\ job = "build" THEN v ELSE build
     /\ UNCHANGED <<target,page,tab,showBuild>>
     /\ job' = Needed' /\ current' = (job' # "idle")
-Next == Navigate \/ Toggle \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
+LoaderStep == Navigate \/ Toggle \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
         (\E v \in (IF job = "detail" THEN Ready ELSE {"ready"}) \cup {"failed"} : Finish(v))
+\* One representative rule or attribute disclosure. Both use cached detail.
+ToggleDoc == /\ page /\ detail = "documented"
+             /\ docOpen' = ~docOpen /\ UNCHANGED loader
+Next == ToggleDoc \/ (LoaderStep /\ docOpen' = (docOpen /\ detail' = "documented"))
+DocHasDetail == docOpen => target /\ detail = "documented"
+OpeningIsLocal == [][(~docOpen /\ docOpen') => UNCHANGED loader]_vars
 Spec == Init /\ [][Next]_vars
 NoBusyLeak == job = "idle" => Needed = "idle"
 PhaseAfterDetail == current /\ job = "phase" => target /\ tab # "definition" /\ detail \in Ready

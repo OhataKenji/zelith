@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { attributeDoc, type DocNode } from "./attribute-doc";
+  import { targetDoc, type DocNode } from "./target-doc";
 
   let { text }: { text: string } = $props();
 </script>
@@ -18,4 +18,4 @@
   {/each}
 {/snippet}
 
-{@render documentation(attributeDoc(text))}
+{@render documentation(targetDoc(text))}
