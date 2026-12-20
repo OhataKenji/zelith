@@ -2,13 +2,7 @@ import { DEFAULT_FILTER } from "../src/lib/invocation.ts";
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
-import {
-  canSend,
-  createSession,
-  emptyView,
-  MAX_COMPARE_BASELINES,
-  type Transport,
-} from "../src/lib/session.ts";
+import { canSend, createSession, emptyView, type Transport } from "../src/lib/session.ts";
 import type { Page } from "../src/lib/pages.ts";
 import type {
   AppState,
@@ -960,6 +954,7 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
   // build. A late list cannot restore the stopped console or change tabs.
   h.session.selectInvocation(COMPLETED_RECORD.id);
   h.session.setInvocationTab("Compare");
+  const localPanel = h.view.compareOwner;
   const localDetail = pendingRequest(h, "get_invocation");
   const savedSibling = { ...OTHER_RECORD, finishedAt: 3, exitCode: 8 };
   await loadHistory(h, [savedSibling, COMPLETED_RECORD]);
@@ -976,14 +971,14 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
   localDetail.reply.resolve(COMPLETED);
   await settle();
   assert.equal(h.view.detail?.record.id, undefined);
-  h.session.setCompareTarget(WS, COMPLETED_RECORD.id, "wrong-panel");
+  h.session.setCompareTarget(localPanel, "wrong-panel");
   assert.equal(h.view.compareTargetId, null);
   siblingDetail.reply.resolve({ ...COMPLETED, record: savedSibling });
   await settle();
   assert.equal(h.view.detail?.record.workspace, OTHER);
   assert.equal(h.view.detail?.record.id, sibling.id);
   assert.equal(h.view.invocationTab, "Compare");
-  h.session.setCompareTarget(WS, sibling.id, COMPLETED_RECORD.id);
+  h.session.setCompareTarget(h.view.compareOwner, COMPLETED_RECORD.id);
   assert.equal(h.view.compareTargetId, COMPLETED_RECORD.id);
 });
 
@@ -3410,96 +3405,60 @@ test("Invocation active tab survives page navigation and resets on workspace swi
   assert.equal(h.view.invocationTab, "All");
 });
 
-test("Compare baseline persists across tab, page, invocation, and workspace switches with LRU eviction", async () => {
-  const h = harness(
-    Promise.resolve(coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] })),
-  );
+test("Compare replaces the first pair, pushes a change and ignores retries and stale replies", async () => {
+  const h = harness();
   await initReady(h);
-
+  const start = h.view.page;
   h.session.showPage("history");
-  h.session.selectInvocation("inv-1");
+  await loadMatches(h, [COMPLETED_RECORD]);
   h.session.setInvocationTab("Compare");
-  assert.equal(h.view.compareTargetId, null);
-
-  // Manual selection is remembered and survives tab & page round trips.
-  h.session.setCompareTarget(WS, "inv-1", "base-a");
-  assert.equal(h.view.compareTargetId, "base-a");
-
+  const panel = h.view.compareOwner;
+  h.session.setCompareTarget(panel, "first");
+  h.session.selectInvocation(COMPLETED_RECORD.id);
+  assert.equal(h.view.compareTargetId, "first");
+  h.session.setCompareTarget(h.view.compareOwner, "second");
+  h.session.navigate("back");
+  assert.equal(h.view.compareTargetId, "first");
+  h.session.setCompareTarget(panel, "late");
+  h.session.setCompareTarget(h.view.compareOwner, "first");
   h.session.setInvocationTab("Timing");
-  h.session.setInvocationTab("Targets");
+  h.session.navigate("forward");
+  assert.equal(h.view.invocationTab, "Compare");
+  assert.equal(h.view.compareTargetId, "second");
+  h.session.navigate("back");
+  assert.equal(h.view.invocationTab, "Timing");
+  assert.equal(h.view.compareTargetId, "first");
+  h.session.navigate("back");
+  assert.equal(h.view.page, start);
+});
+
+test("Back restores an explicit Compare pair across screens and workspaces", async () => {
+  const workspaces = [wsEntry(WS), wsEntry(OTHER)];
+  const h = harness(Promise.resolve(coreState({ revision: 2, workspaces })), "history");
+  await initReady(h);
+  await loadHistory(h, [OTHER_RECORD]);
   h.session.setInvocationTab("Compare");
-  assert.equal(h.view.compareTargetId, "base-a");
-
+  h.session.setCompareTarget(h.view.compareOwner, "base");
   h.session.showPage("analytics");
-  h.session.showPage("history");
-  assert.equal(h.view.compareTargetId, "base-a");
-
-  // Switching invocations keeps independent baselines per invocation.
-  h.session.selectInvocation("inv-2");
-  assert.equal(h.view.compareTargetId, null);
-  // A stale callback from inv-1 (or another workspace) cannot contaminate inv-2.
-  h.session.setCompareTarget(WS, "inv-1", "stale-from-inv-1");
-  h.session.setCompareTarget(OTHER, "inv-2", "stale-from-other-ws");
-  assert.equal(h.view.compareTargetId, null);
-  h.session.setCompareTarget(WS, "inv-2", "base-b");
-  assert.equal(h.view.compareTargetId, "base-b");
-
-  h.session.selectInvocation("inv-1");
-  assert.equal(h.view.compareTargetId, "base-a");
-
-  // Switching workspaces isolates keys by workspace and preserves prior workspace baselines.
   void h.session.openWorkspace(OTHER, { include: ["//..."] });
   pendingRequest(h, "open_workspace").reply.resolve({
     workspace: OTHER,
-    state: coreState({ revision: 3, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
+    state: coreState({ revision: 3, workspaces }),
   });
   await settle();
-  h.session.selectInvocation("inv-1");
+  h.session.navigate("back");
+  h.session.navigate("back");
+  await loadMatches(h, [RECORD, OTHER_RECORD]);
+  assert.equal(h.view.state?.workspace, WS);
+  assert.equal(h.view.invocation?.record.workspace, OTHER);
+  assert.equal(h.view.selectedInvocationId, OTHER_RECORD.id);
+  assert.equal(h.view.invocationTab, "Compare");
+  assert.equal(h.view.compareTargetId, "base");
+
+  h.session.selectInvocation(RECORD.id);
+  h.session.selectInvocation(OTHER_RECORD.id);
+  assert.equal(h.view.invocationTab, "All");
   assert.equal(h.view.compareTargetId, null);
-  h.session.setCompareTarget(OTHER, "inv-1", "other-base");
-  assert.equal(h.view.compareTargetId, "other-base");
-
-  void h.session.openWorkspace(WS, { include: ["//..."] });
-  lastPendingRequest(h, "open_workspace").reply.resolve({
-    workspace: WS,
-    state: coreState({ revision: 4, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
-  });
-  await settle();
-  h.session.selectInvocation("inv-1");
-  assert.equal(h.view.compareTargetId, "base-a");
-
-  // LRU eviction: fill to capacity, promote entry 0 to MRU without extra publish, then overflow.
-  const h2 = harness(Promise.resolve(coreState({ revision: 2, workspaces: [wsEntry(WS)] })));
-  await initReady(h2);
-  h2.session.showPage("history");
-  for (let i = 0; i < MAX_COMPARE_BASELINES; i += 1) {
-    h2.session.selectInvocation(`id-${i}`);
-    h2.session.setCompareTarget(WS, `id-${i}`, `target-${i}`);
-  }
-  h2.session.selectInvocation("id-0");
-  assert.equal(h2.view.compareTargetId, "target-0");
-  const publishesBeforePromote = h2.selections.length;
-  h2.session.setCompareTarget(WS, "id-0", "target-0");
-  assert.equal(h2.selections.length, publishesBeforePromote);
-
-  // Inserting one more evicts id-1 (oldest), while promoted id-0 survives.
-  h2.session.selectInvocation("id-overflow");
-  h2.session.setCompareTarget(WS, "id-overflow", "target-overflow");
-  h2.session.selectInvocation("id-0");
-  assert.equal(h2.view.compareTargetId, "target-0");
-  h2.session.selectInvocation("id-1");
-  assert.equal(h2.view.compareTargetId, null);
-  h2.session.selectInvocation("id-overflow");
-  assert.equal(h2.view.compareTargetId, "target-overflow");
-
-  // Empty target and post-dispose calls are ignored.
-  h2.session.selectInvocation("id-0");
-  h2.session.setCompareTarget(WS, "id-0", "");
-  assert.equal(h2.view.compareTargetId, "target-0");
-
-  h2.session.dispose();
-  h2.session.setCompareTarget(WS, "id-0", "after-dispose");
-  assert.equal(h2.view.compareTargetId, "target-0");
 });
 
 test("History auto-selection skips query rows and picks the first build/test/run row", async () => {
