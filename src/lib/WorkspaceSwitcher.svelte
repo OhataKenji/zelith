@@ -89,7 +89,9 @@
       {@render identity()}
       <CaretUpDown size={12} class="ws-caret" aria-hidden="true" />
     </summary>
-    <div class="stack dd-menu ws-menu">
+    <!-- WebKit focuses the nearest focusable ancestor on button press. Keep
+         focus inside the switcher until the button receives its click. -->
+    <div class="stack dd-menu ws-menu" tabindex="-1">
       {#if entries}
         {#await entries}
           <p class="caption flush ws-note">Loading workspaces…</p>
