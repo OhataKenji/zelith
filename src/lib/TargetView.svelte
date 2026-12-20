@@ -70,13 +70,6 @@
   const actions = $derived(
     phaseData && "actions" in phaseData ? phaseData.actions : null,
   );
-  let sourceOpen = $state(false);
-  function openSource(sourceDialog: HTMLDialogElement) {
-    sourceDialog.showModal();
-    const mark = sourceDialog.querySelector("mark");
-    mark?.scrollIntoView({ block: "center" });
-  }
-
   const customFlags = $derived(flags.trim() !== "");
   const tabs = [
     { id: "definition" as const, label: "Definition" },
@@ -285,14 +278,6 @@
   {/if}
 {/snippet}
 
-{#snippet buildCode(text: string, lineNumber?: number)}
-  {@const lines = highlightBuild(text)}
-  <div class="build-source card">
-    <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
-    <pre>{#each lines as line, i}{#if i + 1 === lineNumber}<mark>{@render sourceLine(line)}</mark>{:else}{@render sourceLine(line)}{/if}{/each}</pre>
-  </div>
-{/snippet}
-
   <header class="row wrap target-head">
     <div class="grow">
       <h1>{target.label}</h1>
@@ -302,25 +287,12 @@
           {/if}</span>
         {#if target.location}
           {@const file = absolutePath(target.location.file)}
-          {@const location = target.location}
-          {@const caption = `${displayPath(file, root)}:${location.line}`}
-          <div class="source-location">
-            {#if location.source !== undefined}
-              <button type="button" class="plain" aria-haspopup="dialog" onclick={() => (sourceOpen = true)}>{caption}</button>
-              {#if sourceOpen}
-                <dialog class="modal source-dialog" use:openSource aria-label={caption} onclose={() => (sourceOpen = false)}>
-                  <form method="dialog" class="modal-head row">
-                    <span class="grow">{caption}</span>
-                    <button type="submit" class="plain" aria-label="Close">✕</button>
-                  </form>
-                  {@render buildCode(location.source, location.line)}
-                </dialog>
-              {/if}
-            {:else}
-              <span>{caption}</span>
-            {/if}
-            <CopyButton class="plain" text={file} label={`Copy absolute path ${file}`} />
-          </div>
+          <CopyButton
+            class="plain source-location"
+            text={file}
+            label={`Copy absolute path ${file}`}
+            caption={`${displayPath(file, root)}:${target.location.line}`}
+          />
         {/if}
       </div>
     </div>
@@ -369,7 +341,11 @@
         {#if buildError}
           <p role="alert">{buildError}</p>
         {:else if buildText !== null}
-          {@render buildCode(buildText)}
+          {@const lines = highlightBuild(buildText)}
+          <div class="build-source card">
+            <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
+            <pre>{#each lines as line}{@render sourceLine(line)}{/each}</pre>
+          </div>
         {:else}
           <p class="dim" role="status">Loading BUILD…</p>
         {/if}

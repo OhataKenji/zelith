@@ -107,27 +107,7 @@
   font: 12px var(--mono);
 }
 
-.source-location > button {
-  display: inline-flex;
-  font: inherit;
-  color: inherit;
-}
-
-.source-location > button[aria-haspopup] {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.modal.source-dialog {
-  width: min(920px, 92vw);
-}
-
-.source-dialog .build-source {
-  margin: 0;
-  max-height: 72vh;
-}
-
-.source-location > button:hover {
+.source-location:hover {
   color: var(--primary);
 }
 
@@ -136,7 +116,6 @@
 }
 
 .build-source {
-  position: relative;
   display: flex;
   gap: 16px;
   max-height: 52vh;
@@ -154,11 +133,6 @@
 .build-source .dim {
   text-align: right;
   user-select: none;
-}
-
-.build-source mark {
-  background: color-mix(in srgb, var(--primary) 16%, transparent);
-  color: var(--primary);
 }
 
 .target-section-head {

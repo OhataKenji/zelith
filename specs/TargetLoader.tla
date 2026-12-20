@@ -46,6 +46,8 @@ NoBusyLeak == job = "idle" => Needed = "idle"
 PhaseAfterDetail == current /\ job = "phase" => target /\ tab # "definition" /\ detail \in Ready
 BuildAfterDetail == current /\ job = "build" => target /\ detail \in Ready /\ build = "empty"
 NoDetailReload == detail \in Ready => ~(current /\ job = "detail")
+BuildOnlyFromQuery == [][(build # "ready" /\ build' = "ready") =>
+                          current /\ job = "build"]_vars
 NoRetiredPublication == [][(~current \/ job = "idle") =>
                             (detail' \in Ready => detail' = detail) /\
                             (build' = "ready" => build = "ready") /\

@@ -678,21 +678,13 @@ test("TargetView renders target details", async (t) => {
     assert.doesNotMatch(exact, />Show more</);
   });
 
-  await t.test("Definition offers source only when available and opens on attributes", () => {
-    const target = {
-      ...PARSER,
-      location: { file: "/ws/app/lib/BUILD", line: 1, source: "my_macro()" },
-    };
-    const html = view({ target });
-    assert.match(html, /aria-pressed="true">Attributes/);
-    assert.match(html, /aria-haspopup="dialog">app\/lib\/BUILD:1/);
-    assert.doesNotMatch(html, /my_macro/);
+  await t.test("Definition defaults to attributes and offers BUILD without a file location", () => {
+    assert.match(view(), /aria-pressed="true">Attributes/);
     const restored = view({ showBuild: true, buildText: "java_library()" });
     assert.match(restored, /aria-pressed="true"[^>]*>BUILD/);
     assert.match(restored, /java_library/);
-    assert.doesNotMatch(restored, /aria-haspopup="dialog"/);
     assert.match(view({ showBuild: true }), /Loading BUILD/);
-    assert.doesNotMatch(view({ target, tab: "configured" }), /Definition view/);
+    assert.doesNotMatch(view({ tab: "configured" }), /Definition view/);
   });
 
   await t.test("header shows the label, rule class, and relative source location", () => {
@@ -707,6 +699,7 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, />\s*app\/lib\/BUILD\.bazel:14\s*</);
 
     assert.ok(html.includes('aria-label="Copy absolute path /ws/app/lib/BUILD.bazel"'));
+    assert.doesNotMatch(html, /aria-haspopup="dialog"/);
     assert.ok(!view().includes("BUILD.bazel"));
   });
 
