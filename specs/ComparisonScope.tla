@@ -4,32 +4,34 @@ EXTENDS Naturals
 \* Eligible means successful, settled, same known command and pattern.
 Rows == 1..3
 None == 0
-VARIABLES local, eligible, visible, saved, result
-vars == <<local, eligible, visible, saved, result>>
+VARIABLES owner, root, eligible, visible, saved, result
+vars == <<owner, root, eligible, visible, saved, result>>
 
-\* RepositoryScope determines History visibility per workspace. The
-\* rows run in either the left workspace or one other workspace.
+\* RepositoryScope determines History visibility per workspace.
 Workspaces == {"left", "other"}
-Init == /\ local \in SUBSET Rows /\ eligible \in SUBSET Rows
+Init == /\ owner \in [Rows -> Workspaces]
+        /\ root \in [Workspaces -> {".", "tools", "unknown"}]
+        /\ eligible \in SUBSET Rows
         /\ visible \in SUBSET Workspaces
         /\ saved = None /\ result = None
 
 Regroup == /\ visible' \in SUBSET Workspaces
-           /\ UNCHANGED <<local, eligible, saved, result>>
+           /\ UNCHANGED <<owner, root, eligible, saved, result>>
+
+VisiblePair(id) == "left" \in visible /\ owner[id] \in visible
 
 Read(id) ==
-    /\ result' = IF "left" \in visible /\ (id \in local \/ "other" \in visible)
-                 THEN id ELSE None
+    /\ result' = IF VisiblePair(id) THEN id ELSE None
     /\ saved' = IF result' = None THEN saved ELSE result'
-    /\ UNCHANGED <<local, eligible, visible>>
+    /\ UNCHANGED <<owner, root, eligible, visible>>
 
+Candidates == {i \in eligible : VisiblePair(i) /\ root[owner[i]] = root["left"]}
 Auto ==
     /\ saved = None
-    /\ LET candidates == local \cap eligible
-       IN result' = IF "left" \notin visible \/ candidates = {} THEN None
-                    ELSE CHOOSE i \in candidates : \A j \in candidates : i <= j
+    /\ result' = IF Candidates = {} THEN None
+                 ELSE CHOOSE i \in Candidates : \A j \in Candidates : i <= j
     /\ saved' = result'
-    /\ UNCHANGED <<local, eligible, visible>>
+    /\ UNCHANGED <<owner, root, eligible, visible>>
 
 Open == IF saved = None THEN Auto ELSE Read(saved)
 Next == Regroup \/ Open \/ (\E i \in Rows : Read(i))
@@ -37,13 +39,15 @@ Spec == Init /\ [][Next]_vars
 
 PreviousSuccess ==
     [][Auto =>
-        IF "left" \notin visible THEN result' = None
-        ELSE /\ result' \in (local \cap eligible) \cup {None}
-             /\ \A i \in local \cap eligible : 0 < result' /\ result' <= i]_vars
+        /\ result' \in eligible \cup {None}
+        /\ \A i \in eligible :
+            IF owner[i] \in visible /\ "left" \in visible /\ root[owner[i]] = root["left"]
+            THEN 0 < result' /\ result' <= i
+            ELSE result' # i]_vars
 
 PairScope ==
     [][\A i \in Rows : Read(i) =>
-        IF "left" \notin visible \/ (i \notin local /\ "other" \notin visible)
+        IF "left" \notin visible \/ owner[i] \notin visible
         THEN result' = None /\ saved' = saved
         ELSE result' = i /\ saved' = i]_vars
 

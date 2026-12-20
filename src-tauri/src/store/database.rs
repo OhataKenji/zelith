@@ -248,8 +248,8 @@ pub fn read_record(
 }
 
 /// Recheck the left invocation even when the UI has cached its details.
-/// Manual choices have the same visibility as History. Automatic choices
-/// must have run in the left invocation's workspace.
+/// Both sides must be visible in History. Automatic choices must also
+/// match the left Bazel root, grouping unknown roots together.
 pub(crate) fn comparison_record(
     data: &Path,
     ws: &Path,
@@ -263,13 +263,13 @@ pub(crate) fn comparison_record(
     let path = ws.as_os_str().as_bytes();
     let left_id = id(left_id)?;
     let store = Store::open(data)?;
+    let pair = format!(
+        "WITH visible AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE})
+         SELECT r.* FROM visible a JOIN visible r WHERE a.id=?2"
+    );
     if let Some(right_id) = right_id {
-        let sql = format!(
-            "SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id=?3
-             AND EXISTS (SELECT 1 {WORKSPACE_SCOPE} AND r.id=?2)"
-        );
         return Ok(Some(store.conn.query_row(
-            &sql,
+            &format!("{pair} AND r.id=?3"),
             params![path, left_id, id(right_id)?],
             row_record,
         )?));
@@ -277,14 +277,8 @@ pub(crate) fn comparison_record(
 
     let live = serde_json::to_string(live).expect("serialize live invocation IDs");
     let sql = format!(
-        "WITH anchor AS (
-            SELECT r.workspace_id,r.cmd,r.target_pattern,r.started_at_ms
-            {WORKSPACE_SCOPE} AND r.id=?2
-         )
-         SELECT {RECORD_COLS} FROM anchor a
-         JOIN invocation r ON r.workspace_id=a.workspace_id
-         JOIN workspace w ON w.id=r.workspace_id
-         WHERE r.exit_code=0
+        "{pair} AND r.exit_code=0
+           AND r.root_relpath IS a.root_relpath
            AND r.started_at_ms<a.started_at_ms
            AND r.cmd=NULLIF(a.cmd,'') AND r.target_pattern=NULLIF(a.target_pattern,'')
            AND r.id NOT IN (SELECT value FROM json_each(?3))
@@ -985,8 +979,11 @@ mod tests {
     }
 
     #[test]
-    fn automatic_comparison_uses_left_workspace_beyond_recent_history() {
+    fn automatic_comparison_uses_left_root_beyond_recent_history() {
         let (current, left) = shared_repo_pair();
+        let mut git = GitMetadata::read(&left.ws);
+        git.root_relpath = Some("tools".into());
+        refresh_workspace(&current.data, &left.ws, &git).unwrap();
         let left_id = &left.stream.invocation_id;
         let store = Store::open(&current.data).unwrap();
         store
@@ -1031,6 +1028,51 @@ mod tests {
         };
         assert_eq!(previous(left_id).unwrap().id, "previous");
         assert!(previous(&current.stream.invocation_id).is_none());
+    }
+
+    #[test]
+    fn automatic_comparison_ranks_visible_worktrees_together() {
+        let (current, left) = shared_repo_pair();
+        let left_id = &left.stream.invocation_id;
+        let sibling_id = &current.stream.invocation_id;
+        let store = Store::open(&current.data).unwrap();
+        store
+            .conn
+            .execute(
+                "UPDATE invocation SET cmd='test',target_pattern='//a',exit_code=0,
+             started_at_ms=CASE WHEN id=?1 THEN 30 ELSE 20 END",
+                [left_id],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,exit_code,started_at_ms)
+             SELECT 'older',workspace_id,cmd,target_pattern,0,10 FROM invocation WHERE id=?1",
+                [left_id],
+            )
+            .unwrap();
+        drop(store);
+
+        let previous = |ws: &Path| {
+            comparison_record(&current.data, ws, left_id, None, &[])
+                .unwrap()
+                .map(|r| r.id)
+        };
+        assert_eq!(previous(&current.ws).as_ref(), Some(sibling_id));
+        assert_eq!(previous(&left.ws).as_ref(), Some(sibling_id));
+
+        let mut git = GitMetadata::read(&left.ws);
+        git.root_relpath = None;
+        refresh_workspace(&current.data, &left.ws, &git).unwrap();
+        assert_eq!(previous(&current.ws).as_deref(), Some("older"));
+        refresh_workspace(&current.data, &current.ws, &git).unwrap();
+        assert_eq!(previous(&current.ws).as_ref(), Some(sibling_id));
+
+        git.repo_url = Some("https://example.com/other.git".into());
+        refresh_workspace(&current.data, &current.ws, &git).unwrap();
+        assert_eq!(previous(&left.ws).as_deref(), Some("older"));
+        assert_eq!(previous(&current.ws), None);
     }
 
     #[test]

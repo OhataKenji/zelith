@@ -525,7 +525,8 @@ export function installPreview(): void {
         .toSorted((a, b) => b.startedAt - a.startedAt || a.id.localeCompare(b.id))
         .find(
           (record) =>
-            record.workspace === left.workspace &&
+            record.workspace === workspace &&
+            (record.rootRelpath ?? null) === (left.rootRelpath ?? null) &&
             record.startedAt < left.startedAt &&
             record.cmd === left.cmd &&
             record.pattern === left.pattern &&
