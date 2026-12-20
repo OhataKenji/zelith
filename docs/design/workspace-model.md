@@ -30,7 +30,7 @@ History と Analytics は同じ規則で照合し、条件は別々に持つ。
 ```mermaid
 flowchart LR
   W[選択中の Workspace] --> E[Bazel の実行先]
-  W -->|同じ ID または既知の取得 URL が一致| R[対象の実行記録]
+  W -->|同じ Workspace または既知の取得 URL が一致| R[対象の実行記録]
   R -->|History の条件| H[実行一覧]
   R -->|Analytics の条件| A[集計]
 ```
@@ -44,16 +44,17 @@ flowchart LR
 [現行のルート判定](../../src-tauri/src/workspace.rs) に [`REPO.bazel`](https://bazel.build/versions/9.0.0/external/overview) を追加する。
 Bazel ルートが入れ子の場合も、選択したルートで Bazel を実行する。
 
-正規化した絶対パスごとに既存の Workspace ID を使う。SQLite には `workspace.root_relpath TEXT` だけを追加する。
+Workspace は正規化した絶対パスで識別する。SQLite ではパスごとに 1 つの `workspace.id` を割り当てる。
+スキーマ v5 では `workspace.root_relpath TEXT` を追加する。
 登録時とビルドイベントの受信時に、Bazel ルートを起点に次の値を取得する。
 端末からの実行では `workspace_directory` を使う。`query` で欠けた場合は[既存の処理](../../src-tauri/src/store/events.rs)でコマンドラインから復元する。
 
-| 列             | Git コマンド                  | 保存規則                                                    |
-| -------------- | ----------------------------- | ----------------------------------------------------------- |
-| `repo_url`     | `git remote get-url origin`   | 認証情報を含む場合は `NULL`。それ以外は行末の改行だけを除く |
-| `root_relpath` | `git rev-parse --show-prefix` | 直下は `.`、配下は末尾の `/` を除いた相対パス               |
+| 列             | Git コマンド                  | 保存規則                                          |
+| -------------- | ----------------------------- | ------------------------------------------------- |
+| `repo_url`     | `git remote get-url origin`   | 行末の改行だけを除く。認証情報を含む場合は `NULL` |
+| `root_relpath` | `git rev-parse --show-prefix` | 直下は `.`、配下は末尾の `/` を除いた相対パス     |
 
-同じパスの再登録では ID を保ち、両列を上書きする。取得不能な値も以前の値を残さず `NULL` にする。
+同じパスの再登録では `workspace.id` を保ち、両列を上書きする。取得不能な値も以前の値を残さず `NULL` にする。
 相対パスだけが不明なら全体集計には含め、特定ルートの絞り込みから外す。
 
 ### 一覧と集計
@@ -61,15 +62,12 @@ Bazel ルートが入れ子の場合も、選択したルートで Bazel を実�
 両方のフィルターを件数制限や集計の前に適用する。
 ルート変更で選択中の実行元が候補から外れたら、Workspace フィルターを All に戻す。
 
-ランキングでは相対パスとラベルまたは入力パターンの組で集計し、行を選ぶとそのルートも条件に加える。
-相対パスが不明なら実行元ごとに分け、行を選ぶと実行元で絞る。
-ランキングと自動比較では相対入力を作業ディレクトリごとに区別する。`a/` と `b/` での `:test` は別の対象を指すためである。
-起点が不明な相対入力は総件数に含め、ランキングと自動比較から外す。
+Analytics のランキングは、Bazel ルートの相対パスと入力パターン（`target_pattern`）の組で集計する。
+相対パスが不明なら、代わりに実行元の Workspace を使う。行を選ぶと、その組み合わせで絞る。
 
 ### Compare
 
-[現在の自動選択](../../src/lib/invocation-diff.ts) はコマンドと入力が一致する直前の成功を探す。
-別の作業場所の結果を暗黙に選ばないよう、実行元の一致も求める。
+実行元の Workspace、コマンド、入力パターンが一致する過去の invocation から、最後に成功したものを自動選択する。
 手動では worktree 間の比較を可能にするため、取得 URL と相対パスが両方とも既知で一致する別の Workspace も許可する。
 [比較画面](./invocation-diff.md) を開くたびに、[Destination](./navigation.md#destination) が指定する左右の invocation ID から実行元を確認する。
 
@@ -81,7 +79,10 @@ Bazel ルートが入れ子の場合も、選択したルートで Bazel を実�
 
 origin を変更すると、過去の実行も更新後の URL で分類される。
 一時的な Git エラーで `repo_url` が `NULL` になると、再取得まで他の Workspace から過去の記録を参照できない。
-スキーマ v5 への変更後、v4 の DB では履歴の閲覧も新規保存もできない。移行方法は未決定である。
+
+ランキングと自動比較は入力パターンをそのまま使う。同じ Workspace の `a/` と `b/` で実行した `bazel test :test` は[区別できない](https://github.com/OhataKenji/zelith/issues/540)。
+
+v4 の DB は変更せず、非対応のエラーを返す。v5 への移行処理は設けない。
 
 ## Security Concerns
 
@@ -89,7 +90,8 @@ origin を変更すると、過去の実行も更新後の URL で分類され�
 
 ## Privacy Concerns
 
-取得 URL は画面に渡さない。
+取得 URL は画面に渡さない。HTTP(S) のユーザー情報やパスワード、トークンを含む URL は保存しない。
+SSH のユーザー名は許容し、`git@github.com:org/repo.git` と `ssh://git@github.com/org/repo.git` は別々の値として保存する。
 
 ## Test Plan
 
