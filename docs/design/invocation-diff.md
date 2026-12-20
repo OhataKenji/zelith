@@ -1,7 +1,7 @@
 # Zelith 設計: 二回の invocation の diff
 
 _Devin_
-_Last update: 2026/11/07_
+_Last update: 2026/12/20_
 _Status: Draft_
 
 ## Goal
@@ -44,7 +44,7 @@ flowchart LR
 
 ### 右側の ID 入力と読込
 
-- Compare タブ表示時に、`view.invocations` から同じ `cmd`・`pattern` の直前成功ビルド(`exitCode === 0`)を自動で初期選択・読込する。
+- 比較相手の ID が保存済みなら、その ID を読み込む。失敗しても別の相手に切り替えない。未指定なら、`view.invocations` から同じ `cmd`・`pattern` の直前成功ビルド(`exitCode === 0`)を自動で初期選択・読込する。
 - 「Comparison invocation」には既存の `SearchInput` を使い、直近履歴の fuzzy find（選択で即読込）と任意の invocation ID 直接入力（Enter で確定）の両方に対応する。keystroke ごとの fetch はしない。
 - submit で既存 transport から `get_invocation({ id })` を呼ぶ。`selectInvocation` は呼ばず左の選択を維持し、workspace の一致は既存 backend が保証する。同一 ID の指定も許可する。
 - 入力は trim し、UUID 検証は既存に任せる。submit で旧右データを消し、loading の後に record と BEP を表示する(log は保持しない)。
@@ -79,18 +79,20 @@ Host、Git、cache、remote execution、metrics など BuildBuddy にある項�
 
 ### 状態と寿命
 
-- 右側の状態は Compare 表示に閉じ、入力値、読込済みの record と BEP、loading、error だけを持つ。workspace と左 invocation の組で作り直し、Compare からの離脱や破棄で消し、遅れた応答は捨てる。
+- 詳細タブを変えると、[現在の移動先](./navigation.md) にタブと左の invocation ID、実行元の Workspace を記録する。別の行を開くと All から始める。
+- 自動選択でも手動入力でも、右の読込に初めて成功した時点で現在の移動先に右 ID を記録する。別の右 ID の読込に成功したら移動先を追加する。失敗と同じ ID の再読込では履歴を変えない。
+- 「戻る」「進む」で詳細タブと左右の ID を復元する。右の入力値、record、BEP、loading、error は Compare 表示を離れると破棄する。同じ組に戻っても移動前の応答は捨てる。
 - 左の detail が選択中の ID と一致し、loading でも error でもないときだけ diff を計算する。それ以外は既存の loading、error、待機表示を使う。active と分かる invocation が左右のどちらかにあるときは、完了まで比較できない旨を既存の known-active 情報で示す。polling や網羅的な完了判定はしない。
 
 ### 構成と導入
 
 - `InvocationView.svelte` の表示ボタン行に `Compare` を足し、Compare の描画を既存 view と独立に行う。
 - `src/lib/invocation/ComparisonPanel.svelte` を追加し、右 ID の入力、`get_invocation` の呼出、行の表示を担う。比較行の組み立ては `src/lib/invocation-diff.ts` のような純粋関数に分け、transport や callback は既存の境界をそのまま使う。
-- 比較元の固定や履歴行の操作は追加しない。既存 transport を渡す接続だけを必要に応じて変更する。右側の読込に profile は含めず、左の既存表示も変えない。
+- 右側の読込に profile は含めない。
 
 ## Alternatives Considered
 
-採用案は、選択中の詳細を左、入力した ID を右に既存 IPC で並べる方式である。右側の読込状態だけを Compare 表示に持ち、永続化しない。
+採用案は、選択中の詳細を左、入力した ID を右に既存 IPC で並べる方式である。右 ID は訪問ごとに記録する。左 ID ごとのキャッシュでは、同じ左に対する複数の比較を復元できない。
 
 | 案                                 | 採用しない理由                                                                            |
 | ---------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -115,5 +117,6 @@ Host、Git、cache、remote execution、metrics など BuildBuddy にある項�
 
 - 行の対応と等価: 10 項目の mapping、配列の順序と重複、欠損と空、duration の負と零、raw な値での比較を確認する。
 - 右 ID フォーム: Enter 確定で keystroke ごとの読込がなく左の選択が維持されること、同一 ID でも比較できること、busy、未知、不正で inline error になり再 submit できることを確認する。
+- 移動履歴: 同じ左に対して右を二度選び、画面と Workspace をまたいで戻る。先に選んだ組と後に選んだ組を往復できることを確認する。
 - 状態の安全性: 左の切替、workspace 切替、Compare 離脱、遅れた応答で右側が消えて古い値を出さないこと、左の読込中は submit が無効なことを確認する。
 - UI: キーボードでの左右操作と、長い options 文字列が既存 styling で読めることを確認する。

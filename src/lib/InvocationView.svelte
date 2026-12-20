@@ -28,7 +28,7 @@
     onrerun?: (cmd: BazelCommand, pattern: string, flags: string, notice?: string) => void;
     onselecttarget?: (label: string) => void;
     ontab?: (tab: InvocationTab) => void;
-    oncompare?: (workspace: string, invocationId: string, targetId: string) => void;
+    oncompare?: (owner: symbol | undefined, targetId: string) => void;
   } = $props();
   const selected = $derived(view.invocation);
   const shown = $derived(selected ? (view.detail?.record ?? selected.record) : undefined);
@@ -124,7 +124,7 @@
       aria-labelledby="invocation-tab-{active}"
     >
       {#if active === "Compare"}
-        {#key `${view.state?.workspace ?? ""}:${shown.id}`}
+        {#key view.compareOwner}
           <ComparisonPanel
             left={view.detail?.record.id === shown.id ? view.detail : null}
             leftLoading={view.detailLoading}
@@ -132,8 +132,8 @@
             workspace={view.state?.workspace ?? ""}
             runningIds={view.core?.invocations.map((entry) => entry.id) ?? []}
             history={view.invocations}
-            rememberedId={view.compareTargetId}
-            onremember={oncompare}
+            targetId={view.compareTargetId}
+            oncompare={oncompare?.bind(null, view.compareOwner)}
           />
         {/key}
       {:else if active === "All" && view.detail?.bep.status === "pending"}

@@ -1,5 +1,5 @@
 import type { Page } from "./pages.ts";
-import { DEFAULT_FILTER, type InvocationFilter } from "./invocation.ts";
+import { DEFAULT_FILTER, type InvocationFilter, type InvocationTab } from "./invocation.ts";
 import type { QueryKind } from "./query.ts";
 import type { ExplorerSelection, TargetTab } from "./types.ts";
 
@@ -17,8 +17,12 @@ export interface HistoryDestination {
   readonly workspace: string;
   readonly page: "history";
   readonly filter: InvocationFilter;
+  readonly tab: InvocationTab;
+  readonly compareTargetId: string | null;
   readonly invocation: { id: string; workspace?: string } | null;
 }
+
+export const DEFAULT_DETAIL = { invocation: null, tab: "All", compareTargetId: null } as const;
 
 export type Destination =
   | TargetsDestination
@@ -47,7 +51,7 @@ export function createNavigation(workspace: string, page: Page): Navigation {
         tab: "definition",
         showSource: false,
       },
-      history: { workspace, page: "history", filter: DEFAULT_FILTER, invocation: null },
+      history: { workspace, page: "history", filter: DEFAULT_FILTER, ...DEFAULT_DETAIL },
       query: { workspace, page: "query", kind: "query" },
       analytics: { workspace, page: "analytics", filter: DEFAULT_FILTER, breakdown: "result" },
       modules: { workspace, page: "modules", key: null },

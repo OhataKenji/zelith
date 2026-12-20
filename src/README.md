@@ -63,10 +63,10 @@ keep their state in their views.
   wait until History reopens. Returning always refreshes the selected saved
   detail, so a missed notice can recover even if the list looks unchanged.
 - The Timing tab loads the profile on demand; the session does not cache it.
-- Comparison's transient fetch/input state stays in `ComparisonPanel`; manually
-  chosen baseline IDs are kept in `session.ts` in a bounded LRU cache keyed by
-  workspace and invocation ID so tab, page, invocation, and workspace round
-  trips restore the active baseline.
+- A History detail tab change pins the selected invocation and its workspace.
+  Each visit keeps its tab and successful comparison ID. The first comparison
+  updates the visit. Changing the comparison adds a visit. Selecting another
+  row starts on All. Only input and fetched data stay in `ComparisonPanel`.
 - The selected workspace keeps the module graph, selection, and explanation across
   page navigation. Switching workspaces discards them. Search and depth filters
   are local to the Modules page and reset when you leave it.

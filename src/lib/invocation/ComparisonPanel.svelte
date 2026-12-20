@@ -21,8 +21,8 @@
     workspace,
     runningIds,
     history = [],
-    rememberedId = null,
-    onremember,
+    targetId = null,
+    oncompare,
     load,
   }: {
     left: InvocationDetail | null;
@@ -31,8 +31,8 @@
     workspace: string;
     runningIds: readonly string[];
     history?: readonly InvocationRecord[];
-    rememberedId?: string | null;
-    onremember?: (workspace: string, invocationId: string, targetId: string) => void;
+    targetId?: string | null;
+    oncompare?: (targetId: string) => void;
     load?: (id: string) => Promise<InvocationDetail>;
   } = $props();
   const fetchDetail = $derived(
@@ -81,7 +81,7 @@
   });
   const rows = $derived(comparisonRows(leftReady ? left : null, rightReady ? right : null));
 
-  async function loadComparison(rawId: string, remember: boolean) {
+  async function loadComparison(rawId: string) {
     const id = rawId.trim();
     if (!id || !leftReady || !left || comparison.kind === "loading" || comparison.kind === "disposed") {
       return;
@@ -93,15 +93,14 @@
       };
       return;
     }
-    const ownerWorkspace = workspace;
-    const ownerId = left.record.id;
+    const commit = oncompare;
     const request = { kind: "loading" } as const;
     comparison = request;
     try {
       const detail = await fetchDetail(id);
       if (comparison === request) {
         comparison = { kind: "ready", right: { record: detail.record, bep: detail.bep } };
-        if (remember) onremember?.(ownerWorkspace, ownerId, detail.record.id);
+        commit?.(detail.record.id);
       }
     } catch (cause) {
       if (comparison === request) comparison = { kind: "failed", error: String(cause) };
@@ -111,19 +110,20 @@
   function handleInput(value: string) {
     const pickedId = historyCandidates.byLabel.get(value);
     input = pickedId ?? value;
-    if (pickedId) void loadComparison(pickedId, true);
+    if (pickedId) void loadComparison(pickedId);
   }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    void loadComparison(input, true);
+    void loadComparison(input);
   }
 
   $effect(() => {
-    const target = rememberedId ?? previousSuccess?.id ?? null;
-    if (!leftReady || !target || comparison.kind !== "idle") return;
+    const target = targetId ?? previousSuccess?.id ?? null;
+    // Recent history may arrive after the user has begun typing.
+    if (!leftReady || !target || input || comparison.kind !== "idle") return;
     input = target;
-    void loadComparison(target, rememberedId !== null);
+    void loadComparison(target);
   });
 </script>
 
