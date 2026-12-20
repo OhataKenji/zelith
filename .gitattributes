@@ -1,3 +1,6 @@
 *.binpb binary
+
+# Rust's include_str! and SQLite preserve line endings inside CREATE statements.
+# A CRLF checkout could make our exact schema comparison reject a valid database.
 src-tauri/src/store/migrations/**/*.sql text eol=lf
 src-tauri/tests/fixtures/zelith-v*.sql text eol=lf
