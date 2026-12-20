@@ -31,9 +31,7 @@ impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self.kind {
             ErrorKind::Corrupt => "history database is damaged or not a SQLite database",
-            ErrorKind::UnsupportedSchema => {
-                "this version of Zelith does not support the history database schema"
-            }
+            ErrorKind::UnsupportedSchema => "unsupported history database version",
             ErrorKind::Permission => "history storage permission or file safety error",
             ErrorKind::DiskFull => "history storage is full",
             ErrorKind::Capacity => "history capacity limit reached",
@@ -154,7 +152,7 @@ impl Store {
         conn.busy_timeout(Duration::from_secs(2))?;
         conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")?;
         super::migration::prepare(&mut conn, !exists)?;
-        // Changing the journal mode persists, so only do it for a validated database.
+        // Changing the journal mode persists, so only do it after version checks and migrations.
         conn.execute_batch("PRAGMA journal_mode=WAL;")?;
         if !exists {
             db.sync_all()?;
@@ -771,7 +769,7 @@ mod tests {
     }
 
     #[test]
-    fn comma_whitespace_survives_upgrade_build_and_restart() {
+    fn history_survives_upgrade_build_and_restart() {
         use crate::store::analytics::{Filter, query};
 
         const ROOT: &str = "ZELITH_TEST_MIGRATED_ROOT";
@@ -799,7 +797,11 @@ mod tests {
         for schema in [V3, V4, V5] {
             let f = Fixture::new();
             let mut incoming = Fixture::new();
-            let schema = schema.replace(',', " \t,  ");
+            // A quoted default and a different index set must not affect version selection.
+            let schema = format!(
+                "{schema} ALTER TABLE workspace ADD COLUMN note TEXT DEFAULT 'a, b';
+                DROP INDEX workspace_repo_url;"
+            );
             seed_released_history(
                 &f,
                 &incoming,
@@ -816,7 +818,7 @@ mod tests {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
-                    "store::database::tests::comma_whitespace_survives_upgrade_build_and_restart",
+                    "store::database::tests::history_survives_upgrade_build_and_restart",
                 ])
                 .env(ROOT, &f.root)
                 .env(ID, &incoming.stream.invocation_id)
@@ -842,74 +844,42 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unsupported_or_mislabeled_databases_without_modification() {
-        for (schema, change) in [
-            (V3, "PRAGMA user_version=0"),
-            (V3, "PRAGMA user_version=2"),
-            (V3, "DROP INDEX workspace_repo_url"),
-            (V4, "ALTER TABLE workspace ADD COLUMN root_relpath TEXT"),
-            (V5, "CREATE VIEW commands AS SELECT cmd FROM invocation"),
-        ] {
+    fn rejects_unsupported_versions_without_modification() {
+        for version in [-1, 0, 1, 2] {
             let f = Fixture::new();
-            released_db(&f, schema).execute_batch(change).unwrap();
+            released_db(&f, V3)
+                .pragma_update(None, "user_version", version)
+                .unwrap();
             let path = f.data.join("zelith.db");
             let bytes = fs::read(&path).unwrap();
             assert_eq!(
                 Store::open(&f.data).err().unwrap().kind,
                 ErrorKind::UnsupportedSchema,
-                "{change}"
+                "version {version}"
             );
-            assert_eq!(fs::read(path).unwrap(), bytes, "{change}");
+            assert_eq!(fs::read(path).unwrap(), bytes);
         }
     }
 
     #[test]
-    fn rejects_changed_constraints_without_upgrading_history() -> rusqlite::Result<()> {
-        for (before, after) in [
-            ("CHECK(attempt>=0)", "CHECK(attempt=0)"),
-            ("IN (0,1)", "IN (0, 2)"),
-            (
-                "REFERENCES workspace(id)",
-                "REFERENCES workspace(id) ON DELETE CASCADE",
-            ),
-            ("BLOB NOT NULL UNIQUE", "BLOB NOT NULL"),
-            ("attempt INTEGER NOT NULL", "attempt INTEGERNOT NULL"),
-            ("DEFAULT 0", "DEFAULT 1"),
-            ("started_at_ms DESC,id", "started_at_ms ASC, id"),
-            ("TEXT NOT NULL PRIMARY KEY", "TEXT NOT NULL UNIQUE"),
-            ("cmd TEXT", "cmd BLOB"),
-        ] {
-            assert_rejected_history(before, after)?;
-        }
-        Ok(())
-    }
-
-    fn assert_rejected_history(original: &str, replacement: &str) -> rusqlite::Result<()> {
-        for (version, ddl) in [(3, V3), (4, V4), (5, V5)] {
-            let schema = ddl.replace(original, replacement);
-            assert_ne!(schema, ddl);
-            let f = Fixture::new();
-            let conn = released_db(&f, &schema);
-            conn.execute_batch(
-                "PRAGMA journal_mode=WAL;
-                 INSERT INTO invocation(id,cmd) VALUES('old','test');",
-            )?;
-            let schema_version =
-                || conn.query_row("PRAGMA schema_version", [], |r| r.get::<_, i64>(0));
-            let before = schema_version()?;
-
-            assert_eq!(
-                Store::open(&f.data).err().unwrap().kind,
-                ErrorKind::UnsupportedSchema
-            );
-
-            assert_eq!(schema_version()?, before);
-            let stored_version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-            let query = "SELECT cmd FROM invocation WHERE id='old'";
-            let cmd: String = conn.query_row(query, [], |r| r.get(0))?;
-            assert_eq!(stored_version, version);
-            assert_eq!(cmd, "test");
-        }
+    fn failed_v5_migration_rolls_back_v4_and_preserves_history() -> rusqlite::Result<()> {
+        let f = Fixture::new();
+        let conn = released_db(&f, V3);
+        // The final ALTER fails because the column already exists.
+        conn.execute_batch(
+            "ALTER TABLE workspace ADD COLUMN root_relpath TEXT;
+             INSERT INTO invocation(id,cmd) VALUES('old','test');",
+        )?;
+        assert!(Store::open(&f.data).is_err());
+        assert_eq!(
+            conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?,
+            3
+        );
+        assert!(!conn.column_exists(None, "invocation", "spawn_cache_hits")?);
+        let cmd: String = conn.query_row("SELECT cmd FROM invocation WHERE id='old'", [], |r| {
+            r.get(0)
+        })?;
+        assert_eq!(cmd, "test");
         Ok(())
     }
 
@@ -1527,21 +1497,13 @@ mod tests {
     }
 
     #[test]
-    fn linked_database_sidecars_and_missing_schema_tables_are_rejected() {
+    fn linked_database_sidecars_are_rejected() {
         let f = Fixture::new();
         drop(Store::open(&f.data).unwrap());
         symlink(f.data.join("zelith.db"), f.data.join("zelith.db-wal")).unwrap();
         assert_eq!(
             Store::open(&f.data).err().unwrap().kind,
             ErrorKind::Permission
-        );
-        fs::remove_file(f.data.join("zelith.db-wal")).unwrap();
-        let store = Store::open(&f.data).unwrap();
-        store.conn.execute_batch("DROP TABLE workspace").unwrap();
-        drop(store);
-        assert_eq!(
-            Store::open(&f.data).err().unwrap().kind,
-            ErrorKind::UnsupportedSchema
         );
     }
 

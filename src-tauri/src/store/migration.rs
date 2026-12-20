@@ -2,7 +2,6 @@
 
 use super::{ErrorKind, StoreError, fail};
 use rusqlite::{Connection, TransactionBehavior};
-use std::sync::OnceLock;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (3, include_str!("migrations/003.sql")),
@@ -23,22 +22,18 @@ pub(super) fn prepare(conn: &mut Connection, fresh: bool) -> Result<(), StoreErr
     let found = version(conn, fresh)?;
     conn.execute_batch("PRAGMA synchronous=FULL;")?;
     if found == CURRENT {
-        return validate_schema(conn, CURRENT);
+        return Ok(());
     }
 
     // Another process may have finished upgrading while we waited for the writer lock.
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let applied = version(&tx, fresh)?;
     if applied == CURRENT {
-        return validate_schema(&tx, CURRENT);
-    }
-    if applied != 0 {
-        validate_schema(&tx, applied)?;
+        return Ok(());
     }
     for (_, sql) in pending_migrations(applied) {
         tx.execute_batch(sql)?;
     }
-    validate_schema(&tx, CURRENT)?;
     tx.pragma_update(None, "user_version", CURRENT)?;
     tx.commit()?;
     Ok(())
@@ -54,61 +49,6 @@ fn version(conn: &Connection, fresh: bool) -> Result<i64, StoreError> {
     }
 }
 
-// SQLite stores CHECKs, foreign keys and indexes in the original CREATE statements.
-type Schema = Vec<String>;
-
-// ADD COLUMN inserts a space after the comma. A comma inside a literal,
-// quoted identifier or comment may be data, so compare such statements verbatim.
-fn schema_sql(sql: &str) -> String {
-    if sql.contains(['\'', '"', '`', '[']) || sql.contains("--") || sql.contains("/*") {
-        return sql.to_owned();
-    }
-    sql.split(',')
-        .map(str::trim_ascii)
-        .collect::<Vec<_>>()
-        .join(",")
-}
-
-fn schema(conn: &Connection) -> rusqlite::Result<Schema> {
-    conn.prepare(
-        "SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name",
-    )?
-    .query_map([], |row| Ok(schema_sql(row.get_ref(0)?.as_str()?)))?
-    .collect()
-}
-
-// A fresh v4 placed metrics before attempt, while upgrades appended them.
-// A fresh v5 matches an upgraded v4 after trimming around commas.
-fn known_schemas() -> rusqlite::Result<&'static [(i64, Schema)]> {
-    static SCHEMAS: OnceLock<Vec<(i64, Schema)>> = OnceLock::new();
-    if let Some(schemas) = SCHEMAS.get() {
-        return Ok(schemas);
-    }
-
-    let mut schemas = Vec::new();
-    for (start, ddl) in [
-        MIGRATIONS[0],
-        (4, include_str!("migrations/baselines/004.sql")),
-    ] {
-        let db = Connection::open_in_memory()?;
-        db.execute_batch(ddl)?;
-        schemas.push((start, schema(&db)?));
-        for (version, sql) in pending_migrations(start) {
-            db.execute_batch(sql)?;
-            schemas.push((version, schema(&db)?));
-        }
-    }
-    Ok(SCHEMAS.get_or_init(|| schemas))
-}
-
-fn validate_schema(conn: &Connection, version: i64) -> Result<(), StoreError> {
-    let actual = schema(conn)?;
-    if !known_schemas()?.contains(&(version, actual)) {
-        return Err(fail(ErrorKind::UnsupportedSchema));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,24 +56,6 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
     use std::{fs, io};
-
-    #[test]
-    fn only_trims_ascii_whitespace_around_unquoted_commas() {
-        assert_eq!(schema_sql("a \t,\r\n b,c"), "a,b,c");
-        for sql in [
-            "'a, b'",
-            r#""a, b""#,
-            "`a, b`",
-            "[a, b]",
-            "-- a, b\n",
-            "/* a, b */",
-            "a,\u{a0}b",
-            "INTEGER NOT NULL",
-            "CHECK (attempt >= 0)",
-        ] {
-            assert_eq!(schema_sql(sql), sql);
-        }
-    }
 
     #[test]
     fn registered_migrations_match_every_sql_file_in_version_order() -> io::Result<()> {
