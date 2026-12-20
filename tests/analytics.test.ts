@@ -223,25 +223,24 @@ test("workspace selection uses its ID and retains the available paths", async ()
 
 test("ranking selects the root and exact patterns, then clears just the patterns", () => {
   const workspace = { id: "1", path: "/main/app", rootRelpath: "app" };
-  const row = { rootRelpath: "app", workspaceId: null, pattern: "//:a //:b" };
+  const row = { rootRelpath: "app", pattern: "//:a //:b" };
   const filter = { ...DEFAULT_FILTER, cmd: "test", workspace, pattern: row.pattern };
-  const choice = patternChoice(filter, row, [workspace]);
-  assert.ok(choice);
-  assert.equal(choice.root, "app");
+  const choice = patternChoice(filter, row);
   assert.equal(choice.active, false);
   assert.deepEqual(choice.next, { ...filter, rootRelpath: "app" });
-  const repeat = patternChoice(choice.next, row, [workspace]);
-  assert.equal(repeat?.active, true);
-  assert.deepEqual(repeat?.next, { ...filter, rootRelpath: "app", pattern: null });
+  const repeat = patternChoice(choice.next, row);
+  assert.equal(repeat.active, true);
+  assert.deepEqual(repeat.next, { ...filter, rootRelpath: "app", pattern: null });
 });
 
-test("ranking scopes an unknown root to its owning workspace", () => {
+test("an unknown ranking row selects only unknown roots without choosing a workspace", () => {
+  const row = { rootRelpath: null, pattern: "//:a" };
+  const all = { ...DEFAULT_FILTER, pattern: row.pattern };
+  const choice = patternChoice(all, row);
+  assert.equal(choice.active, false);
+  assert.deepEqual(choice.next, { ...all, rootRelpath: "" });
   const workspace = { id: "1", path: "/owner", rootRelpath: null };
-  const row = { rootRelpath: null, workspaceId: workspace.id, pattern: "//:a" };
-  const choice = patternChoice(DEFAULT_FILTER, row, [workspace]);
-  assert.ok(choice);
-  assert.equal(choice.root, "/owner");
-  assert.deepEqual(choice.next, { ...DEFAULT_FILTER, workspace, pattern: row.pattern });
-  assert.equal(patternChoice(choice.next, row, [workspace])?.active, true);
-  assert.equal(patternChoice(choice.next, { ...row, workspaceId: "2" }, [workspace]), null);
+  const repeat = patternChoice({ ...choice.next, workspace }, row);
+  assert.equal(repeat.active, true);
+  assert.deepEqual(repeat.next, { ...DEFAULT_FILTER, rootRelpath: "", workspace });
 });

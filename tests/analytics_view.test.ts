@@ -74,7 +74,8 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
         },
       }).body.replace(/<!--[\s\S]*?-->/g, "");
       const roots = tag(html, /Bazel root\s*<select[\s\S]*?<\/select>/);
-      assert.equal(roots.match(/<option/g)?.length, 4);
+      assert.equal(roots.match(/<option/g)?.length, 5);
+      assert.match(roots, /value=""[^>]*>Unknown<\/option>/);
       assert.match(roots, />tools<\/option>/);
       assert.match(roots, />\.<\/option>/);
       assert.match(roots, /selected=""[^>]*>app<\/option>/);

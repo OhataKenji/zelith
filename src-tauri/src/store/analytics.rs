@@ -19,6 +19,7 @@ pub struct Filter {
     /// pattern ranking always reflects every pattern in the filtered period.
     pub pattern: Option<String>,
     pub workspace_id: Option<String>,
+    /// None includes all roots. An empty string selects unknown roots only.
     pub root_relpath: Option<String>,
 }
 #[derive(Debug, Serialize)]
@@ -53,8 +54,6 @@ pub struct Day {
 pub struct PatternDuration {
     pub pattern: String,
     pub root_relpath: Option<String>,
-    /// Identifies the source only when the Git-relative root is unknown.
-    pub workspace_id: Option<String>,
     pub invocations: i64,
     pub total_ms: i64,
     pub p50_ms: i64,
@@ -89,7 +88,7 @@ const SCOPE: &str = "workspace_id IN (
     SELECT id FROM workspace
     WHERE (id=:workspace OR repo_url=(SELECT repo_url FROM workspace WHERE id=:workspace))
       AND (:selected_workspace IS NULL OR id=:selected_workspace)
-      AND (:root IS NULL OR root_relpath=:root)
+      AND (:root IS NULL OR root_relpath IS NULLIF(:root,''))
 )";
 
 fn valid_day(conn: &Connection, day: &str) -> Result<(), StoreError> {
@@ -365,7 +364,6 @@ fn aggregate(
                     p50_ms: r.get(3)?,
                     p95_ms: r.get(4)?,
                     root_relpath: r.get(5)?,
-                    workspace_id: r.get(6)?,
                 })
             },
         )?
@@ -434,7 +432,6 @@ fn patterns_sql() -> String {
     format!(
         "WITH matched AS (
             SELECT target_pattern AS pattern,root_relpath,
-                CASE WHEN root_relpath IS NULL THEN workspace_id END AS fallback_id,
                 MAX(finished_at_ms - started_at_ms,0) AS ms
             FROM invocation JOIN workspace ON workspace.id=invocation.workspace_id
             WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
@@ -445,14 +442,14 @@ fn patterns_sql() -> String {
                 ROW_NUMBER() OVER (bucket ORDER BY ms NULLS LAST) AS rn,
                 COUNT(ms) OVER bucket AS n
             FROM matched
-            WINDOW bucket AS (PARTITION BY pattern,root_relpath,fallback_id)
+            WINDOW bucket AS (PARTITION BY pattern,root_relpath)
         )
         SELECT pattern,COUNT(*),COALESCE(SUM(ms),0) AS total_ms,
             COALESCE(MAX(CASE WHEN rn=(n*50+99)/100 THEN ms END),0),
             COALESCE(MAX(CASE WHEN rn=(n*95+99)/100 THEN ms END),0),
-            root_relpath,fallback_id
-        FROM ranked GROUP BY pattern,root_relpath,fallback_id
-        ORDER BY total_ms DESC,pattern,root_relpath NULLS LAST,fallback_id
+            root_relpath
+        FROM ranked GROUP BY pattern,root_relpath
+        ORDER BY total_ms DESC,pattern,root_relpath NULLS LAST
         LIMIT {PATTERN_LIMIT}"
     )
 }
@@ -1369,38 +1366,44 @@ mod tests {
                 ("//b:y", Some("app"), 1, 200, 200, 200),
             ]
         );
-        assert!(result.patterns.iter().all(|p| p.workspace_id.is_none()));
     }
 
     #[test]
-    fn unknown_roots_use_distinct_workspace_ids_even_when_a_root_matches_an_id() {
+    fn unknown_roots_share_a_ranking_row_but_stay_separate_from_the_git_root() {
         let f = grouped();
-        let third = f.ws_id(&f.root.join("third"));
+        f.set_git(&f.ws, SHARED_URL, Some("."));
         let second = f.root.join("second");
-        f.set_git(&f.ws, SHARED_URL, Some(&third));
         f.set_git(&second, SHARED_URL, None);
         let start = f.noon_ms();
-        f.insert_ms(&second, start, Some(start + 900), Some(0), "//a:x");
-        f.insert_ms(&f.ws, start, Some(start + 800), Some(0), "//a:x");
+        f.insert_ms(&second, start, Some(start + 300), Some(0), "//a:x");
 
         let result = f.query(f.filter());
-        let scopes = result
-            .patterns
-            .iter()
-            .filter(|p| p.pattern == "//a:x")
-            .map(|p| (p.root_relpath.as_deref(), p.workspace_id.as_deref()))
-            .collect::<Vec<_>>();
-        let second_id = f.ws_id(&second);
-        let mut ids = [third.as_str(), second_id.as_str()];
-        ids.sort();
-        assert_eq!(
-            scopes,
-            [
-                (Some(third.as_str()), None),
-                (None, Some(ids[0])),
-                (None, Some(ids[1])),
-            ]
-        );
+        let first = &result.patterns[0];
+        assert_eq!(first.pattern, "//a:x");
+        assert_eq!(first.root_relpath, None);
+        assert_eq!((first.invocations, first.total_ms), (2, 1200));
+        assert_eq!((first.p50_ms, first.p95_ms), (300, 900));
+        assert_eq!(result.patterns[2].root_relpath.as_deref(), Some("."));
+    }
+
+    #[test]
+    fn unknown_root_drilldown_matches_only_unknown_roots_in_analytics_and_history() {
+        let f = grouped();
+        let filter = Filter {
+            root_relpath: Some(String::new()),
+            pattern: Some("//a:x".into()),
+            ..f.filter()
+        };
+        let result = f.query(filter.clone());
+        assert_eq!(total(&result), 1);
+        assert_eq!(result.patterns.len(), 1);
+        assert_eq!(result.patterns[0].root_relpath, None);
+
+        let history = (filter, "all".into());
+        let (rows, _) =
+            crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].root_relpath, None);
     }
 
     #[test]

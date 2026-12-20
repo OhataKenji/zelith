@@ -10,13 +10,10 @@ export interface AnalyticsFilter {
   cmd: string | null;
   outcome: (typeof OUTCOMES)[number] | null;
   pattern: string | null;
+  /** null selects all roots. An empty string selects records with no known root. */
   rootRelpath: string | null;
   workspaceId: string | null;
 }
-export type PatternScope =
-  | { rootRelpath: string; workspaceId: null }
-  | { rootRelpath: null; workspaceId: string };
-
 /** Daily and per-pattern-list aggregates returned by the core. */
 export interface DailyAnalytics {
   filter: AnalyticsFilter;
@@ -38,15 +35,14 @@ export interface DailyAnalytics {
     analysisMs: number;
     executionMs: number;
   }>;
-  patterns: Array<
-    PatternScope & {
-      pattern: string;
-      invocations: number;
-      totalMs: number;
-      p50Ms: number;
-      p95Ms: number;
-    }
-  >;
+  patterns: Array<{
+    rootRelpath: string | null;
+    pattern: string;
+    invocations: number;
+    totalMs: number;
+    p50Ms: number;
+    p95Ms: number;
+  }>;
   workspaces: Array<{ id: string; path: string; rootRelpath: string | null }>;
 }
 /** Query state shown by the analytics view. */

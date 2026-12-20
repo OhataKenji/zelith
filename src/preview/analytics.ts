@@ -1,4 +1,4 @@
-import type { AnalyticsFilter, DailyAnalytics, PatternScope } from "../lib/analytics.ts";
+import type { AnalyticsFilter, DailyAnalytics } from "../lib/analytics.ts";
 import { dateRange, matchesRecord, recordedOutcome } from "../lib/invocation.ts";
 import type { InvocationRecord } from "../lib/types.ts";
 
@@ -203,17 +203,19 @@ function dailyAnalytics(
 }
 
 function patternAnalytics(invocations: readonly AnalyticsRecord[]): DailyAnalytics["patterns"] {
-  type Group = PatternScope & { pattern: string; invocations: number; durations: number[] };
+  type Group = {
+    rootRelpath: string | null;
+    pattern: string;
+    invocations: number;
+    durations: number[];
+  };
   const patterns = new Map<string, Group>();
   for (const inv of invocations) {
     if (!inv.pattern) continue;
-    const scope: PatternScope =
-      inv.rootRelpath == null
-        ? { rootRelpath: null, workspaceId: inv.workspace }
-        : { rootRelpath: inv.rootRelpath, workspaceId: null };
-    const key = JSON.stringify([inv.pattern, scope.rootRelpath, scope.workspaceId]);
+    const rootRelpath = inv.rootRelpath ?? null;
+    const key = JSON.stringify([inv.pattern, rootRelpath]);
     const slot: Group = patterns.get(key) ?? {
-      ...scope,
+      rootRelpath,
       pattern: inv.pattern,
       invocations: 0,
       durations: [],
@@ -233,8 +235,7 @@ function patternAnalytics(invocations: readonly AnalyticsRecord[]): DailyAnalyti
       (a, b) =>
         b.totalMs - a.totalMs ||
         compare(a.pattern, b.pattern) ||
-        compare(a.rootRelpath, b.rootRelpath) ||
-        compare(a.workspaceId, b.workspaceId),
+        compare(a.rootRelpath, b.rootRelpath),
     )
     .slice(0, 10);
 }

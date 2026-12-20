@@ -1,4 +1,4 @@
-import type { AnalyticsFilter, DailyAnalytics, PatternScope } from "./analytics.ts";
+import type { AnalyticsFilter, DailyAnalytics } from "./analytics.ts";
 import { targetError } from "./target.ts";
 import type {
   BazelCommand,
@@ -50,32 +50,21 @@ export function analyticsQuery(filter: InvocationFilter): AnalyticsFilter {
   return { ...shared, workspaceId: workspace?.id ?? null };
 }
 
-/** Repeated selection clears only the pattern. Scope filters may predate the click. */
+export function matchesRoot(
+  filter: string | null | undefined,
+  root: string | null | undefined,
+): boolean {
+  return filter == null || filter === (root ?? "");
+}
+
+/** Repeated selection clears only the pattern. The root may predate the click. */
 export function patternChoice(
   filter: InvocationFilter,
-  row: PatternScope & { pattern: string },
-  workspaces: DailyAnalytics["workspaces"],
-): { active: boolean; root: string; next: InvocationFilter } | null {
-  const workspace =
-    row.rootRelpath === null
-      ? (workspaces.find((w) => w.id === row.workspaceId) ?? null)
-      : filter.workspace;
-  const root = row.rootRelpath ?? workspace?.path;
-  if (root === undefined) return null;
-  const active =
-    filter.pattern === row.pattern &&
-    filter.rootRelpath === row.rootRelpath &&
-    (row.workspaceId === null || filter.workspace?.id === row.workspaceId);
-  return {
-    active,
-    root,
-    next: {
-      ...filter,
-      rootRelpath: row.rootRelpath,
-      workspace,
-      pattern: active ? null : row.pattern,
-    },
-  };
+  row: Pick<DailyAnalytics["patterns"][number], "pattern" | "rootRelpath">,
+): { active: boolean; next: InvocationFilter } {
+  const rootRelpath = row.rootRelpath ?? "";
+  const active = filter.pattern === row.pattern && filter.rootRelpath === rootRelpath;
+  return { active, next: { ...filter, rootRelpath, pattern: active ? null : row.pattern } };
 }
 
 export function dateRange(
@@ -124,7 +113,7 @@ export function matchesRecord(
       : filter.cmd === "*" || record.cmd === filter.cmd;
   return (
     command &&
-    (filter.rootRelpath == null || record.rootRelpath === filter.rootRelpath) &&
+    matchesRoot(filter.rootRelpath, record.rootRelpath) &&
     (day === null ? !filter.start && !filter.end : day >= range.start && day <= range.end) &&
     (filter.outcome == null || recordedOutcome(record.exitCode) === filter.outcome) &&
     (filter.pattern == null || record.pattern === filter.pattern)

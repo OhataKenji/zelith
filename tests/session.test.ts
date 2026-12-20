@@ -914,6 +914,12 @@ test("Bazel root follows the owner of live, diagnostic and saved rows", async ()
     filterInvocations(h.view.invocationRows, h.view.invocationFilter).map((row) => row.record.id),
     [local.id, OTHER_RECORD.id],
   );
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, rootRelpath: "" });
+  await loadMatches(h, rows, [local]);
+  assert.deepEqual(
+    filterInvocations(h.view.invocationRows, h.view.invocationFilter).map((row) => row.record.id),
+    [COMPLETED_RECORD.id],
+  );
   h.session.setInvocationFilter({ ...DEFAULT_FILTER, rootRelpath: "tools", status: "running" });
   assert.equal(h.view.selectedInvocationId, "sibling");
   assert.equal(h.view.state?.workspace, WS);
@@ -3110,8 +3116,8 @@ test("History and Analytics keep separate filters until the workspace changes", 
     end: "2026-11-30",
     cmd: "test",
     outcome: "failed",
-    rootRelpath: "app",
-    workspace: { path: OTHER, id: "other", rootRelpath: "app" },
+    rootRelpath: "",
+    workspace: { path: OTHER, id: "other", rootRelpath: null },
     pattern: "//app:all",
   } as const;
   h.session.setAnalyticsFilter(analytics);
@@ -3126,7 +3132,7 @@ test("History and Analytics keep separate filters until the workspace changes", 
   assert.partialDeepStrictEqual(lastPendingRequest(h, "list_history").args, {
     workspace: WS,
     status: "all",
-    filter: { start: day, end: day, rootRelpath: "app", workspaceId: "other", outcome: "failed" },
+    filter: { start: day, end: day, rootRelpath: "", workspaceId: "other", outcome: "failed" },
   });
   h.session.showPage("analytics");
   assert.deepEqual(h.view.analyticsFilter, analytics);

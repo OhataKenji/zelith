@@ -5,7 +5,6 @@ import type { AnalyticsFilter } from "../src/lib/analytics.ts";
 
 const NOW = new Date(2026, 2, 30, 12).getTime();
 const DEMO = { workspace: "/demo", startedAt: NOW };
-const DEMO_SCOPE = { rootRelpath: null, workspaceId: DEMO.workspace };
 const PERIOD = { start: "2026-03-30", end: "2026-03-31" };
 
 test("pattern selection limits daily counts but preserves the ranking and untimed invocations", () => {
@@ -56,7 +55,7 @@ test("pattern selection limits daily counts but preserves the ranking and untime
   ]);
   assert.deepEqual(result.patterns, [
     {
-      ...DEMO_SCOPE,
+      rootRelpath: null,
       pattern: "//:a",
       invocations: 4,
       totalMs: 1000,
@@ -64,7 +63,7 @@ test("pattern selection limits daily counts but preserves the ranking and untime
       p95Ms: 900,
     },
     {
-      ...DEMO_SCOPE,
+      rootRelpath: null,
       pattern: "//:b",
       invocations: 1,
       totalMs: 500,
@@ -75,7 +74,7 @@ test("pattern selection limits daily counts but preserves the ranking and untime
   assert.deepEqual(records, before);
 });
 
-test("ranking combines worktrees by root and keeps unknown roots separate", () => {
+test("ranking combines worktrees by root, including one group for unknown roots", () => {
   const run = { cmd: "test", pattern: "//:a //:b", startedAt: NOW, finishedAt: NOW + 50 };
   const { patterns } = previewAnalytics(
     [
@@ -89,12 +88,11 @@ test("ranking combines worktrees by root and keeps unknown roots separate", () =
     NOW,
   );
   assert.deepEqual(
-    patterns.map((row) => [row.rootRelpath, row.workspaceId, row.totalMs]),
+    patterns.map((row) => [row.rootRelpath, row.totalMs]),
     [
-      ["app", null, 100],
-      ["tools", null, 50],
-      [null, "/one", 50],
-      [null, "/two", 50],
+      ["app", 100],
+      [null, 100],
+      ["tools", 50],
     ],
   );
 });
@@ -156,7 +154,7 @@ test("timings clamp negative durations and use nearest-rank percentiles", () => 
   );
   assert.deepEqual(result.patterns, [
     {
-      ...DEMO_SCOPE,
+      rootRelpath: null,
       pattern: "//:a",
       invocations: 4,
       totalMs: 600,
@@ -251,6 +249,8 @@ test("workspace selection limits records to the chosen workspace", () => {
   assert.equal(all.days[0].count, 2);
   assert.deepEqual(all.days[0].workspaceCounts, { "/one": 1, "/two": 1 });
   assert.deepEqual(all.days[1].workspaceCounts, {});
+  const unknown = previewAnalytics(records, { ...PERIOD, rootRelpath: "" }, NOW);
+  assert.deepEqual(unknown.days[0].workspaceCounts, { "/one": 1 });
   const rooted = previewAnalytics(records, { ...PERIOD, rootRelpath: "app" }, NOW);
   assert.deepEqual(rooted.days[0].workspaceCounts, { "/two": 1 });
   const conflict = previewAnalytics(

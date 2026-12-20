@@ -401,18 +401,18 @@
           </thead>
           <tbody>
             {#each data.patterns as t}
-              {@const choice = patternChoice(value, t, data.workspaces)}
-              <tr class:active={choice?.active}>
+              {@const choice = patternChoice(value, t)}
+              <tr class:active={choice.active}>
                 <td>
                   <button type="button" class="table-link mono"
-                    aria-label={choice ? `${t.pattern} (${choice.root})` : undefined}
-                    disabled={view.loading || !choice}
-                    aria-pressed={choice?.active}
-                    onclick={() => choice && onchange(choice.next)}>
+                    aria-label={`${t.pattern} (${t.rootRelpath ?? "Unknown"})`}
+                    disabled={view.loading}
+                    aria-pressed={choice.active}
+                    onclick={() => onchange(choice.next)}>
                     {t.pattern}
                   </button>
                 </td>
-                <td class="dim">{choice?.root}</td>
+                <td class="dim">{t.rootRelpath ?? "—"}</td>
                 <td>{t.invocations}</td>
                 <td>{fmtMs(t.totalMs)}</td>
                 <td>{fmtMs(t.p50Ms)}</td>

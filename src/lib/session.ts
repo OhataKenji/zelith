@@ -17,6 +17,7 @@ import {
   analyticsQuery,
   nextHistorySelection,
   matchesInvocationFilter,
+  matchesRoot,
   type InvocationFilter,
   type InvocationRow,
   type InvocationTab,
@@ -902,8 +903,10 @@ export function createSession(
       launchedCommand !== undefined &&
       !filter.start &&
       !filter.end &&
-      (!filter.rootRelpath ||
-        filter.rootRelpath === wsEntry(state.core, state.workspace?.path ?? null)?.rootRelpath) &&
+      matchesRoot(
+        filter.rootRelpath,
+        wsEntry(state.core, state.workspace?.path ?? null)?.rootRelpath,
+      ) &&
       !filter.workspace &&
       !filter.pattern &&
       !filter.outcome &&
