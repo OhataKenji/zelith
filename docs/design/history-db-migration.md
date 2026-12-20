@@ -67,6 +67,7 @@ flowchart LR
 SQLite が [sqlite_schema](https://www.sqlite.org/schematab.html) に保存した CREATE 文を、版ごとに既知の定義と照合する。列の一覧だけでは `CHECK` 制約や外部キーの違いを検出できない。
 
 自動移行の導入前に作成された v3、v4、開発版 v5 は列順や空白が異なる。
+v3 の `workspace` に `ALTER TABLE` で `repo_url` を追加すると、列名の前に空白が入る。この定義と、そこから v4、v5 に移行した定義も照合対象に含める。
 それぞれの作成 SQL からメモリ上で差分を適用し、各段階の定義をプロセス内で一度だけ記録する。
 新しい版には差分だけを追加する。[導入前の定義](../../src-tauri/src/store/migrations/baselines/) は増やさない。
 定義は空白も含めて比較する。手動で書き直した同等の SQL は対象外とする。
