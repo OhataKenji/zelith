@@ -3,7 +3,7 @@
 _Last update: 2026/12/20_ · _Status: Approved_
 
 M4の保存済みrecordを日付ごとに集計し、件数・結果内訳・合計時間・所要時間の推移と、
-target pattern列別のランキングを表示する。新しい観測と保存状態は追加しない。
+Bazel ルートと入力パターンの組ごとに合計時間の順位を表示する。新しい観測と保存状態は追加しない。
 
 ```mermaid
 flowchart LR
@@ -11,7 +11,7 @@ flowchart LR
     FILTER --> COUNT["日次件数グラフ"]
     FILTER --> WAIT["日次合計時間"]
     FILTER --> DUR["日次p50/p95所要時間"]
-    FILTER --> RANK["pattern列ランキング"]
+    FILTER --> RANK["ルートと入力パターン別の合計時間"]
     TGT["pattern列"] --> COUNT
     TGT --> WAIT
     TGT --> DUR
@@ -23,7 +23,9 @@ flowchart LR
 - 画面見出しは「Analytics」、グラフ見出しは「Invocations」「Total duration」「Duration」「Target patterns」とする。
 - Invocationsは日別件数をok/failed/interrupted/unknownの積み上げ棒で表示する。
 - Total durationは日別の合計実行時間、Durationは日別のp50/p95所要時間を表示する。
-- Target patternsはtarget_pattern列別の合計時間ランキング(上位10)を一覧にする。複数patternは結合した列全体で集計し、行の選択でpattern列フィルタを切り替える。
+- Target patterns は[ルートと入力パターンの組](./workspace-model.md#一覧と集計)ごとに所要時間を合計し、全体の上位 10 件を表示する。複数のパターンは結合した `target_pattern` 全体を使う。
+- Target patterns 列の右に Bazel root 列を常に表示する。Git ルート直下は `.`、配下は相対パス、相対パスが不明なら `—` を表示する。
+- 行を選ぶと、入力パターンと Bazel root で絞り込む。選択済みの Workspace は維持する。`—` の行では Bazel root を Unknown にする。同じ行を再び選ぶと入力パターンだけを解除する。
 - SVGで日付と値の軸、期間を表示する。当日は「集計途中」と示す。
 - AnalyticsとHistoryはそれぞれ最後に使った条件を保持する。Workspaceを切り替えると両方の条件を初期値に戻す。日付の解除で直近30日に戻る。HistoryのStatusはプロセスの状態も扱い、集計には使わない。StatusとResultは、All以外を選ぶともう一方がAllに戻る。Historyでは期間とStatusもFiltersの変更件数に含める。
 - グラフの日付を選ぶと、AnalyticsのBazel root、実行元のWorkspace、cmd、Result（outcome）、target pattern列をHistoryにコピーする。Historyの期間は選択日、StatusはAllとし、Analyticsの条件は変えない。単日の履歴は所要時間の長い順に表示する。対象はHistoryが読み込んだ直近の記録と実行中の処理に限る。
@@ -41,13 +43,12 @@ index用のUnix ms範囲は前後のcalendar日まで広く取り、同じSQLの
 固定86,400秒で日付境界を計算しない。
 タイムゾーンと期間と表示を一致させ、OS設定変更はworkspaceを開き直したときに反映する。
 
-SQLで対象期間の行を `(local日付, exit_code, target_pattern, 経過ms)` で返し、
-日別集計とランキングはRustで行う。recordなしの日は0件とする。
+日別集計とランキングは SQLite で計算する。記録のない日は 0 件とする。
 `invocation(workspace_id, started_at_ms DESC, id)` にindexを置き、途中切詰め、事前集計表、cache、OLAPは使わない。
 percentileは昇順列に対するnearest-rankとし、対象がない日・pattern列は0とする。
 経過時間は `finished_at_ms - started_at_ms` とし、終了時刻がないrecordは件数と結果には含め、
 時間集計からは外す。負の経過時間は0に丸める。
-pattern列フィルタは日別系列だけに適用し、ランキングは常に期間全体の順位を返す。
+入力パターンの条件は日別系列だけに適用する。ランキングにはそれ以外の条件を適用する。
 詳細fileの有無や読込/parse状態は集計に影響させない。
 BEPの開始時刻が既知のrecordを集計する。開始時刻がNULLなら日付を決められないため除外する。
 結果は保存済みexit codeから `0=ok`、`8=interrupted`、その他は `failed`、NULLは `unknown` とする。

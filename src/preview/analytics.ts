@@ -6,7 +6,7 @@ type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt" | "rootR
   cmd: string;
   pattern: string;
   startedAt: number;
-  workspace?: string;
+  workspace: string;
   spawnCacheHits?: number;
   spawnTotal?: number;
   analysisMs?: number;
@@ -165,9 +165,7 @@ function recordInvocation(
   const slot = days.get(dayString(new Date(inv.startedAt)));
   if (!slot) throw new Error("Preview analytics day was not initialized.");
   slot.count += 1;
-  if (inv.workspace !== undefined) {
-    slot.workspaceCounts[inv.workspace] = (slot.workspaceCounts[inv.workspace] ?? 0) + 1;
-  }
+  slot.workspaceCounts[inv.workspace] = (slot.workspaceCounts[inv.workspace] ?? 0) + 1;
   slot[recordedOutcome(inv.exitCode)] += 1;
   const elapsed = duration(inv);
   if (elapsed !== null) slot.durations.push(elapsed);
@@ -205,24 +203,39 @@ function dailyAnalytics(
 }
 
 function patternAnalytics(invocations: readonly AnalyticsRecord[]): DailyAnalytics["patterns"] {
-  const patterns = new Map<string, { invocations: number; durations: number[] }>();
+  type Group = {
+    rootRelpath: string | null;
+    pattern: string;
+    invocations: number;
+    durations: number[];
+  };
+  const patterns = new Map<string, Group>();
   for (const inv of invocations) {
     if (!inv.pattern) continue;
-    const slot = patterns.get(inv.pattern) ?? { invocations: 0, durations: [] };
+    const rootRelpath = inv.rootRelpath ?? null;
+    const key = JSON.stringify([inv.pattern, rootRelpath]);
+    const slot: Group = patterns.get(key) ?? {
+      rootRelpath,
+      pattern: inv.pattern,
+      invocations: 0,
+      durations: [],
+    };
     slot.invocations += 1;
     const elapsed = duration(inv);
     if (elapsed !== null) slot.durations.push(elapsed);
-    patterns.set(inv.pattern, slot);
+    patterns.set(key, slot);
   }
-  return [...patterns]
-    .map(([pattern, slot]) => ({
-      pattern,
-      invocations: slot.invocations,
-      ...timing(slot.durations),
-    }))
+  function compare(a: string | null, b: string | null) {
+    if (a === b) return 0;
+    return b === null || (a !== null && a < b) ? -1 : 1;
+  }
+  return [...patterns.values()]
+    .map(({ durations, ...row }) => ({ ...row, ...timing(durations) }))
     .sort(
       (a, b) =>
-        b.totalMs - a.totalMs || (a.pattern < b.pattern ? -1 : a.pattern > b.pattern ? 1 : 0),
+        b.totalMs - a.totalMs ||
+        compare(a.pattern, b.pattern) ||
+        compare(a.rootRelpath, b.rootRelpath),
     )
     .slice(0, 10);
 }
@@ -236,7 +249,7 @@ export function previewAnalytics(
   const { filter, first, spanDays } = resolveFilter(requested, now);
   const roots = new Map<string, string | null>();
   for (const { workspace, rootRelpath } of records) {
-    if (workspace !== undefined) roots.set(workspace, rootRelpath ?? null);
+    roots.set(workspace, rootRelpath ?? null);
   }
   const workspaces = Array.from(roots, ([path, rootRelpath]) => ({ id: path, path, rootRelpath }));
   if (filter.workspaceId != null && !workspaces.some((w) => w.id === filter.workspaceId)) {

@@ -325,7 +325,7 @@ pub(crate) fn list_history(
     let sql = list_sql(&format!(
         "AND :status <> 'running'
          AND (:workspace IS NULL OR w.id=:workspace)
-         AND (:root IS NULL OR w.root_relpath=:root)
+         AND (:root IS NULL OR w.root_relpath IS NULLIF(:root,''))
          AND (:pattern IS NULL OR r.target_pattern=:pattern)
          AND (:live IS NULL OR r.id NOT IN (SELECT value FROM json_each(:live)))
          AND CASE WHEN ({COMMAND_RESULT}) IS NOT TRUE THEN 0

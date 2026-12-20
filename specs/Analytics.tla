@@ -1,10 +1,10 @@
 ----------------------------- MODULE Analytics -----------------------------
 \* AnalyticsView's visibility/IPC boundary and createAnalytics's workspace
-\* instance. Filters abstract full resolved date/root/workspace/cmd/outcome/pattern
-\* tuples. A second edit can leave a chart drawn from the earlier tuple.
-CONSTANT Tokens
-Filters == {"core","query"}
-None == "none"
+\* instance. One pattern appears under a known and an unknown root.
+\* None means All roots. "selected" stands for a matching workspace.
+CONSTANT Tokens, None, Unknown
+Roots == {"app", Unknown}
+Filters == [root: Roots \cup {None}, workspace: {"selected", None}, pattern: {"//:test", None}]
 VARIABLES jobs, owner, latest, visible, input, chart, drilled, phase
 vars == <<jobs,owner,latest,visible,input,chart,drilled,phase>>
 Pending == {t \in Tokens : jobs[t] # None}
@@ -24,6 +24,10 @@ Notify(t) == IF visible THEN Load(t,input) ELSE UNCHANGED vars
 ClickDay == /\ visible /\ phase = "ready" /\ owner = "idle"
             /\ drilled' = chart /\ visible' = FALSE
             /\ UNCHANGED <<jobs,owner,latest,input,chart,phase>>
+Selected(f,r) == f.root = r /\ f.pattern = "//:test"
+ClickRow(t,r) ==
+    /\ phase = "ready" /\ (input.root = None \/ input.root = r)
+    /\ Load(t, [input EXCEPT !.root = r, !.pattern = IF Selected(input,r) THEN None ELSE "//:test"])
 Reply(t,ok) == /\ t \in Pending /\ jobs' = [jobs EXCEPT ![t] = None]
                /\ IF t = owner
                   THEN /\ owner' = "idle" /\ phase' = IF ok THEN "ready" ELSE "failed"
@@ -34,7 +38,8 @@ Dispose == /\ owner # "disposed" /\ owner' = "disposed" /\ latest' = None
            /\ visible' = FALSE /\ UNCHANGED <<jobs,phase,input,chart,drilled>>
 Settle(t) == \E ok \in BOOLEAN : Reply(t,ok)
 Next == Hide \/ ClickDay \/ Dispose \/
-        (\E t \in Tokens : Activate(t) \/ Notify(t) \/ Settle(t) \/ (\E f \in Filters : Load(t,f)))
+        (\E t \in Tokens : Activate(t) \/ Notify(t) \/ Settle(t) \/
+          (\E r \in Roots : ClickRow(t,r)) \/ (\E f \in Filters : Load(t,f)))
 Spec == Init /\ [][Next]_vars /\ \A t \in Tokens : WF_vars(Settle(t))
 Owned == owner \in Pending \cup {"idle","disposed"}
 NoStalePublication == [][\A t \in Pending \ Pending' :
@@ -44,5 +49,9 @@ Drain == (owner = "disposed") ~> (Pending = {})
 VisibleAdmission == [][Pending' \ Pending # {} => visible']_vars
 ReloadOnShow == [][~visible /\ visible' /\ input \in Filters =>
                    Pending' \ Pending # {} /\ input' = input]_vars
+RankingSelection == [][\A t \in Tokens, r \in Roots : ClickRow(t,r) =>
+    /\ input'.root = r
+    /\ UNCHANGED input.workspace
+    /\ (input'.pattern = None) = Selected(input,r)]_vars
 DisplayedDrilldown == [][drilled # drilled' => visible /\ drilled' = chart]_vars
 =============================================================================

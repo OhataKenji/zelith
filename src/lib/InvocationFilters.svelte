@@ -65,11 +65,14 @@
   let loading = $state(false);
   let loadError = $state(false);
   const options = $derived(compact ? candidates : workspaces);
+  // A Git-relative path can never be "/". The empty value means Unknown.
+  const allRoots = "/";
+  const rootLabel = $derived(value.rootRelpath === null ? undefined : value.rootRelpath || "Unknown");
   const roots = $derived.by(() => {
-    const paths = new Set(options.map(w => w.rootRelpath));
+    const paths = new Set(options.map(w => w.rootRelpath ?? ""));
     // Keep restored selections visible while workspace options load.
-    paths.add(value.rootRelpath);
-    return [...paths].filter(root => root !== null).sort();
+    if (value.rootRelpath !== null) paths.add(value.rootRelpath);
+    return [...paths].sort();
   });
   const period = $derived(dates.start === dates.end ? dates.start : dates.start + " – " + dates.end);
   const changes = $derived([
@@ -84,7 +87,7 @@
   const summary = $derived([
     period,
     value.cmd === "*" ? "All commands" : (value.cmd ?? "build / test / run"),
-    value.rootRelpath && `Bazel root: ${value.rootRelpath}`,
+    rootLabel && `Bazel root: ${rootLabel}`,
     value.workspace?.path,
     value.outcome && `Result: ${value.outcome}`,
     value.status !== "all" && `Status: ${value.status}`,
@@ -145,10 +148,10 @@
           title="Reset dates to last 30 days" onclick={() => patch({ start: null, end: null })}>×</button>
       {/if}
     </div>
-    <label>Bazel root<select title={value.rootRelpath ?? undefined} class="field" value={value.rootRelpath ?? ""}
-      onchange={(e) => patch({ rootRelpath: e.currentTarget.value || null })}>
-      <option value="">All roots</option>
-      {#each roots as root}<option value={root}>{root}</option>{/each}
+    <label>Bazel root<select title={rootLabel} class="field" value={value.rootRelpath ?? allRoots}
+      onchange={(e) => patch({ rootRelpath: e.currentTarget.value === allRoots ? null : e.currentTarget.value })}>
+      <option value={allRoots}>All roots</option>
+      {#each roots as root}<option value={root}>{root || "Unknown"}</option>{/each}
     </select></label>
     {#if compact}
       <label>Status

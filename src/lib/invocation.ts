@@ -50,6 +50,23 @@ export function analyticsQuery(filter: InvocationFilter): AnalyticsFilter {
   return { ...shared, workspaceId: workspace?.id ?? null };
 }
 
+export function matchesRoot(
+  filter: string | null | undefined,
+  root: string | null | undefined,
+): boolean {
+  return filter == null || filter === (root ?? "");
+}
+
+/** Repeated selection clears only the pattern. The root may predate the click. */
+export function patternChoice(
+  filter: InvocationFilter,
+  row: Pick<DailyAnalytics["patterns"][number], "pattern" | "rootRelpath">,
+): { active: boolean; next: InvocationFilter } {
+  const rootRelpath = row.rootRelpath ?? "";
+  const active = filter.pattern === row.pattern && filter.rootRelpath === rootRelpath;
+  return { active, next: { ...filter, rootRelpath, pattern: active ? null : row.pattern } };
+}
+
 export function dateRange(
   { start, end }: Pick<AnalyticsFilter, "start" | "end">,
   now = Date.now(),
@@ -96,7 +113,7 @@ export function matchesRecord(
       : filter.cmd === "*" || record.cmd === filter.cmd;
   return (
     command &&
-    (filter.rootRelpath == null || record.rootRelpath === filter.rootRelpath) &&
+    matchesRoot(filter.rootRelpath, record.rootRelpath) &&
     (day === null ? !filter.start && !filter.end : day >= range.start && day <= range.end) &&
     (filter.outcome == null || recordedOutcome(record.exitCode) === filter.outcome) &&
     (filter.pattern == null || record.pattern === filter.pattern)

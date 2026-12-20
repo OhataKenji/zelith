@@ -4,15 +4,16 @@ import { previewAnalytics, sampleActivity } from "../src/preview/analytics.ts";
 import type { AnalyticsFilter } from "../src/lib/analytics.ts";
 
 const NOW = new Date(2026, 2, 30, 12).getTime();
+const DEMO = { workspace: "/demo", startedAt: NOW };
 const PERIOD = { start: "2026-03-30", end: "2026-03-31" };
 
 test("pattern selection limits daily counts but preserves the ranking and untimed invocations", () => {
   const records = [
-    { cmd: "build", pattern: "//:a", startedAt: NOW, finishedAt: NOW + 100, exitCode: 0 },
-    { cmd: "build", pattern: "//:a", startedAt: NOW, exitCode: 1 },
-    { cmd: "test", pattern: "//:b", startedAt: NOW, finishedAt: NOW + 500, exitCode: 8 },
-    { cmd: "run", pattern: "//:a", startedAt: NOW, finishedAt: NOW + 900, exitCode: 0 },
-    { cmd: "build", pattern: "//:a", startedAt: NOW },
+    { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW + 100, exitCode: 0 },
+    { ...DEMO, cmd: "build", pattern: "//:a", exitCode: 1 },
+    { ...DEMO, cmd: "test", pattern: "//:b", finishedAt: NOW + 500, exitCode: 8 },
+    { ...DEMO, cmd: "run", pattern: "//:a", finishedAt: NOW + 900, exitCode: 0 },
+    { ...DEMO, cmd: "build", pattern: "//:a" },
   ];
   const before = structuredClone(records);
   const result = previewAnalytics(records, { ...PERIOD, pattern: "//:a" }, NOW);
@@ -25,7 +26,7 @@ test("pattern selection limits daily counts but preserves the ranking and untime
       failed: 1,
       interrupted: 0,
       unknown: 1,
-      workspaceCounts: {},
+      workspaceCounts: { "/demo": 4 },
       totalMs: 1000,
       p50Ms: 100,
       p95Ms: 900,
@@ -53,18 +54,55 @@ test("pattern selection limits daily counts but preserves the ranking and untime
     },
   ]);
   assert.deepEqual(result.patterns, [
-    { pattern: "//:a", invocations: 4, totalMs: 1000, p50Ms: 100, p95Ms: 900 },
-    { pattern: "//:b", invocations: 1, totalMs: 500, p50Ms: 500, p95Ms: 500 },
+    {
+      rootRelpath: null,
+      pattern: "//:a",
+      invocations: 4,
+      totalMs: 1000,
+      p50Ms: 100,
+      p95Ms: 900,
+    },
+    {
+      rootRelpath: null,
+      pattern: "//:b",
+      invocations: 1,
+      totalMs: 500,
+      p50Ms: 500,
+      p95Ms: 500,
+    },
   ]);
   assert.deepEqual(records, before);
+});
+
+test("ranking combines worktrees by root, including one group for unknown roots", () => {
+  const run = { cmd: "test", pattern: "//:a //:b", startedAt: NOW, finishedAt: NOW + 50 };
+  const { patterns } = previewAnalytics(
+    [
+      { ...run, workspace: "/one" },
+      { ...run, workspace: "/main/app", rootRelpath: "app" },
+      { ...run, workspace: "/two" },
+      { ...run, workspace: "/tools", rootRelpath: "tools" },
+      { ...run, workspace: "/feature/app", rootRelpath: "app" },
+    ],
+    PERIOD,
+    NOW,
+  );
+  assert.deepEqual(
+    patterns.map((row) => [row.rootRelpath, row.totalMs]),
+    [
+      ["app", 100],
+      [null, 100],
+      ["tools", 50],
+    ],
+  );
 });
 
 test("command and outcome selection apply to both daily results and ranking", () => {
   const result = previewAnalytics(
     [
-      { cmd: "build", pattern: "//:a", startedAt: NOW, finishedAt: NOW + 100, exitCode: 8 },
-      { cmd: "test", pattern: "//:b", startedAt: NOW, finishedAt: NOW + 500, exitCode: 8 },
-      { cmd: "test", pattern: "//:c", startedAt: NOW, finishedAt: NOW + 900, exitCode: 0 },
+      { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW + 100, exitCode: 8 },
+      { ...DEMO, cmd: "test", pattern: "//:b", finishedAt: NOW + 500, exitCode: 8 },
+      { ...DEMO, cmd: "test", pattern: "//:c", finishedAt: NOW + 900, exitCode: 0 },
     ],
     { ...PERIOD, cmd: "test", outcome: "interrupted" },
     NOW,
@@ -79,9 +117,9 @@ test("command and outcome selection apply to both daily results and ranking", ()
 
 test("default command filter covers build/test/run while * and explicit cmds include others", () => {
   const records = [
-    { cmd: "run", pattern: "//a/... //b/...", startedAt: NOW, exitCode: 0 },
-    { cmd: "coverage", pattern: "", startedAt: NOW },
-    { cmd: "query", pattern: "//a/...", startedAt: NOW, exitCode: 0 },
+    { ...DEMO, cmd: "run", pattern: "//a/... //b/...", exitCode: 0 },
+    { ...DEMO, cmd: "coverage", pattern: "" },
+    { ...DEMO, cmd: "query", pattern: "//a/...", exitCode: 0 },
   ];
   const core = previewAnalytics(records, PERIOD, NOW);
   assert.equal(core.days[0].count, 1);
@@ -106,16 +144,23 @@ test("default command filter covers build/test/run while * and explicit cmds inc
 test("timings clamp negative durations and use nearest-rank percentiles", () => {
   const result = previewAnalytics(
     [
-      { cmd: "build", pattern: "//:a", startedAt: NOW, finishedAt: NOW - 1, exitCode: 0 },
-      { cmd: "build", pattern: "//:a", startedAt: NOW, finishedAt: NOW + 100, exitCode: 0 },
-      { cmd: "build", pattern: "//:a", startedAt: NOW, finishedAt: NOW + 200, exitCode: 0 },
-      { cmd: "build", pattern: "//:a", startedAt: NOW, finishedAt: NOW + 300, exitCode: 0 },
+      { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW - 1, exitCode: 0 },
+      { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW + 100, exitCode: 0 },
+      { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW + 200, exitCode: 0 },
+      { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW + 300, exitCode: 0 },
     ],
     PERIOD,
     NOW,
   );
   assert.deepEqual(result.patterns, [
-    { pattern: "//:a", invocations: 4, totalMs: 600, p50Ms: 100, p95Ms: 300 },
+    {
+      rootRelpath: null,
+      pattern: "//:a",
+      invocations: 4,
+      totalMs: 600,
+      p50Ms: 100,
+      p95Ms: 300,
+    },
   ]);
 });
 
@@ -204,6 +249,8 @@ test("workspace selection limits records to the chosen workspace", () => {
   assert.equal(all.days[0].count, 2);
   assert.deepEqual(all.days[0].workspaceCounts, { "/one": 1, "/two": 1 });
   assert.deepEqual(all.days[1].workspaceCounts, {});
+  const unknown = previewAnalytics(records, { ...PERIOD, rootRelpath: "" }, NOW);
+  assert.deepEqual(unknown.days[0].workspaceCounts, { "/one": 1 });
   const rooted = previewAnalytics(records, { ...PERIOD, rootRelpath: "app" }, NOW);
   assert.deepEqual(rooted.days[0].workspaceCounts, { "/two": 1 });
   const conflict = previewAnalytics(
@@ -237,27 +284,27 @@ test("previewAnalytics averages analysis and execution phases independently per 
   const result = previewAnalytics(
     [
       {
+        ...DEMO,
         cmd: "build",
         pattern: "//:a",
-        startedAt: NOW,
         finishedAt: NOW + 5000,
         exitCode: 0,
         analysisMs: 300,
         executionMs: 1200,
       },
       {
+        ...DEMO,
         cmd: "build",
         pattern: "//:a",
-        startedAt: NOW,
         finishedAt: NOW + 14000,
         exitCode: 0,
         analysisMs: 4000,
         executionMs: 10000,
       },
       {
+        ...DEMO,
         cmd: "build",
         pattern: "//:a",
-        startedAt: NOW,
         finishedAt: NOW + 600,
         exitCode: 1,
         analysisMs: 500,

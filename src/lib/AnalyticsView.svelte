@@ -3,7 +3,7 @@
   import { ArrowClockwise } from "phosphor-svelte";
   import Notice from "./Notice.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { analyticsQuery, type InvocationFilter } from "./invocation";
+  import { analyticsQuery, patternChoice, type InvocationFilter } from "./invocation";
   import InvocationFilters from "./InvocationFilters.svelte";
   import {
     OUTCOMES,
@@ -386,31 +386,33 @@
     {#if data.patterns.length}
       <section class="card">
         <h2>Target patterns</h2>
-        <p class="dim">Complete pattern lists by total duration</p>
+        <p class="dim">Top 10 by total duration</p>
         <div class="scroll-x">
         <table class="lens-table patterns">
-          <thead
-            ><tr
-              ><th>Target patterns</th><th>Invocations</th><th>Total</th><th>p50</th><th
-                >p95</th
-              ></tr
-            ></thead
-          >
+          <thead>
+            <tr>
+              <th>Target patterns</th>
+              <th>Bazel root</th>
+              <th>Invocations</th>
+              <th>Total</th>
+              <th>p50</th>
+              <th>p95</th>
+            </tr>
+          </thead>
           <tbody>
             {#each data.patterns as t}
-              <tr class:active={value.pattern === t.pattern}>
-                <td
-                  ><button
-                    type="button"
-                    class="plain mono target-link"
-                    onclick={() =>
-                      onchange({
-                        ...value,
-                        pattern:
-                          value.pattern === t.pattern ? null : t.pattern,
-                      })}>{t.pattern}</button
-                  ></td
-                >
+              {@const choice = patternChoice(value, t)}
+              <tr class:active={choice.active}>
+                <td>
+                  <button type="button" class="table-link mono"
+                    aria-label={`${t.pattern} (${t.rootRelpath ?? "Unknown"})`}
+                    disabled={view.loading}
+                    aria-pressed={choice.active}
+                    onclick={() => onchange(choice.next)}>
+                    {t.pattern}
+                  </button>
+                </td>
+                <td class="dim">{t.rootRelpath ?? "—"}</td>
                 <td>{t.invocations}</td>
                 <td>{fmtMs(t.totalMs)}</td>
                 <td>{fmtMs(t.p50Ms)}</td>
@@ -486,10 +488,16 @@
   .patterns :is(th, td) {
     padding: 7px 10px;
     text-align: right;
+    white-space: nowrap;
   }
 
-  .patterns tr > :first-child {
+  .patterns tr > :nth-child(-n + 2) {
     text-align: left;
+  }
+
+  .patterns td:nth-child(-n + 2) {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .patterns thead th {
@@ -502,10 +510,6 @@
 
   .patterns tr.active {
     background: var(--accent);
-  }
-
-  .target-link:hover {
-    text-decoration: underline;
   }
 
   .day-hit {

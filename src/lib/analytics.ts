@@ -10,6 +10,7 @@ export interface AnalyticsFilter {
   cmd: string | null;
   outcome: (typeof OUTCOMES)[number] | null;
   pattern: string | null;
+  /** null selects all roots. An empty string selects records with no known root. */
   rootRelpath: string | null;
   workspaceId: string | null;
 }
@@ -35,6 +36,7 @@ export interface DailyAnalytics {
     executionMs: number;
   }>;
   patterns: Array<{
+    rootRelpath: string | null;
     pattern: string;
     invocations: number;
     totalMs: number;

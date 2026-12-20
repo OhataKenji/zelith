@@ -3,14 +3,14 @@
 \* Analytics.tla checks that a day click uses the displayed chart. Here
 \* commands represents the command/pattern tuple, and result is
 \* the recorded outcome. History allows either a result or a live status.
-CONSTANTS Days, None
+CONSTANTS Days, None, Unknown
 VARIABLES status, history, analytics
 vars == <<status, history, analytics>>
 
 Statuses == {"all", "failed", "running"}
 CommandScopes == {"core", "all", "exact"}
 Results == {"all", "failed"}
-Roots == {"app", "tools", None}
+Roots == {"app", "tools", Unknown, None}
 Workspaces == {"feature/app", "main/tools", None}
 
 Filters == [root: Roots, workspace: Workspaces,
