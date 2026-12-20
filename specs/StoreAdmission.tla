@@ -11,13 +11,14 @@ vars == <<target, phase, owner, disk, writes>>
 \* other processes and crashes are outside this model. "orphan" means an
 \* absent main file with a WAL, SHM or journal. "badConstraints" is an old
 \* schema with the expected columns but incompatible constraints.
-\* "multiple" and "last" represent supported schemas with several pending
-\* upgrades and just one pending upgrade. The exact release numbers vary.
+\* "initial" creates the first schema. "multiple" and "last" represent
+\* several pending upgrades and one pending upgrade, regardless of version.
 RejectBeforeSync == {"orphan", "empty", "tooOld", "newer"}
 InvalidSchema == {"badShape", "badConstraints"}
 Pending == {"multiple", "last"}
 DiskKinds == RejectBeforeSync \cup InvalidSchema \cup Pending \cup {"absent", "current"}
-Holding == Pending \cup {"inspect", "synchronous", "check", "validated", "configure", "use"}
+Stages == Pending \cup {"initial"}
+Holding == Stages \cup {"inspect", "synchronous", "check", "validated", "configure", "use"}
 Final == {"ok", "error"}
 Init == /\ target \in [Clients -> Roots]
         /\ phase = [c \in Clients |-> "waiting"]
@@ -38,7 +39,7 @@ Inspect(c,d) ==
 \* schemas are checked after re-reading the version under the writer lock.
 Prepare(c,d) ==
     /\ phase[c] = "synchronous"
-    /\ CASE disk[d] = "empty" -> SetPhase(c,"multiple")
+    /\ CASE disk[d] = "empty" -> SetPhase(c,"initial")
          [] disk[d] \in Pending -> SetPhase(c,disk[d])
          [] disk[d] = "current" -> SetPhase(c,"configure")
          [] OTHER -> FALSE
@@ -46,7 +47,8 @@ Prepare(c,d) ==
 \* Stages are private to the transaction. A failure discards them, leaving
 \* the original schema (or an empty file after exclusive creation).
 Advance(c) ==
-    /\ CASE phase[c] = "multiple" -> SetPhase(c,"last")
+    /\ CASE phase[c] = "initial" -> SetPhase(c,"multiple")
+         [] phase[c] = "multiple" -> SetPhase(c,"last")
          [] phase[c] = "last" -> SetPhase(c,"check")
          [] phase[c] = "check" -> SetPhase(c,"validated")
          [] phase[c] = "configure" -> SetPhase(c,"use")
@@ -82,6 +84,16 @@ OnlyValidatedUse == \A c \in Clients :
     phase[c] \in {"configure", "use"} => disk[target[c]] = "current"
 CommittedExactlyOnce == \A d \in Roots :
     writes[d] = {c \in Clients : target[c] = d /\ phase[c] = "ok"}
+\* Start at the first missing stage and apply each remaining stage in order.
+UpgradeOrder == [][\A c \in Clients :
+    LET p == phase[c]
+        q == phase'[c]
+    IN q # "error" =>
+        IF p = "synchronous" THEN <<disk[target[c]], q>> \in
+            {<<"empty","initial">>, <<"multiple","multiple">>,
+             <<"last","last">>, <<"current","configure">>}
+        ELSE (p \in Stages \/ q \in Stages) => <<p, q>> \in
+            {<<"initial","multiple">>, <<"multiple","last">>, <<"last","check">>}]_vars
 AtomicSchemaChange == [][\A d \in Roots : disk'[d] # disk[d] =>
     \E c \in Clients : owner = c /\ target[c] = d /\
        (\/ phase[c] = "inspect" /\ disk[d] = "absent"

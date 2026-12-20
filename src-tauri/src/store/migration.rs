@@ -4,13 +4,19 @@ use super::{ErrorKind, StoreError, fail};
 use rusqlite::{Connection, TransactionBehavior};
 use std::sync::OnceLock;
 
-const BASE: i64 = 3;
-const INITIAL: &str = include_str!("migrations/003.sql");
-const UPGRADES: &[&str] = &[
-    include_str!("migrations/004.sql"),
-    include_str!("migrations/005.sql"),
+const MIGRATIONS: &[(i64, &str)] = &[
+    (3, include_str!("migrations/003.sql")),
+    (4, include_str!("migrations/004.sql")),
+    (5, include_str!("migrations/005.sql")),
 ];
-pub(super) const CURRENT: i64 = BASE + UPGRADES.len() as i64;
+pub(super) const CURRENT: i64 = MIGRATIONS.last().expect("missing initial migration").0;
+
+fn pending_migrations(applied: i64) -> impl Iterator<Item = (i64, &'static str)> {
+    MIGRATIONS
+        .iter()
+        .copied()
+        .filter(move |&(version, _)| version > applied)
+}
 
 pub(super) fn prepare(conn: &mut Connection, fresh: bool) -> Result<(), StoreError> {
     // Setting synchronous can parse DDL that only a newer SQLite understands.
@@ -22,18 +28,14 @@ pub(super) fn prepare(conn: &mut Connection, fresh: bool) -> Result<(), StoreErr
 
     // Another process may have finished upgrading while we waited for the writer lock.
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let applied = match version(&tx, fresh)? {
-        CURRENT => return validate_schema(&tx, CURRENT),
-        0 => {
-            tx.execute_batch(INITIAL)?;
-            0
-        }
-        old => {
-            validate_schema(&tx, old)?;
-            (old - BASE) as usize
-        }
-    };
-    for sql in &UPGRADES[applied..] {
+    let applied = version(&tx, fresh)?;
+    if applied == CURRENT {
+        return validate_schema(&tx, CURRENT);
+    }
+    if applied != 0 {
+        validate_schema(&tx, applied)?;
+    }
+    for (_, sql) in pending_migrations(applied) {
         tx.execute_batch(sql)?;
     }
     validate_schema(&tx, CURRENT)?;
@@ -46,8 +48,8 @@ fn version(conn: &Connection, fresh: bool) -> Result<i64, StoreError> {
     let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     match version {
         0 if fresh => Ok(0),
-        BASE..=CURRENT => Ok(version),
         _ if version > CURRENT => Err(fail(ErrorKind::NewerSchema)),
+        _ if MIGRATIONS.iter().any(|&(target, _)| target == version) => Ok(version),
         _ => Err(fail(ErrorKind::Corrupt)),
     }
 }
@@ -73,14 +75,14 @@ fn known_schemas() -> rusqlite::Result<&'static [(i64, Schema)]> {
 
     let mut schemas = Vec::new();
     for (start, ddl) in [
-        (BASE, INITIAL),
+        MIGRATIONS[0],
         (4, include_str!("migrations/baselines/004.sql")),
         (5, include_str!("migrations/baselines/005.sql")),
     ] {
         let db = Connection::open_in_memory()?;
         db.execute_batch(ddl)?;
         schemas.push((start, schema(&db)?));
-        for (version, sql) in (start + 1..).zip(&UPGRADES[(start - BASE) as usize..]) {
+        for (version, sql) in pending_migrations(start) {
             db.execute_batch(sql)?;
             schemas.push((version, schema(&db)?));
         }
@@ -102,7 +104,7 @@ mod tests {
     use crate::store::events::test_support::Fixture;
     use std::path::Path;
     use std::time::Duration;
-    use std::{fs, io, iter};
+    use std::{fs, io};
 
     #[test]
     fn registered_migrations_match_every_sql_file_in_version_order() -> io::Result<()> {
@@ -112,10 +114,10 @@ mod tests {
             .iter()
             .filter(|f| f.path().extension() == Some("sql".as_ref()))
             .count();
-        assert_eq!(file_count, 1 + UPGRADES.len());
+        assert_eq!(file_count, MIGRATIONS.len());
 
-        let registered = iter::once(INITIAL).chain(UPGRADES.iter().copied());
-        for (version, sql) in (BASE..).zip(registered) {
+        for (expected, &(version, sql)) in (3..).zip(MIGRATIONS) {
+            assert_eq!(version, expected);
             let path = dir.join(format!("{version:03}.sql"));
             assert_eq!(fs::read_to_string(&path)?, sql, "{}", path.display());
         }
