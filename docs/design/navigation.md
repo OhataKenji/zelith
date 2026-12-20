@@ -15,7 +15,7 @@ _Status: Draft_
 ## Background
 
 **Workspace** は Zelith で開く Bazel ルートを指す。
-現在は [Targets の移動履歴](../../src/lib/explorer-history.ts) だけがあり、Workspace の切り替えで消える。
+現在は [Targets の移動履歴](../../src/lib/navigation.ts) だけがあり、Workspace の切り替えで消える。
 Bazel コマンド 1 回の呼び出しを **invocation** と呼び、**invocation ID** で識別する。
 History 画面には [invocation の記録](./workspace-model.md) が並ぶ。
 
@@ -92,7 +92,7 @@ Workspace ごとに履歴を分けると、切り替え直後に「戻る」で�
 
 ## Caveats
 
-履歴は [Targets の上限](../../src/lib/explorer-history.ts) を引き継ぎ、現在位置を含めて最大 101 件とする。
+履歴は [Targets の上限](../../src/lib/navigation.ts) を引き継ぎ、現在位置を含めて最大 101 件とする。
 移動先が見つからない場合は `Not Found` を表示し、別の clone に自動で切り替えない。
 
 ## Security Concerns

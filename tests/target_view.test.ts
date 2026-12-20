@@ -89,6 +89,7 @@ test("TargetView renders target details", async (t) => {
     phaseData?: TargetPhaseData | null;
     phaseError?: string | null;
     tab?: TargetTab;
+    showSource?: boolean;
     flags?: string;
     target?: Target;
     index?: TargetIndex;
@@ -106,12 +107,14 @@ test("TargetView renders target details", async (t) => {
         phaseData: options.phaseData ?? null,
         phaseError: options.phaseError ?? null,
         tab: options.tab ?? "definition",
+        showSource: options.showSource ?? false,
         flags: options.flags ?? "",
         wsRoot: "/ws",
         onselect: () => {},
         onrun: () => {},
         onopenflags: () => {},
         ontab: () => {},
+        onshowsource: () => {},
         onapply: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
@@ -681,6 +684,9 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /aria-pressed="true">Attributes/);
     assert.match(html, /aria-pressed="false">Source/);
     assert.doesNotMatch(html, /my_macro/);
+    const restored = view({ target, showSource: true });
+    assert.match(restored, /aria-pressed="true">Source/);
+    assert.match(restored, /my_macro/);
     assert.doesNotMatch(view(), /Definition view/);
     assert.doesNotMatch(view({ target, tab: "configured" }), /Definition view/);
   });
@@ -748,10 +754,12 @@ test("TargetView renders target details", async (t) => {
         phaseData: { actions: actionPage([]) },
         phaseError: null,
         tab: "definition",
+        showSource: false,
         flags: "",
         wsRoot: "/ws",
         onselect: () => {},
         ontab: () => {},
+        onshowsource: () => {},
         onapply: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");

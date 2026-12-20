@@ -1,5 +1,13 @@
 import { COMMANDS } from "./commands.ts";
-import { createExplorerHistory, type ExplorerHistory } from "./explorer-history.ts";
+import {
+  current as currentDestination,
+  EMPTY_NAVIGATION,
+  move,
+  push,
+  replace,
+  sameSelection,
+  type Navigation,
+} from "./navigation.ts";
 import {
   DEFAULT_FILTER,
   localDay,
@@ -82,11 +90,7 @@ interface Workspace {
   snapshotError: string | null;
   refresh: object | null;
   target: TargetReaders;
-  explorer: ExplorerHistory;
   targetBusy: boolean;
-  /** Inspector tab for the selected target; workspace-scoped so it survives
-   * refresh and reselection but resets on an actual workspace switch. */
-  targetTab: TargetTab;
   /** Applied build flags for the configured/actions reads; "" is default. */
   targetFlags: string;
   modules: Modules;
@@ -118,6 +122,7 @@ function compareKey(workspace: string, invocationId: string): string {
 }
 
 interface SessionState {
+  navigation: Navigation;
   core: AppState | null;
   workspace: Workspace | null;
   page: Page;
@@ -165,6 +170,7 @@ function initialState(page: Page = "workspace"): SessionState {
   return {
     core: null,
     workspace: null,
+    navigation: EMPTY_NAVIGATION,
     page,
     selectedInvocationId: null,
     startFeedback: null,
@@ -312,6 +318,8 @@ function sessionView(state: SessionState) {
   const rows = invocationRows(state);
   const selected = rows.find((row) => row.record.id === state.selectedInvocationId);
   const target = ws?.target ?? null;
+  const { navigation } = state;
+  const destination = currentDestination(navigation);
   const saved = showsSavedDetail(selected) ? state.saved?.state : undefined;
   return {
     page: state.page,
@@ -328,12 +336,13 @@ function sessionView(state: SessionState) {
     snapshot: ws?.snapshot ?? null,
     snapshotLoading: ws !== null && ws.refresh !== null,
     snapshotError: ws?.snapshotError ?? null,
-    selection: ws?.explorer.current ?? null,
-    canGoBack: ws?.explorer.canGoBack ?? false,
-    canGoForward: ws?.explorer.canGoForward ?? false,
+    selection: destination?.selection ?? null,
+    canGoBack: navigation.cursor > 0,
+    canGoForward: navigation.cursor + 1 < navigation.entries.length,
     targetDetail: target?.detail.state.value ?? null,
     targetDetailError: readError(target?.detail.state),
-    targetTab: ws?.targetTab ?? "definition",
+    targetTab: destination?.tab ?? "definition",
+    showSource: destination?.showSource ?? false,
     targetFlags: ws?.targetFlags ?? "",
     targetPhase: target?.phase.state.value ?? null,
     targetPhaseError: readError(target?.phase.state),
@@ -398,6 +407,7 @@ export interface Session {
   select: (selection: ExplorerSelection) => void;
   navigateExplorer: (direction: "back" | "forward") => void;
   setTargetTab: (tab: TargetTab) => void;
+  setShowSource: (showSource: boolean) => void;
   applyTargetFlags: (flags: string) => void;
 }
 
@@ -462,7 +472,7 @@ export function createSession(
     args: { workspace: string; label: string },
     current: () => boolean,
   ) {
-    const phase = ws.targetTab;
+    const phase = currentDestination(state.navigation)?.tab ?? "definition";
     if (state.page !== "targets" || phase === "definition") return;
     const slot = target.phase;
     if (slot.state.phase !== "empty") return;
@@ -503,7 +513,7 @@ export function createSession(
   function loadTarget() {
     const ws = state.workspace;
     const target = ws?.target;
-    const selection = ws?.explorer.current;
+    const selection = currentDestination(state.navigation)?.selection;
     if (
       !ws ||
       !target ||
@@ -554,7 +564,6 @@ export function createSession(
   function acceptSnapshot(ws: Workspace, snapshot: TargetIndex | null) {
     ws.snapshot = snapshot;
     ws.snapshotError = null;
-    ws.explorer.reconcile(snapshot?.targets ?? null);
     ws.target = targetReaders();
   }
 
@@ -783,6 +792,7 @@ export function createSession(
   function selectWorkspace(path: string) {
     if (disposed || state.workspace?.path === path) return;
     state.workspace?.modules.dispose();
+    state.navigation = EMPTY_NAVIGATION;
     state.workspace = {
       path,
       info: reader(),
@@ -790,9 +800,7 @@ export function createSession(
       snapshotError: null,
       refresh: null,
       target: targetReaders(),
-      explorer: createExplorerHistory(),
       targetBusy: false,
-      targetTab: "definition",
       targetFlags: "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       invocationTab: "All",
@@ -919,7 +927,8 @@ export function createSession(
 
   /** Replaces the phase reader; loadTarget reloads only the active one. */
   function reloadTargetPhase(ws: Workspace) {
-    ws.target = { ...ws.target, phase: reader() };
+    // An in-flight detail read will start the phase with the latest tab and flags.
+    if (ws.target.detail.state.phase !== "loading") ws.target = { ...ws.target, phase: reader() };
     publish();
     loadTarget();
   }
@@ -928,10 +937,24 @@ export function createSession(
   function setTargetTab(tab: TargetTab) {
     if (disposed) return;
     const ws = state.workspace;
-    if (!ws || ws.targetTab === tab) return;
+    const destination = currentDestination(state.navigation);
+    if (!ws || !destination || destination.tab === tab) return;
     state.startFeedback = null;
-    ws.targetTab = tab;
+    state.navigation = replace(state.navigation, { ...destination, tab });
     reloadTargetPhase(ws);
+  }
+
+  function setShowSource(showSource: boolean) {
+    const destination = currentDestination(state.navigation);
+    if (
+      disposed ||
+      destination?.selection.kind !== "target" ||
+      destination.showSource === showSource
+    )
+      return;
+    state.startFeedback = null;
+    state.navigation = replace(state.navigation, { ...destination, showSource });
+    publish();
   }
 
   /** Applies build flags; the active non-Definition phase reloads, even
@@ -946,14 +969,29 @@ export function createSession(
   }
 
   function navigateExplorer(direction: "back" | "forward") {
-    const ws = state.workspace;
-    if (disposed || !ws) return;
-    if (ws.explorer.move(direction)) showSelection(true);
+    if (disposed) return;
+    const next = move(state.navigation, direction);
+    if (next === state.navigation) return;
+    state.navigation = next;
+    showSelection(true);
   }
 
   function select(selection: ExplorerSelection) {
-    if (disposed) return;
-    showSelection(state.workspace?.explorer.visit(selection) ?? false);
+    const ws = state.workspace;
+    if (disposed || !ws) return;
+    const destination = currentDestination(state.navigation);
+    const repeat = destination && sameSelection(destination.selection, selection);
+    // Publish a fresh selection on repeat so the tree reopens collapsed ancestors.
+    state.navigation = repeat
+      ? replace(state.navigation, { ...destination, selection })
+      : push(state.navigation, {
+          workspace: ws.path,
+          page: "targets",
+          selection,
+          tab: destination?.tab ?? "definition",
+          showSource: false,
+        });
+    showSelection(!repeat);
   }
 
   function showSelection(changed: boolean) {
@@ -1192,6 +1230,7 @@ export function createSession(
     select,
     navigateExplorer,
     setTargetTab,
+    setShowSource,
     applyTargetFlags,
   };
 }
