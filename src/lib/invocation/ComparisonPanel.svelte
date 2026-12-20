@@ -5,7 +5,6 @@
   import {
     comparisonLabels,
     comparisonRows,
-    previousSuccessfulInvocation,
     type ComparisonInvocation,
   } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
@@ -23,7 +22,6 @@
     history = [],
     targetId = null,
     oncompare,
-    load,
   }: {
     left: InvocationDetail | null;
     leftLoading: boolean;
@@ -33,18 +31,14 @@
     history?: readonly InvocationRecord[];
     targetId?: string | null;
     oncompare?: (targetId: string) => void;
-    load?: (id: string) => Promise<InvocationDetail>;
   } = $props();
-  const fetchDetail = $derived(
-    load ?? ((id: string) => invoke<InvocationDetail>(COMMANDS.getInvocation, { workspace, id })),
-  );
 
   let input = $state("");
   type Comparison =
     | { kind: "idle" }
     | { kind: "loading" }
     | { kind: "failed"; error: string }
-    | { kind: "ready"; right: ComparisonInvocation }
+    | { kind: "ready"; right: ComparisonInvocation | null }
     | { kind: "disposed" };
   let comparison = $state.raw<Comparison>({ kind: "idle" });
   onDestroy(() => {
@@ -58,9 +52,6 @@
   const right = $derived(comparison.kind === "ready" ? comparison.right : null);
   const rightReady = $derived(right !== null && !runningIds.includes(right.record.id));
   const rightActive = $derived(right !== null && runningIds.includes(right.record.id));
-  const previousSuccess = $derived(
-    left ? previousSuccessfulInvocation(left.record, history, runningIds) : null,
-  );
   const historyCandidates = $derived.by(() => {
     const running = new Set(runningIds);
     const byLabel = new Map<string, string>();
@@ -81,12 +72,11 @@
   });
   const rows = $derived(comparisonRows(leftReady ? left : null, rightReady ? right : null));
 
-  async function loadComparison(rawId: string) {
-    const id = rawId.trim();
-    if (!id || !leftReady || !left || comparison.kind === "loading" || comparison.kind === "disposed") {
+  async function loadComparison(rightId: string | null) {
+    if (!leftReady || !left || comparison.kind === "loading" || comparison.kind === "disposed") {
       return;
     }
-    if (runningIds.includes(id)) {
+    if (rightId && runningIds.includes(rightId)) {
       comparison = {
         kind: "failed",
         error: "Comparison is available after the invocation finishes.",
@@ -97,11 +87,19 @@
     const request = { kind: "loading" } as const;
     comparison = request;
     try {
-      const detail = await fetchDetail(id);
-      if (comparison === request) {
-        comparison = { kind: "ready", right: { record: detail.record, bep: detail.bep } };
-        commit?.(detail.record.id);
+      const detail = await invoke<InvocationDetail | null>(COMMANDS.getComparison, {
+        workspace,
+        leftId: left.record.id,
+        rightId,
+      });
+      if (comparison !== request) return;
+      if (!detail) {
+        comparison = { kind: "ready", right: null };
+        return;
       }
+      input = detail.record.id;
+      comparison = { kind: "ready", right: { record: detail.record, bep: detail.bep } };
+      commit?.(detail.record.id);
     } catch (cause) {
       if (comparison === request) comparison = { kind: "failed", error: String(cause) };
     }
@@ -115,15 +113,14 @@
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    void loadComparison(input);
+    const id = input.trim();
+    if (id) void loadComparison(id);
   }
 
   $effect(() => {
-    const target = targetId ?? previousSuccess?.id ?? null;
-    // Recent history may arrive after the user has begun typing.
-    if (!leftReady || !target || input || comparison.kind !== "idle") return;
-    input = target;
-    void loadComparison(target);
+    if (!leftReady || comparison.kind !== "idle") return;
+    input = targetId ?? "";
+    void loadComparison(targetId);
   });
 </script>
 

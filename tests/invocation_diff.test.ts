@@ -1,10 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  comparisonLabels,
-  comparisonRows,
-  previousSuccessfulInvocation,
-} from "../src/lib/invocation-diff.ts";
+import { comparisonLabels, comparisonRows } from "../src/lib/invocation-diff.ts";
 import type { ComparisonInvocation, ComparisonPart } from "../src/lib/invocation-diff.ts";
 import type { Bep, InvocationRecord, Section } from "../src/lib/types.ts";
 
@@ -286,7 +282,7 @@ test("Compare distinguishes failures of the same label in different configuratio
   assert.equal(tests.right, "0/1 passed\n//pkg:check [cfg-b] (FAILED)");
 });
 
-test("spawn cache hits, tests row, and previousSuccessfulInvocation", () => {
+test("spawn cache hits and tests row", () => {
   const left = invocation(
     { id: "cur", cmd: "test", pattern: "//app:t", exitCode: 3, startedAt: 3000 },
     {
@@ -325,15 +321,6 @@ test("spawn cache hits, tests row, and previousSuccessfulInvocation", () => {
   assert.equal(row(rows, "Spawn cache hits").right, "0 spawns");
   assert.equal(row(rows, "Tests").left, "1/2 passed\n//app:b (FAILED)");
   assert.equal(row(rows, "Tests").right, "2/2 passed");
-
-  const history: InvocationRecord[] = [
-    { id: "cur", cmd: "test", pattern: "//app:t", exitCode: 3, startedAt: 3000 },
-    { id: "running", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2500 },
-    { id: "prev", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2000 },
-    { id: "other", cmd: "build", pattern: "//app:t", exitCode: 0, startedAt: 2900 },
-  ];
-  assert.equal(previousSuccessfulInvocation(left.record, history, ["running"])?.id, "prev");
-  assert.equal(previousSuccessfulInvocation({ id: "none", cmd: "test" }, history, []), null);
 });
 
 test("comparison labels disambiguate builds with the same ID prefix", () => {

@@ -246,6 +246,50 @@ pub fn read_record(
         row_record,
     )?)
 }
+
+/// Recheck the left invocation even when the UI has cached its details.
+/// Both sides must be visible in History. Automatic choices must also
+/// match the left Bazel root, grouping unknown roots together.
+pub(crate) fn comparison_record(
+    data: &Path,
+    ws: &Path,
+    left_id: &str,
+    right_id: Option<&str>,
+    live: &[String],
+) -> Result<Option<InvocationRecord>, StoreError> {
+    use rusqlite::OptionalExtension;
+
+    let ws = workspace_path(ws)?;
+    let path = ws.as_os_str().as_bytes();
+    let left_id = id(left_id)?;
+    let store = Store::open(data)?;
+    let pair = format!(
+        "WITH visible AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE})
+         SELECT r.* FROM visible a JOIN visible r WHERE a.id=?2"
+    );
+    if let Some(right_id) = right_id {
+        return Ok(Some(store.conn.query_row(
+            &format!("{pair} AND r.id=?3"),
+            params![path, left_id, id(right_id)?],
+            row_record,
+        )?));
+    }
+
+    let live = serde_json::to_string(live).expect("serialize live invocation IDs");
+    let sql = format!(
+        "{pair} AND r.exit_code=0
+           AND r.root_relpath IS a.root_relpath
+           AND r.started_at_ms<a.started_at_ms
+           AND r.cmd=NULLIF(a.cmd,'') AND r.target_pattern=NULLIF(a.target_pattern,'')
+           AND r.id NOT IN (SELECT value FROM json_each(?3))
+         ORDER BY r.started_at_ms DESC,r.id LIMIT 1"
+    );
+    Ok(store
+        .conn
+        .query_row(&sql, params![path, left_id, live], row_record)
+        .optional()?)
+}
+
 /// Search saved IDs across the same repository scope as the recent list.
 pub fn search_ids(
     data: &Path,
@@ -932,6 +976,139 @@ mod tests {
         f.complete();
         sibling.complete();
         (f, sibling)
+    }
+
+    #[test]
+    fn automatic_comparison_uses_left_root_beyond_recent_history() {
+        let (current, left) = shared_repo_pair();
+        let mut git = GitMetadata::read(&left.ws);
+        git.root_relpath = Some("tools".into());
+        refresh_workspace(&current.data, &left.ws, &git).unwrap();
+        let left_id = &left.stream.invocation_id;
+        let store = Store::open(&current.data).unwrap();
+        store
+            .conn
+            .execute(
+                "UPDATE invocation SET cmd='test',target_pattern='//a //b',exit_code=0,
+                started_at_ms=CASE WHEN id=?1 THEN 500 ELSE 499 END",
+                [left_id],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "WITH candidates(id,t,cmd,pattern) AS (VALUES
+                ('future',501,'test','//a //b'),
+                ('same-time',500,'test','//a //b'),
+                ('running',498,'test','//a //b'),
+                ('reordered',497,'test','//b //a'),
+                ('other-command',496,'build','//a //b'),
+                ('previous',10,'test','//a //b'),
+                ('older',5,'test','//a //b')
+             )
+             INSERT INTO invocation(id,workspace_id,started_at_ms,cmd,target_pattern,exit_code)
+             SELECT c.id,r.workspace_id,c.t,c.cmd,c.pattern,0
+             FROM candidates c JOIN invocation r ON r.id=?1",
+                [left_id],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "WITH RECURSIVE n(t) AS (VALUES(100) UNION ALL SELECT t+1 FROM n WHERE t<200)
+             INSERT INTO invocation(id,workspace_id,started_at_ms,cmd,target_pattern,exit_code)
+             SELECT 'failed-'||t,workspace_id,t,cmd,target_pattern,1 FROM invocation,n WHERE id=?1",
+                [left_id],
+            )
+            .unwrap();
+        drop(store);
+
+        let previous = |id: &str| {
+            comparison_record(&current.data, &current.ws, id, None, &["running".into()]).unwrap()
+        };
+        assert_eq!(previous(left_id).unwrap().id, "previous");
+        assert!(previous(&current.stream.invocation_id).is_none());
+    }
+
+    #[test]
+    fn automatic_comparison_ranks_visible_worktrees_together() {
+        let (current, left) = shared_repo_pair();
+        let left_id = &left.stream.invocation_id;
+        let sibling_id = &current.stream.invocation_id;
+        let store = Store::open(&current.data).unwrap();
+        store
+            .conn
+            .execute(
+                "UPDATE invocation SET cmd='test',target_pattern='//a',exit_code=0,
+             started_at_ms=CASE WHEN id=?1 THEN 30 ELSE 20 END",
+                [left_id],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,exit_code,started_at_ms)
+             SELECT 'older',workspace_id,cmd,target_pattern,0,10 FROM invocation WHERE id=?1",
+                [left_id],
+            )
+            .unwrap();
+        drop(store);
+
+        let previous = |ws: &Path| {
+            comparison_record(&current.data, ws, left_id, None, &[])
+                .unwrap()
+                .map(|r| r.id)
+        };
+        assert_eq!(previous(&current.ws).as_ref(), Some(sibling_id));
+        assert_eq!(previous(&left.ws).as_ref(), Some(sibling_id));
+
+        let mut git = GitMetadata::read(&left.ws);
+        git.root_relpath = None;
+        refresh_workspace(&current.data, &left.ws, &git).unwrap();
+        assert_eq!(previous(&current.ws).as_deref(), Some("older"));
+        refresh_workspace(&current.data, &current.ws, &git).unwrap();
+        assert_eq!(previous(&current.ws).as_ref(), Some(sibling_id));
+
+        git.repo_url = Some("https://example.com/other.git".into());
+        refresh_workspace(&current.data, &current.ws, &git).unwrap();
+        assert_eq!(previous(&left.ws).as_deref(), Some("older"));
+        assert_eq!(previous(&current.ws), None);
+    }
+
+    #[test]
+    fn manual_comparison_rechecks_history_visibility_across_roots() {
+        let (current, left) = shared_repo_pair();
+        let left_id = &left.stream.invocation_id;
+        let right_id = &current.stream.invocation_id;
+        let compare = |ws: &Path, right: &str| {
+            comparison_record(&current.data, ws, left_id, Some(right), &[])
+        };
+        let mut git = GitMetadata::read(&left.ws);
+        git.root_relpath = Some("tools".into());
+        refresh_workspace(&current.data, &left.ws, &git).unwrap();
+        assert_eq!(
+            compare(&current.ws, right_id).unwrap().unwrap().id,
+            *right_id
+        );
+
+        git.root_relpath = None;
+        refresh_workspace(&current.data, &left.ws, &git).unwrap();
+        assert_eq!(
+            compare(&current.ws, right_id).unwrap().unwrap().id,
+            *right_id
+        );
+
+        git.repo_url = None;
+        refresh_workspace(&current.data, &left.ws, &git).unwrap();
+        assert_eq!(
+            compare(&current.ws, right_id).unwrap_err().kind,
+            ErrorKind::Missing
+        );
+        assert_eq!(
+            compare(&left.ws, right_id).unwrap_err().kind,
+            ErrorKind::Missing
+        );
+        assert_eq!(compare(&left.ws, left_id).unwrap().unwrap().id, *left_id);
     }
 
     #[test]

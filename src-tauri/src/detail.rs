@@ -38,7 +38,17 @@ pub enum Section<T> {
 #[tracing::instrument(target = "zelith::operations", name = "invocation.detail", skip_all)]
 pub fn invocation_detail(data: &Path, workspace: &Path, id: &str) -> io::Result<InvocationDetail> {
     let record = store::read_record(data, workspace, id)?;
-    let (log, bep) = match store::event_artifact(data, workspace, id).map_err(io::Error::from) {
+    Ok(record_detail(data, workspace, record))
+}
+
+pub(crate) fn record_detail(
+    data: &Path,
+    workspace: &Path,
+    record: InvocationRecord,
+) -> InvocationDetail {
+    let (log, bep) = match store::event_artifact(data, workspace, &record.id)
+        .map_err(io::Error::from)
+    {
         Err(error) => {
             if error.kind() == io::ErrorKind::NotFound {
                 (Section::Missing, Section::Missing)
@@ -48,7 +58,7 @@ pub fn invocation_detail(data: &Path, workspace: &Path, id: &str) -> io::Result<
         }
         Ok((file, complete)) => event_sections(&file, complete, file.metadata().map(|m| m.len())),
     };
-    Ok(InvocationDetail { record, log, bep })
+    InvocationDetail { record, log, bep }
 }
 
 /// Log and build-result views of the open event artifact. A stream that fails

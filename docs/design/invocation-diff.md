@@ -6,14 +6,14 @@ _Status: Draft_
 
 ## Goal
 
-利用者が二件の invocation を明示的に選び、記録済みの条件と結果の違いを項目ごとに確認できる。
+二件の invocation を並べ、記録済みの条件と結果の違いを項目ごとに確認できる。
 差がないことと、差を判定できないことを区別して表示する。
 
 ### Non Goals
 
 - 差の原因推定と、取るべき action の提示
 - action と execution log の比較、cache miss の原因説明
-- target/test の結果比較。データは保存済みだが、configuration 単位の対応付けが未設計のため初期対象外とする
+- target/test の結果を configuration 単位で対応付けること
 - phase/profile の比較と、ログの diff
 - Git の状態や commit など、比較のための追加収集
 - 実装の細部はコードレビューで扱う
@@ -26,29 +26,21 @@ _Status: Draft_
 
 ## Overview
 
-既存の `get_invocation` を使い、frontend で左右比較する。
-新しい IPC、DB、receiver は加えない。項目内の文字列 diff には BuildBuddy と同じ diff-match-patch を使う。
-
-```mermaid
-flowchart LR
-    LEFT["現在選択中の詳細(左)"] --> ROWS["比較行"]
-    INPUT["右 ID(Enter)"] --> IPC["get_invocation"] --> RIGHT["右 record+BEP"] --> ROWS
-    ROWS --> PANEL["項目名、左、右"]
-```
+History の Compare タブでは、選択中の invocation を左に表示する。
+右の比較相手は、[History の閲覧範囲](./workspace-model.md#overview) 全体から選ぶ。絞り込み条件や一覧の100件制限は適用しない。
+例えば二つの worktree の同じ Bazel ルートで同じテストを実行した場合、どちらで成功したかにかかわらず、直前の成功を使う。
 
 ## Detailed Design
 
-### Compare view
+### 比較相手の選択
 
-- `InvocationView` の表示ボタン行(All、Targets、Details、Logs、Timing)に `Compare` を足す独立した表示で、All section の描画には含めない。左には現在選択中の invocation の詳細をそのまま使い、比較のために左を再読込しない。
+- **自動選択**。右 ID が未指定なら、左と [Bazel ルートの相対パス](./workspace-model.md#compare)、コマンド、入力パターンが完全に一致し、左より前に開始した成功記録（終了コード 0）を探す。実行中のものを除き、開始時刻が最も新しい一件を使う。相対パスが不明なら不明な記録だけを探す。左のコマンド、パターン、開始時刻が不明な場合や候補がない場合は、右を空欄にする。
+- **手動選択**。直近の候補から選ぶか、ID を入力して Enter で確定する。Bazel ルートが異なっても不明でも選べる。左と同じ ID も指定できる。
+- **復元**。移動先に右 ID があれば手動選択と同じ条件で再確認する。読み込めない場合は右側にエラーを表示し、別の相手を自動選択しない。
 
-### 右側の ID 入力と読込
-
-- 比較相手の ID が保存済みなら、その ID を読み込む。失敗しても別の相手に切り替えない。未指定なら、`view.invocations` から同じ `cmd`・`pattern` の直前成功ビルド(`exitCode === 0`)を自動で初期選択・読込する。
-- 「Comparison invocation」には既存の `SearchInput` を使い、直近履歴の fuzzy find（選択で即読込）と任意の invocation ID 直接入力（Enter で確定）の両方に対応する。keystroke ごとの fetch はしない。
-- submit で既存 transport から `get_invocation({ id })` を呼ぶ。`selectInvocation` は呼ばず左の選択を維持し、workspace の一致は既存 backend が保証する。同一 ID の指定も許可する。
-- 入力は trim し、UUID 検証は既存に任せる。submit で旧右データを消し、loading の後に record と BEP を表示する(log は保持しない)。
-- 送信中は submit を無効にして in-flight を一件に絞り、左の detail 読込中も submit を待たせる。失敗(未知の ID、別 workspace、不正、busy)は右側に inline error として出し、利用者が修正して再 submit する。自動 retry、polling、queue、新しい backend は設けず、worker の busy が起きても error として表面化するだけとする。
+`ComparisonPanel` は左の詳細を再利用し、`get_comparison({ workspace, leftId, rightId })` で右の詳細を取得する。
+SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲にあることと、自動選択の場合は右が選択条件を満たすことを確認する。
+`rightId` が `null` なら自動選択し、該当なしの場合だけ `null` を返す。
 
 ### 比較項目
 
@@ -56,6 +48,9 @@ flowchart LR
 
 | 項目                     | 値の由来                                                         |
 | ------------------------ | ---------------------------------------------------------------- |
+| Workspace                | `record.workspace`                                               |
+| Spawn cache hits         | cache hit 数と全 spawn 数                                        |
+| Tests                    | BEP のテスト結果がある場合の成功数と失敗一覧                     |
 | Invocation ID            | `record.id`                                                      |
 | Command                  | `record.cmd`                                                     |
 | Pattern                  | `record.pattern`                                                 |
@@ -68,7 +63,6 @@ flowchart LR
 | Full startup options     | `bep.options.startupOptions`                                     |
 
 `originalCommandLine` と `canonicalCommandLine` は explicit/full の options 配列とは別の文字列で、対応する facet がないため行に出さない。
-Host、Git、cache、remote execution、metrics など BuildBuddy にある項目は Zelith の現在の projection にないため対象外とし、target/test の件数も Non Goals のままとする。
 
 ### 表示と欠損
 
@@ -84,20 +78,10 @@ Host、Git、cache、remote execution、metrics など BuildBuddy にある項�
 - 「戻る」「進む」で詳細タブと左右の ID を復元する。右の入力値、record、BEP、loading、error は Compare 表示を離れると破棄する。同じ組に戻っても移動前の応答は捨てる。
 - 左の detail が選択中の ID と一致し、loading でも error でもないときだけ diff を計算する。それ以外は既存の loading、error、待機表示を使う。active と分かる invocation が左右のどちらかにあるときは、完了まで比較できない旨を既存の known-active 情報で示す。polling や網羅的な完了判定はしない。
 
-### 構成と導入
-
-- `InvocationView.svelte` の表示ボタン行に `Compare` を足し、Compare の描画を既存 view と独立に行う。
-- `src/lib/invocation/ComparisonPanel.svelte` を追加し、右 ID の入力、`get_invocation` の呼出、行の表示を担う。比較行の組み立ては `src/lib/invocation-diff.ts` のような純粋関数に分け、transport や callback は既存の境界をそのまま使う。
-- 右側の読込に profile は含めない。
-
 ## Alternatives Considered
 
-採用案は、選択中の詳細を左、入力した ID を右に既存 IPC で並べる方式である。右 ID は訪問ごとに記録する。左 ID ごとのキャッシュでは、同じ左に対する複数の比較を復元できない。
-
-| 案                                 | 採用しない理由                                                                            |
-| ---------------------------------- | ----------------------------------------------------------------------------------------- |
-| pin して基準側を保持する方式(前版) | 基準の固定、保留操作、世代管理などの状態が要り、都度の再読込で足りる                      |
-| 比較専用の backend API             | 既存の `get_invocation` が返す事実で行の組み立てが足り、新しい IPC と worker 変更を増やす |
+直近の履歴だけで自動選択すると、別のコマンドを100回実行するだけで比較相手を見失う。
+右 ID だけを読み直すと、タブを離れている間に左の記録が閲覧範囲から外れても気づけない。
 
 ## Caveats
 
@@ -115,7 +99,8 @@ Host、Git、cache、remote execution、metrics など BuildBuddy にある項�
 
 ## Test Plan
 
-- 行の対応と等価: 10 項目の mapping、配列の順序と重複、欠損と空、duration の負と零、raw な値での比較を確認する。
+- 行の対応と等価: 各項目の mapping、配列の順序と重複、欠損と空、duration の負と零、raw な値での比較を確認する。
+- 自動選択と復元: 実行元をまたいで直近100件より古い成功を選べることと、ルート不明と Git ルート直下が区別されることを確認する。別のルートとの組を復元し、片方が閲覧範囲から外れた場合は復元できないことを確認する。
 - 右 ID フォーム: Enter 確定で keystroke ごとの読込がなく左の選択が維持されること、同一 ID でも比較できること、busy、未知、不正で inline error になり再 submit できることを確認する。
 - 移動履歴: 同じ左に対して右を二度選び、画面と Workspace をまたいで戻る。先に選んだ組と後に選んだ組を往復できることを確認する。
 - 状態の安全性: 左の切替、workspace 切替、Compare 離脱、遅れた応答で右側が消えて古い値を出さないこと、左の読込中は submit が無効なことを確認する。
