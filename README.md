@@ -39,9 +39,9 @@ Or [download a release](https://github.com/OhataKenji/zelith/releases) for macOS
 
 ### Open a workspace
 
-1. Click **Choose folder…** and select the root of a Bazel workspace you trust.
-2. For large workspaces, narrow **Target patterns** to a package tree such as `//app/...`.
-3. Click **Open workspace**, then select a target under **Targets** to build, test, or run.
+1. Click Choose folder… and select the root of a Bazel workspace you trust.
+2. For large workspaces, narrow Target patterns to a package tree such as `//app/...`.
+3. Click Open workspace, then select a target under Targets to build, test, or run.
 
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 
@@ -55,7 +55,7 @@ Find build outputs and test logs, or change which packages Zelith scans.
 
 ### Targets
 
-Inspect a target’s resolved dependencies in **Configured** and the commands Bazel runs in **Actions**.
+Inspect a target’s resolved dependencies in Configured and the commands Bazel runs in Actions.
 
 Package builds and tests can include targets outside the list. To request just one target, select its row.
 
@@ -75,7 +75,7 @@ Build `query`, `cquery`, and `aquery` expressions visually and explore the depen
 
 ### History
 
-Track builds across worktrees. Use **Timing** to find slow steps and **Compare** to spot flag changes between runs.
+Track builds across worktrees. Use Timing to find slow steps and Compare to spot flag changes between runs.
 
 ![A rate_server build with a nine-second phase selected on the main thread](docs/screenshots/history-timing.png)
 
@@ -96,7 +96,7 @@ build --bes_timeout=5s
 build --experimental_collect_system_network_usage
 ```
 
-If **Workspace** shows a temporary port, pass the displayed `--bes_backend` flag on each command for that session. Keep the temporary port out of `.bazelrc`.
+If Workspace shows a temporary port, pass the displayed `--bes_backend` flag on each command for that session. Keep the temporary port out of `.bazelrc`.
 
 ## Development
 
