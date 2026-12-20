@@ -1,5 +1,5 @@
 ---- MODULE TargetNavigation ----
-\* One workspace. A switch starts a new, empty history.
+\* Restrict Navigation to visits within Targets, starting without a selection.
 EXTENDS Naturals, Sequences
 CONSTANT Capacity
 Items == {"package", "a", "b"}
@@ -7,10 +7,9 @@ Tabs == {"definition", "actions"}
 VARIABLES entries, cursor
 vars == <<entries, cursor>>
 Empty == [item |-> "none", tab |-> "definition", source |-> FALSE]
-Current == IF cursor = 0 THEN Empty ELSE entries[cursor]
+Current == entries[cursor]
 
-Init == entries = <<>> /\ cursor = 0
-Reset == entries' = <<>> /\ cursor' = 0
+Init == entries = <<Empty>> /\ cursor = 1
 
 Pick(item) ==
   IF item = Current.item THEN UNCHANGED vars
@@ -21,7 +20,6 @@ Pick(item) ==
           /\ cursor' = Len(entries')
 
 Replace(destination) ==
-  /\ cursor > 0
   /\ entries' = [entries EXCEPT ![cursor] = destination]
   /\ UNCHANGED cursor
 
@@ -35,12 +33,12 @@ Move(back) ==
   /\ cursor' = IF back THEN cursor - 1 ELSE cursor + 1
   /\ cursor' \in DOMAIN entries
 
-Next == Reset \/ (\E i \in Items : Pick(i)) \/ Edit \/ Move(TRUE) \/ Move(FALSE)
+Next == (\E i \in Items : Pick(i)) \/ Edit \/ Move(TRUE) \/ Move(FALSE)
 Spec == Init /\ [][Next]_vars
 
 ValidHistory ==
   /\ Len(entries) <= Capacity
-  /\ IF entries = <<>> THEN cursor = 0 ELSE cursor \in DOMAIN entries
+  /\ cursor \in DOMAIN entries
   /\ \A i \in DOMAIN entries : entries[i].item = "package" => ~entries[i].source
   /\ \A i \in 2..Len(entries) : entries[i].item # entries[i-1].item
 

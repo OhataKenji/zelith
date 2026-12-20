@@ -9,7 +9,13 @@ test("QueryView initial editor and Execute availability", async (t) => {
 
   function output(bazelAvailable: boolean): string {
     return render(QueryView, {
-      props: { targetIndex: null, workspace: "/workspace", bazelAvailable },
+      props: {
+        kind: "query",
+        onkindchange: () => {},
+        targetIndex: null,
+        workspace: "/workspace",
+        bazelAvailable,
+      },
     }).body;
   }
 

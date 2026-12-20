@@ -36,11 +36,15 @@
   } from "./query";
 
   let {
+    kind,
+    onkindchange,
     targetIndex,
     workspace,
     bazelAvailable,
     onselecttarget,
   }: {
+    kind: QueryKind;
+    onkindchange: (value: QueryKind) => void;
     targetIndex: SearchIndex | null;
     workspace: string;
     bazelAvailable: boolean;
@@ -67,7 +71,6 @@
   });
   let noImplicit = $state(DEFAULT_FLAGS.noImplicit);
   let noTool = $state(DEFAULT_FLAGS.noTool);
-  let kind = $state<QueryKind>("query");
   let buildFlags = $state("");
   let transitions = $state(false);
   let resultView = $state<ResultView>("raw");
@@ -103,11 +106,15 @@
     return knownTargets.has(key) ? key : null;
   }
 
-  function selectKind(next: QueryKind) {
-    kind = next;
-    resultView = next === "query" ? "raw" : "table";
-    if (code) code.error = null;
-  }
+  let previousKind: QueryKind | undefined;
+  $effect.pre(() => {
+    if (kind === previousKind) return;
+    previousKind = kind;
+    resultView = kind === "query" ? "raw" : "table";
+    untrack(() => {
+      if (code) code.error = null;
+    });
+  });
 
   const flags = $derived<CommandFlags>({ noImplicit, noTool, flags: buildFlags });
   const serialized = $derived(serialize(root));
@@ -322,7 +329,7 @@
   </div>
   <div class="tabs" role="tablist" aria-label="Bazel graph">
     {#each kinds as value}
-      <button type="button" role="tab" aria-selected={kind === value} onclick={() => { if (kind !== value) selectKind(value); }}>{value}</button>
+      <button type="button" role="tab" aria-selected={kind === value} onclick={() => { if (kind !== value) onkindchange(value); }}>{value}</button>
     {/each}
   </div>
   <section class="query-panel" aria-labelledby="query-heading">

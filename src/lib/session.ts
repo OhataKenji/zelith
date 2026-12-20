@@ -1,11 +1,13 @@
 import { COMMANDS } from "./commands.ts";
 import {
   current as currentDestination,
-  EMPTY_NAVIGATION,
+  createNavigation,
   move,
   push,
   replace,
   sameSelection,
+  type Breakdown,
+  type Destination,
   type Navigation,
 } from "./navigation.ts";
 import {
@@ -20,6 +22,7 @@ import {
 } from "./invocation.ts";
 import type { PackageContents } from "./model.ts";
 import { createModules, type Modules } from "./modules.ts";
+import type { QueryKind } from "./query.ts";
 import type { Page } from "./pages.ts";
 import { isExternalTarget, targetError } from "./target.ts";
 import type {
@@ -96,8 +99,8 @@ interface Workspace {
   modules: Modules;
   /** Active sub-tab in InvocationView; workspace-scoped, resets on workspace switch. */
   invocationTab: InvocationTab;
-  invocationFilter: InvocationFilter;
-  analyticsFilter: InvocationFilter;
+  nav: Navigation;
+  autoInvocationId: string | null;
   recent: InvocationList;
   history: InvocationList;
 }
@@ -122,11 +125,11 @@ function compareKey(workspace: string, invocationId: string): string {
 }
 
 interface SessionState {
-  navigation: Navigation;
   core: AppState | null;
   workspace: Workspace | null;
-  page: Page;
-  selectedInvocationId: string | null;
+  pendingPage: Page;
+  readonly page: Page;
+  readonly selectedInvocationId: string | null;
   /** The pending start that may still open its Console in the current view. */
   startFeedback: object | null;
   error: string | null;
@@ -170,9 +173,14 @@ function initialState(page: Page = "workspace"): SessionState {
   return {
     core: null,
     workspace: null,
-    navigation: EMPTY_NAVIGATION,
-    page,
-    selectedInvocationId: null,
+    pendingPage: page,
+    get page() {
+      return this.workspace?.nav.page ?? this.pendingPage;
+    },
+    get selectedInvocationId() {
+      const ws = this.workspace;
+      return ws?.nav.pages.history.invocation?.id ?? ws?.autoInvocationId ?? null;
+    },
     startFeedback: null,
     error: null,
     saved: null,
@@ -189,8 +197,19 @@ function matchesOwner(record: InvocationRecord, execution: OwnedInvocation): boo
   return record.id === execution.id && record.workspace === execution.workspace;
 }
 
+function selectedRow(state: SessionState, rows: InvocationRow[]): InvocationRow | undefined {
+  const owner = state.workspace?.nav.pages.history.invocation?.workspace;
+  return rows.find(
+    ({ record }) =>
+      record.id === state.selectedInvocationId &&
+      (owner === undefined || record.workspace === owner),
+  );
+}
+
 function visibleExecution(state: SessionState, id: string): OwnedInvocation | undefined {
-  return invocationRows(state).find((row) => row.record.id === id)?.execution;
+  const rows = invocationRows(state);
+  if (selectedInvocationId(state) === id) return selectedRow(state, rows)?.execution;
+  return rows.find((row) => row.record.id === id)?.execution;
 }
 
 function selectedInvocationId(state: SessionState): string | null {
@@ -312,14 +331,22 @@ function invocationRows(
 /** Flat projection of session state consumed by the Svelte views. */
 export type SessionView = ReturnType<typeof sessionView>;
 
+function missingModule(state: SessionState) {
+  const ws = state.workspace;
+  const modules = ws?.modules.state;
+  return ws?.nav.page === "modules" && modules?.snapshot && !modules.selectedKey
+    ? ws.nav.pages.modules.key
+    : null;
+}
+
 function sessionView(state: SessionState) {
   const core = state.core;
   const ws = state.workspace;
   const rows = invocationRows(state);
-  const selected = rows.find((row) => row.record.id === state.selectedInvocationId);
+  const selected = selectedRow(state, rows);
   const target = ws?.target ?? null;
-  const { navigation } = state;
-  const destination = currentDestination(navigation);
+  const pages = ws?.nav.pages;
+  const destination = pages?.targets;
   const saved = showsSavedDetail(selected) ? state.saved?.state : undefined;
   return {
     page: state.page,
@@ -331,14 +358,16 @@ function sessionView(state: SessionState) {
     workspaceInfoLoading: ws?.info.state.phase === "loading",
     workspaceInfoError: readError(ws?.info.state),
     invocationRows: rows,
-    invocationFilter: ws?.invocationFilter ?? DEFAULT_FILTER,
-    analyticsFilter: ws?.analyticsFilter ?? DEFAULT_FILTER,
+    invocationFilter: pages?.history.filter ?? DEFAULT_FILTER,
+    queryKind: pages?.query.kind ?? "query",
+    breakdown: pages?.analytics.breakdown ?? "result",
+    analyticsFilter: pages?.analytics.filter ?? DEFAULT_FILTER,
     snapshot: ws?.snapshot ?? null,
     snapshotLoading: ws !== null && ws.refresh !== null,
     snapshotError: ws?.snapshotError ?? null,
     selection: destination?.selection ?? null,
-    canGoBack: navigation.cursor > 0,
-    canGoForward: navigation.cursor + 1 < navigation.entries.length,
+    canGoBack: !!ws?.nav.back.length,
+    canGoForward: !!ws?.nav.forward.length,
     targetDetail: target?.detail.state.value ?? null,
     targetDetailError: readError(target?.detail.state),
     targetTab: destination?.tab ?? "definition",
@@ -347,6 +376,7 @@ function sessionView(state: SessionState) {
     targetPhase: target?.phase.state.value ?? null,
     targetPhaseError: readError(target?.phase.state),
     modules: ws?.modules.state ?? null,
+    missingModule: missingModule(state),
     invocationTab: ws?.invocationTab ?? "All",
     compareTargetId:
       ws !== null && state.selectedInvocationId !== null
@@ -397,6 +427,8 @@ export interface Session {
   searchInvocationIds: (workspace: string, query: string) => Promise<InvocationRecord[]>;
   selectInvocation: (target: string | InvocationRow) => void;
   setInvocationFilter: (filter: InvocationFilter) => void;
+  setQueryKind: (kind: QueryKind) => void;
+  setBreakdown: (breakdown: Breakdown) => void;
   setAnalyticsFilter: (filter: InvocationFilter) => void;
   openHistoryDay: (day: string) => void;
   setInvocationTab: (tab: InvocationTab) => void;
@@ -405,7 +437,7 @@ export interface Session {
   loadDetail: () => void;
   loadInvocations: () => void;
   select: (selection: ExplorerSelection) => void;
-  navigateExplorer: (direction: "back" | "forward") => void;
+  navigate: (direction: "back" | "forward") => void;
   setTargetTab: (tab: TargetTab) => void;
   setShowSource: (showSource: boolean) => void;
   applyTargetFlags: (flags: string) => void;
@@ -472,7 +504,7 @@ export function createSession(
     args: { workspace: string; label: string },
     current: () => boolean,
   ) {
-    const phase = currentDestination(state.navigation)?.tab ?? "definition";
+    const phase = ws.nav.pages.targets.tab;
     if (state.page !== "targets" || phase === "definition") return;
     const slot = target.phase;
     if (slot.state.phase !== "empty") return;
@@ -513,7 +545,7 @@ export function createSession(
   function loadTarget() {
     const ws = state.workspace;
     const target = ws?.target;
-    const selection = currentDestination(state.navigation)?.selection;
+    const selection = ws?.nav.pages.targets.selection;
     if (
       !ws ||
       !target ||
@@ -624,11 +656,17 @@ export function createSession(
     if (after !== null) refreshSnapshot();
   }
 
-  function setHistorySelection(ws: Workspace, id: string | null) {
-    if (id === state.selectedInvocationId) return;
-    state.selectedInvocationId = id;
+  function resetHistoryDetail(ws: Workspace) {
     ws.invocationTab = "All";
     state.saved = null;
+  }
+
+  function selectAutomaticRow(ws: Workspace, id: string | null) {
+    if (id === state.selectedInvocationId) return;
+    resetHistoryDetail(ws);
+    const history = ws.nav.pages.history;
+    if (history.invocation) ws.nav = replace(ws.nav, { ...history, invocation: null });
+    ws.autoInvocationId = id;
   }
 
   /** Select and load detail from the same projected rows. Only Running can
@@ -637,13 +675,14 @@ export function createSession(
     const ws = state.workspace;
     if (!ws || state.page !== "history") return;
     const rows = invocationRows(state);
-    if (!ws.history.loading || ws.invocationFilter.status === "running") {
-      setHistorySelection(
+    const history = ws.nav.pages.history;
+    if (!ws.history.loading || history.filter.status === "running") {
+      selectAutomaticRow(
         ws,
-        nextHistorySelection(rows, ws.invocationFilter, state.selectedInvocationId, keepLookup),
+        nextHistorySelection(rows, history.filter, state.selectedInvocationId, keepLookup),
       );
     }
-    const selected = rows.find((row) => row.record.id === state.selectedInvocationId);
+    const selected = selectedRow(state, rows);
     if (!showsSavedDetail(selected)) {
       state.saved = null;
       return;
@@ -656,31 +695,61 @@ export function createSession(
     if (dirty || phase === "empty" || (retryFailed && phase === "failed")) readSavedDetail();
   }
 
-  function setAnalyticsFilter(filter: InvocationFilter) {
-    if (disposed || !state.workspace) return;
-    state.workspace.analyticsFilter = filter;
+  function setQueryKind(kind: QueryKind) {
+    const ws = state.workspace;
+    if (disposed || !ws || state.page !== "query" || kind === ws.nav.pages.query.kind) return;
+    ws.nav = replace(ws.nav, { ...ws.nav.pages.query, kind });
+    state.startFeedback = null;
     publish();
+  }
+
+  function setAnalyticsFilter(
+    filter: InvocationFilter,
+    breakdown = state.workspace?.nav.pages.analytics.breakdown,
+  ) {
+    const ws = state.workspace;
+    if (disposed || !ws || !breakdown) return;
+    ws.nav = replace(ws.nav, { ...ws.nav.pages.analytics, filter, breakdown });
+    if (state.page === "analytics") state.startFeedback = null;
+    publish();
+  }
+
+  function setBreakdown(breakdown: Breakdown) {
+    const ws = state.workspace;
+    if (ws) setAnalyticsFilter(ws.nav.pages.analytics.filter, breakdown);
   }
 
   function openHistoryDay(day: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    setPage("history");
-    setHistorySelection(ws, null);
-    setInvocationFilter({ ...ws.analyticsFilter, start: day, end: day, status: "all" });
+    const { analytics, history } = ws.nav.pages;
+    const filter = { ...analytics.filter, start: day, end: day, status: "all" } as const;
+    visit(ws, { ...history, filter, invocation: null });
   }
 
-  function setInvocationFilter(filter: InvocationFilter, pin?: InvocationRow | string) {
+  function setInvocationFilter(filter: InvocationFilter) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    ws.invocationFilter = filter;
+    const history = ws.nav.pages.history;
+    const selected = selectedRow(state, invocationRows(state, "history"));
+    const keep = selected && matchesInvocationFilter(selected, filter);
+    if (!keep && state.selectedInvocationId !== null) {
+      resetHistoryDetail(ws);
+      ws.autoInvocationId = null;
+    }
+    ws.nav = replace(ws.nav, { ...history, filter, invocation: keep ? history.invocation : null });
+    if (state.page === "history") state.startFeedback = null;
+    reloadHistory(ws, false, keep ? ws.history.pin : undefined);
+  }
+
+  function reloadHistory(ws: Workspace, keepLookup: boolean, pin?: InvocationRow) {
     ws.history = {
       records: ws.history.records,
       diagnostics: ws.history.diagnostics,
-      pin: typeof pin === "string" ? undefined : (pin ?? ws.history.pin),
+      pin,
     };
-    if (filter.status === "running") syncHistory({ keepLookup: false });
-    if (state.page === "history") void loadList("history", pin !== undefined);
+    if (ws.nav.pages.history.filter.status === "running") syncHistory({ keepLookup: false });
+    if (state.page === "history") void loadList("history", keepLookup);
     else publish();
   }
 
@@ -695,7 +764,8 @@ export function createSession(
     }
     const history = source === "history";
     const current = () => !disposed && state.workspace?.[source] === list;
-    const { path, invocationFilter: filter } = ws;
+    const { path } = ws;
+    const { filter } = ws.nav.pages.history;
 
     async function fetchList(selectedId: string | null): Promise<InvocationHistory> {
       const args = { workspace: path, selectedId };
@@ -792,7 +862,7 @@ export function createSession(
   function selectWorkspace(path: string) {
     if (disposed || state.workspace?.path === path) return;
     state.workspace?.modules.dispose();
-    state.navigation = EMPTY_NAVIGATION;
+
     state.workspace = {
       path,
       info: reader(),
@@ -804,12 +874,11 @@ export function createSession(
       targetFlags: "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       invocationTab: "All",
-      invocationFilter: DEFAULT_FILTER,
-      analyticsFilter: DEFAULT_FILTER,
+      nav: createNavigation(path, state.page),
+      autoInvocationId: null,
       recent: { records: [], diagnostics: [] },
       history: { records: [], diagnostics: [] },
     };
-    state.selectedInvocationId = null;
     state.startFeedback = null;
     state.saved = null;
     publish();
@@ -847,22 +916,25 @@ export function createSession(
     const ws = state.workspace;
     if (disposed || !ws) return;
     const id = typeof target === "string" ? target : target.record.id;
-    const loaded = invocationRows(state).find((entry) => entry.record.id === id);
-    const row = typeof target === "string" ? loaded : target;
-    const visible =
+    const rows = invocationRows(state);
+    const row = typeof target === "string" ? rows.find((entry) => entry.record.id === id) : target;
+    const filter = filterForInvocation(ws.nav.pages.history.filter, row, launchedCommand);
+    const invocation = {
+      id,
+      workspace: row?.record.workspace ?? (launchedCommand ? ws.path : undefined),
+    };
+    const destination = { ...ws.nav.pages.history, filter, invocation };
+    // Confirming the automatic selection records its identity in this visit.
+    const current = ws.nav.pages.history.invocation ?? selectedRow(state, rows)?.record;
+    if (
       state.page === "history" &&
-      loaded &&
-      loaded.record.workspace === row?.record.workspace &&
-      matchesInvocationFilter(loaded, ws.invocationFilter);
-    setPage("history");
-    setHistorySelection(ws, id);
-    if (visible) publish();
-    else
-      setInvocationFilter(
-        filterForInvocation(ws.invocationFilter, row, launchedCommand),
-        row ?? id,
-      );
-    syncHistory({ retryFailed: true });
+      current?.id === id &&
+      current.workspace === invocation.workspace
+    ) {
+      present(ws, replace(ws.nav, destination), row);
+    } else {
+      visit(ws, destination, row);
+    }
   }
 
   function maybeLoadWorkspaceInfo() {
@@ -898,31 +970,86 @@ export function createSession(
     if (previous !== targetId) publish();
   }
 
-  function setPage(page: Page) {
-    // A save notification may have been lost since the last visit.
-    if (page === "history" && state.page !== page && state.saved) state.saved.dirty = true;
+  function showPage(page: Page) {
     const ws = state.workspace;
-    if (page !== "history" && ws?.history.loading) {
-      ws.history = { ...ws.history, loading: false, queued: false };
+    if (disposed) return;
+    if (!ws || state.page === page) {
+      if (!ws) state.pendingPage = page;
+      state.startFeedback = null;
+      publish();
+      return;
     }
-    state.page = page;
-    state.startFeedback = null;
+    // Back retains a missing key. The menu reopens only a resolved module.
+    const destination = ws.nav.pages[page];
+    visit(
+      ws,
+      destination.page === "modules"
+        ? { ...destination, key: ws.modules.state.selectedKey }
+        : destination,
+    );
   }
 
-  function showPage(page: Page) {
-    if (disposed) return;
-    const changed = state.page !== page || state.startFeedback !== null;
-    setPage(page);
-    if (changed) {
-      if (page === "history") {
-        void loadList("history");
-        syncHistory();
-      }
-      publish();
+  function visit(ws: Workspace, destination: Destination, pin?: InvocationRow) {
+    present(ws, push(ws.nav, destination), pin);
+  }
+
+  function presentModule(ws: Workspace, key: string | null) {
+    const exists = ws.modules.state.snapshot?.modules.some((node) => node.key === key);
+    ws.modules.select(exists ? key : null);
+  }
+
+  function present(ws: Workspace, next: Navigation, pin?: InvocationRow) {
+    const previous = ws.nav;
+    const destination = currentDestination(next);
+    ws.nav = next;
+    state.startFeedback = null;
+    if (destination.page !== "history" && ws.history.loading) {
+      ws.history = { ...ws.history, loading: false, queued: false };
     }
-    if (page === "workspace") maybeLoadWorkspaceInfo();
-    // Returning to Targets kicks any phase read deferred while away.
-    if (page === "targets") loadTarget();
+    // A save notification may have been lost since the last visit.
+    if (destination.page === "history" && previous.page !== "history" && state.saved)
+      state.saved.dirty = true;
+    switch (destination.page) {
+      case "workspace":
+        maybeLoadWorkspaceInfo();
+        break;
+      case "targets":
+        if (previous.pages.targets !== destination || ws.target.detail.state.phase === "failed")
+          ws.target = targetReaders();
+        publish();
+        loadTarget();
+        return;
+      case "modules":
+        presentModule(ws, destination.key);
+        break;
+      case "history":
+        presentHistory(ws, previous, pin);
+        break;
+    }
+    publish();
+  }
+
+  function presentHistory(ws: Workspace, previous: Navigation, pin?: InvocationRow) {
+    const { invocation, filter } = ws.nav.pages.history;
+    const before = previous.pages.history;
+    const id = invocation?.id ?? null;
+    const sameList = previous.page === "history" && before.filter === filter;
+    const previousId = before.invocation?.id ?? ws.autoInvocationId;
+    ws.autoInvocationId = null;
+    if (previousId !== id) resetHistoryDetail(ws);
+    if (before.invocation && before.invocation.workspace !== invocation?.workspace)
+      state.saved = null;
+    if (!sameList || (id && !selectedRow(state, invocationRows(state)))) {
+      const pinned = ws.history.pin?.record.id === id ? ws.history.pin : undefined;
+      reloadHistory(ws, true, pin ?? pinned);
+    }
+    syncHistory({ retryFailed: true });
+  }
+
+  function selectModule(key: string | null) {
+    const ws = state.workspace;
+    if (disposed || !ws || ws.nav.page !== "modules" || ws.nav.pages.modules.key === key) return;
+    visit(ws, { ...ws.nav.pages.modules, key });
   }
 
   /** Replaces the phase reader; loadTarget reloads only the active one. */
@@ -937,23 +1064,23 @@ export function createSession(
   function setTargetTab(tab: TargetTab) {
     if (disposed) return;
     const ws = state.workspace;
-    const destination = currentDestination(state.navigation);
-    if (!ws || !destination || destination.tab === tab) return;
+    if (!ws || state.page !== "targets" || ws.nav.pages.targets.tab === tab) return;
     state.startFeedback = null;
-    state.navigation = replace(state.navigation, { ...destination, tab });
+    ws.nav = replace(ws.nav, { ...ws.nav.pages.targets, tab });
     reloadTargetPhase(ws);
   }
 
   function setShowSource(showSource: boolean) {
-    const destination = currentDestination(state.navigation);
+    const ws = state.workspace;
     if (
       disposed ||
-      destination?.selection.kind !== "target" ||
-      destination.showSource === showSource
+      state.page !== "targets" ||
+      ws?.nav.pages.targets.selection?.kind !== "target" ||
+      ws.nav.pages.targets.showSource === showSource
     )
       return;
     state.startFeedback = null;
-    state.navigation = replace(state.navigation, { ...destination, showSource });
+    ws.nav = replace(ws.nav, { ...ws.nav.pages.targets, showSource });
     publish();
   }
 
@@ -968,40 +1095,25 @@ export function createSession(
     reloadTargetPhase(ws);
   }
 
-  function navigateExplorer(direction: "back" | "forward") {
-    if (disposed) return;
-    const next = move(state.navigation, direction);
-    if (next === state.navigation) return;
-    state.navigation = next;
-    showSelection(true);
+  function navigate(direction: "back" | "forward") {
+    const ws = state.workspace;
+    if (disposed || !ws) return;
+    const next = move(ws.nav, direction);
+    if (next !== ws.nav) present(ws, next);
   }
 
   function select(selection: ExplorerSelection) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    const destination = currentDestination(state.navigation);
-    const repeat = destination && sameSelection(destination.selection, selection);
-    // Publish a fresh selection on repeat so the tree reopens collapsed ancestors.
-    state.navigation = repeat
-      ? replace(state.navigation, { ...destination, selection })
-      : push(state.navigation, {
-          workspace: ws.path,
-          page: "targets",
-          selection,
-          tab: destination?.tab ?? "definition",
-          showSource: false,
-        });
-    showSelection(!repeat);
-  }
-
-  function showSelection(changed: boolean) {
-    setPage("targets");
-    const ws = state.workspace;
-    if (ws && (changed || ws.target.detail.state.phase === "failed")) {
-      ws.target = targetReaders();
+    const { targets } = ws.nav.pages;
+    const repeat = targets.selection && sameSelection(targets.selection, selection);
+    if (repeat && state.page === "targets") {
+      // A fresh selection reopens collapsed ancestors in the tree.
+      ws.nav = replace(ws.nav, { ...targets, selection });
+      present(ws, ws.nav);
+      return;
     }
-    publish();
-    loadTarget();
+    visit(ws, repeat ? targets : { ...targets, selection, showSource: false });
   }
 
   function restorableWorkspace(snapshot: AppState): string | null {
@@ -1214,13 +1326,15 @@ export function createSession(
     loadWorkspaceInfo,
     refresh: refreshSnapshot,
     loadModules: (): Promise<void> | undefined => state.workspace?.modules.load(),
-    selectModule: (key: string | null): void => state.workspace?.modules.select(key),
+    selectModule,
     explainModule: (): Promise<void> | undefined => state.workspace?.modules.explain(),
     searchInvocationIds: (workspace, query) =>
       transport.invoke<InvocationRecord[]>(COMMANDS.searchInvocationIds, { workspace, query }),
     selectInvocation: openInvocation,
     setInvocationFilter,
     setAnalyticsFilter,
+    setQueryKind,
+    setBreakdown,
     openHistoryDay,
     setInvocationTab,
     setCompareTarget,
@@ -1228,7 +1342,7 @@ export function createSession(
     loadDetail: readSavedDetail,
     loadInvocations,
     select,
-    navigateExplorer,
+    navigate,
     setTargetTab,
     setShowSource,
     applyTargetFlags,

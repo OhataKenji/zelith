@@ -1,23 +1,64 @@
+import type { Page } from "./pages.ts";
+import { DEFAULT_FILTER, type InvocationFilter } from "./invocation.ts";
+import type { QueryKind } from "./query.ts";
 import type { ExplorerSelection, TargetTab } from "./types.ts";
 
-export interface Destination {
+export interface TargetsDestination {
   readonly workspace: string;
   readonly page: "targets";
-  readonly selection: ExplorerSelection;
+  readonly selection: ExplorerSelection | null;
   readonly tab: TargetTab;
   readonly showSource: boolean;
 }
 
-export interface Navigation {
-  readonly entries: readonly Destination[];
-  readonly cursor: number;
+export type Breakdown = "result" | "workspace";
+
+export interface HistoryDestination {
+  readonly workspace: string;
+  readonly page: "history";
+  readonly filter: InvocationFilter;
+  readonly invocation: { id: string; workspace?: string } | null;
 }
 
-export const EMPTY_NAVIGATION: Navigation = { entries: [], cursor: -1 };
-const CAPACITY = 101;
+export type Destination =
+  | TargetsDestination
+  | HistoryDestination
+  | { workspace: string; page: "workspace" }
+  | { workspace: string; page: "modules"; key: string | null }
+  | { workspace: string; page: "query"; kind: QueryKind }
+  | { workspace: string; page: "analytics"; filter: InvocationFilter; breakdown: Breakdown };
 
-export function current(navigation: Navigation): Destination | undefined {
-  return navigation.entries[navigation.cursor];
+export interface Navigation {
+  readonly page: Page;
+  readonly pages: { readonly [D in Destination as D["page"]]: D };
+  readonly back: readonly Destination[];
+  readonly forward: readonly Destination[];
+}
+
+export function createNavigation(workspace: string, page: Page): Navigation {
+  return {
+    page,
+    pages: {
+      workspace: { workspace, page: "workspace" },
+      targets: {
+        workspace,
+        page: "targets",
+        selection: null,
+        tab: "definition",
+        showSource: false,
+      },
+      history: { workspace, page: "history", filter: DEFAULT_FILTER, invocation: null },
+      query: { workspace, page: "query", kind: "query" },
+      analytics: { workspace, page: "analytics", filter: DEFAULT_FILTER, breakdown: "result" },
+      modules: { workspace, page: "modules", key: null },
+    },
+    back: [],
+    forward: [],
+  };
+}
+
+export function current({ pages, page }: Navigation): Destination {
+  return pages[page];
 }
 
 export function sameSelection(left: ExplorerSelection, right: ExplorerSelection): boolean {
@@ -26,18 +67,31 @@ export function sameSelection(left: ExplorerSelection, right: ExplorerSelection)
     : left.kind === "package" && right.kind === "package" && left.path === right.path;
 }
 
-export function push({ entries, cursor }: Navigation, destination: Destination): Navigation {
-  const next = entries.slice(cursor === CAPACITY - 1 ? 1 : 0, cursor + 1);
-  next.push(destination);
-  return { entries: next, cursor: next.length - 1 };
+/** Edits one screen without moving, including when it is hidden. */
+export function replace(nav: Navigation, destination: Destination): Navigation {
+  return { ...nav, pages: { ...nav.pages, [destination.page]: destination } };
 }
 
-export function replace(navigation: Navigation, destination: Destination): Navigation {
-  const { entries, cursor } = navigation;
-  return cursor < 0 ? navigation : { entries: entries.with(cursor, destination), cursor };
+// The active page occupies the 101st slot.
+const MAX_BACK = 100;
+
+export function push(nav: Navigation, destination: Destination): Navigation {
+  return {
+    ...replace(nav, destination),
+    page: destination.page,
+    back: [...nav.back, current(nav)].slice(-MAX_BACK),
+    forward: [],
+  };
 }
 
-export function move(navigation: Navigation, direction: "back" | "forward"): Navigation {
-  const cursor = navigation.cursor + (direction === "back" ? -1 : 1);
-  return navigation.entries[cursor] ? { ...navigation, cursor } : navigation;
+export function move(nav: Navigation, direction: "back" | "forward"): Navigation {
+  const back = direction === "back";
+  const destination = back ? nav.back.at(-1) : nav.forward[0];
+  if (!destination) return nav;
+  return {
+    ...replace(nav, destination),
+    page: destination.page,
+    back: back ? nav.back.slice(0, -1) : [...nav.back, current(nav)],
+    forward: back ? [current(nav), ...nav.forward] : nav.forward.slice(1),
+  };
 }

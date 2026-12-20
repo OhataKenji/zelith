@@ -1582,6 +1582,152 @@ test("outstanding refresh replies cannot overwrite the latest workspace's snapsh
   assert.equal(h.view.snapshotError, null);
 });
 
+test("opening a target directly adds one visit and Query restores each command kind", async () => {
+  const h = harness(undefined, "workspace");
+  await initReady(h);
+  h.session.showPage("query");
+  h.session.setQueryKind("cquery");
+  h.session.select({ kind: "target", label: "//app:first" });
+  h.session.setShowSource(true);
+  h.session.showPage("query");
+  h.session.setQueryKind("aquery");
+  h.session.navigate("back");
+  assert.equal(h.view.page, "targets");
+  assert.equal(h.view.showSource, true);
+  h.session.navigate("back");
+  assert.equal(h.view.page, "query");
+  assert.equal(h.view.queryKind, "cquery");
+  h.session.setQueryKind("query");
+  h.session.navigate("back");
+  assert.equal(h.view.page, "workspace");
+  assert.equal(h.view.canGoBack, false);
+  h.session.navigate("forward");
+  assert.equal(h.view.queryKind, "query");
+  h.session.navigate("forward");
+  h.session.navigate("forward");
+  assert.equal(h.view.queryKind, "aquery");
+});
+
+test("a chart day links two History visits without losing the chart breakdown", async () => {
+  const h = harness();
+  await initReady(h);
+  h.session.showPage("history");
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, status: "running" });
+  h.session.showPage("analytics");
+  h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, outcome: "failed" });
+  h.session.setBreakdown("workspace");
+  h.session.openHistoryDay("2026-11-01");
+  const day = { ...DEFAULT_FILTER, start: "2026-11-01", end: "2026-11-01", outcome: "failed" };
+  assert.deepEqual(h.view.invocationFilter, day);
+  h.session.navigate("back");
+  assert.equal(h.view.page, "analytics");
+  h.session.setBreakdown("result");
+  h.session.navigate("back");
+  assert.equal(h.view.invocationFilter.status, "running");
+  h.session.navigate("forward");
+  assert.equal(h.view.breakdown, "result");
+  assert.equal(h.view.analyticsFilter.outcome, "failed");
+  h.session.navigate("forward");
+  assert.deepEqual(h.view.invocationFilter, day);
+});
+
+test("the menu retains both filters after the visits are evicted", async () => {
+  const h = harness();
+  await initReady(h);
+  h.session.showPage("history");
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, status: "running" });
+  h.session.showPage("analytics");
+  h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, cmd: "test" });
+  for (let i = 0; i < 102; i++) h.session.select({ kind: "package", path: String(i) });
+  h.session.showPage("history");
+  assert.equal(h.view.invocationFilter.status, "running");
+  h.session.showPage("analytics");
+  assert.equal(h.view.analyticsFilter.cmd, "test");
+});
+
+test("clicking the first row confirms one History visit and another row adds one", async () => {
+  const h = harness();
+  await initReady(h);
+  h.session.showPage("history");
+  await loadMatches(h, [RECORD, OTHER_RECORD]);
+  h.session.selectInvocation(RECORD.id);
+  h.session.selectInvocation(RECORD.id);
+  h.session.selectInvocation(OTHER_RECORD.id);
+  h.session.navigate("back");
+  assert.equal(h.view.selectedInvocationId, RECORD.id);
+  h.session.navigate("back");
+  assert.equal(h.view.page, "targets");
+  h.session.navigate("forward");
+  assert.equal(lastPendingRequest(h, "list_history").args?.selectedId, RECORD.id);
+  h.session.navigate("forward");
+  assert.equal(h.view.selectedInvocationId, OTHER_RECORD.id);
+});
+
+test("History restores the current first row when the visit had no explicit selection", async () => {
+  const h = harness();
+  await initReady(h);
+  h.session.showPage("history");
+  await loadMatches(h, [RECORD]);
+  h.session.showPage("analytics");
+  h.session.navigate("back");
+  assert.equal(lastPendingRequest(h, "list_history").args?.selectedId, null);
+  await loadMatches(h, [OTHER_RECORD, RECORD]);
+  assert.equal(h.view.selectedInvocationId, OTHER_RECORD.id);
+  h.session.selectInvocation(OTHER_RECORD.id);
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "test" });
+  h.session.navigate("forward");
+  h.session.navigate("back");
+  assert.equal(lastPendingRequest(h, "list_history").args?.selectedId, null);
+});
+
+test("Back never attaches another owner's Console to a reused invocation ID", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadHistory(h, [OTHER_RECORD]);
+  h.session.selectInvocation(OTHER_RECORD.id);
+  h.session.showPage("query");
+  h.emit("app-state", coreState({ revision: 2, invocations: [owned(OTHER_RECORD.id, WS)] }));
+  h.session.navigate("back");
+  await loadMatches(h, []);
+  assert.equal(h.view.invocation, null);
+  h.session.stop(OTHER_RECORD.id);
+  assert.equal(requestCount(h, "stop_invocation"), 0);
+});
+
+test("Back restores module keys without loading the graph and reports vanished keys", async () => {
+  const h = harness();
+  await initReady(h);
+  h.session.showPage("modules");
+  const loaded = h.session.loadModules();
+  const node = {
+    key: "dep@1",
+    name: "dep",
+    version: "1",
+    direct: true,
+    requiredBy: [],
+    dependencies: [],
+  };
+  pendingRequest(h, "get_modules").reply.resolve({ ...MODULES_SNAPSHOT, modules: [node] });
+  await loaded;
+  h.session.selectModule(node.key);
+  h.session.selectModule(node.key);
+  h.session.navigate("back");
+  assert.equal(h.view.modules?.selectedKey, null);
+  h.session.navigate("forward");
+  assert.equal(h.view.modules?.selectedKey, node.key);
+  const reload = h.session.loadModules();
+  lastPendingRequest(h, "get_modules").reply.resolve(MODULES_SNAPSHOT);
+  await reload;
+  h.session.showPage("workspace");
+  h.session.navigate("back");
+  assert.equal(h.view.missingModule, node.key);
+  h.session.showPage("workspace");
+  h.session.showPage("modules");
+  assert.equal(h.view.missingModule, null);
+  assert.equal(h.view.modules?.selectedKey, null);
+  assert.equal(requestCount(h, "get_modules"), 2);
+});
+
 test("explorer history skips repeats and drops forward entries on a new selection", async () => {
   const h = harness();
   await initReady(h);
@@ -1589,20 +1735,23 @@ test("explorer history skips repeats and drops forward entries on a new selectio
   const pkg = { kind: "package", path: "app" } as const;
   const first = { kind: "target", label: "//app:first" } as const;
   h.session.select(pkg);
-  assert.equal(h.view.canGoBack, false);
+  assert.equal(h.view.canGoBack, true);
   h.session.select(first);
   h.session.select({ ...first });
-  h.session.navigateExplorer("back");
+  h.session.navigate("back");
   assert.deepEqual(h.view.selection, pkg);
+  h.session.navigate("back");
+  assert.equal(h.view.selection, null);
   assert.equal(h.view.canGoBack, false);
+  h.session.navigate("forward");
   assert.equal(h.view.canGoForward, true);
   h.session.select({ ...pkg });
-  h.session.navigateExplorer("forward");
+  h.session.navigate("forward");
   assert.deepEqual(h.view.selection, first);
-  h.session.navigateExplorer("back");
+  h.session.navigate("back");
   h.session.select({ kind: "target", label: "//app:second" });
   assert.equal(h.view.canGoForward, false);
-  h.session.navigateExplorer("forward");
+  h.session.navigate("forward");
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:second" });
 });
 
@@ -1616,7 +1765,7 @@ test("Back and Forward restore the tab and source preference for each visit", as
   h.session.select({ kind: "target", label: "//app:second" });
   assert.equal(h.view.showSource, false);
   h.session.setTargetTab("actions");
-  h.session.navigateExplorer("back");
+  h.session.navigate("back");
   assert.deepEqual(h.view.selection, first);
   assert.equal(h.view.showSource, true);
   assert.equal(h.view.targetTab, "definition");
@@ -1624,12 +1773,12 @@ test("Back and Forward restore the tab and source preference for each visit", as
   assert.equal(h.view.showSource, true);
   h.session.setShowSource(false);
   h.session.setTargetTab("configured");
-  h.session.navigateExplorer("forward");
+  h.session.navigate("forward");
   assert.equal(h.view.targetTab, "actions");
-  h.session.navigateExplorer("back");
+  h.session.navigate("back");
   assert.equal(h.view.showSource, false);
   assert.equal(h.view.targetTab, "configured");
-  assert.equal(h.view.canGoBack, false);
+  assert.equal(h.view.canGoBack, true);
 });
 
 test("refresh retains a missing selection between back and forward entries", async () => {
@@ -1641,7 +1790,7 @@ test("refresh retains a missing selection between back and forward entries", asy
   h.session.select(pkg);
   h.session.select({ kind: "target", label: "//app:second" });
   h.session.select(first);
-  h.session.navigateExplorer("back");
+  h.session.navigate("back");
   h.session.refresh();
   lastPendingRequest(h, "refresh").reply.resolve({
     snapshot: { ...SNAPSHOT, targets: SNAPSHOT.targets.slice(0, 1) },
@@ -1651,11 +1800,11 @@ test("refresh retains a missing selection between back and forward entries", asy
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:second" });
   assert.equal(h.view.canGoBack, true);
   assert.equal(h.view.canGoForward, true);
-  h.session.navigateExplorer("forward");
+  h.session.navigate("forward");
   assert.deepEqual(h.view.selection, first);
-  h.session.navigateExplorer("back");
+  h.session.navigate("back");
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:second" });
-  h.session.navigateExplorer("back");
+  h.session.navigate("back");
   assert.deepEqual(h.view.selection, pkg);
 });
 
@@ -2763,6 +2912,9 @@ test("an unknown off-window id converges without saved reads or extra fetches", 
   assert.equal(h.view.selectedInvocationId, OFF_WINDOW_ID);
   assert.equal(requestCount(h, "get_invocation"), 0);
   assert.equal(requestCount(h, "list_history"), 1);
+  h.session.selectInvocation(OFF_WINDOW_ID);
+  h.session.navigate("back");
+  assert.equal(h.view.page, "targets");
 });
 
 test("a late Recent reply cannot replace the Analytics filter after a palette lookup", async () => {

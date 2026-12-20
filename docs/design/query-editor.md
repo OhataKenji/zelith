@@ -1,7 +1,7 @@
 # Zelith 設計: query editor
 
 _OhataKenji_
-_Last update: 2026/11/01_
+_Last update: 2026/12/20_
 _Status: Draft_
 
 ## Goal
@@ -160,6 +160,11 @@ serialize は `binary` に常に括弧を付け、記号表記を単語形に正
 Execute は build・test・run と同じ Bazel process slot と process lifecycle を使い、query 出力は stdout/stderr pipe から読む。
 Composer の Stop と app exit も同じ process-group lifecycle を使い、query 固有の自動 timeout は設けない。
 busy 中の呼び出しはアプリ側で拒否し、同じ output base で別の bazel が lock を持っている場合は Bazel の既定どおり完了を待機する（Stop またはアプリ終了で中断可能）。
+[移動履歴](./navigation.md) にはコマンドの種類（`query`、`cquery`、`aquery`）を記録する。
+同じ workspace 内では、画面を移動しても入力と結果を保持する。
+手動操作や「戻る」「進む」でコマンドの種類が変わると、入力を再検証し、前の結果を消す。
+workspace を切り替えると入力と結果を消す。
+
 出力形式の切り替えやプリセット選択では実行しない。Execute ボタンまたは Cmd/Ctrl+Enter で明示的に実行する。
 `--keep_going` は付けない。部分結果を知る手段がないため、早く失敗して式を直させる方が扱いやすい。
 
