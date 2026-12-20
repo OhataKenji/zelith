@@ -67,7 +67,7 @@ const tokens = new RegExp(
   "gims",
 );
 
-export function attributeDoc(source: string): DocNode[] {
+export function targetDoc(source: string): DocNode[] {
   return parse(source, 32);
 }
 

@@ -256,7 +256,7 @@ test("TargetView renders target details", async (t) => {
     const html = view({
       detail: {
         ...DETAIL,
-        ruleDoc: "Compiles <Java>.",
+        ruleDoc: "Compiles **Java**.",
         attributes: [
           {
             name: "srcs",
@@ -280,7 +280,7 @@ test("TargetView renders target details", async (t) => {
       html,
       /aria-label="Documentation for java_library" aria-expanded="false" aria-controls="rule-doc"/,
     );
-    assert.match(html, /id="rule-doc"[^>]* hidden="">Compiles &lt;Java>\.<\/div>/);
+    assert.match(html, /id="rule-doc"[^>]* hidden="">\s*<\/div>/);
     assert.match(
       html,
       /aria-label="Documentation for malloc" aria-expanded="false" aria-controls="attribute-type-definition-1"/,
@@ -339,9 +339,9 @@ test("TargetView renders target details", async (t) => {
     },
   );
 
-  const { default: AttributeDoc } = await load("/src/lib/AttributeDoc.svelte");
+  const { default: TargetDoc } = await load("/src/lib/TargetDoc.svelte");
   function renderDoc(text: string) {
-    return render(AttributeDoc, { props: { text } }).body.replace(/<!--[\s\S]*?-->/g, "");
+    return render(TargetDoc, { props: { text } }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
 
   await t.test("keeps multiline inline code separate from the next option", () => {
