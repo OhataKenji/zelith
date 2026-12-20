@@ -1,1 +1,7 @@
 *.binpb binary
+
+# Zelith compares CREATE statements with those stored in existing databases.
+# Keep SQL files in LF so Git's line-ending conversion cannot cause
+# Zelith to reject a valid database during an upgrade.
+src-tauri/src/store/migrations/**/*.sql text eol=lf
+src-tauri/tests/fixtures/zelith-v*.sql text eol=lf

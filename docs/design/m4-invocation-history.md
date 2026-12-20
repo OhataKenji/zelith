@@ -40,18 +40,20 @@ flowchart LR
 ### 保存する事実
 
 DBはアプリ全体で一つの `<app data dir>/zelith.db` とする。
-WAL、`synchronous=FULL`、foreign keyを有効にし、`PRAGMA user_version=3` で管理する。
+WAL、`synchronous=FULL`、foreign keyを有効にし、`PRAGMA user_version` で管理する。
+初回アクセス時に [v3・v4 から v5 へ自動移行](./history-db-migration.md)する。
 表は次の2つだけとする。
 
 ```text
-workspace(id TEXT NOT NULL PRIMARY KEY, canonical_path BLOB NOT NULL UNIQUE)
+workspace(id TEXT NOT NULL PRIMARY KEY, canonical_path BLOB NOT NULL UNIQUE, repo_url TEXT, root_relpath TEXT)
 invocation(
   id TEXT NOT NULL PRIMARY KEY,
   workspace_id TEXT REFERENCES workspace(id),
   cmd TEXT, target_pattern TEXT,
   started_at_ms INTEGER, finished_at_ms INTEGER, exit_code INTEGER,
   attempt INTEGER NOT NULL DEFAULT 0 CHECK(attempt >= 0),
-  received_complete INTEGER NOT NULL DEFAULT 0 CHECK(received_complete IN (0, 1))
+  received_complete INTEGER NOT NULL DEFAULT 0 CHECK(received_complete IN (0, 1)),
+  spawn_cache_hits INTEGER, spawn_total INTEGER, analysis_ms INTEGER, execution_ms INTEGER
 )
 ```
 
@@ -60,7 +62,7 @@ invocationの入力と時刻はBEPで観測するまでNULLとする。
 `attempt` は現在の受信回、`received_complete` は最後のイベントと正常EOFを確認し保存した事実である。
 
 成功表示や所要時間、画面へ返すデータ(**DTO**)、イベント本体はSQLへ保存しない。
-indexは `invocation(workspace_id, started_at_ms DESC, id)` とする。
+indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC, id)` とする。
 
 #### 起動と履歴の作成
 
@@ -157,7 +159,8 @@ Console、stdin、停止はCoreがメモリで保持するlive processを使う�
 
 ### DB障害
 
-対応するschemaと一致しないDBは、DBとfileを変更せず利用を拒否する。
+未対応の DB は、保存した記録・スキーマ・版番号を変更せずに拒否する。
+SQLite が確定済みの変更を WAL から DB 本体へ反映することがあるため、ファイルのバイト列や補助ファイルの有無は変わり得る。
 自動削除、再作成、fileからの履歴復元は行わない。
 DBがなくWAL/SHMの補助file(sidecar)だけ残る場合も初期化しない。
 

@@ -24,7 +24,7 @@
 ## Getting Started
 
 > [!WARNING]
-> Zelith is in development. Expect breaking changes. Local data may not carry over to new versions.
+> Zelith is in development. Expect breaking changes.
 
 ### Step 1: Install
 
