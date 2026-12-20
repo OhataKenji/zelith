@@ -47,7 +47,7 @@ Finish(v) ==
     /\ job' = Needed' /\ current' = (job' # "idle")
 LoaderStep == Navigate \/ Toggle \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
         (\E v \in (IF job = "detail" THEN Ready ELSE {"ready"}) \cup {"failed"} : Finish(v))
-\* One representative rule or attribute disclosure. Both use cached detail.
+\* One representative rule or attribute disclosure. All formats open locally from cached detail.
 ToggleDoc == /\ page /\ detail = "documented"
              /\ docOpen' = ~docOpen /\ UNCHANGED loader
 Next == ToggleDoc \/ (LoaderStep /\ docOpen' = (docOpen /\ detail' = "documented"))

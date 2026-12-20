@@ -75,7 +75,7 @@
   padding: 0 0 16px;
 }
 
-.target-head h1 {
+.target-head > .grow > h1 {
   font: 600 19px/1.35 var(--mono);
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
@@ -194,7 +194,25 @@
   font: 12px/1.5 var(--font-sans);
 }
 
-.target-doc :is(p, pre, ul, ol) {
+/* HTML source wraps at arbitrary columns. Keep plain docs and code verbatim. */
+.target-doc:has(> :is(p, h1, h2, h3, h4, h5, h6, table)) {
+  white-space: normal;
+}
+
+.target-doc :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0.8em 0 0.4em;
+  font: inherit;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.target-doc :is(th, td) {
+  border: var(--divider);
+  padding: 0.25em 0.6em;
+  text-align: start;
+}
+
+.target-doc :is(p, pre, ul, ol, table) {
   margin: 0.4em 0;
 }
 
