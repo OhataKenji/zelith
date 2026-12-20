@@ -179,7 +179,9 @@ fn open_workspace(
         return Err(format!("not a directory: {}", ws.display()));
     }
     if !workspace::is_workspace(&ws) {
-        return Err("no MODULE.bazel / WORKSPACE at this path".to_string());
+        return Err(
+            "no MODULE.bazel, REPO.bazel, WORKSPACE or WORKSPACE.bazel at this path".to_string(),
+        );
     }
     let ws = canonical_workspace_path(&ws)?;
     let bazel = workspace::resolve_bazel();
@@ -589,11 +591,14 @@ fn workspace_registration(
     scope: scope::Scope,
     data: Option<&Path>,
 ) -> RegisteredWorkspace {
-    let repo_url = workspace::repo_url(ws);
+    let git = workspace::GitMetadata::read(ws);
     if let Some(data) = data {
-        let _ = store::refresh_workspace(data, ws, repo_url.as_deref());
+        let _ = store::refresh_workspace(data, ws, &git);
     }
-    RegisteredWorkspace { scope, repo_url }
+    RegisteredWorkspace {
+        scope,
+        repo_url: git.repo_url,
+    }
 }
 
 fn restore_workspace(app: &tauri::App, core: Arc<Core>) {

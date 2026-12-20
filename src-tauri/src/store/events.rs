@@ -27,7 +27,7 @@ const TEST_LOGS_TOTAL_LIMIT: usize = 64 * 1024 * 1024;
 #[derive(Default)]
 struct Facts {
     workspace: Option<PathBuf>,
-    repo_url: Option<String>,
+    git: crate::workspace::GitMetadata,
     cmd: Option<String>,
     pattern: Option<String>,
     started: Option<i64>,
@@ -58,7 +58,7 @@ impl Facts {
             return Err(fail(ErrorKind::Invalid));
         }
         let path = database::workspace_path(Path::new(path))?;
-        self.repo_url = crate::workspace::repo_url(&path);
+        self.git = crate::workspace::GitMetadata::read(&path);
         self.workspace = Some(path);
         Ok(())
     }
@@ -436,7 +436,7 @@ impl Receipt {
             return Err(fail(ErrorKind::Conflict));
         }
         let ws_id = path
-            .map(|path| database::save_workspace(tx, path, self.facts.repo_url.as_deref()))
+            .map(|path| database::save_workspace(tx, path, &self.facts.git))
             .transpose()?;
         // Missing retry facts must not erase facts already reported for this
         // invocation.
@@ -1228,7 +1228,7 @@ mod tests {
         Store::open(&f.data)
             .unwrap()
             .conn
-            .pragma_update(None, "user_version", 5)
+            .pragma_update(None, "user_version", 6)
             .unwrap();
         assert_eq!(retry.finish().unwrap_err().kind, ErrorKind::NewerSchema);
         assert!(
@@ -1305,37 +1305,91 @@ mod tests {
         sibling
     }
 
-    fn stored_repo_url(data: &Path) -> Option<String> {
+    fn stored_workspace(data: &Path) -> (String, Option<String>, Option<String>) {
         Store::open(data)
             .unwrap()
             .conn
-            .query_row("SELECT repo_url FROM workspace", [], |r| r.get(0))
+            .query_row("SELECT id,repo_url,root_relpath FROM workspace", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
             .unwrap()
     }
 
     #[test]
-    fn started_records_and_each_invocation_refreshes_the_workspace_repo_url() {
+    fn registration_and_started_replace_git_fields_without_changing_workspace_id() {
         let f = Fixture::new();
-        crate::workspace::test_support::repo(&f.ws, "https://example.com/one.git");
-        f.complete();
-        assert_eq!(
-            stored_repo_url(&f.data).as_deref(),
-            Some("https://example.com/one.git")
-        );
+        let origin = "ssh://git@example.com/org/repo.git";
+        crate::workspace::test_support::repo(&f.root, origin);
+        let registration = crate::workspace_registration(&f.ws, Default::default(), Some(&f.data));
+        assert_eq!(registration.repo_url.as_deref(), Some(origin));
+        let (id, url, root) = stored_workspace(&f.data);
+        assert_eq!(url.as_deref(), Some(origin));
+        assert_eq!(root.as_deref(), Some("workspace"));
 
         crate::workspace::test_support::git(
-            &f.ws,
-            &["remote", "set-url", "origin", "https://example.com/two.git"],
+            &f.root,
+            &[
+                "remote",
+                "set-url",
+                "origin",
+                "https://token@example.com/repo",
+            ],
         );
-        sibling(&f).complete();
+        f.complete();
         assert_eq!(
-            stored_repo_url(&f.data).as_deref(),
-            Some("https://example.com/two.git")
+            stored_workspace(&f.data),
+            (id.clone(), None, Some("workspace".into()))
         );
 
-        crate::workspace::test_support::git(&f.ws, &["remote", "remove", "origin"]);
+        crate::workspace::test_support::git(&f.root, &["remote", "set-url", "origin", origin]);
         sibling(&f).complete();
-        assert_eq!(stored_repo_url(&f.data), None);
+        assert_eq!(
+            stored_workspace(&f.data),
+            (id.clone(), Some(origin.into()), Some("workspace".into()))
+        );
+
+        std::fs::rename(f.root.join(".git"), f.root.join("disabled")).unwrap();
+        crate::workspace_registration(&f.ws, Default::default(), Some(&f.data));
+        assert_eq!(stored_workspace(&f.data), (id, None, None));
+    }
+
+    #[test]
+    fn query_records_the_root_recovered_from_canonical_argv() {
+        use crate::protocol::generated::command_line;
+        let f = Fixture::new();
+        crate::workspace::test_support::init(&f.ws);
+        let nested = f.ws.join(" app/tools ");
+        std::fs::create_dir_all(&nested).unwrap();
+        let mut started = f.started();
+        let Some(Payload::Started(start)) = &mut started.payload else {
+            unreachable!()
+        };
+        start.command = "query".into();
+        start.workspace_directory.clear();
+        let options = command_line::OptionList {
+            option: vec![command_line::Option {
+                option_name: "workspace_directory".into(),
+                option_value: nested.to_string_lossy().into_owned(),
+                ..Default::default()
+            }],
+        };
+        let line = CommandLine {
+            command_line_label: "canonical".into(),
+            sections: vec![CommandLineSection {
+                section_label: "startup options".into(),
+                section_type: Some(SectionType::OptionList(options)),
+            }],
+        };
+        let argv = bep::BuildEvent {
+            payload: Some(Payload::StructuredCommandLine(line)),
+            ..Default::default()
+        };
+        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
+        receipt.append(&f.ordered(1, started)).unwrap();
+        receipt.append(&f.ordered(2, argv)).unwrap();
+        receipt.append(&f.ordered(3, f.finished())).unwrap();
+        receipt.finish().unwrap();
+        assert_eq!(stored_workspace(&f.data).2.as_deref(), Some(" app/tools "));
     }
 
     #[test]
@@ -1348,7 +1402,9 @@ mod tests {
         let (ack, _) = receipt.finish().unwrap();
         assert_eq!((ack.first, ack.last), (1, 2));
         assert!(read_record(&f.data, &f.ws, &f.stream.invocation_id).is_ok());
-        assert_eq!(stored_repo_url(&f.data), None);
+        let (_, url, root) = stored_workspace(&f.data);
+        assert_eq!(url, None);
+        assert_eq!(root.as_deref(), Some("."));
     }
 
     #[test]
