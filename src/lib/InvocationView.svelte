@@ -181,8 +181,8 @@
                       : new Date(shown.finishedAt).toLocaleString()}
                   </dd>
                   <dt>Exit code</dt>
-                  <dd>{shown.exitCode ?? "Unknown"}</dd>
-                  {#if shown.startedAt !== undefined && shown.finishedAt !== undefined}<dt>Wall time</dt>
+                  <dd>{shown.exitCode ?? "Not recorded"}</dd>
+                  {#if shown.startedAt !== undefined && shown.finishedAt !== undefined}<dt>Duration</dt>
                     <dd>
                       {((shown.finishedAt - shown.startedAt) / 1000).toFixed(3)}s
                     </dd>{/if}

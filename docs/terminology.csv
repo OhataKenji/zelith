@@ -1,5 +1,7 @@
 term,meaning
 BEP,The Build Event Protocol defines the format and meaning of build events.
+Command Palette,The keyboard-driven overlay for running Zelith commands and jumping to targets or invocations.
+Git-relative path,"A Bazel workspace's path relative to its Git repository root, stored as root_relpath in zelith.db."
 invocation,"One call to Bazel with any command, including build, test, run or query."
 query expression,"An expression evaluated by query, cquery or aquery, such as deps(//app:all)."
 Run dialog,The dialog for choosing a Bazel command and editing its arguments before launch.
