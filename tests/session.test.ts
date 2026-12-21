@@ -891,7 +891,7 @@ test("a live run in shared history opens the owner's console and stops at its ow
   assert.deepEqual(pendingRequest(h, "stop_invocation").args, { workspace: OTHER, id: record.id });
 });
 
-test("Bazel root follows the owner of live, diagnostic and saved rows", async () => {
+test("Git-relative path follows the owner of live, diagnostic and saved rows", async () => {
   const state = coreState({
     workspaces: [
       wsEntry(WS, { repositoryGroup: 0, rootRelpath: "app" }),

@@ -57,7 +57,7 @@
 
     if (cm?.reusedArtifacts) {
       out.push({
-        title: "Output artifacts from action cache",
+        title: "Output artifacts from local action cache",
         rows: [
           { label: "Files", value: fmt.format(cm.reusedArtifacts.files) },
           { label: "Size", value: formatBytes(cm.reusedArtifacts.bytes) },

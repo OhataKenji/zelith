@@ -10,7 +10,7 @@ export interface AnalyticsFilter {
   cmd: string | null;
   outcome: (typeof OUTCOMES)[number] | null;
   commandArguments: string | null;
-  /** null selects all roots. An empty string selects records with no known root. */
+  /** null selects all paths. An empty string selects records with no known path. */
   rootRelpath: string | null;
   workspaceId: string | null;
 }

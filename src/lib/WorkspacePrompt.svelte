@@ -87,7 +87,7 @@
   <header>
     <h1>Open a workspace</h1>
     <p class="dim">
-      Choose a Bazel repository to explore its targets and invocation history.
+      Choose a Bazel workspace to explore its targets and invocation history.
     </p>
   </header>
   <div class="stack-spaced">
@@ -107,7 +107,7 @@
       <FolderOpen size={16} /> Choose folder…
     </button>
   </div>
-  <Notice tone="warning">Do not open an untrusted repository.</Notice>
+  <Notice tone="warning">Do not open an untrusted workspace.</Notice>
   <label>
     Target patterns
     <textarea
