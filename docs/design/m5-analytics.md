@@ -3,7 +3,7 @@
 _Last update: 2026/12/20_ · _Status: Approved_
 
 M4の保存済みrecordを日付ごとに集計し、件数・結果内訳・合計時間・所要時間の推移と、
-Bazel ルートと入力パターンの組ごとに合計時間の順位を表示する。新しい観測と保存状態は追加しない。
+Bazel ルートとコマンド引数（ターゲットパターンまたはクエリ式）の組ごとに合計時間の順位を表示する。新しい観測と保存状態は追加しない。
 
 ```mermaid
 flowchart LR
@@ -11,24 +11,24 @@ flowchart LR
     FILTER --> COUNT["日次件数グラフ"]
     FILTER --> WAIT["日次合計時間"]
     FILTER --> DUR["日次p50/p95所要時間"]
-    FILTER --> RANK["ルートと入力パターン別の合計時間"]
-    TGT["pattern列"] --> COUNT
+    FILTER --> RANK["ルートと引数別の合計時間"]
+    TGT["引数"] --> COUNT
     TGT --> WAIT
     TGT --> DUR
 ```
 
 ## 表示と操作
 
-- filterはBazel root、実行元のWorkspace、期間(既定30日、1〜366日)、cmd(既定は`build`/`test`/`run`、`*`で全command)、outcome(ok/failed/interrupted/unknown)、target pattern列(完全一致)。
-- 画面見出しは「Analytics」、グラフ見出しは「Invocations」「Total duration」「Duration」「Target patterns」とする。
+- filterはBazel root、実行元のWorkspace、期間(既定30日、1〜366日)、cmd(既定は`build`/`test`/`run`、`*`で全command)、outcome(ok/failed/interrupted/unknown)、引数(完全一致)。
+- 画面見出しは「Analytics」、グラフ見出しは「Invocations」「Total duration」「Duration」とする。ランキングの見出し、列名、フィルターのラベルは「Command arguments」とする。
 - Invocationsは日別件数をok/failed/interrupted/unknownの積み上げ棒で表示する。
 - Total durationは日別の合計実行時間、Durationは日別のp50/p95所要時間を表示する。
-- Target patterns は[ルートと入力パターンの組](./workspace-model.md#一覧と集計)ごとに所要時間を合計し、全体の上位 10 件を表示する。複数のパターンは結合した `target_pattern` 全体を使う。
-- Target patterns 列の右に Bazel root 列を常に表示する。Git ルート直下は `.`、配下は相対パス、相対パスが不明なら `—` を表示する。
-- 行を選ぶと、入力パターンと Bazel root で絞り込む。選択済みの Workspace は維持する。`—` の行では Bazel root を Unknown にする。同じ行を再び選ぶと入力パターンだけを解除する。
+- ランキングは[ルートと引数の組](./workspace-model.md#一覧と集計)ごとに所要時間を合計し、全体の上位 10 件を表示する。複数のパターンは結合した `target_pattern` 全体を使う。
+- 引数列の右に Bazel root 列を常に表示する。Git ルート直下は `.`、配下は相対パス、相対パスが不明なら `—` を表示する。
+- 行を選ぶと、引数と Bazel root で絞り込む。選択済みの Workspace は維持する。`—` の行では Bazel root を Unknown にする。同じ行を再び選ぶと引数だけを解除する。
 - SVGで日付と値の軸、期間を表示する。当日は「集計途中」と示す。
 - AnalyticsとHistoryはそれぞれ最後に使った条件を保持する。Workspaceを切り替えると両方の条件を初期値に戻す。日付の解除で直近30日に戻る。HistoryのStatusはプロセスの状態も扱い、集計には使わない。StatusとResultは、All以外を選ぶともう一方がAllに戻る。Historyでは期間とStatusもFiltersの変更件数に含める。
-- グラフの日付を選ぶと、AnalyticsのBazel root、実行元のWorkspace、cmd、Result（outcome）、target pattern列をHistoryにコピーする。Historyの期間は選択日、StatusはAllとし、Analyticsの条件は変えない。単日の履歴は所要時間の長い順に表示する。対象はHistoryが読み込んだ直近の記録と実行中の処理に限る。
+- グラフの日付を選ぶと、AnalyticsのBazel root、実行元のWorkspace、cmd、Result（outcome）、引数をHistoryにコピーする。Historyの期間は選択日、StatusはAllとし、Analyticsの条件は変えない。単日の履歴は所要時間の長い順に表示する。対象はHistoryが読み込んだ直近の記録と実行中の処理に限る。
 - zoom、crosshair、範囲選択、chartライブラリは追加しない。
 
 ## 集計ルール
@@ -45,14 +45,14 @@ index用のUnix ms範囲は前後のcalendar日まで広く取り、同じSQLの
 
 日別集計とランキングは SQLite で計算する。記録のない日は 0 件とする。
 `invocation(workspace_id, started_at_ms DESC, id)` にindexを置き、途中切詰め、事前集計表、cache、OLAPは使わない。
-percentileは昇順列に対するnearest-rankとし、対象がない日・pattern列は0とする。
+percentileは昇順列に対するnearest-rankとし、対象がない日・引数は0とする。
 経過時間は `finished_at_ms - started_at_ms` とし、終了時刻がないrecordは件数と結果には含め、
 時間集計からは外す。負の経過時間は0に丸める。
-入力パターンの条件は日別系列だけに適用する。ランキングにはそれ以外の条件を適用する。
+引数の条件は日別系列だけに適用する。ランキングにはそれ以外の条件を適用する。
 詳細fileの有無や読込/parse状態は集計に影響させない。
 ビルドイベントに記録された開始時刻が既知のrecordを集計する。開始時刻がNULLなら日付を決められないため除外する。
 結果は保存済みexit codeから `0=ok`、`8=interrupted`、その他は `failed`、NULLは `unknown` とする。
-pattern列がないrecordは日別集計に含め、pattern列ランキングには含めない。
+引数がないrecordは日別集計に含め、引数ランキングには含めない。
 子processの終了やsignalからビルド結果を補完しない。
 
 共通invocation表のすべてのcommandを一度ずつ集計する。
@@ -67,11 +67,11 @@ runnerの状態と成果物のparseは参照しない。
 
 ## 確認すること
 
-1. 複数workspace、期間、cmd、outcome、pattern列ごとの件数と時間。
+1. 複数workspace、期間、cmd、outcome、引数ごとの件数と時間。
 2. 0件の日、複数record、結果不明、時間欠損と詳細削除でも件数が変わらないこと。
 3. Unix ms、local日付、DST、タイムゾーン変更、当日の途中表示と過去の遅着。
 4. 再集計時のfilter保持、SQL値のbound処理。
-5. 日別とpattern列別の合計、p50/p95、ランキング順位とpatternフィルタの独立性。
+5. 日別と引数別の合計、p50/p95、ランキング順位と引数フィルタの独立性。
 6. 共通invocation表の一回の集計、BES再送、ビルド結果とprocess終了の独立性。
 
 5,000件の合成recordでworkspace/cmd/outcome/日付の分布、端末/OS、cold/warm、反復回数を残し、初期表示と再filterを測る。

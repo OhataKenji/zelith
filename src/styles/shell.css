@@ -185,7 +185,7 @@
   font: 600 12px var(--font-sans);
 }
 
-.invocation-pattern {
+.invocation-arguments {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

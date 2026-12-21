@@ -56,7 +56,7 @@ enum Output {
 struct InvocationMeta<'a> {
     workspace: &'a Path,
     cmd: &'a str,
-    pattern: &'a str,
+    command_arguments: &'a str,
     id: &'a str,
 }
 
@@ -67,7 +67,7 @@ fn spawn_bazel(
     core: &Core,
     workspace: &Path,
     cmd: &str,
-    pattern: &str,
+    command_arguments: &str,
     args: &[String],
     output: Output,
 ) -> Result<(Child, Option<crate::terminal::Capture>, String), String> {
@@ -89,7 +89,7 @@ fn spawn_bazel(
         InvocationMeta {
             workspace,
             cmd,
-            pattern,
+            command_arguments,
             id: &id,
         },
         output,
@@ -154,7 +154,7 @@ fn spawn(
         ZelithOwnedInvocation {
             workspace: meta.workspace.to_path_buf(),
             cmd: meta.cmd.to_string(),
-            pattern: meta.pattern.to_string(),
+            command_arguments: meta.command_arguments.to_string(),
             started_at: now_millis(),
             process: ActiveInvocation {
                 terminal,
@@ -246,7 +246,7 @@ fn remember_diagnostic(
                 id: id.to_string(),
                 workspace: invocation.workspace.to_string_lossy().into_owned(),
                 cmd: invocation.cmd.clone(),
-                pattern: invocation.pattern.clone(),
+                command_arguments: invocation.command_arguments.clone(),
                 started_at: invocation.started_at,
                 process_exit_code,
                 output: String::new(),
@@ -575,7 +575,7 @@ mod tests {
             ZelithOwnedInvocation {
                 workspace: ws.to_path_buf(),
                 cmd: "build".to_string(),
-                pattern: "//pkg:b".to_string(),
+                command_arguments: "//pkg:b".to_string(),
                 started_at: 1,
                 process: ActiveInvocation {
                     terminal: Some(terminal),
@@ -688,7 +688,7 @@ mod tests {
             ZelithOwnedInvocation {
                 workspace: ws.to_path_buf(),
                 cmd: "query".to_string(),
-                pattern: "//pkg:*".to_string(),
+                command_arguments: "//pkg:*".to_string(),
                 started_at: 1,
                 process: ActiveInvocation {
                     terminal: None,
@@ -863,7 +863,7 @@ mod tests {
             InvocationMeta {
                 workspace: &ws,
                 cmd: "build",
-                pattern: "//:b",
+                command_arguments: "//:b",
                 id: &id,
             },
         );
@@ -976,7 +976,7 @@ mod tests {
                 ZelithOwnedInvocation {
                     workspace: ws.clone(),
                     cmd: "build".to_string(),
-                    pattern: "//:b".to_string(),
+                    command_arguments: "//:b".to_string(),
                     started_at: 1,
                     process: ActiveInvocation::stub(42),
                     console: Some(crate::terminal::session_log().unwrap()),
@@ -987,7 +987,7 @@ mod tests {
                 ZelithOwnedInvocation {
                     workspace: ws.clone(),
                     cmd: "build".to_string(),
-                    pattern: "//:b".to_string(),
+                    command_arguments: "//:b".to_string(),
                     started_at: 1,
                     process: ActiveInvocation::stub(43),
                     console: None,
@@ -1195,7 +1195,7 @@ mod tests {
     fn assert_gui_record(fixture: &GuiBazelFixture, cmd: &str, pattern: &str, id: &str) {
         let record = store::read_record(&fixture.data, &fixture.ws, id).unwrap();
         assert_eq!(record.cmd.as_deref(), Some(cmd));
-        assert_eq!(record.pattern.as_deref(), Some(pattern));
+        assert_eq!(record.command_arguments.as_deref(), Some(pattern));
         assert_eq!(
             record.exit_code,
             Some(0),
@@ -1225,7 +1225,10 @@ mod tests {
         assert_eq!(record.cmd.as_deref(), Some(cmd));
         assert_eq!(record.exit_code, Some(0));
         if cmd == "query" {
-            assert_eq!(record.pattern.as_deref(), Some("deps(//:double, 0)"));
+            assert_eq!(
+                record.command_arguments.as_deref(),
+                Some("deps(//:double, 0)")
+            );
         }
     }
 
@@ -1262,7 +1265,7 @@ mod tests {
             InvocationMeta {
                 workspace: ws,
                 cmd: "run",
-                pattern: "//:double",
+                command_arguments: "//:double",
                 id: &id,
             },
         );
@@ -1335,7 +1338,7 @@ mod tests {
         for run in runs {
             let record = store::read_record(&fixture.data, &run.ws, &run.id).unwrap();
             assert_eq!(record.cmd.as_deref(), Some("run"));
-            assert_eq!(record.pattern.as_deref(), Some("//:double"));
+            assert_eq!(record.command_arguments.as_deref(), Some("//:double"));
             assert_eq!(
                 record.exit_code,
                 Some(0),
@@ -1407,7 +1410,7 @@ mod tests {
             InvocationMeta {
                 workspace: &fixture.ws,
                 cmd: "build",
-                pattern,
+                command_arguments: pattern,
                 id: &id,
             },
         );
@@ -1979,7 +1982,7 @@ mod tests {
                 InvocationMeta {
                     workspace: &ws,
                     cmd: "run",
-                    pattern: "//:probe",
+                    command_arguments: "//:probe",
                     id,
                 },
             );
@@ -2123,7 +2126,7 @@ mod tests {
             InvocationMeta {
                 workspace: ws,
                 cmd: "query",
-                pattern: "//pkg:*",
+                command_arguments: "//pkg:*",
                 id,
             },
             Output::Query(Stdio::piped()),
@@ -2421,7 +2424,7 @@ mod tests {
             InvocationMeta {
                 workspace: Path::new(WS),
                 cmd: "build",
-                pattern: "//:b",
+                command_arguments: "//:b",
                 id: "late",
             },
             Output::Query(Stdio::piped()),

@@ -9,12 +9,12 @@ export interface AnalyticsFilter {
   end: string | null;
   cmd: string | null;
   outcome: (typeof OUTCOMES)[number] | null;
-  pattern: string | null;
+  commandArguments: string | null;
   /** null selects all roots. An empty string selects records with no known root. */
   rootRelpath: string | null;
   workspaceId: string | null;
 }
-/** Daily and per-pattern-list aggregates returned by the core. */
+/** Daily totals and rankings by target patterns or query expression. */
 export interface DailyAnalytics {
   filter: AnalyticsFilter;
   today: string;
@@ -35,9 +35,9 @@ export interface DailyAnalytics {
     analysisMs: number;
     executionMs: number;
   }>;
-  patterns: Array<{
+  commandArgumentRanking: Array<{
     rootRelpath: string | null;
-    pattern: string;
+    commandArguments: string;
     invocations: number;
     totalMs: number;
     p50Ms: number;

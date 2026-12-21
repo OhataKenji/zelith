@@ -159,7 +159,7 @@ test("CommandPalette renders an accessible combobox listbox with grouped options
       record: {
         id: "run-1",
         cmd: "build",
-        pattern: "//app:server",
+        commandArguments: "//app:server",
         startedAt: 1,
         finishedAt: 2,
         exitCode: 0,
@@ -209,7 +209,7 @@ test("a closed CommandPalette renders no options", async (t) => {
           record: {
             id: "run-1",
             cmd: "build",
-            pattern: "//app:server",
+            commandArguments: "//app:server",
             startedAt: 1,
             finishedAt: 2,
             exitCode: 0,

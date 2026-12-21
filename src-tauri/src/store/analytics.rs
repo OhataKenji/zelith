@@ -16,8 +16,8 @@ pub struct Filter {
     pub cmd: Option<String>,
     pub outcome: Option<String>,
     /// Exact `target_pattern` match. Restricts the daily series only; the
-    /// pattern ranking always reflects every pattern in the filtered period.
-    pub pattern: Option<String>,
+    /// ranking always includes all command arguments in the filtered period.
+    pub command_arguments: Option<String>,
     pub workspace_id: Option<String>,
     /// None includes all roots. An empty string selects unknown roots only.
     pub root_relpath: Option<String>,
@@ -51,8 +51,8 @@ pub struct Day {
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PatternDuration {
-    pub pattern: String,
+pub struct CommandArgumentDuration {
+    pub command_arguments: String,
     pub root_relpath: Option<String>,
     pub invocations: i64,
     pub total_ms: i64,
@@ -67,11 +67,12 @@ pub struct Workspace {
     pub root_relpath: Option<String>,
 }
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Analytics {
     pub filter: Filter,
     pub today: String,
     pub days: Vec<Day>,
-    pub patterns: Vec<PatternDuration>,
+    pub command_argument_ranking: Vec<CommandArgumentDuration>,
     pub workspaces: Vec<Workspace>,
 }
 
@@ -193,8 +194,8 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
             .outcome
             .as_deref()
             .is_some_and(|s| !["ok", "failed", "interrupted", "unknown"].contains(&s))
-        // Matches the target-pattern fact limit in store::events.
-        || filter.pattern.as_deref().is_some_and(|s| s.len() > 64 * 1024)
+        // Matches the limit on command arguments in store::events.
+        || filter.command_arguments.as_deref().is_some_and(|s| s.len() > 64 * 1024)
     {
         return Err(super::fail(ErrorKind::Invalid));
     }
@@ -237,14 +238,15 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
             })
         })?
         .collect::<Result<_, _>>()?;
-    let (days, patterns) = aggregate(&tx, ws_id.as_ref(), &filter, &start, &end, days)?;
+    let (days, command_argument_ranking) =
+        aggregate(&tx, ws_id.as_ref(), &filter, &start, &end, days)?;
     filter.start = Some(start);
     filter.end = Some(end);
     Ok(Analytics {
         filter,
         today,
         days,
-        patterns,
+        command_argument_ranking,
         workspaces,
     })
 }
@@ -280,7 +282,7 @@ fn aggregate(
     start: &str,
     end: &str,
     mut days: Vec<Day>,
-) -> Result<(Vec<Day>, Vec<PatternDuration>), StoreError> {
+) -> Result<(Vec<Day>, Vec<CommandArgumentDuration>), StoreError> {
     let (from, until) = bounds(tx, start, end)?;
     let mut statement = tx.prepare(&days_sql())?;
     let found = statement.query_map(
@@ -288,7 +290,7 @@ fn aggregate(
             ":workspace":ws_id, ":start":from, ":end":until,
             ":first_day":start, ":last_day":end,
             ":cmd":filter.cmd, ":outcome":filter.outcome,
-            ":pattern":filter.pattern, ":selected_workspace":filter.workspace_id,
+            ":command_arguments":filter.command_arguments, ":selected_workspace":filter.workspace_id,
             ":root":filter.root_relpath,
         },
         |r| {
@@ -321,7 +323,7 @@ fn aggregate(
     let mut statement = tx.prepare(&format!(
         "SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,workspace_id,COUNT(*)
          FROM invocation WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
-             AND (:pattern IS NULL OR target_pattern=:pattern)
+             AND (:command_arguments IS NULL OR target_pattern=:command_arguments)
          GROUP BY day,workspace_id ORDER BY day,workspace_id"
     ))?;
     let rows = statement.query_map(
@@ -329,7 +331,7 @@ fn aggregate(
             ":workspace":ws_id, ":start":from, ":end":until,
             ":first_day":start, ":last_day":end,
             ":cmd":filter.cmd, ":outcome":filter.outcome,
-            ":pattern":filter.pattern, ":selected_workspace":filter.workspace_id,
+            ":command_arguments":filter.command_arguments, ":selected_workspace":filter.workspace_id,
             ":root":filter.root_relpath,
         },
         |r| {
@@ -347,8 +349,8 @@ fn aggregate(
             .map_err(|_| super::fail(ErrorKind::Invalid))?;
         days[i].workspace_counts.insert(workspace, count);
     }
-    let patterns: Vec<PatternDuration> = tx
-        .prepare(&patterns_sql())?
+    let command_argument_ranking: Vec<CommandArgumentDuration> = tx
+        .prepare(&command_argument_ranking_sql())?
         .query_map(
             named_params! {
                 ":workspace":ws_id, ":start":from, ":end":until,
@@ -357,8 +359,8 @@ fn aggregate(
                 ":selected_workspace":filter.workspace_id, ":root":filter.root_relpath,
             },
             |r| {
-                Ok(PatternDuration {
-                    pattern: r.get(0)?,
+                Ok(CommandArgumentDuration {
+                    command_arguments: r.get(0)?,
                     invocations: r.get(1)?,
                     total_ms: r.get(2)?,
                     p50_ms: r.get(3)?,
@@ -368,10 +370,10 @@ fn aggregate(
             },
         )?
         .collect::<Result<_, _>>()?;
-    Ok((days, patterns))
+    Ok((days, command_argument_ranking))
 }
 
-const PATTERN_LIMIT: usize = 10;
+const RANKING_LIMIT: usize = 10;
 
 // Aggregation stays inside SQLite so the full invocation set never enters
 // memory; the percentile sorts spill to SQLite-managed storage. `matched`
@@ -382,9 +384,9 @@ const PATTERN_LIMIT: usize = 10;
 // REAL and still fails closed when a percentile or total is read back as
 // i64. The nearest-rank index ceil(n*p/100) is (n*p+99)/100 in integers,
 // and comparisons against a NULL exit code yield NULL, which FILTER skips:
-// `exit_code NOT IN (0,8)` leaves only the failed residue. The pattern
-// predicate narrows only this daily series; the ranking query below always
-// reflects every pattern.
+// `exit_code NOT IN (0,8)` leaves only the failed residue. The command arguments
+// filter narrows only this daily series; the ranking query below always
+// includes all command arguments.
 fn days_sql() -> String {
     format!(
         "WITH matched AS MATERIALIZED (
@@ -392,7 +394,7 @@ fn days_sql() -> String {
                 MAX(finished_at_ms - started_at_ms,0) AS ms,
                 spawn_cache_hits,spawn_total,analysis_ms,execution_ms
             FROM invocation WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
-                AND (:pattern IS NULL OR target_pattern=:pattern)
+                AND (:command_arguments IS NULL OR target_pattern=:command_arguments)
         ),
         daily AS (
             SELECT day,COUNT(*) AS count,
@@ -426,12 +428,12 @@ fn days_sql() -> String {
     )
 }
 
-// The ranking ignores :pattern. Untimed rows count as invocations but sort
+// The ranking ignores :command_arguments. Untimed rows count as invocations but sort
 // after all timed rows, so COUNT(ms) keeps them out of both percentiles.
-fn patterns_sql() -> String {
+fn command_argument_ranking_sql() -> String {
     format!(
         "WITH matched AS (
-            SELECT target_pattern AS pattern,root_relpath,
+            SELECT target_pattern AS command_arguments,root_relpath,
                 MAX(finished_at_ms - started_at_ms,0) AS ms
             FROM invocation JOIN workspace ON workspace.id=invocation.workspace_id
             WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
@@ -442,15 +444,15 @@ fn patterns_sql() -> String {
                 ROW_NUMBER() OVER (bucket ORDER BY ms NULLS LAST) AS rn,
                 COUNT(ms) OVER bucket AS n
             FROM matched
-            WINDOW bucket AS (PARTITION BY pattern,root_relpath)
+            WINDOW bucket AS (PARTITION BY command_arguments,root_relpath)
         )
-        SELECT pattern,COUNT(*),COALESCE(SUM(ms),0) AS total_ms,
+        SELECT command_arguments,COUNT(*),COALESCE(SUM(ms),0) AS total_ms,
             COALESCE(MAX(CASE WHEN rn=(n*50+99)/100 THEN ms END),0),
             COALESCE(MAX(CASE WHEN rn=(n*95+99)/100 THEN ms END),0),
             root_relpath
-        FROM ranked GROUP BY pattern,root_relpath
-        ORDER BY total_ms DESC,pattern,root_relpath NULLS LAST
-        LIMIT {PATTERN_LIMIT}"
+        FROM ranked GROUP BY command_arguments,root_relpath
+        ORDER BY total_ms DESC,command_arguments,root_relpath NULLS LAST
+        LIMIT {RANKING_LIMIT}"
     )
 }
 
@@ -506,7 +508,7 @@ mod tests {
             started: &str,
             cmd: &str,
             code: Option<i32>,
-            pattern: &str,
+            command_arguments: &str,
             finished: Option<&str>,
         ) -> String {
             let store = Store::open(&self.data).unwrap();
@@ -529,7 +531,7 @@ mod tests {
                 .execute(
                     "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms,finished_at_ms,exit_code)
                 VALUES(?1,?2,?3,?4,unixepoch(?5,'utc')*1000,unixepoch(?6,'utc')*1000,?7)",
-                    params![id, ws_id, cmd, pattern, started, finished, code],
+                    params![id, ws_id, cmd, command_arguments, started, finished, code],
                 )
                 .unwrap();
             id
@@ -581,7 +583,7 @@ mod tests {
             started_ms: i64,
             finished_ms: Option<i64>,
             code: Option<i32>,
-            pattern: &str,
+            command_arguments: &str,
         ) -> String {
             let ws_id = self.ws_id(ws);
             let store = Store::open(&self.data).unwrap();
@@ -591,7 +593,7 @@ mod tests {
                 .execute(
                     "INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms,finished_at_ms,exit_code)
                 VALUES(?1,?2,'build',?3,?4,?5,?6)",
-                    params![id, ws_id, pattern, started_ms, finished_ms, code],
+                    params![id, ws_id, command_arguments, started_ms, finished_ms, code],
                 )
                 .unwrap();
             id
@@ -687,7 +689,7 @@ mod tests {
             ),
             (1, 1, 0)
         );
-        assert_eq!(default.patterns.len(), 1);
+        assert_eq!(default.command_argument_ranking.len(), 1);
 
         let all = f.query(Filter {
             cmd: Some("*".into()),
@@ -697,7 +699,7 @@ mod tests {
             (all.days[0].count, all.days[0].ok, all.days[0].unknown),
             (3, 2, 1)
         );
-        assert_eq!(all.patterns.len(), 1);
+        assert_eq!(all.command_argument_ranking.len(), 1);
 
         let unknown = f.query(Filter {
             cmd: Some("*".into()),
@@ -705,7 +707,7 @@ mod tests {
             ..f.filter()
         });
         assert_eq!(total(&unknown), 1);
-        assert!(unknown.patterns.is_empty());
+        assert!(unknown.command_argument_ranking.is_empty());
     }
 
     #[test]
@@ -740,7 +742,7 @@ mod tests {
     }
 
     #[test]
-    fn pattern_filter_matches_the_complete_list() {
+    fn command_argument_filter_matches_the_complete_list() {
         let f = Fixture::new();
         f.insert_at(
             "2026-03-07 10:00:00",
@@ -750,12 +752,12 @@ mod tests {
             None,
         );
         let partial = f.query(Filter {
-            pattern: Some("//a/...".into()),
+            command_arguments: Some("//a/...".into()),
             ..f.filter()
         });
         assert_eq!(total(&partial), 0);
         let whole = f.query(Filter {
-            pattern: Some("//a/... //b/...".into()),
+            command_arguments: Some("//a/... //b/...".into()),
             ..f.filter()
         });
         assert_eq!(total(&whole), 1);
@@ -809,7 +811,7 @@ mod tests {
     }
 
     #[test]
-    fn pattern_ranking_aggregates_invocations_across_days() {
+    fn command_argument_ranking_aggregates_invocations_across_days() {
         let f = Fixture::new();
         f.insert_at(
             "2026-03-07 10:00:00",
@@ -837,18 +839,21 @@ mod tests {
         f.insert("2026-03-07 13:00:00", "build", None);
 
         let result = f.query(f.filter());
-        assert_eq!(result.patterns.len(), 3);
-        let first = &result.patterns[0];
-        assert_eq!(first.pattern, "//a:x");
+        assert_eq!(result.command_argument_ranking.len(), 3);
+        let first = &result.command_argument_ranking[0];
+        assert_eq!(first.command_arguments, "//a:x");
         assert_eq!(first.invocations, 3);
         assert_eq!(first.total_ms, 40_000);
         assert_eq!((first.p50_ms, first.p95_ms), (10_000, 30_000));
-        assert_eq!(result.patterns[1].pattern, "//b:y");
-        assert_eq!(result.patterns[1].invocations, 1);
+        assert_eq!(
+            result.command_argument_ranking[1].command_arguments,
+            "//b:y"
+        );
+        assert_eq!(result.command_argument_ranking[1].invocations, 1);
     }
 
     #[test]
-    fn pattern_filter_narrows_daily_series_but_not_ranking() {
+    fn command_argument_filter_narrows_daily_series_but_not_ranking() {
         let f = Fixture::new();
         f.insert_at(
             "2026-03-07 10:00:00",
@@ -868,17 +873,17 @@ mod tests {
         f.insert_at("2026-03-07 12:00:00", "test", Some(1), "//b:y", None);
 
         let scoped = f.query(Filter {
-            pattern: Some("//a:x".into()),
+            command_arguments: Some("//a:x".into()),
             ..f.filter()
         });
         assert_eq!(scoped.days[0].count, 2);
         assert_eq!(scoped.days[0].total_ms, 40_000);
         assert_eq!(scoped.days[1].count, 1);
-        assert_eq!(scoped.patterns.len(), 2);
+        assert_eq!(scoped.command_argument_ranking.len(), 2);
     }
 
     #[test]
-    fn outcome_filter_narrows_pattern_ranking() {
+    fn outcome_filter_narrows_command_argument_ranking() {
         let f = Fixture::new();
         f.insert_at("2026-03-07 10:00:00", "build", Some(0), "//a:x", None);
         f.insert_at("2026-03-08 12:00:00", "build", Some(8), "//a:x", None);
@@ -888,19 +893,22 @@ mod tests {
             outcome: Some("failed".into()),
             ..f.filter()
         });
-        assert_eq!(failed.patterns.len(), 1);
-        assert_eq!(failed.patterns[0].pattern, "//b:y");
+        assert_eq!(failed.command_argument_ranking.len(), 1);
+        assert_eq!(
+            failed.command_argument_ranking[0].command_arguments,
+            "//b:y"
+        );
     }
 
     #[test]
-    fn oversized_pattern_filter_is_rejected() {
+    fn oversized_command_argument_filter_is_rejected() {
         let f = Fixture::new();
         assert_eq!(
             query(
                 &f.data,
                 &f.ws,
                 Filter {
-                    pattern: Some("x".repeat(64 * 1024 + 1)),
+                    command_arguments: Some("x".repeat(64 * 1024 + 1)),
                     ..f.filter()
                 }
             )
@@ -910,7 +918,7 @@ mod tests {
         );
     }
     #[test]
-    fn pattern_ranking_is_ordered_and_truncated() {
+    fn command_argument_ranking_is_ordered_and_truncated() {
         let f = Fixture::new();
         for i in 0..12 {
             f.insert_at(
@@ -938,12 +946,15 @@ mod tests {
             Some("2026-03-08 12:00:01"),
         );
         let result = f.query(f.filter());
-        assert_eq!(result.patterns.len(), PATTERN_LIMIT);
-        assert_eq!(result.patterns[0].pattern, "//t:heavy");
+        assert_eq!(result.command_argument_ranking.len(), RANKING_LIMIT);
+        assert_eq!(
+            result.command_argument_ranking[0].command_arguments,
+            "//t:heavy"
+        );
         // Every 1s target ties; the byte order of the label breaks the tie.
-        let tied: Vec<&str> = result.patterns[1..]
+        let tied: Vec<&str> = result.command_argument_ranking[1..]
             .iter()
-            .map(|t| t.pattern.as_str())
+            .map(|t| t.command_arguments.as_str())
             .collect();
         assert_eq!(
             tied,
@@ -1269,7 +1280,14 @@ mod tests {
         let day = result.days.iter().find(|day| day.count > 0).unwrap();
         assert_eq!(day.total_ms, 300);
         assert_eq!(day.workspace_counts.len(), 2);
-        assert_eq!(result.patterns.iter().map(|p| p.total_ms).sum::<i64>(), 300);
+        assert_eq!(
+            result
+                .command_argument_ranking
+                .iter()
+                .map(|p| p.total_ms)
+                .sum::<i64>(),
+            300
+        );
         assert_eq!(
             result
                 .workspaces
@@ -1302,7 +1320,7 @@ mod tests {
         };
         let result = f.query(filter.clone());
         assert_eq!(total(&result), 0);
-        assert!(result.patterns.is_empty());
+        assert!(result.command_argument_ranking.is_empty());
         assert_eq!(result.workspaces.len(), 3);
 
         let history = (filter, "all".into());
@@ -1344,12 +1362,12 @@ mod tests {
         f.set_git(&f.root.join("third"), SHARED_URL, Some("tools"));
 
         let result = f.query(f.filter());
-        let patterns = result
-            .patterns
+        let command_argument_ranking = result
+            .command_argument_ranking
             .iter()
             .map(|p| {
                 (
-                    p.pattern.as_str(),
+                    p.command_arguments.as_str(),
                     p.root_relpath.as_deref(),
                     p.invocations,
                     p.total_ms,
@@ -1359,7 +1377,7 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert_eq!(
-            patterns,
+            command_argument_ranking,
             [
                 ("//a:x", Some("app"), 2, 900, 100, 800),
                 ("//a:x", Some("tools"), 1, 900, 900, 900),
@@ -1378,12 +1396,15 @@ mod tests {
         f.insert_ms(&second, start, Some(start + 300), Some(0), "//a:x");
 
         let result = f.query(f.filter());
-        let first = &result.patterns[0];
-        assert_eq!(first.pattern, "//a:x");
+        let first = &result.command_argument_ranking[0];
+        assert_eq!(first.command_arguments, "//a:x");
         assert_eq!(first.root_relpath, None);
         assert_eq!((first.invocations, first.total_ms), (2, 1200));
         assert_eq!((first.p50_ms, first.p95_ms), (300, 900));
-        assert_eq!(result.patterns[2].root_relpath.as_deref(), Some("."));
+        assert_eq!(
+            result.command_argument_ranking[2].root_relpath.as_deref(),
+            Some(".")
+        );
     }
 
     #[test]
@@ -1391,13 +1412,13 @@ mod tests {
         let f = grouped();
         let filter = Filter {
             root_relpath: Some(String::new()),
-            pattern: Some("//a:x".into()),
+            command_arguments: Some("//a:x".into()),
             ..f.filter()
         };
         let result = f.query(filter.clone());
         assert_eq!(total(&result), 1);
-        assert_eq!(result.patterns.len(), 1);
-        assert_eq!(result.patterns[0].root_relpath, None);
+        assert_eq!(result.command_argument_ranking.len(), 1);
+        assert_eq!(result.command_argument_ranking[0].root_relpath, None);
 
         let history = (filter, "all".into());
         let (rows, _) =
@@ -1439,7 +1460,7 @@ mod tests {
     }
 
     #[test]
-    fn workspace_counts_follow_workspace_pattern_and_result_filters() {
+    fn workspace_counts_follow_workspace_command_argument_and_result_filters() {
         let f = grouped();
         let ws = f.ws_id(&f.ws);
         let second = f.ws_id(&f.root.join("second"));
@@ -1452,11 +1473,11 @@ mod tests {
         let day = selected.days.iter().find(|day| day.count > 0).unwrap();
         assert_eq!(day.workspace_counts, BTreeMap::from([(second.clone(), 1)]));
 
-        let patterned = f.query(Filter {
-            pattern: Some("//a:x".into()),
+        let filtered = f.query(Filter {
+            command_arguments: Some("//a:x".into()),
             ..f.filter()
         });
-        let day = patterned.days.iter().find(|day| day.count > 0).unwrap();
+        let day = filtered.days.iter().find(|day| day.count > 0).unwrap();
         assert_eq!(day.workspace_counts, BTreeMap::from([(ws, 1), (third, 1)]));
 
         let failed = f.query(Filter {
@@ -1489,8 +1510,11 @@ mod tests {
             (day.count, day.timed, day.total_ms, day.p50_ms, day.p95_ms),
             (1, 1, 200, 200, 200)
         );
-        assert_eq!(selected.patterns.len(), 1);
-        assert_eq!(selected.patterns[0].pattern, "//b:y");
+        assert_eq!(selected.command_argument_ranking.len(), 1);
+        assert_eq!(
+            selected.command_argument_ranking[0].command_arguments,
+            "//b:y"
+        );
         assert_eq!(selected.workspaces.len(), 3);
 
         let narrow = f.query(Filter {

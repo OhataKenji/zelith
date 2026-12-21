@@ -1,7 +1,7 @@
 ---- MODULE HistoryFilter ----
 \* Each workspace retains two independent filters. Menu navigation stutters.
 \* Analytics.tla checks that a day click uses the displayed chart. Here
-\* commands represents the command/pattern tuple, and result is
+\* commands represents the command and its arguments, and result is
 \* the recorded outcome. History allows either a result or a live status.
 CONSTANTS Days, None, Unknown
 VARIABLES status, history, analytics

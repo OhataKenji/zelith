@@ -24,7 +24,7 @@
 
   const rerun = $derived(rerunArgs(record));
   const rerunDisabled = $derived(!rerun || !canRerun);
-  const titleText = $derived(`${record.cmd ? `${record.cmd} ` : ""}${record.pattern ?? record.id}`);
+  const titleText = $derived(`${record.cmd ? `${record.cmd} ` : ""}${record.commandArguments ?? record.id}`);
 </script>
 
 <div class="stack no-shrink invocation-header">

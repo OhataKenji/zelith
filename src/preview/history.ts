@@ -5,7 +5,7 @@ export interface CapturedInvocation {
   record: {
     id: string;
     cmd: string;
-    pattern: string;
+    commandArguments: string;
     startedAt: number;
     finishedAt: number;
     exitCode: number;
@@ -55,7 +55,7 @@ export function findReplay(
   for (const item of history) {
     if (
       item.record.cmd !== cmd ||
-      item.record.pattern !== pattern ||
+      item.record.commandArguments !== pattern ||
       (item.arguments ?? "") !== args.trim()
     )
       continue;

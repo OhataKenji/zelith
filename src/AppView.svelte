@@ -306,8 +306,8 @@
       class="selectable invocation-row"
       data-list-row
       onkeydown={rowKeydown}
-      title={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id} — ${status.label}${workspace ? ` — ${workspace}` : ""}`}
-      aria-label={`${record.cmd ?? "Command not recorded"} ${record.pattern ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
+      title={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id} — ${status.label}${workspace ? ` — ${workspace}` : ""}`}
+      aria-label={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
       aria-current={active ? "true" : undefined}
       onclick={() => session.selectInvocation(record.id)}
@@ -328,7 +328,7 @@
           <span class="invocation-time">Time not recorded</span>
         {/if}
       </span>
-      <span class="invocation-pattern">{record.pattern ?? record.id}</span>
+      <span class="invocation-arguments">{record.commandArguments ?? record.id}</span>
       {#if owner && owner !== st?.workspace}
         <small class="invocation-owner">{owner}</small>
       {/if}

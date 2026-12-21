@@ -48,7 +48,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
 
   function output(startedAt: number | undefined): string {
     const day = localDay(startedAt);
-    const record = { id: "invocation", cmd: "build", pattern: "//app:app", startedAt };
+    const record = { id: "invocation", cmd: "build", commandArguments: "//app:app", startedAt };
     const view = Object.assign(emptyView("history"), {
       core: CORE,
       state: WS,
@@ -119,7 +119,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
       id: "local",
       workspace: WS.workspace,
       cmd: "run",
-      pattern: "//app:app",
+      commandArguments: "//app:app",
       startedAt: 1_700_000_000_000,
       console: true,
       stoppable: true,
@@ -143,7 +143,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
 
   await t.test("shows the owning workspace next to the Stop control", async () => {
     const { default: InvocationHeader } = await load("/src/lib/InvocationHeader.svelte");
-    const record = { id: "foreign", cmd: "run", pattern: "//app:app" };
+    const record = { id: "foreign", cmd: "run", commandArguments: "//app:app" };
     const zelithOwnedInvocation: ZelithOwnedInvocation = {
       ...record,
       workspace: "/other/workspace",
@@ -169,7 +169,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
       ...DEFAULT_FILTER,
       cmd: "build",
       status: "running" as const,
-      pattern: "//:app",
+      commandArguments: "//:app",
     };
     const view = { ...emptyView("history"), core: CORE, state: WS, invocationFilter };
     const html = render(AppView, { props: { view, session } }).body.split(
@@ -296,7 +296,7 @@ test("AppView shows lookup states without invocation tabs when the record is una
   });
 
   await t.test("a completed build drops out of Running details when its process exits", () => {
-    const record = { id: "pending", cmd: "build", pattern: "//app:app", exitCode: 0 };
+    const record = { id: "pending", cmd: "build", commandArguments: "//app:app", exitCode: 0 };
     const html = output({
       invocationFilter: { ...DEFAULT_FILTER, status: "running" },
       invocation: { record },
@@ -331,7 +331,7 @@ test("AppView renders a diagnostic invocation's notice and process exit", async 
       id: "diag-1",
       workspace: "/workspace",
       cmd: "build",
-      pattern: "//app:app",
+      commandArguments: "//app:app",
       startedAt: 1_700_000_000_000,
       processExitCode,
       output: "Another command is running. Exiting immediately.\n",
@@ -340,7 +340,7 @@ test("AppView renders a diagnostic invocation's notice and process exit", async 
       id: diagnostic.id,
       workspace: diagnostic.workspace,
       cmd: diagnostic.cmd,
-      pattern: diagnostic.pattern,
+      commandArguments: diagnostic.commandArguments,
       startedAt: diagnostic.startedAt,
     };
     const view = Object.assign(emptyView("history"), {
@@ -384,7 +384,7 @@ test("AppView links history target labels into the target explorer", async (t) =
       id: "inv-1",
       workspace,
       cmd: "build",
-      pattern: "//app:x",
+      commandArguments: "//app:x",
       startedAt: 1_700_000_000_000,
       finishedAt: 1_700_000_001_000,
       exitCode: 0,
@@ -435,7 +435,7 @@ test("AppView shows pending or first-read All details without section flashes", 
     id: "inv-1",
     workspace: "/workspace",
     cmd: "build",
-    pattern: "//app:app",
+    commandArguments: "//app:app",
     startedAt: 1_700_000_000_000,
   };
 

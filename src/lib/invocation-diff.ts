@@ -155,7 +155,7 @@ export function comparisonRows(
     ...(hasTests ? [row("Tests", testSummary, left, right)] : []),
     row("Invocation ID", (invocation) => invocation.record.id, left, right),
     row("Command", (invocation) => invocation.record.cmd, left, right),
-    row("Pattern", (invocation) => invocation.record.pattern, left, right),
+    row("Command arguments", (invocation) => invocation.record.commandArguments, left, right),
     row("Workspace", (invocation) => invocation.record.workspace, left, right),
     row("Start date", (invocation) => invocation.record.startedAt, left, right, formatDate),
     row(
@@ -182,7 +182,7 @@ export function comparisonRows(
 
 /** The combobox uses its display label as both row key and lookup key. */
 export function comparisonLabels(records: readonly InvocationRecord[]): string[] {
-  const names = records.map((r) => `${r.cmd ?? "?"} ${r.pattern ?? r.id}`);
+  const names = records.map((r) => `${r.cmd ?? "?"} ${r.commandArguments ?? r.id}`);
   const short = records.map((r, i) => `${names[i]} (${r.id.slice(0, 8)})`);
   const counts = new Map<string, number>();
   for (const label of short) counts.set(label, (counts.get(label) ?? 0) + 1);

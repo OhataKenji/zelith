@@ -60,7 +60,7 @@ pub struct ZelithOwnedInvocationDto {
     pub id: String,
     pub workspace: String,
     pub cmd: String,
-    pub pattern: String,
+    pub command_arguments: String,
     /// Milliseconds since the Unix epoch, the store's timestamp convention.
     pub started_at: i64,
     /// The owned process group may still be signalled.
@@ -81,7 +81,7 @@ pub struct ProcessDiagnostic {
     pub id: String,
     pub workspace: String,
     pub cmd: String,
-    pub pattern: String,
+    pub command_arguments: String,
     /// Milliseconds since the Unix epoch, the store's timestamp convention.
     pub started_at: i64,
     /// The owned process's own exit; `None` when it was never confirmed. This
@@ -164,7 +164,7 @@ impl ActiveInvocation {
 pub struct ZelithOwnedInvocation {
     pub workspace: PathBuf,
     pub cmd: String,
-    pub pattern: String,
+    pub command_arguments: String,
     pub started_at: i64,
     pub process: ActiveInvocation,
     /// The session's captured terminal output; an already-unlinked temp file.
@@ -285,7 +285,7 @@ fn zelith_owned_invocation_dto(
         id: id.to_string(),
         workspace: invocation.workspace.to_string_lossy().into_owned(),
         cmd: invocation.cmd.clone(),
-        pattern: invocation.pattern.clone(),
+        command_arguments: invocation.command_arguments.clone(),
         started_at: invocation.started_at,
         stoppable: invocation.process.group.pgid().is_some(),
         stopping: invocation.process.group.stop_started().is_some(),
@@ -365,7 +365,7 @@ mod tests {
         ZelithOwnedInvocation {
             workspace: ws.to_path_buf(),
             cmd: "build".to_string(),
-            pattern: "//pkg:b".to_string(),
+            command_arguments: "//pkg:b".to_string(),
             started_at: 1,
             process: ActiveInvocation::stub(42),
             console: None,

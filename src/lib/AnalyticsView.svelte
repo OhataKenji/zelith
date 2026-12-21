@@ -3,7 +3,7 @@
   import { ArrowClockwise } from "phosphor-svelte";
   import Notice from "./Notice.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { analyticsQuery, patternChoice, type InvocationFilter } from "./invocation";
+  import { analyticsQuery, commandArgumentChoice, type InvocationFilter } from "./invocation";
   import InvocationFilters from "./InvocationFilters.svelte";
   import {
     OUTCOMES,
@@ -383,15 +383,15 @@
         </p>
       </section>
     {/if}
-    {#if data.patterns.length}
+    {#if data.commandArgumentRanking.length}
       <section class="card">
-        <h2>Target patterns</h2>
+        <h2>Command arguments</h2>
         <p class="dim">Top 10 by total duration</p>
         <div class="scroll-x">
-        <table class="lens-table patterns">
+        <table class="lens-table command-arguments">
           <thead>
             <tr>
-              <th>Target patterns</th>
+              <th>Command arguments</th>
               <th>Bazel root</th>
               <th>Invocations</th>
               <th>Total</th>
@@ -400,16 +400,16 @@
             </tr>
           </thead>
           <tbody>
-            {#each data.patterns as t}
-              {@const choice = patternChoice(value, t)}
+            {#each data.commandArgumentRanking as t}
+              {@const choice = commandArgumentChoice(value, t)}
               <tr class:active={choice.active}>
                 <td>
                   <button type="button" class="table-link mono"
-                    aria-label={`${t.pattern} (${t.rootRelpath ?? "Unknown"})`}
+                    aria-label={`${t.commandArguments} (${t.rootRelpath ?? "Unknown"})`}
                     disabled={view.loading}
                     aria-pressed={choice.active}
                     onclick={() => onchange(choice.next)}>
-                    {t.pattern}
+                    {t.commandArguments}
                   </button>
                 </td>
                 <td class="dim">{t.rootRelpath ?? "—"}</td>
@@ -479,36 +479,36 @@
     border-radius: 2px;
   }
 
-  .patterns {
+  .command-arguments {
     font-size: 12px;
     min-width: 560px;
     margin-top: 8px;
   }
 
-  .patterns :is(th, td) {
+  .command-arguments :is(th, td) {
     padding: 7px 10px;
     text-align: right;
     white-space: nowrap;
   }
 
-  .patterns tr > :nth-child(-n + 2) {
+  .command-arguments tr > :nth-child(-n + 2) {
     text-align: left;
   }
 
-  .patterns td:nth-child(-n + 2) {
+  .command-arguments td:nth-child(-n + 2) {
     white-space: normal;
     overflow-wrap: anywhere;
   }
 
-  .patterns thead th {
+  .command-arguments thead th {
     border-bottom: var(--control-border);
   }
 
-  .patterns tbody tr:hover {
+  .command-arguments tbody tr:hover {
     background: var(--hover);
   }
 
-  .patterns tr.active {
+  .command-arguments tr.active {
     background: var(--accent);
   }
 

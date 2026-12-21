@@ -32,7 +32,7 @@ function record(id: string, over: Partial<InvocationRecord> = {}): InvocationRec
     id,
     workspace: "/workspace",
     cmd: "build",
-    pattern: "//app:server",
+    commandArguments: "//app:server",
     startedAt: 1,
     finishedAt: 2,
     exitCode: 0,
@@ -55,7 +55,7 @@ const ROWS = [
   row(KNOWN_UUID),
   row("bbbbbbbb-2222-4222-8222-222222222222", {
     cmd: "test",
-    pattern: "//app/lib:parser_test",
+    commandArguments: "//app/lib:parser_test",
     exitCode: 1,
   }),
   row("run-c"),
@@ -133,7 +133,7 @@ test("a text query filters each group and caps targets and invocations at eight"
   assert.equal(invocationItems.length, 0);
 
   const manyRows = Array.from({ length: 10 }, (_, index) =>
-    row(`match-run-${index}`, { pattern: `//x:match${index}` }),
+    row(`match-run-${index}`, { commandArguments: `//x:match${index}` }),
   );
   const capped = paletteItems(input({ query: "match", invocations: manyRows }));
   assert.equal(capped.filter((item) => item.group === "invocations").length, 8);
@@ -165,7 +165,7 @@ test("a null target index still returns commands and invocations", () => {
   );
 });
 
-test("invocation ids, patterns and commands match as substrings", () => {
+test("invocation ids, arguments and commands match as substrings", () => {
   const items = paletteItems(input({ query: "parser_test" }));
   const found = items.filter((item) => item.group === "invocations");
   assert.equal(found.length, 1);
@@ -195,7 +195,7 @@ test("a saved match keeps the local row when the ID is already loaded", () => {
   const items = paletteItems(
     input({
       query: KNOWN_UUID.toUpperCase(),
-      idMatches: [record(KNOWN_UUID, { pattern: "//stale" })],
+      idMatches: [record(KNOWN_UUID, { commandArguments: "//stale" })],
     }),
   );
   assert.deepEqual(
@@ -206,7 +206,7 @@ test("a saved match keeps the local row when the ID is already loaded", () => {
 
 test("an exact UUID id is promoted ahead of rows that only contain it", () => {
   const fillers = Array.from({ length: 8 }, (_, index) =>
-    row(`fill-${index}`, { pattern: `//pkg:file-${KNOWN_UUID}` }),
+    row(`fill-${index}`, { commandArguments: `//pkg:file-${KNOWN_UUID}` }),
   );
   const items = paletteItems(
     input({ query: KNOWN_UUID, invocations: [...fillers, row(KNOWN_UUID)] }),

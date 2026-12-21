@@ -112,7 +112,7 @@ pub struct InvocationRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cmd: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub pattern: Option<String>,
+    pub command_arguments: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -262,7 +262,7 @@ fn row_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvocationRecord> {
         workspace: Some(ws.to_string_lossy().into_owned()),
         root_relpath: row.get(7)?,
         cmd: row.get(1)?,
-        pattern: row.get(2)?,
+        command_arguments: row.get(2)?,
         started_at: time(row, 3)?,
         finished_at: time(row, 4)?,
         exit_code: row.get(5)?,
@@ -455,7 +455,7 @@ pub(crate) fn list_history(
         "AND :status <> 'running'
          AND (:workspace IS NULL OR w.id=:workspace)
          AND (:root IS NULL OR w.root_relpath IS NULLIF(:root,''))
-         AND (:pattern IS NULL OR r.target_pattern=:pattern)
+         AND (:command_arguments IS NULL OR r.target_pattern=:command_arguments)
          AND (:live IS NULL OR r.id NOT IN (SELECT value FROM json_each(:live)))
          AND CASE WHEN ({COMMAND_RESULT}) IS NOT TRUE THEN 0
              WHEN r.started_at_ms IS NULL THEN :undated
@@ -468,7 +468,7 @@ pub(crate) fn list_history(
         .query_map(
             rusqlite::named_params! {
                 "?1": path, ":workspace": filter.workspace_id, ":root": filter.root_relpath, ":status": status,
-                ":cmd": filter.cmd, ":pattern": filter.pattern, ":start": from, ":end": until,
+                ":cmd": filter.cmd, ":command_arguments": filter.command_arguments, ":start": from, ":end": until,
                 ":first_day": dates.start, ":last_day": dates.end,
                 ":undated": filter.start.is_none() && filter.end.is_none(),
                 ":outcome": failed.then_some("failed").or(filter.outcome.as_deref()),
@@ -741,7 +741,7 @@ mod tests {
         let id = &f.stream.invocation_id;
         assert_eq!(rows.len(), 1);
         assert_eq!(&rows[0].id, id);
-        assert_eq!(rows[0].pattern.as_deref(), Some("//:old"));
+        assert_eq!(rows[0].command_arguments.as_deref(), Some("//:old"));
         assert_eq!(rows[0].root_relpath, None);
         assert_eq!(rows[0].exit_code, Some(1));
         assert!(
@@ -866,7 +866,7 @@ mod tests {
             let ws = PathBuf::from(root).join("workspace");
             let rows = list(&data, &ws, &[]).unwrap();
             assert_eq!(rows.len(), 2);
-            assert_eq!(rows[0].pattern.as_deref(), Some("//:old"));
+            assert_eq!(rows[0].command_arguments.as_deref(), Some("//:old"));
             assert_eq!(rows[1].id, std::env::var(ID).unwrap());
             // Include the fixture's epoch + 1s timestamp in every time zone.
             let filter = Filter {
@@ -1110,7 +1110,7 @@ mod tests {
                 id: id.to_string(),
                 workspace: ws.to_string_lossy().into_owned(),
                 cmd: "build".into(),
-                pattern: "//:app".into(),
+                command_arguments: "//:app".into(),
                 started_at: 1,
                 process_exit_code: Some(9),
                 output: "tail".into(),
@@ -1360,7 +1360,7 @@ mod tests {
         store
             .conn
             .execute(
-                "WITH candidates(id,t,cmd,pattern) AS (VALUES
+                "WITH candidates(id,t,cmd,command_arguments) AS (VALUES
                 ('future',501,'test','//a //b'),
                 ('same-time',500,'test','//a //b'),
                 ('running',498,'test','//a //b'),
@@ -1370,7 +1370,7 @@ mod tests {
                 ('older',5,'test','//a //b')
              )
              INSERT INTO invocation(id,workspace_id,started_at_ms,cmd,target_pattern,exit_code)
-             SELECT c.id,r.workspace_id,c.t,c.cmd,c.pattern,0
+             SELECT c.id,r.workspace_id,c.t,c.cmd,c.command_arguments,0
              FROM candidates c JOIN invocation r ON r.id=?1",
                 [left_id],
             )

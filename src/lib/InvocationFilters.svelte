@@ -81,7 +81,7 @@
     value.workspace !== null,
     value.cmd !== null,
     value.outcome !== null,
-    value.pattern !== null,
+    value.commandArguments !== null,
     value.status !== "all",
   ].filter(Boolean).length);
   const summary = $derived([
@@ -91,7 +91,7 @@
     value.workspace?.path,
     value.outcome && `Result: ${value.outcome}`,
     value.status !== "all" && `Status: ${value.status}`,
-    value.pattern,
+    value.commandArguments,
   ].filter(Boolean).join(" · "));
 
   function patch(fields: Partial<InvocationFilter>) {
@@ -206,8 +206,8 @@
       <option value="">All</option>
       {#each OUTCOMES as kind}<option>{kind}</option>{/each}
     </select></label>
-    <label class="wide">Target patterns<input class="field" placeholder="//app:server" value={value.pattern ?? ""}
-      onchange={(e) => patch({pattern:e.currentTarget.value || null})} /></label>
+    <label class="wide">Command arguments<input class="field" placeholder="//app:server" value={value.commandArguments ?? ""}
+      onchange={(e) => patch({commandArguments:e.currentTarget.value || null})} /></label>
   </div>
   {#if error}<p class="error caption" role="alert">{error}</p>{/if}
   {#if loadError}<p class="error caption" role="alert">Unable to load workspaces.</p>{/if}

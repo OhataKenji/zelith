@@ -7,16 +7,16 @@ const NOW = new Date(2026, 2, 30, 12).getTime();
 const DEMO = { workspace: "/demo", startedAt: NOW };
 const PERIOD = { start: "2026-03-30", end: "2026-03-31" };
 
-test("pattern selection limits daily counts but preserves the ranking and untimed invocations", () => {
+test("selecting command arguments limits daily counts but preserves the ranking and untimed invocations", () => {
   const records = [
-    { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW + 100, exitCode: 0 },
-    { ...DEMO, cmd: "build", pattern: "//:a", exitCode: 1 },
-    { ...DEMO, cmd: "test", pattern: "//:b", finishedAt: NOW + 500, exitCode: 8 },
-    { ...DEMO, cmd: "run", pattern: "//:a", finishedAt: NOW + 900, exitCode: 0 },
-    { ...DEMO, cmd: "build", pattern: "//:a" },
+    { ...DEMO, cmd: "build", commandArguments: "//:a", finishedAt: NOW + 100, exitCode: 0 },
+    { ...DEMO, cmd: "build", commandArguments: "//:a", exitCode: 1 },
+    { ...DEMO, cmd: "test", commandArguments: "//:b", finishedAt: NOW + 500, exitCode: 8 },
+    { ...DEMO, cmd: "run", commandArguments: "//:a", finishedAt: NOW + 900, exitCode: 0 },
+    { ...DEMO, cmd: "build", commandArguments: "//:a" },
   ];
   const before = structuredClone(records);
-  const result = previewAnalytics(records, { ...PERIOD, pattern: "//:a" }, NOW);
+  const result = previewAnalytics(records, { ...PERIOD, commandArguments: "//:a" }, NOW);
   assert.deepEqual(result.days, [
     {
       day: "2026-03-30",
@@ -53,10 +53,10 @@ test("pattern selection limits daily counts but preserves the ranking and untime
       executionMs: 0,
     },
   ]);
-  assert.deepEqual(result.patterns, [
+  assert.deepEqual(result.commandArgumentRanking, [
     {
       rootRelpath: null,
-      pattern: "//:a",
+      commandArguments: "//:a",
       invocations: 4,
       totalMs: 1000,
       p50Ms: 100,
@@ -64,7 +64,7 @@ test("pattern selection limits daily counts but preserves the ranking and untime
     },
     {
       rootRelpath: null,
-      pattern: "//:b",
+      commandArguments: "//:b",
       invocations: 1,
       totalMs: 500,
       p50Ms: 500,
@@ -75,8 +75,8 @@ test("pattern selection limits daily counts but preserves the ranking and untime
 });
 
 test("ranking combines worktrees by root, including one group for unknown roots", () => {
-  const run = { cmd: "test", pattern: "//:a //:b", startedAt: NOW, finishedAt: NOW + 50 };
-  const { patterns } = previewAnalytics(
+  const run = { cmd: "test", commandArguments: "//:a //:b", startedAt: NOW, finishedAt: NOW + 50 };
+  const { commandArgumentRanking } = previewAnalytics(
     [
       { ...run, workspace: "/one" },
       { ...run, workspace: "/main/app", rootRelpath: "app" },
@@ -88,7 +88,7 @@ test("ranking combines worktrees by root, including one group for unknown roots"
     NOW,
   );
   assert.deepEqual(
-    patterns.map((row) => [row.rootRelpath, row.totalMs]),
+    commandArgumentRanking.map((row) => [row.rootRelpath, row.totalMs]),
     [
       ["app", 100],
       [null, 100],
@@ -100,9 +100,9 @@ test("ranking combines worktrees by root, including one group for unknown roots"
 test("command and outcome selection apply to both daily results and ranking", () => {
   const result = previewAnalytics(
     [
-      { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW + 100, exitCode: 8 },
-      { ...DEMO, cmd: "test", pattern: "//:b", finishedAt: NOW + 500, exitCode: 8 },
-      { ...DEMO, cmd: "test", pattern: "//:c", finishedAt: NOW + 900, exitCode: 0 },
+      { ...DEMO, cmd: "build", commandArguments: "//:a", finishedAt: NOW + 100, exitCode: 8 },
+      { ...DEMO, cmd: "test", commandArguments: "//:b", finishedAt: NOW + 500, exitCode: 8 },
+      { ...DEMO, cmd: "test", commandArguments: "//:c", finishedAt: NOW + 900, exitCode: 0 },
     ],
     { ...PERIOD, cmd: "test", outcome: "interrupted" },
     NOW,
@@ -110,33 +110,37 @@ test("command and outcome selection apply to both daily results and ranking", ()
   assert.equal(result.days[0].interrupted, 1);
   assert.equal(result.days[0].count, 1);
   assert.deepEqual(
-    result.patterns.map((row) => row.pattern),
+    result.commandArgumentRanking.map((row) => row.commandArguments),
     ["//:b"],
   );
 });
 
 test("default command filter covers build/test/run while * and explicit cmds include others", () => {
   const records = [
-    { ...DEMO, cmd: "run", pattern: "//a/... //b/...", exitCode: 0 },
-    { ...DEMO, cmd: "coverage", pattern: "" },
-    { ...DEMO, cmd: "query", pattern: "//a/...", exitCode: 0 },
+    { ...DEMO, cmd: "run", commandArguments: "//a/... //b/...", exitCode: 0 },
+    { ...DEMO, cmd: "coverage", commandArguments: "" },
+    { ...DEMO, cmd: "query", commandArguments: "//a/...", exitCode: 0 },
   ];
   const core = previewAnalytics(records, PERIOD, NOW);
   assert.equal(core.days[0].count, 1);
   assert.equal(core.days[0].ok, 1);
-  assert.equal(core.patterns.length, 1);
+  assert.equal(core.commandArgumentRanking.length, 1);
   const all = previewAnalytics(records, { ...PERIOD, cmd: "*" }, NOW);
   assert.equal(all.days[0].count, 3);
   assert.equal(all.days[0].unknown, 1);
-  assert.equal(all.patterns.length, 2);
+  assert.equal(all.commandArgumentRanking.length, 2);
   assert.equal(previewAnalytics(records, { ...PERIOD, cmd: "coverage" }, NOW).days[0].count, 1);
   assert.equal(
     previewAnalytics(records, { ...PERIOD, cmd: "*", outcome: "unknown" }, NOW).days[0].count,
     1,
   );
-  assert.equal(previewAnalytics(records, { ...PERIOD, pattern: "//a/..." }, NOW).days[0].count, 0);
   assert.equal(
-    previewAnalytics(records, { ...PERIOD, pattern: "//a/... //b/..." }, NOW).days[0].count,
+    previewAnalytics(records, { ...PERIOD, commandArguments: "//a/..." }, NOW).days[0].count,
+    0,
+  );
+  assert.equal(
+    previewAnalytics(records, { ...PERIOD, commandArguments: "//a/... //b/..." }, NOW).days[0]
+      .count,
     1,
   );
 });
@@ -144,18 +148,18 @@ test("default command filter covers build/test/run while * and explicit cmds inc
 test("timings clamp negative durations and use nearest-rank percentiles", () => {
   const result = previewAnalytics(
     [
-      { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW - 1, exitCode: 0 },
-      { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW + 100, exitCode: 0 },
-      { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW + 200, exitCode: 0 },
-      { ...DEMO, cmd: "build", pattern: "//:a", finishedAt: NOW + 300, exitCode: 0 },
+      { ...DEMO, cmd: "build", commandArguments: "//:a", finishedAt: NOW - 1, exitCode: 0 },
+      { ...DEMO, cmd: "build", commandArguments: "//:a", finishedAt: NOW + 100, exitCode: 0 },
+      { ...DEMO, cmd: "build", commandArguments: "//:a", finishedAt: NOW + 200, exitCode: 0 },
+      { ...DEMO, cmd: "build", commandArguments: "//:a", finishedAt: NOW + 300, exitCode: 0 },
     ],
     PERIOD,
     NOW,
   );
-  assert.deepEqual(result.patterns, [
+  assert.deepEqual(result.commandArgumentRanking, [
     {
       rootRelpath: null,
-      pattern: "//:a",
+      commandArguments: "//:a",
       invocations: 4,
       totalMs: 600,
       p50Ms: 100,
@@ -205,7 +209,7 @@ test("invalid calendars and excessive or reversed periods are rejected", () => {
   );
 });
 
-test("unsupported filters and patterns exceeding the UTF-8 byte limit are rejected", () => {
+test("unsupported filters and arguments exceeding the UTF-8 byte limit are rejected", () => {
   assert.throws(
     () => previewAnalytics([], { ...PERIOD, cmd: "build;test" }, NOW),
     /invalid analytics filter/,
@@ -215,10 +219,13 @@ test("unsupported filters and patterns exceeding the UTF-8 byte limit are reject
     /invalid analytics filter/,
   );
   assert.throws(
-    () => previewAnalytics([], { ...PERIOD, pattern: "é".repeat(32769) }, NOW),
+    () => previewAnalytics([], { ...PERIOD, commandArguments: "é".repeat(32769) }, NOW),
     /invalid analytics filter/,
   );
-  assert.equal(previewAnalytics([], { ...PERIOD, pattern: "é".repeat(32768) }, NOW).days.length, 2);
+  assert.equal(
+    previewAnalytics([], { ...PERIOD, commandArguments: "é".repeat(32768) }, NOW).days.length,
+    2,
+  );
 });
 
 test("workspace selection limits records to the chosen workspace", () => {
@@ -226,7 +233,7 @@ test("workspace selection limits records to the chosen workspace", () => {
     {
       workspace: "/one",
       cmd: "build",
-      pattern: "//:a",
+      commandArguments: "//:a",
       startedAt: NOW,
       finishedAt: NOW + 100,
       exitCode: 0,
@@ -235,7 +242,7 @@ test("workspace selection limits records to the chosen workspace", () => {
       workspace: "/two",
       rootRelpath: "app",
       cmd: "build",
-      pattern: "//:b",
+      commandArguments: "//:b",
       startedAt: NOW,
       finishedAt: NOW + 900,
       exitCode: 0,
@@ -259,17 +266,17 @@ test("workspace selection limits records to the chosen workspace", () => {
     NOW,
   );
   assert.equal(conflict.days[0].count, 0);
-  assert.deepEqual(conflict.patterns, []);
+  assert.deepEqual(conflict.commandArgumentRanking, []);
   assert.deepEqual(conflict.workspaces, all.workspaces);
   const selected = previewAnalytics(records, { ...PERIOD, workspaceId: "/two" }, NOW);
   assert.equal(selected.days[0].count, 1);
   assert.deepEqual(selected.days[0].workspaceCounts, { "/two": 1 });
   assert.deepEqual(
-    selected.patterns.map((row) => row.pattern),
+    selected.commandArgumentRanking.map((row) => row.commandArguments),
     ["//:b"],
   );
-  const patterned = previewAnalytics(records, { ...PERIOD, pattern: "//:a" }, NOW);
-  assert.deepEqual(patterned.days[0].workspaceCounts, { "/one": 1 });
+  const byArguments = previewAnalytics(records, { ...PERIOD, commandArguments: "//:a" }, NOW);
+  assert.deepEqual(byArguments.days[0].workspaceCounts, { "/one": 1 });
   const mistyped = previewAnalytics(records, { ...PERIOD, cmd: "test" }, NOW);
   assert.deepEqual(mistyped.days[0].workspaceCounts, {});
   const failed = previewAnalytics(records, { ...PERIOD, outcome: "failed" }, NOW);
@@ -286,7 +293,7 @@ test("previewAnalytics averages analysis and execution phases independently per 
       {
         ...DEMO,
         cmd: "build",
-        pattern: "//:a",
+        commandArguments: "//:a",
         finishedAt: NOW + 5000,
         exitCode: 0,
         analysisMs: 300,
@@ -295,7 +302,7 @@ test("previewAnalytics averages analysis and execution phases independently per 
       {
         ...DEMO,
         cmd: "build",
-        pattern: "//:a",
+        commandArguments: "//:a",
         finishedAt: NOW + 14000,
         exitCode: 0,
         analysisMs: 4000,
@@ -304,7 +311,7 @@ test("previewAnalytics averages analysis and execution phases independently per 
       {
         ...DEMO,
         cmd: "build",
-        pattern: "//:a",
+        commandArguments: "//:a",
         finishedAt: NOW + 600,
         exitCode: 1,
         analysisMs: 500,
@@ -320,15 +327,18 @@ test("previewAnalytics averages analysis and execution phases independently per 
 test("preview charts cover 30 days and keep the captured target filters", () => {
   const samples = sampleActivity(
     [
-      { cmd: "build", pattern: "//:a", workspace: "/demo" },
-      { cmd: "test", pattern: "//:b", workspace: "/demo" },
+      { cmd: "build", commandArguments: "//:a", workspace: "/demo" },
+      { cmd: "test", commandArguments: "//:b", workspace: "/demo" },
     ],
     NOW,
   );
-  const { days, patterns } = previewAnalytics(samples, { workspaceId: "/demo" }, NOW);
+  const { days, commandArgumentRanking } = previewAnalytics(samples, { workspaceId: "/demo" }, NOW);
   assert.equal(days.length, 30);
   assert.ok(days.every((day) => day.count > 0 && day.p95Ms > day.p50Ms));
   assert.ok(days.every((day) => day.spawnTotal > day.spawnCacheHits && day.spawnCacheHits > 0));
   assert.ok(days.every((day) => day.analysisMs > 0 && day.executionMs > 0));
-  assert.deepEqual(patterns.map((row) => row.pattern).sort(), ["//:a", "//:b"]);
+  assert.deepEqual(commandArgumentRanking.map((row) => row.commandArguments).sort(), [
+    "//:a",
+    "//:b",
+  ]);
 });

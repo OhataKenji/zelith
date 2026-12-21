@@ -20,7 +20,7 @@ _Status: Draft_
 
 ## Background
 
-- SQLite の record が command、pattern、開始終了時刻、exit code を持つ。[Build Event Protocol (**BEP**)](https://bazel.build/remote/bep) に従って、保存したビルドイベントから options、command line、target/test を読み取る([M4](./m4-invocation-history.md)、[detail.rs](../../src-tauri/src/detail.rs)、[types.ts](../../src/lib/types.ts))。これは [PRD](../prd.md) が次版に挙げる「二回のinvocationを選ぶdiff」への提案である。
+- SQLite の record が command、ターゲットパターンまたはクエリ式、開始終了時刻、exit code を持つ。[Build Event Protocol (**BEP**)](https://bazel.build/remote/bep) に従って、保存したビルドイベントから options、command line、target/test を読み取る([M4](./m4-invocation-history.md)、[detail.rs](../../src-tauri/src/detail.rs)、[types.ts](../../src/lib/types.ts))。これは [PRD](../prd.md) が次版に挙げる「二回のinvocationを選ぶdiff」への提案である。
 - `get_invocation` は `record` と状態付きの `log`、`bep`(ok、incomplete、missing、parse_error、read_error)を返す([session.ts](../../src/lib/session.ts)、[lib.rs](../../src-tauri/src/lib.rs))。`InvocationView` は All、Targets、Details、Logs、Timing の表示切替を既に持つ([InvocationView.svelte](../../src/lib/InvocationView.svelte))。
 - 先行例の BuildBuddy は compare view で command line と startup options を facet として並べ([compare_invocations.tsx](https://github.com/buildbuddy-io/buildbuddy/blob/0ca572258f0eecd479a7a4df644ccdbae4c94cca/app/compare/compare_invocations.tsx))、項目内の文字列差分に diff-match-patch を使う([diff.tsx](https://github.com/buildbuddy-io/buildbuddy/blob/0ca572258f0eecd479a7a4df644ccdbae4c94cca/app/util/diff.tsx))。
 
@@ -34,7 +34,7 @@ History の Compare タブでは、選択中の invocation を左に表示する
 
 ### 比較相手の選択
 
-- **自動選択**。右 ID が未指定なら、左と [Bazel ルートの相対パス](./workspace-model.md#compare)、コマンド、入力パターンが完全に一致し、左より前に開始した成功記録（終了コード 0）を探す。実行中のものを除き、開始時刻が最も新しい一件を使う。相対パスが不明なら不明な記録だけを探す。左のコマンド、パターン、開始時刻が不明な場合や候補がない場合は、右を空欄にする。
+- **自動選択**。右 ID が未指定なら、左と [Bazel ルートの相対パス](./workspace-model.md#compare)、コマンド、引数が完全に一致し、左より前に開始した成功記録（終了コード 0）を探す。実行中のものを除き、開始時刻が最も新しい一件を使う。相対パスが不明なら不明な記録だけを探す。左のコマンド、引数、開始時刻が不明な場合や候補がない場合は、右を空欄にする。
 - **手動選択**。直近の候補から選ぶか、ID を入力して Enter で確定する。Bazel ルートが異なっても不明でも選べる。左と同じ ID も指定できる。
 - **復元**。移動先に右 ID があれば手動選択と同じ条件で再確認する。読み込めない場合は右側にエラーを表示し、別の相手を自動選択しない。
 
@@ -53,7 +53,7 @@ SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲�
 | Tests                    | ビルドイベントにテスト結果がある場合の成功数と失敗一覧           |
 | Invocation ID            | `record.id`                                                      |
 | Command                  | `record.cmd`                                                     |
-| Pattern                  | `record.pattern`                                                 |
+| Command arguments        | `record.commandArguments`                                        |
 | Exit code                | `record.exitCode`                                                |
 | Start date               | `record.startedAt`                                               |
 | Duration                 | `record.finishedAt − record.startedAt`(両端が記録され非負のとき) |

@@ -42,7 +42,7 @@ export const DEFAULT_FILTER: InvocationFilter = {
   rootRelpath: null,
   workspace: null,
   outcome: null,
-  pattern: null,
+  commandArguments: null,
 };
 
 export function analyticsQuery(filter: InvocationFilter): AnalyticsFilter {
@@ -57,14 +57,18 @@ export function matchesRoot(
   return filter == null || filter === (root ?? "");
 }
 
-/** Repeated selection clears only the pattern. The root may predate the click. */
-export function patternChoice(
+/** Repeated selection clears only the arguments. The root may predate the click. */
+export function commandArgumentChoice(
   filter: InvocationFilter,
-  row: Pick<DailyAnalytics["patterns"][number], "pattern" | "rootRelpath">,
+  row: Pick<DailyAnalytics["commandArgumentRanking"][number], "commandArguments" | "rootRelpath">,
 ): { active: boolean; next: InvocationFilter } {
   const rootRelpath = row.rootRelpath ?? "";
-  const active = filter.pattern === row.pattern && filter.rootRelpath === rootRelpath;
-  return { active, next: { ...filter, rootRelpath, pattern: active ? null : row.pattern } };
+  const active =
+    filter.commandArguments === row.commandArguments && filter.rootRelpath === rootRelpath;
+  return {
+    active,
+    next: { ...filter, rootRelpath, commandArguments: active ? null : row.commandArguments },
+  };
 }
 
 export function dateRange(
@@ -120,7 +124,7 @@ export function matchesRecord(
     matchesRoot(filter.rootRelpath, record.rootRelpath) &&
     (day === null ? !filter.start && !filter.end : day >= range.start && day <= range.end) &&
     (filter.outcome == null || recordedOutcome(record.exitCode) === filter.outcome) &&
-    (filter.pattern == null || record.pattern === filter.pattern)
+    (filter.commandArguments == null || record.commandArguments === filter.commandArguments)
   );
 }
 
@@ -308,8 +312,8 @@ export function summarizeRunners(counts: NamedCount[] | undefined): RunnerSummar
 export function rerunArgs(
   record: InvocationRecord | undefined,
 ): { cmd: BazelCommand; pattern: string } | null {
-  if (!record?.cmd || !record.pattern) return null;
+  if (!record?.cmd || !record.commandArguments) return null;
   if (record.cmd !== "build" && record.cmd !== "test" && record.cmd !== "run") return null;
-  if (targetError(record.pattern) !== null) return null;
-  return { cmd: record.cmd, pattern: record.pattern };
+  if (targetError(record.commandArguments) !== null) return null;
+  return { cmd: record.cmd, pattern: record.commandArguments };
 }

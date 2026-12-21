@@ -45,7 +45,7 @@ function owned(
     id,
     workspace,
     cmd: "build",
-    pattern: "//:app",
+    commandArguments: "//:app",
     startedAt: 1,
     stoppable: true,
     stopping: false,
@@ -84,7 +84,7 @@ const RECORD: InvocationRecord = {
   id: "run-a",
   workspace: WS,
   cmd: "build",
-  pattern: "//:app",
+  commandArguments: "//:app",
   startedAt: 1,
 };
 const COMPLETED: InvocationDetail = {
@@ -114,7 +114,7 @@ function diagnostic(id: string, workspace = WS): ProcessDiagnostic {
     id,
     workspace,
     cmd: "build",
-    pattern: "//:app",
+    commandArguments: "//:app",
     startedAt: 2,
     processExitCode: 9,
     output: "Another command is running. Exiting immediately.\n",
@@ -3179,7 +3179,7 @@ test("History and Analytics keep separate filters until the workspace changes", 
     outcome: "failed",
     rootRelpath: "",
     workspace: { path: OTHER, id: "other", rootRelpath: null },
-    pattern: "//app:all",
+    commandArguments: "//app:all",
   } as const;
   h.session.setAnalyticsFilter(analytics);
   h.session.showPage("history");
@@ -3587,7 +3587,14 @@ test("History auto-selection skips query rows and picks the first build/test/run
   const h = harness();
   await initReady(h);
   await loadHistory(h, [
-    { id: "q-1", workspace: WS, cmd: "query", pattern: "//...", startedAt: 20, exitCode: 0 },
+    {
+      id: "q-1",
+      workspace: WS,
+      cmd: "query",
+      commandArguments: "//...",
+      startedAt: 20,
+      exitCode: 0,
+    },
   ]);
   h.session.showPage("history");
   await loadMatches(h, []);
@@ -3595,8 +3602,22 @@ test("History auto-selection skips query rows and picks the first build/test/run
 
   h.session.loadInvocations();
   await loadHistory(h, [
-    { id: "q-1", workspace: WS, cmd: "query", pattern: "//...", startedAt: 20, exitCode: 0 },
-    { id: "b-1", workspace: WS, cmd: "build", pattern: "//:app", startedAt: 10, exitCode: 0 },
+    {
+      id: "q-1",
+      workspace: WS,
+      cmd: "query",
+      commandArguments: "//...",
+      startedAt: 20,
+      exitCode: 0,
+    },
+    {
+      id: "b-1",
+      workspace: WS,
+      cmd: "build",
+      commandArguments: "//:app",
+      startedAt: 10,
+      exitCode: 0,
+    },
   ]);
   assert.equal(h.view.selectedInvocationId, "b-1");
 });

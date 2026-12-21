@@ -76,13 +76,13 @@ Bazel root の All roots は相対パスが不明な記録も含む。Unknown �
 Bazel root と Workspace はどちらからでも選べる。片方を変えても、もう片方の候補と選択は変わらない。
 両方の条件に一致する記録に絞ってから、件数制限や集計を行う。一致する記録がなければ 0 件になる。
 
-Analytics のランキングは、Bazel ルートの相対パスと入力パターン（`target_pattern`）の組で集計する。
-相対パスが不明な記録も、入力パターンが同じなら実行元をまたいで 1 行にまとめる。
-行を選ぶと、Workspace の選択を保ったまま、そのルートと入力パターンで絞る。
+Analytics のランキングは、Bazel ルートの相対パスとコマンド引数（ターゲットパターンまたはクエリ式、`target_pattern`）の組で集計する。
+相対パスが不明な記録も、引数が同じなら実行元をまたいで 1 行にまとめる。
+行を選ぶと、Workspace の選択を保ったまま、そのルートと引数で絞る。
 
 ### Compare
 
-[比較画面](./invocation-diff.md) では、左と Bazel ルートの相対パス、コマンド、入力パターンが一致する直前の成功を自動選択する。
+[比較画面](./invocation-diff.md) では、左と Bazel ルートの相対パス、コマンド、引数が一致する直前の成功を自動選択する。
 実行元が異なっても同じ条件で探す。相対パスが不明な記録は不明なもの同士でのみ一致し、Git ルート直下（`.`）とは区別する。
 手動では [History の閲覧範囲](#overview) にある記録を選べる。Bazel ルートが異なる場合や不明な場合も比較できる。
 [移動先](./navigation.md#destination) を復元するときも、左右の記録が現在の閲覧範囲にあることを確認する。
@@ -98,7 +98,7 @@ origin を変更すると、過去の実行も更新後の URL で分類され�
 
 相対パスが不明な場合、ランキングの同じ行に異なるルートの記録が混ざることがある。実行元を区別するには Workspace で絞る。
 
-ランキングと自動比較は入力パターンをそのまま使う。同じ Workspace の `a/` と `b/` で実行した `bazel test :test` は[区別できない](https://github.com/OhataKenji/zelith/issues/540)。
+ランキングと自動比較は引数をそのまま使う。同じ Workspace の `a/` と `b/` で実行した `bazel test :test` は[区別できない](https://github.com/OhataKenji/zelith/issues/540)。
 
 [v5 への自動移行](./database-migration.md)では既存の Workspace の `root_relpath` を NULL にする。再登録やイベント受信で相対パスを取得するまでは Unknown に含める。
 
