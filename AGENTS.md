@@ -13,6 +13,10 @@ See [README.md](README.md) for the project overview and
   [.github/pull_request_template.md](.github/pull_request_template.md),
   including instructions in HTML comments.
 
+## Writing
+
+- Use established terminology from primary sources.
+
 ## Observability
 
 Observability helps us understand how Zelith behaves and investigate unexpected
