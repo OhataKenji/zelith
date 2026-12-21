@@ -2,10 +2,9 @@
 //!
 //! One mutex guards workspace and owned-invocation maps plus the shutdown
 //! flag; it serializes map ownership and process reap/signal decisions, not
-//! admission capacity. Every Bazel operation Zelith starts gets its own
-//! [`OwnedInvocation`] entry keyed by a fresh id, so a later launch never
-//! overwrites an earlier one. External BES invocations are only observed and
-//! are never inserted here.
+//! admission capacity. Each terminal or query invocation gets its own
+//! [`OwnedInvocation`] entry keyed by a fresh ID. We count `info` and `mod`
+//! separately. Invocations observed only through BES have no local entry.
 
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -52,7 +51,7 @@ pub struct RegisteredWorkspace {
     pub git: crate::workspace::GitMetadata,
 }
 
-/// One Bazel operation Zelith launched: build/test/run under a terminal, or a
+/// One Bazel invocation Zelith owns: build/test/run under a terminal, or a
 /// query/cquery/aquery over pipes. It describes the local process only and is
 /// never persisted as BEP history.
 #[derive(Clone, Serialize)]
@@ -141,7 +140,7 @@ impl ProcessGroup {
     }
 }
 
-/// The Bazel operation holding an invocation entry's process slot.
+/// Process group and optional terminal for one invocation.
 pub struct ActiveInvocation {
     /// Present for terminal output; queries use stdout/stderr pipes.
     pub terminal: Option<crate::terminal::Control>,
@@ -159,7 +158,7 @@ impl ActiveInvocation {
     }
 }
 
-/// One locally launched Bazel operation. The entry exists exactly while its
+/// One locally owned Bazel invocation. The entry exists exactly while its
 /// worker owns the process, including the final capture drain; the worker's
 /// release removes it.
 pub struct OwnedInvocation {
@@ -209,7 +208,7 @@ pub struct CoreState {
     pub last_workspace: Option<PathBuf>,
     /// Registered workspaces by canonical path, each with its discovery scope.
     pub workspaces: BTreeMap<PathBuf, RegisteredWorkspace>,
-    /// Every Bazel operation Zelith launched, by invocation id.
+    /// Terminal and query invocations still owned by Zelith, by invocation ID.
     pub invocations: BTreeMap<String, OwnedInvocation>,
     /// Workspaces with a `bazel mod` operation in flight; the modules page
     /// fails fast per workspace rather than queueing.

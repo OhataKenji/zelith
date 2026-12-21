@@ -155,7 +155,7 @@
             onfocus={(e: FocusEvent & { currentTarget: HTMLInputElement }) =>
               e.currentTarget.select()}
             disabled={comparison.kind === "loading" || !leftReady}
-            placeholder="Search recent builds or paste invocation ID…"
+            placeholder="Search recent invocations or paste an invocation ID…"
           />
         </form>
         {#if comparison.kind === "loading"}

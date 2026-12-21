@@ -16,6 +16,7 @@ See [README.md](README.md) for the project overview and
 ## Writing
 
 - Use established terminology from primary sources. Do not coin new terms.
+- See [Zelith terminology](docs/terminology.csv) if needed.
 
 ## Observability
 

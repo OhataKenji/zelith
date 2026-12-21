@@ -1,6 +1,6 @@
 //! Runs build/test/run under a PTY; ad-hoc queries use stdout/stderr pipes.
 //! Terminal output is saved independently of the Console view.
-//! Build history is received by the app-owned BES, independently of process exit.
+//! Zelith's BES receives build events for each recorded invocation independently of process exit.
 //!
 //! Stop for an owned invocation uses its process group: SIGINT, then SIGKILL
 //! after the shared grace period. An unknown exit releases the process slot.
@@ -50,7 +50,7 @@ enum Output {
     Query(Stdio),
 }
 
-/// What one spawned operation is: where it runs and what it runs. The id is
+/// The workspace, command and input for one Bazel invocation. The id is
 /// the invocation map key, so it must be fresh for every launch.
 struct InvocationMeta<'a> {
     workspace: &'a Path,

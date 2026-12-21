@@ -323,7 +323,7 @@ test("spawn cache hits and tests row", () => {
   assert.equal(row(rows, "Tests").right, "2/2 passed");
 });
 
-test("comparison labels disambiguate builds with the same ID prefix", () => {
+test("comparison labels disambiguate invocations with the same ID prefix", () => {
   const records = ["preview-a", "preview-b", "123456789"].map((id) => ({
     cmd: "build",
     pattern: "//:x",

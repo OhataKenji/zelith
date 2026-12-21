@@ -1,13 +1,13 @@
 //! Bazel queries for the query editor and target BUILD view.
 //!
 //! Distinct from ingest's fixed `bazel query //...` snapshot fetch: the
-//! expression and the output format come from the frontend. Execution registers
-//! its own owned invocation like every other Bazel operation, and keeps
-//! bounded output: the first bytes of stdout and the tail of stderr. Action
-//! queries capture more stdout to parse the table, but share the Raw limit.
+//! expression and the output format come from the frontend. Each query
+//! registers an owned invocation and keeps the start of stdout and the
+//! tail of stderr. Action queries capture more stdout to parse the table,
+//! but share the Raw limit.
 //!
-//! Composer Stop and app exit use the same process-group lifecycle as other
-//! Bazel operations; queries have no separate timeout.
+//! Stop and app exit use the same process-group lifecycle for queries and
+//! terminal invocations. Queries have no separate timeout.
 
 use crate::bazel_output::{capture_head, capture_tail};
 use crate::runner;

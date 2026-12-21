@@ -6,7 +6,7 @@
 
 <p align="center">A local-first Bazel GUI client.</p>
 
-<p align="center">Explore targets and dependencies, run builds and tests, and analyze build history.</p>
+<p align="center">Explore targets and dependencies, run builds and tests, and analyze Bazel invocation history.</p>
 
 <p align="center">
   <a href="https://github.com/OhataKenji/zelith/actions/workflows/ci.yml"><img src="https://github.com/OhataKenji/zelith/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -88,13 +88,13 @@ Write `query`, `cquery`, and `aquery` expressions visually or in code. Explore d
 
 ### History
 
-Follow builds across worktrees. Check logs and test results, find slow steps, and compare flags between runs.
+Follow Bazel invocations across worktrees. Check logs and test results, find slow steps, and compare flags between invocations.
 
 ![A rate_server build with a nine-second phase selected on the main thread](docs/screenshots/history-timing.png)
 
 ### Analytics
 
-Track daily results, build times, and cache hits. Select a day to investigate individual runs in History.
+Track daily results, build times, and cache hits. Select a day to investigate individual invocations in History.
 
 ![Daily build and test counts, grouped by result](docs/screenshots/analytics-invocations.png)
 

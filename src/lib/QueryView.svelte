@@ -139,7 +139,7 @@
   );
 
   $effect.pre(() => {
-    // Table and Raw share an execution for cquery and aquery.
+    // Table and Raw share an invocation for cquery and aquery.
     const next = request;
     untrack(() => controller.select(next));
   });
