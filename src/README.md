@@ -49,15 +49,15 @@ keep their state in their views.
   the recent 100 rows. Selecting an older match pins it in History.
 - Target reads have two lifetimes: static detail once per selection, then one
   tab reader for the active target detail tab (configured or actions) under the
-  workspace's applied build flags; Definition loads BUILD on demand with a separate query cached for the selection. The UI
+  workspace's applied build options; Definition loads BUILD on demand with a separate query cached for the selection. The UI
   stages the Configured tab's three `read_target` steps — configuration,
   transitions, outputs — each a `config(label, target)` cquery scoped to the
-  selected target's own configuration, so a tab, flag, or
+  selected target's own configuration, so a tab, option, or
   selection change can stop between them; each step is one Bazel process and
   Bazel's default output-base lock applies per process, never across them. Applied
-  flags persist verbatim; `read_target` rejects malformed or reserved
-  flags before spawning Bazel and the diagnostic surfaces as the tab
-  error. Tab and flag changes replace the tab reader, so
+  options persist verbatim; `read_target` rejects malformed or reserved
+  options before spawning Bazel and the diagnostic surfaces as the tab
+  error. Tab and option changes replace the tab reader, so
   stale replies cannot land. Other workspaces do not wait. History notifications
   coalesce into one follow-up.
 - Saved detail follows the selected saved invocation ID, not the history list

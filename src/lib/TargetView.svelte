@@ -88,7 +88,7 @@
     if (expanded.has(id)) expanded.delete(id);
     else expanded.add(id);
   }
-  // The flags editor holds a nullable draft: null is the collapsed bar,
+  // The build options editor holds a nullable draft: null is the collapsed bar,
   // a string is the in-progress edit. Apply only fires from Enter or the
   // button; nothing runs on draft changes or blur.
   let flagsDraft = $state<string | null>(null);
@@ -99,7 +99,7 @@
   function applyFlags(event: SubmitEvent) {
     event.preventDefault();
     const flags = flagsDraft?.trim();
-    // A blank draft never applies: clearing flags is the explicit ✕ reset.
+    // A blank draft never applies: clearing options is the explicit ✕ reset.
     if (!flags) return;
     flagsDraft = null;
     onapply(flags);
@@ -226,7 +226,7 @@
   {#if flagsDraft === null}
     <div class="row flag-bar">
       <span class="truncate mono">
-        <span class="dim">Config:</span>
+        <span class="dim">Options:</span>
         {#if customFlags}
           <span class="flag-flags" title={flags}>{flags}</span>
         {:else}
@@ -238,13 +238,13 @@
           type="button"
           class="button button-ghost flag-button"
           onclick={() => (flagsDraft = flags)}
-          > {customFlags ? "Edit" : "+ Flags"}</button
+          > {customFlags ? "Edit" : "+ Options"}</button
         >
         {#if customFlags}
           <button
             type="button"
             class="button button-ghost flag-button"
-            aria-label="Reset flags"
+            aria-label="Reset options"
             title="Reset to Default"
             onclick={() => onapply("")}>✕</button
           >
@@ -259,7 +259,7 @@
         oninput={(event) => (flagsDraft = event.currentTarget.value)}
         onkeydown={flagKeydown}
         placeholder="--config=opt"
-        aria-label="Build flags"
+        aria-label="Build options"
         spellcheck="false"
       />
       <button
@@ -274,7 +274,7 @@
       >
     </form>
     <p class="flag-warning">
-      Changing build flags discards Bazel’s analysis cache for this workspace.
+      Changing build options discards Bazel’s analysis cache for this workspace.
     </p>
   {/if}
 {/snippet}
@@ -340,7 +340,7 @@
       </div>
       {#if !targetBuild}
         {@render attributes(detail.attributes)}
-        <h2 class="caption target-section-head">Rules Output</h2>
+        <h2 class="caption target-section-head">Rule outputs</h2>
         <div class="chips card target-outputs">
           {#each detail.ruleOutput as label}
             <CopyButton class="chip" text={label} caption={label} label={`Copy output label ${label}`} />
@@ -367,24 +367,24 @@
         {:else if configured === null}
           <p class="dim">Loading configuration…</p>
         {:else}
-          <h2 class="caption target-section-head">Config</h2>
+          <h2 class="caption target-section-head">Configuration</h2>
           {#if configured.configuration}
             {@const config = configured.configuration}
             <dl class="properties mono card relations">
-              <dt>mnemonic</dt>
+              <dt>Mnemonic</dt>
               <dd><span class="chip">{config.mnemonic}</span></dd>
-              <dt>platformName</dt>
+              <dt>Platform</dt>
               <dd>{config.platformName || "None"}</dd>
-              <dt>isTool</dt>
+              <dt>Exec configuration</dt>
               <dd>{String(config.isTool)}</dd>
-              <dt>checksum</dt>
+              <dt>Checksum</dt>
               <dd>
                 <div class="chips">
                   <CopyButton
                     class="chip"
                     text={config.checksum}
                     caption={config.checksum.slice(0, 12)}
-                    label={`Copy configuration hash ${config.checksum}`}
+                    label={`Copy configuration checksum ${config.checksum}`}
                   />
                 </div>
               </dd>

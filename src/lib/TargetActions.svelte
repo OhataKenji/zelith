@@ -104,7 +104,7 @@
         {:else}
           <code title={path}>{path}</code>
         {/if}
-        {#if tree}<span class="badge">Tree</span>{/if}
+        {#if tree}<span class="badge">Tree artifact</span>{/if}
       </li>
     {:else}
       <li class="dim">None</li>
@@ -153,7 +153,7 @@
                 >
               {/if}
               {#if isTool}
-                <span class="badge action-exec" title="Tool configuration">exec</span>
+                <span class="badge action-exec" title="Exec configuration">exec</span>
               {/if}
             </summary>
             {#if open[index]}
@@ -186,7 +186,7 @@
                         {#each outputs as { path, tree }}
                           <li>
                             <code title={path}>{path}</code>
-                            {#if tree}<span class="badge">Tree</span>{/if}
+                            {#if tree}<span class="badge">Tree artifact</span>{/if}
                           </li>
                         {/each}
                       </ul>
@@ -232,7 +232,7 @@
                   {/each}
                   <dl class="properties mono card relations">
                     {#if showOwner || ruleClass}
-                      <dt>Owner</dt>
+                      <dt>Target</dt>
                       <dd>{owner} {ruleClass ?? ""}</dd>
                     {/if}
                     {#if action.actionKey}

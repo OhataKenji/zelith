@@ -189,11 +189,11 @@ test("TargetView renders target details", async (t) => {
     assert.equal((flagged.match(/tab-flag/g) ?? []).length, 2);
   });
 
-  await t.test("definition keeps an empty Rules Output section without tab reads", () => {
+  await t.test("definition keeps an empty Rule outputs section without tab reads", () => {
     const html = view();
     assert.match(html, />Attributes</);
     assert.doesNotMatch(html, /<dt>/);
-    assert.match(html, />Rules Output<\/h2>.*?>None</s);
+    assert.match(html, />Rule outputs<\/h2>.*?>None</s);
     assert.doesNotMatch(html, /flag-bar/);
     assert.doesNotMatch(html, /Direct deps &amp; transitions/);
   });
@@ -215,7 +215,7 @@ test("TargetView renders target details", async (t) => {
         ruleOutput: ["//app/lib:one", "//app/lib:two"],
       },
     });
-    const [attributes, outputs] = html.split(">Rules Output</h2>");
+    const [attributes, outputs] = html.split(">Rule outputs</h2>");
     assert.match(attributes!, /<dt>out<.*?app\/lib:one.*?<dt>outs<.*?app\/lib:two/s);
     assert.match(
       outputs!,
@@ -531,16 +531,16 @@ test("TargetView renders target details", async (t) => {
 
   await t.test("the shared flags bar shows Default or the applied flags", () => {
     const plain = view({ tab: "actions" });
-    assert.match(plain, /Config:/);
+    assert.match(plain, /Options:/);
     assert.match(plain, />Default</);
-    assert.match(plain, /\+ Flags/);
+    assert.match(plain, /\+ Options/);
     assert.doesNotMatch(plain, /flag-warning/);
 
     const custom = view({ tab: "actions", flags: "--config=opt --cpu=k8" });
     assert.ok(custom.includes("--config=opt --cpu=k8"));
     assert.match(custom, /title="--config=opt --cpu=k8"/);
     assert.match(custom, />Edit</);
-    assert.match(custom, /aria-label="Reset flags"/);
+    assert.match(custom, /aria-label="Reset options"/);
     // The collapsed bar never materializes the editor or its warning.
     assert.doesNotMatch(custom, /flag-bar-edit/);
     assert.doesNotMatch(custom, /flag-warning/);
@@ -550,9 +550,9 @@ test("TargetView renders target details", async (t) => {
     const html = view({ tab: "configured", tabData: { configured: CONFIGURED } });
     assert.match(html, /k8-fastbuild/);
     assert.ok(html.includes("0123456789ab"));
-    assert.match(html, /title="Copy configuration hash 0123456789abcdef0123"/);
-    assert.match(html, /aria-label="Copy configuration hash 0123456789abcdef0123"/);
-    assert.match(html, /platformName.*?>k8</s);
+    assert.match(html, /title="Copy configuration checksum 0123456789abcdef0123"/);
+    assert.match(html, /aria-label="Copy configuration checksum 0123456789abcdef0123"/);
+    assert.match(html, /Platform.*?>k8</s);
     assert.doesNotMatch(html, /Show defaults/);
     assert.match(html, /<dt>stamp.*?>-1</s);
     assert.match(html, /Resolved Outputs \(2\)/);
@@ -691,7 +691,7 @@ test("TargetView renders target details", async (t) => {
         ]),
       },
     });
-    assert.match(html, /<span class="badge action-exec" title="Tool configuration">exec<\/span>/);
+    assert.match(html, /<span class="badge action-exec" title="Exec configuration">exec<\/span>/);
     assert.match(html, /\+2<\/span>/);
     assert.match(html, /2 additional outputs/);
   });

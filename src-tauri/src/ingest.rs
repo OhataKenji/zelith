@@ -104,7 +104,7 @@ pub fn target_detail(
 
 /// Which single inspector read a `read_target` call performs. Each variant
 /// is one Bazel process; the frontend stages the Configured tab's three
-/// reads so a tab, flag, or selection change can stop between them.
+/// reads so a tab, option, or selection change can stop between them.
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TargetRead {
@@ -191,7 +191,7 @@ pub enum TargetReadData {
 }
 
 /// One inspector read for the selected target under the applied build
-/// flags: a single `cquery`/`aquery` process per call. Definition never
+/// options: a single `cquery`/`aquery` process per call. Definition never
 /// reaches this command.
 #[tracing::instrument(target = "zelith::operations", name = "target.read", skip_all)]
 pub fn read_target(

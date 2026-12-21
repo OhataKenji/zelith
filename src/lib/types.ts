@@ -129,7 +129,7 @@ export interface ActionDetail {
 }
 
 /** The selected inspector tab. `definition` is static; the other two run
- * configured-target reads under the applied build flags. */
+ * configured-target reads under the applied build options. */
 export type TargetTab = "definition" | "configured" | "actions";
 
 /** One cquery result and its referenced configuration. */

@@ -4,8 +4,8 @@ const FLAG_ASSIGNMENT = /^--[A-Za-z0-9_:\-,.%@/]+=/;
 export const MISSING_FLAGS_NOTICE =
   "Recorded options are unavailable for this invocation. Review or enter options before running.";
 
-/** Default flags for a freshly opened Run dialog and direct target or package invocations.
- * Re-run takes its flags from rerunPrompt instead. */
+/** Default options for a freshly opened Run dialog and direct target or package invocations.
+ * Re-run takes its options from rerunPrompt instead. */
 export function zelithRunFlags(besEndpoint: string | null): string {
   const flags = ["--color=yes", "--curses=no"];
   if (besEndpoint) {
@@ -19,7 +19,7 @@ export function zelithRunFlags(besEndpoint: string | null): string {
   return formatOptions(flags);
 }
 
-/** Builds RunDialog initial flags and warning notice from recorded BEP options.
+/** Builds RunDialog initial options and warning notice from recorded BEP options.
  * Drops only `--invocation_id=` because the runner assigns a fresh id per invocation. */
 export function rerunPrompt(options?: { explicitCmdLine: readonly string[] }): {
   flags: string;

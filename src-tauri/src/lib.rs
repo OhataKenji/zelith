@@ -133,7 +133,7 @@ async fn get_target_detail(
 
 /// One inspector read step (configuration, transitions, outputs, or
 /// actions) for `label` in `workspace`, resolved under the applied build
-/// flags. Each call runs at most one Bazel process.
+/// options. Each call runs at most one Bazel process.
 #[tauri::command]
 #[tracing::instrument(target = "zelith::operations", name = "target.read.request", skip_all)]
 async fn read_target(

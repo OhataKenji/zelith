@@ -358,7 +358,7 @@ function unquote(piece: string): string {
 }
 
 /**
- * Splits the single-line flags field the way a POSIX shell would: quoted and
+ * Splits the single-line build options field the way a POSIX shell would: quoted and
  * escaped pieces concatenate into words (empty quotes included), whitespace
  * ends a word, and a `#` at a word boundary comments out the rest. Returns
  * null on control characters, unterminated quotes or escapes so the preview
@@ -380,7 +380,7 @@ export function previewWords(text: string): string[] | null {
   return words;
 }
 
-// Managed flags keyed by kind:output; user flags always precede them.
+// Managed options keyed by kind:output; user options always precede them.
 const MANAGED_FLAGS: Record<string, readonly string[]> = {
   "query:graph": ["--nograph:factored"],
   "cquery:label": ["--show_config_fragments=off"],
@@ -390,7 +390,7 @@ const MANAGED_FLAGS: Record<string, readonly string[]> = {
 
 /**
  * Shell-safe display of the argv the core will execute, or an empty string
- * if the flags field cannot be split. Execution never goes through a shell.
+ * if the build options field cannot be split. Execution never goes through a shell.
  */
 export function commandLine(request: QueryInputs): string {
   const user = request.kind === "query" ? [] : previewWords(request.flags);
@@ -418,7 +418,7 @@ interface QueryInputs {
 
 /**
  * Non-workspace fields of the run_query request. Inactive graph controls
- * cannot affect execution. Send flags as entered, not as frontend argv.
+ * cannot affect execution. Send options as entered, not as frontend argv.
  */
 export function queryInputs(
   kind: QueryKind,

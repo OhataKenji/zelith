@@ -156,7 +156,7 @@
           ? code === null
             ? "fix the marked fields"
             : "enter a query expression"
-          : command === "" ? "check flag quoting and escapes" : null)),
+          : command === "" ? "check option quoting and escapes" : null)),
   );
 
   // Input changes clear the displayed result.
@@ -432,7 +432,7 @@
     {/if}
     <div class="query-shared">
       <div class="command-preview command">
-        <pre class="code-block"><code>{command || "Invalid flags: check quoting and escapes."}</code></pre>
+        <pre class="code-block"><code>{command || "Invalid options: check quoting and escapes."}</code></pre>
         <CopyButton
           text={command}
           label="Copy command line"
@@ -450,7 +450,7 @@
           <code>--notool_deps</code>
         </label>
         {:else}
-          <label>Build flags <input type="text" maxlength={16 * 1024} placeholder="--config=opt (use --flag=value)" bind:value={buildFlags} /></label>
+          <label>Build options <input type="text" maxlength={16 * 1024} placeholder="--config=opt (use --flag=value)" bind:value={buildFlags} /></label>
           {#if kind === "cquery"}
             <label class="query-check"><input type="checkbox" bind:checked={transitions} /> Transitions</label>
           {/if}

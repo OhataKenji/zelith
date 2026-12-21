@@ -1,14 +1,14 @@
 ----------------------------- MODULE RerunDialog -----------------------------
-\* Explicit state model for the Run dialog, Re-run flag/notice handoff,
+\* Explicit state model for the Run dialog, Re-run options and notice handoff,
 \* and invocations started from targets or packages across InvocationView.svelte, AppView.svelte,
 \* RunDialog.svelte, and runner.rs.
 \*
 \* Scope boundary: AppView surface arbitration (palette / workspace / shortcuts)
 \* is modeled in ViewSurface.tla. This spec focuses on selected invocation kind,
 \* saved detail loading, BEP options state (missing, known-empty, or recorded
-\* explicit flags), explicit flag prefill (Zelith defaults when opening the Run dialog directly,
-\* recorded flags on Re-run), user edits (including removing BES flags),
-\* and execution with no hidden BES/color flag injection.
+\* explicit options), option prefill (Zelith defaults when opening the Run dialog directly,
+\* recorded options on Re-run), user edits (including removing BES options),
+\* and execution with no hidden BES/color option injection.
 \* WorkspaceChange models both workspace loss (A -> null) and switch (A -> B),
 \* matching AppView's workspacePath $effect.
 
@@ -80,8 +80,8 @@ ClickRerun(src) ==
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
-\* Opening RunDialog from shortcut, palette, or Target/Package Edit flags...
-\* prefills Zelith's explicit BES/color flags and never carries a warning.
+\* Opening RunDialog from shortcut, palette, or Target/Package Run with options…
+\* prefills Zelith's explicit BES/color options and never carries a warning.
 OpenRunDirect ==
   /\ dialog = "closed"
   /\ dialog' = "open"
@@ -90,13 +90,13 @@ OpenRunDirect ==
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
-\* Direct one-click Target/Package Build/Test/Run passes explicit Zelith flags.
+\* Direct one-click Target/Package Build/Test/Run passes explicit Zelith options.
 DirectTargetRun ==
   /\ dialog = "closed"
   /\ executed' = "zelith"
   /\ UNCHANGED <<invKind, detailLoading, optionsState, dialog, dialogFlags, dialogNotice>>
 
-\* In the Run dialog, the user can edit or clear any flags (including BES flags).
+\* In the Run dialog, the user can edit or clear options and arguments (including BES options).
 EditFlags(f) ==
   /\ dialog = "open"
   /\ f \in OpenFlagValues
@@ -112,7 +112,7 @@ CancelDialog ==
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
-\* Submitting the Run dialog executes exactly the flags shown in the dialog.
+\* Submitting the Run dialog executes exactly the options and arguments shown in the dialog.
 SubmitDialog ==
   /\ dialog = "open"
   /\ dialog' = "closed"
