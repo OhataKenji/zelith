@@ -17,7 +17,7 @@ import type {
   ActionPage,
   TargetDetail,
   TargetIndex,
-  TargetPhaseData,
+  TargetTabData,
   TargetReadStep,
   WorkspaceState,
 } from "../src/lib/types.ts";
@@ -165,8 +165,8 @@ const CONFIGURED: ConfiguredTarget = {
   deps: [{ attribute: "deps", label: "//app:second", transition: "NoTransition", destination: "" }],
 };
 const ACTIONS: ActionPage = { id: 12, total: 0, rows: [] };
-const CONFIGURED_DATA: TargetPhaseData = { configured: CONFIGURED };
-const ACTIONS_DATA: TargetPhaseData = { actions: ACTIONS };
+const CONFIGURED_DATA: TargetTabData = { configured: CONFIGURED };
+const ACTIONS_DATA: TargetTabData = { actions: ACTIONS };
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -274,11 +274,11 @@ function requestCount(h: ReturnType<typeof harness>, command: string) {
   return h.pending.filter((call) => call.command === command).length;
 }
 
-function phaseRequests(h: ReturnType<typeof harness>, phase: "configured" | "actions") {
+function tabRequests(h: ReturnType<typeof harness>, tab: "configured" | "actions") {
   return h.pending.filter((call) => {
     if (call.command !== "read_target") return false;
     const step = call.args?.step;
-    return phase === "actions" ? step === "actions" : step !== "actions";
+    return tab === "actions" ? step === "actions" : step !== "actions";
   });
 }
 
@@ -316,7 +316,7 @@ async function resolveConfigured(h: ReturnType<typeof harness>) {
   await settle();
 }
 
-/** Apply flags; the phase reload's first read reaches the transport
+/** Apply flags; the tab reload's first read reaches the transport
  * synchronously, so one settle publishes it. */
 async function applyFlags(h: ReturnType<typeof harness>, flags: string) {
   h.session.applyTargetFlags(flags);
@@ -1415,8 +1415,8 @@ test("scope change invalidates stale target results and readers name the workspa
   assert.equal(h.view.snapshot?.targets.length, 0);
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
   assert.equal(h.view.targetDetail, null);
-  assert.equal(phaseRequests(h, "configured").length, 0);
-  assert.equal(phaseRequests(h, "actions").length, 0);
+  assert.equal(tabRequests(h, "configured").length, 0);
+  assert.equal(tabRequests(h, "actions").length, 0);
 });
 
 test("late history/detail replies cannot populate another workspace", async () => {
@@ -2185,17 +2185,17 @@ test("rapid target selection queues the newest target without concurrent detail 
   first.reply.resolve(stale);
   await settle();
   assert.equal(h.view.targetDetail, null);
-  // The stale detail never launches phase reads for the old context.
-  assert.equal(phaseRequests(h, "configured").length, 0);
-  assert.equal(phaseRequests(h, "actions").length, 0);
+  // The stale detail never launches tab reads for the old context.
+  assert.equal(tabRequests(h, "configured").length, 0);
+  assert.equal(tabRequests(h, "actions").length, 0);
   const latest = lastPendingRequest(h, "get_target_detail");
   assert.equal(latest.args?.label, "//app:first");
   latest.reply.resolve(targetDetail("//app:first"));
   await settle();
   // Definition is the default tab: the static detail alone is enough and no
   // configured/actions read runs until its tab activates.
-  assert.equal(phaseRequests(h, "configured").length, 0);
-  assert.equal(phaseRequests(h, "actions").length, 0);
+  assert.equal(tabRequests(h, "configured").length, 0);
+  assert.equal(tabRequests(h, "actions").length, 0);
   assert.deepEqual(h.view.targetDetail, targetDetail("//app:first"));
   assert.equal(requestCount(h, "get_target_detail"), 2);
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
@@ -2216,8 +2216,8 @@ test("a package selection issues no target reads and drops the in-flight detail"
   assert.equal(h.view.targetDetail, null);
   assert.equal(h.view.targetDetailError, null);
   assert.equal(requestCount(h, "get_target_detail"), 1);
-  assert.equal(phaseRequests(h, "configured").length, 0);
-  assert.equal(phaseRequests(h, "actions").length, 0);
+  assert.equal(tabRequests(h, "configured").length, 0);
+  assert.equal(tabRequests(h, "actions").length, 0);
 });
 
 test("BUILD queries a quoted external label once and retries a failed read", async () => {
@@ -2278,7 +2278,7 @@ test("a late BUILD reply cannot replace a new target", async () => {
   assert.deepEqual(h.view.targetBuild, { phase: "loading", value: null });
 });
 
-test("definition loads only static detail; each tab reads only its own phase", async () => {
+test("definition loads only static detail; each tab requests only its own data", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -2288,8 +2288,8 @@ test("definition loads only static detail; each tab reads only its own phase", a
   await settle();
   assert.equal(h.view.targetDetail?.target.label, "//app:first");
   assert.equal(h.view.targetTab, "definition");
-  assert.equal(phaseRequests(h, "configured").length, 0);
-  assert.equal(phaseRequests(h, "actions").length, 0);
+  assert.equal(tabRequests(h, "configured").length, 0);
+  assert.equal(tabRequests(h, "actions").length, 0);
 
   // The Configured tab stages its three reads, carrying the applied flags.
   h.session.setTargetTab("configured");
@@ -2299,18 +2299,18 @@ test("definition loads only static detail; each tab reads only its own phase", a
   assert.equal(configured.args?.label, "//app:first");
   assert.equal(configured.args?.flags, "");
   await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
-  assert.equal(phaseRequests(h, "actions").length, 0);
+  assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
+  assert.equal(tabRequests(h, "actions").length, 0);
 
-  // The Actions tab replaces the phase reader and issues its own read.
+  // The Actions tab replaces the tab reader and issues its own read.
   h.session.setTargetTab("actions");
   await settle();
   const actions = pendingRead(h, "actions");
   assert.equal(actions.args?.label, "//app:first");
   assert.equal(actions.args?.flags, "");
   await resolveActions(h);
-  assert.deepEqual(h.view.targetPhase, ACTIONS_DATA);
-  assert.equal(phaseRequests(h, "configured").length, 3);
+  assert.deepEqual(h.view.targetTabData, ACTIONS_DATA);
+  assert.equal(tabRequests(h, "configured").length, 3);
 });
 
 test("discarded and late Actions results release only their own native graph", async () => {
@@ -2340,7 +2340,7 @@ test("discarded and late Actions results release only their own native graph", a
   assert.deepEqual(released(), [ACTIONS.id, 13, 14]);
 });
 
-test("applyTargetFlags reloads the active phase, even for unchanged flags", async () => {
+test("applyTargetFlags reloads the active tab, even for unchanged flags", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -2351,9 +2351,9 @@ test("applyTargetFlags reloads the active phase, even for unchanged flags", asyn
   h.session.setTargetTab("actions");
   await settle();
   await resolveActions(h);
-  assert.deepEqual(h.view.targetPhase, ACTIONS_DATA);
+  assert.deepEqual(h.view.targetTabData, ACTIONS_DATA);
 
-  // Re-applying the same flags still reloads the active phase.
+  // Re-applying the same flags still reloads the active tab.
   await applyFlags(h, "");
   const reloaded = lastRead(h, "actions");
   assert.equal(reloaded.args?.flags, "");
@@ -2366,10 +2366,10 @@ test("applyTargetFlags reloads the active phase, even for unchanged flags", asyn
   assert.equal(flagged.args?.flags, "--config=opt");
   await resolveActions(h);
   assert.equal(h.view.targetFlags, "--config=opt");
-  assert.equal(phaseRequests(h, "configured").length, 0);
+  assert.equal(tabRequests(h, "configured").length, 0);
 });
 
-test("flags stored on Definition reach the phase read when its tab opens", async () => {
+test("flags stored on Definition reach the next tab when it opens", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -2377,17 +2377,17 @@ test("flags stored on Definition reach the phase read when its tab opens", async
   await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  // Applying flags on Definition issues no phase read by itself.
+  // Applying flags on Definition issues no tab read by itself.
   await applyFlags(h, "--config=opt");
   assert.equal(h.view.targetFlags, "--config=opt");
-  assert.equal(phaseRequests(h, "configured").length, 0);
-  assert.equal(phaseRequests(h, "actions").length, 0);
+  assert.equal(tabRequests(h, "configured").length, 0);
+  assert.equal(tabRequests(h, "actions").length, 0);
   h.session.setTargetTab("configured");
   await settle();
   const configured = pendingRead(h, "configuration");
   assert.equal(configured.args?.flags, "--config=opt");
   await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
 });
 
 test("tab and flags survive refresh and reselection but reset on workspace switch", async () => {
@@ -2421,11 +2421,11 @@ test("tab and flags survive refresh and reselection but reset on workspace switc
 
   // Reselecting the same target preserves prefs without new reads.
   const details = requestCount(h, "get_target_detail");
-  const configuredReads = phaseRequests(h, "configured").length;
+  const configuredReads = tabRequests(h, "configured").length;
   h.session.select({ kind: "target", label: "//app:first" });
   await settle();
   assert.equal(requestCount(h, "get_target_detail"), details);
-  assert.equal(phaseRequests(h, "configured").length, configuredReads);
+  assert.equal(tabRequests(h, "configured").length, configuredReads);
   assert.equal(h.view.targetTab, "configured");
   assert.equal(h.view.targetFlags, "--config=opt");
 
@@ -2443,7 +2443,7 @@ test("tab and flags survive refresh and reselection but reset on workspace switc
   assert.equal(h.view.targetFlags, "");
 });
 
-test("a stale phase reply after a tab or flag change is dropped", async () => {
+test("a stale tab reply after a tab or flag change is dropped", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -2461,13 +2461,13 @@ test("a stale phase reply after a tab or flag change is dropped", async () => {
   await applyFlags(h, "--config=opt");
   stale.reply.resolve(RULE);
   await settle();
-  // The stale configured reply never reached the shared phase slot; the
+  // The stale configured reply never reached the shared tab data slot; the
   // actions read is still in flight.
-  assert.equal(h.view.targetPhase, null);
+  assert.equal(h.view.targetTabData, null);
   const actionsReq = lastRead(h, "actions");
   assert.equal(actionsReq.args?.flags, "--config=opt");
   await resolveActions(h);
-  assert.deepEqual(h.view.targetPhase, ACTIONS_DATA);
+  assert.deepEqual(h.view.targetTabData, ACTIONS_DATA);
 
   // Returning to Configured issues a fresh read under the applied flags.
   h.session.setTargetTab("configured");
@@ -2475,10 +2475,10 @@ test("a stale phase reply after a tab or flag change is dropped", async () => {
   const fresh = lastRead(h, "configuration");
   assert.equal(fresh.args?.flags, "--config=opt");
   await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
 });
 
-test("reselecting a target resumes a phase read deferred on another page", async () => {
+test("reselecting a target resumes a tab read deferred on another page", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -2490,11 +2490,11 @@ test("reselecting a target resumes a phase read deferred on another page", async
   assert.equal(detailReq.args?.label, "//app:second");
 
   // Leaving for another page defers the configured read; the detail reply
-  // landing there issues no phase request.
+  // landing there issues no tab request.
   h.session.showPage("query");
   detailReq.reply.resolve(targetDetail("//app:second"));
   await settle();
-  assert.equal(phaseRequests(h, "configured").length, 0);
+  assert.equal(tabRequests(h, "configured").length, 0);
 
   // Reselecting the same target kicks the deferred read with stored flags.
   h.session.select({ kind: "target", label: "//app:second" });
@@ -2503,10 +2503,10 @@ test("reselecting a target resumes a phase read deferred on another page", async
   assert.equal(configured.args?.label, "//app:second");
   assert.equal(configured.args?.flags, "--config=opt");
   await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
 });
 
-test("a failed detail read blocks phase reads; reselecting retries it", async () => {
+test("a failed detail read blocks tab reads; reselecting retries it", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -2517,8 +2517,8 @@ test("a failed detail read blocks phase reads; reselecting retries it", async ()
   assert.match(h.view.targetDetailError ?? "", /detail failed/);
   h.session.setTargetTab("configured");
   await settle();
-  assert.equal(phaseRequests(h, "configured").length, 0);
-  assert.equal(phaseRequests(h, "actions").length, 0);
+  assert.equal(tabRequests(h, "configured").length, 0);
+  assert.equal(tabRequests(h, "actions").length, 0);
   h.session.select({ kind: "target", label: "//app:first" });
   await settle();
   const retry = lastPendingRequest(h, "get_target_detail");
@@ -2528,7 +2528,7 @@ test("a failed detail read blocks phase reads; reselecting retries it", async ()
   assert.equal(h.view.targetDetailError, null);
   // The tab preference survived the retry, so the configured read follows.
   await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
 });
 
 test("configured steps carry flags and label and stop on reselection", async () => {
@@ -2578,12 +2578,12 @@ test("leaving the targets page mid-read aborts before the next step and resumes"
   transitions.reply.resolve([]);
   await settle();
   assert.equal(readRequests(h).filter((call) => call.args?.step === "outputs").length, 0);
-  assert.equal(h.view.targetPhase, null);
-  // Returning restarts the phase read from the first step.
+  assert.equal(h.view.targetTabData, null);
+  // Returning restarts the tab read from the first step.
   h.session.showPage("targets");
   await settle();
   await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
 });
 
 test("a managed flag fails the first read; reset recovers with default flags", async () => {
@@ -2597,7 +2597,7 @@ test("a managed flag fails the first read; reset recovers with default flags", a
   h.session.setTargetTab("configured");
   await settle();
   await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
+  assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
 
   // --output is managed by the query itself: the backend rejects the
   // applied flags before spawning Bazel, and the value still persists.
@@ -2608,8 +2608,8 @@ test("a managed flag fails the first read; reset recovers with default flags", a
   failed.reply.reject(new Error("build flags must not override query options"));
   await settle();
   assert.equal(h.view.targetFlags, "--output=files");
-  assert.equal(h.view.targetPhase, null);
-  assert.match(h.view.targetPhaseError ?? "", /override query options/);
+  assert.equal(h.view.targetTabData, null);
+  assert.match(h.view.targetTabError ?? "", /override query options/);
   // Only the configuration step ran under the bad flags; the staged
   // transitions and outputs reads were never issued.
   const flagged = readRequests(h).filter((call) => call.args?.flags === "--output=files");
@@ -2623,8 +2623,8 @@ test("a managed flag fails the first read; reset recovers with default flags", a
   const retry = lastRead(h, "configuration");
   assert.equal(retry.args?.flags, "");
   await resolveConfigured(h);
-  assert.deepEqual(h.view.targetPhase, CONFIGURED_DATA);
-  assert.equal(h.view.targetPhaseError, null);
+  assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
+  assert.equal(h.view.targetTabError, null);
 });
 
 test("history publishes each result and coalesces notifications during the read", async () => {

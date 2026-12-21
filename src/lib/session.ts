@@ -43,7 +43,7 @@ import type {
   TargetDetail,
   TargetIndex,
   TargetLoad,
-  TargetPhaseData,
+  TargetTabData,
   TargetReadStep,
   TargetScope,
   TargetTab,
@@ -76,9 +76,9 @@ interface TargetReaders {
   /** Static detail: fetched once per selection, independent of tab/flags. */
   detail: Reader<TargetDetail>;
   build: Reader<string>;
-  /** The active non-Definition phase's tagged result; replaced whenever its
+  /** The active non-Definition tab's tagged result; replaced whenever its
    * tab (re)activates or the applied flags change. */
-  phase: Reader<TargetPhaseData>;
+  tabData: Reader<TargetTabData>;
 }
 
 interface InvocationList {
@@ -159,7 +159,7 @@ function targetReaders(): TargetReaders {
   return {
     detail: reader(),
     build: reader(),
-    phase: reader(),
+    tabData: reader(),
   };
 }
 
@@ -388,8 +388,8 @@ function sessionView(state: SessionState) {
     targetTab: destination?.tab ?? "definition",
     targetBuild: destination?.showBuild && target ? target.build.state : null,
     targetFlags: ws?.targetFlags ?? "",
-    targetPhase: target?.phase.state.value ?? null,
-    targetPhaseError: readError(target?.phase.state),
+    targetTabData: target?.tabData.state.value ?? null,
+    targetTabError: readError(target?.tabData.state),
     modules: ws?.modules.state ?? null,
     missingModule: missingModule(state),
     invocationTab: pages?.history.tab ?? "All",
@@ -480,8 +480,8 @@ export function createSession(
   }
 
   function publish() {
-    const phase = state.workspace?.target.phase.state.value;
-    const id = phase && "actions" in phase ? phase.actions.id : undefined;
+    const tabData = state.workspace?.target.tabData.state.value;
+    const id = tabData && "actions" in tabData ? tabData.actions.id : undefined;
     if (graphId !== undefined && graphId !== id) release(graphId);
     graphId = id;
     changed(sessionView(state));
@@ -512,14 +512,14 @@ export function createSession(
   /** Configured stages its three `read_target` steps so a stale context
    * stops between them; leaving the targets page aborts without recording
    * an error and the next visit restarts the read. */
-  async function readPhase(
+  async function readTabData(
     ws: Workspace,
     target: TargetReaders,
     args: { workspace: string; label: string },
     current: () => boolean,
   ) {
-    const phase = ws.nav.pages.targets.tab;
-    const slot = target.phase;
+    const tab = ws.nav.pages.targets.tab;
+    const slot = target.tabData;
     if (slot.state.phase !== "empty") return;
     const active = () => current() && state.page === "targets";
     const flags = ws.targetFlags;
@@ -529,8 +529,8 @@ export function createSession(
     };
     await read(
       slot,
-      async (): Promise<TargetPhaseData> => {
-        if (phase === "actions") {
+      async (): Promise<TargetTabData> => {
+        if (tab === "actions") {
           return { actions: await load<ActionPage>("actions") };
         }
         const rule = await load<ConfiguredRule>("configuration");
@@ -551,7 +551,7 @@ export function createSession(
 
   /**
    * The selected target's reads: static detail once per selection, then only
-   * the active BUILD or phase read while the targets page is showing. Tab
+   * the active BUILD or tab read while the targets page is showing. Tab
    * and flag changes replace `ws.target`, so every awaited step re-checks
    * that its reader is still current before scheduling another read.
    */
@@ -601,7 +601,7 @@ export function createSession(
       }
       if (state.page !== "targets") return;
       const { tab, showBuild } = ws.nav.pages.targets;
-      if (tab !== "definition") await readPhase(ws, target, args, current);
+      if (tab !== "definition") await readTabData(ws, target, args, current);
       else if (showBuild) await readBuild(ws, target.build, args.label);
     } finally {
       ws.targetBusy = false;
@@ -1110,22 +1110,22 @@ export function createSession(
     visit(ws, { ...ws.nav.pages.modules, key });
   }
 
-  /** Replaces the phase reader; loadTarget reloads only the active one. */
-  function reloadTargetPhase(ws: Workspace) {
-    // An in-flight detail read will start the phase with the latest tab and flags.
-    if (ws.target.detail.state.phase !== "loading") ws.target = { ...ws.target, phase: reader() };
+  /** Replaces the tab reader; loadTarget reloads only the active one. */
+  function reloadTargetTab(ws: Workspace) {
+    // An in-flight detail read will load the latest tab using the current flags.
+    if (ws.target.detail.state.phase !== "loading") ws.target = { ...ws.target, tabData: reader() };
     publish();
     loadTarget();
   }
 
-  /** Switches the inspector tab; phase readers restart, detail is kept. */
+  /** Switches the inspector tab; tab readers restart, detail is kept. */
   function setTargetTab(tab: TargetTab) {
     if (disposed) return;
     const ws = state.workspace;
     if (!ws || state.page !== "targets" || ws.nav.pages.targets.tab === tab) return;
     state.startFeedback = null;
     ws.nav = replace(ws.nav, { ...ws.nav.pages.targets, tab });
-    reloadTargetPhase(ws);
+    reloadTargetTab(ws);
   }
 
   function setShowBuild(showBuild: boolean) {
@@ -1144,15 +1144,15 @@ export function createSession(
     if (showBuild) loadTarget();
   }
 
-  /** Applies build flags; the active non-Definition phase reloads, even
+  /** Applies build flags; the active non-Definition tab reloads, even
    * for unchanged flags. Definition keeps its static read. Malformed or
    * reserved flags are rejected by the backend before any Bazel process
-   * spawns and surface as the phase error. */
+   * spawns and surface as the tab error. */
   function applyTargetFlags(flags: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
     ws.targetFlags = flags;
-    reloadTargetPhase(ws);
+    reloadTargetTab(ws);
   }
 
   function navigate(direction: "back" | "forward") {

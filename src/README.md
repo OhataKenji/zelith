@@ -48,7 +48,7 @@ keep their state in their views.
   repository for 4–36 hex digits or hyphens. Up to eight matches supplement
   the recent 100 rows. Selecting an older match pins it in History.
 - Target reads have two lifetimes: static detail once per selection, then one
-  phase reader for the active target detail tab (configured or actions) under the
+  tab reader for the active target detail tab (configured or actions) under the
   workspace's applied build flags; Definition loads BUILD on demand with a separate query cached for the selection. The UI
   stages the Configured tab's three `read_target` steps — configuration,
   transitions, outputs — each a `config(label, target)` cquery scoped to the
@@ -56,8 +56,8 @@ keep their state in their views.
   selection change can stop between them; each step is one Bazel process and
   Bazel's default output-base lock applies per process, never across them. Applied
   flags persist verbatim; `read_target` rejects malformed or reserved
-  flags before spawning Bazel and the diagnostic surfaces as the phase
-  error. Tab and flag changes replace the phase reader, so
+  flags before spawning Bazel and the diagnostic surfaces as the tab
+  error. Tab and flag changes replace the tab reader, so
   stale replies cannot land. Other workspaces do not wait. History notifications
   coalesce into one follow-up.
 - Saved detail follows the selected saved invocation ID, not the history list

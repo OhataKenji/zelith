@@ -9,7 +9,7 @@
     TargetAttribute,
     TargetIndex,
     TargetInput,
-    TargetPhaseData,
+    TargetTabData,
     TargetTab,
   } from "./types";
   import {
@@ -29,8 +29,8 @@
     target,
     detail,
     canLoadExternal = true,
-    phaseData,
-    phaseError,
+    tabData,
+    tabError,
     tab,
     targetBuild,
     flags,
@@ -47,8 +47,8 @@
     target: TargetDetail["target"];
     detail: TargetDetail | null;
     canLoadExternal?: boolean;
-    phaseData: TargetPhaseData | null;
-    phaseError: string | null;
+    tabData: TargetTabData | null;
+    tabError: string | null;
     tab: TargetTab;
     targetBuild: SessionView["targetBuild"];
     flags: string;
@@ -62,10 +62,10 @@
     onapply: (flags: string) => void;
   } = $props();
   const configured = $derived(
-    phaseData && "configured" in phaseData ? phaseData.configured : null,
+    tabData && "configured" in tabData ? tabData.configured : null,
   );
   const actions = $derived(
-    phaseData && "actions" in phaseData ? phaseData.actions : null,
+    tabData && "actions" in tabData ? tabData.actions : null,
   );
   const customFlags = $derived(flags.trim() !== "");
   const tabs = [
@@ -362,8 +362,8 @@
     {:else}
       {@render flagsBar()}
       {#if tab === "configured"}
-        {#if phaseError}
-          <p class="dim">Could not load configuration: {phaseError}</p>
+        {#if tabError}
+          <p class="dim">Could not load configuration: {tabError}</p>
         {:else if configured === null}
           <p class="dim">Loading configuration…</p>
         {:else}
@@ -442,7 +442,7 @@
           {/if}
         {/if}
       {:else}
-        <ActionsSection actions={actions} error={phaseError} showHeading={false} />
+        <ActionsSection actions={actions} error={tabError} showHeading={false} />
       {/if}
     {/if}
   </div>

@@ -159,9 +159,8 @@ export interface ConfiguredTarget extends ConfiguredRule {
   deps: ConfiguredDep[];
 }
 
-/** The tagged result of one inspector phase read: exactly one key names the
- * phase that produced it. */
-export type TargetPhaseData = { configured: ConfiguredTarget } | { actions: ActionPage };
+/** Each result has exactly one key, `configured` or `actions`, identifying the tab that produced it. */
+export type TargetTabData = { configured: ConfiguredTarget } | { actions: ActionPage };
 
 /** One inspector read; each step runs one Bazel command. */
 export type TargetReadStep = "configuration" | "transitions" | "outputs" | "actions";
