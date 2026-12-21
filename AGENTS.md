@@ -15,13 +15,19 @@ See [README.md](README.md) for the project overview and
 
 ## Observability
 
-- When adding or changing latency-sensitive Rust operations, check the
-  existing [OpenTelemetry spans](docs/development.md#development-traces).
-- Add spans where needed to distinguish external waits (such as Bazel)
-  from local I/O and CPU-intensive work.
-- Use the `zelith::operations` tracing target and default to `skip_all`
-  with `#[tracing::instrument]`. Never record sensitive data.
-- Avoid per-item spans in hot loops.
+For latency-sensitive changes in TypeScript or Rust, check whether
+[OpenTelemetry traces](docs/development.md#development-traces) explain
+the time from user action to visible result. Add spans only where needed.
+
+- **Work** — separate data processing from UI rendering.
+- **Waits** — separate disk I/O, network I/O, IPC, and external processes
+  such as Bazel.
+
+Pass trace context across IPC. Never record sensitive data.
+Avoid per-item spans in hot loops.
+
+In Rust, use the `zelith::operations` target and default to `skip_all`
+with `#[tracing::instrument]`.
 
 ## /README.md
 
