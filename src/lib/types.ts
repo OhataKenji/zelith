@@ -195,7 +195,7 @@ export interface TargetLoad {
 
 /** One Bazel invocation Zelith owns; presence in `invocations` means the
  * core still owns its worker, including the final output drain. */
-export interface OwnedInvocation {
+export interface ZelithOwnedInvocation {
   id: string;
   workspace: string;
   cmd: string;
@@ -238,7 +238,7 @@ export interface AppState {
   bazel: string | null;
   lastWorkspace: string | null;
   workspaces: WorkspaceState[];
-  invocations: OwnedInvocation[];
+  invocations: ZelithOwnedInvocation[];
 }
 
 /** `open_workspace` reply: the canonical id plus the fresh aggregate state. */

@@ -12,7 +12,7 @@ import type {
   InvocationRecord,
   ModulesSnapshot,
   OpenWorkspaceResult,
-  OwnedInvocation,
+  ZelithOwnedInvocation,
   ProcessDiagnostic,
   ActionPage,
   TargetDetail,
@@ -39,8 +39,8 @@ function wsEntry(workspace: string, over: Partial<WorkspaceState> = {}): Workspa
 function owned(
   id: string,
   workspace: string,
-  over: Partial<OwnedInvocation> = {},
-): OwnedInvocation {
+  over: Partial<ZelithOwnedInvocation> = {},
+): ZelithOwnedInvocation {
   return {
     id,
     workspace,
@@ -818,7 +818,7 @@ test("the start reply navigates; the app-state event supplies the owned entry", 
   h.emit("app-state", coreState({ revision: 2, invocations: [launched] }));
   await settle();
   const after = h.view;
-  assert.deepEqual(after.invocation, { record: launched, execution: launched });
+  assert.deepEqual(after.invocation, { record: launched, zelithOwnedInvocation: launched });
   // The state push derives the console in place; it does not navigate.
   assert.equal(after.page, "history");
   assert.equal(after.selectedInvocationId, "a-inv");
@@ -881,9 +881,9 @@ test("a live run in shared history opens the owner's console and stops at its ow
   await initReady(h);
   const record = { ...OTHER_RECORD, cmd: "run", exitCode: 0, finishedAt: 2 };
   await loadHistory(h, [record]);
-  assert.deepEqual(h.view.invocationRows, [{ record, execution: other }]);
+  assert.deepEqual(h.view.invocationRows, [{ record, zelithOwnedInvocation: other }]);
   h.session.selectInvocation(record.id);
-  assert.deepEqual(h.view.invocation, { record, execution: other });
+  assert.deepEqual(h.view.invocation, { record, zelithOwnedInvocation: other });
   assert.equal(requestCount(h, "get_invocation"), 0);
   const stopped = h.session.stop(record.id);
   pendingRequest(h, "stop_invocation").reply.resolve(undefined);
@@ -941,11 +941,11 @@ test("Running shows same-origin owners before BEP and reconciles their records b
   await initReady(h);
   await loadHistory(h, []);
   assert.deepEqual(
-    h.view.invocationRows.map((row) => row.execution),
+    h.view.invocationRows.map((row) => row.zelithOwnedInvocation),
     [sibling, local],
   );
   h.session.selectInvocation(sibling.id);
-  assert.deepEqual(h.view.invocation, { record: sibling, execution: sibling });
+  assert.deepEqual(h.view.invocation, { record: sibling, zelithOwnedInvocation: sibling });
   await h.session.stop(unrelated.id);
   assert.equal(requestCount(h, "stop_invocation"), 0);
   const stopped = h.session.stop(sibling.id);
@@ -958,12 +958,12 @@ test("Running shows same-origin owners before BEP and reconciles their records b
   const record = { ...OTHER_RECORD, exitCode: 0 };
   await loadHistory(h, [record]);
   assert.deepEqual(h.view.invocationRows, [
-    { record, execution: sibling },
-    { record: local, execution: local },
+    { record, zelithOwnedInvocation: sibling },
+    { record: local, zelithOwnedInvocation: local },
   ]);
   h.emit("app-state", { ...state, revision: 2, invocations: [local, unrelated] });
   assert.equal(h.view.invocation?.record, record);
-  assert.equal(h.view.invocation?.execution, undefined);
+  assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
   assert.equal(requestCount(h, "get_invocation"), 1);
 });
 
@@ -994,7 +994,7 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
   await loadHistory(h, [savedSibling, COMPLETED_RECORD]);
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
   assert.equal(h.view.invocationTab, "Compare");
-  assert.equal(h.view.invocation?.execution, undefined);
+  assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
 
   // Open the now-recorded sibling on Compare before the older detail
   // request returns. Only the sibling reply may populate this panel.
@@ -1017,8 +1017,11 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
 });
 
 test("history refresh preserves a newly selected shared run through release", async () => {
-  const execution = owned("b-run", OTHER, { cmd: "run" });
-  const state = coreState({ workspaces: [wsEntry(WS), wsEntry(OTHER)], invocations: [execution] });
+  const zelithOwnedInvocation = owned("b-run", OTHER, { cmd: "run" });
+  const state = coreState({
+    workspaces: [wsEntry(WS), wsEntry(OTHER)],
+    invocations: [zelithOwnedInvocation],
+  });
   const h = harness(Promise.resolve(state), "history");
   await initReady(h);
   const record = { ...OTHER_RECORD, cmd: "run", exitCode: 0 };
@@ -1029,13 +1032,13 @@ test("history refresh preserves a newly selected shared run through release", as
   assert.equal(requestCount(h, "list_history"), 2);
   // The in-flight request predates selection and lacks the selected record.
   await loadHistory(h, [COMPLETED_RECORD]);
-  assert.deepEqual(h.view.invocation, { record, execution });
+  assert.deepEqual(h.view.invocation, { record, zelithOwnedInvocation });
   assert.equal(lastPendingRequest(h, "list_history").args?.selectedId, record.id);
 
   h.emit("app-state", { ...state, revision: state.revision + 1, invocations: [] });
   await loadMatches(h, [COMPLETED_RECORD, record]);
   assert.deepEqual(h.view.invocation?.record, record);
-  assert.equal(h.view.invocation?.execution, undefined);
+  assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
   assert.deepEqual(lastPendingRequest(h, "get_invocation").args, { workspace: WS, id: record.id });
 });
 
@@ -1053,7 +1056,7 @@ test("a sibling console with a reused id cannot take over a local record or diag
   await loadHistory(h, [RECORD], [diag]);
   assert.deepEqual(h.view.invocationRows, [
     { record: diag, diagnostic: diag },
-    { record: RECORD, execution: undefined },
+    { record: RECORD, zelithOwnedInvocation: undefined },
   ]);
   for (const { record } of h.view.invocationRows) {
     await h.session.stop(record.id);
@@ -1064,12 +1067,12 @@ test("a sibling console with a reused id cannot take over a local record or diag
   h.session.selectInvocation(h.view.paletteRows[0]);
   assert.equal(h.view.invocation?.diagnostic, diag);
   h.session.selectInvocation(h.view.paletteRows[1]);
-  assert.deepEqual(h.view.invocation, { record: RECORD, execution: undefined });
+  assert.deepEqual(h.view.invocation, { record: RECORD, zelithOwnedInvocation: undefined });
   h.session.stop(RECORD.id);
 
   await loadMatches(h, [RECORD], [diag]);
   h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "build" });
-  assert.deepEqual(h.view.invocation, { record: RECORD, execution: undefined });
+  assert.deepEqual(h.view.invocation, { record: RECORD, zelithOwnedInvocation: undefined });
   h.session.stop(RECORD.id);
 
   lastPendingRequest(h, "list_history").reply.resolve({
@@ -1078,12 +1081,12 @@ test("a sibling console with a reused id cannot take over a local record or diag
   });
   await settle();
   assert.match(h.view.invocationsError ?? "", /database is locked/);
-  assert.deepEqual(h.view.invocation, { record: RECORD, execution: undefined });
+  assert.deepEqual(h.view.invocation, { record: RECORD, zelithOwnedInvocation: undefined });
   h.session.stop(RECORD.id);
   assert.equal(requestCount(h, "stop_invocation"), 0);
 });
 
-test("history must match both the ID and workspace to expose a foreign live execution", async () => {
+test("history must match both the ID and workspace to expose a foreign live invocation", async () => {
   const other = owned("b-run", OTHER);
   const hidden = owned("invisible", OTHER);
   const h = harness(
@@ -1098,9 +1101,9 @@ test("history must match both the ID and workspace to expose a foreign live exec
   const record = { ...OTHER_RECORD, workspace: WS };
   await loadHistory(h, [record]);
   assert.equal(h.view.invocationRows.length, 1);
-  assert.equal(h.view.invocationRows[0]?.execution, undefined);
+  assert.equal(h.view.invocationRows[0]?.zelithOwnedInvocation, undefined);
   h.session.selectInvocation(record.id);
-  assert.equal(h.view.invocation?.execution, undefined);
+  assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
   await h.session.stop(record.id);
   assert.equal(requestCount(h, "stop_invocation"), 0);
 });
@@ -1115,7 +1118,7 @@ test("a live console shows until release, then the BEP record takes over", async
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, "a-run");
   const running = h.view;
-  assert.deepEqual(running.invocation, { record: live, execution: live });
+  assert.deepEqual(running.invocation, { record: live, zelithOwnedInvocation: live });
   // The entry leaves the map; history then carries the finished record.
   h.emit("app-state", coreState({ revision: 3, invocations: [] }));
   await settle();
@@ -1125,7 +1128,7 @@ test("a live console shows until release, then the BEP record takes over", async
   await settle();
   await loadHistory(h, [{ ...RECORD, id: "a-run", finishedAt: 2, exitCode: 0 }]);
   assert.equal(h.view.invocation?.record.exitCode, 0);
-  assert.equal(h.view.invocation?.execution, undefined);
+  assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, "a-run");
 });
@@ -1150,7 +1153,7 @@ test("a diagnostic row fills the gap until saved history supersedes it", async (
     ["a-run", "b-run"],
   );
   const liveRow = h.view.invocationRows[1];
-  assert.equal(liveRow?.execution, liveB);
+  assert.equal(liveRow?.zelithOwnedInvocation, liveB);
   assert.equal(liveRow?.diagnostic, undefined);
 
   // B exits without a readable record: the released app-state alone swaps
@@ -1165,7 +1168,7 @@ test("a diagnostic row fills the gap until saved history supersedes it", async (
   );
   const rowB = h.view.invocationRows[1];
   assert.equal(rowB?.diagnostic, diagB);
-  assert.equal(rowB?.execution, undefined);
+  assert.equal(rowB?.zelithOwnedInvocation, undefined);
   assert.equal(rowB?.record, diagB);
   // Diagnostics never enter the saved-history projection used by analytics.
   assert.deepEqual(h.view.invocations, []);
@@ -1174,7 +1177,7 @@ test("a diagnostic row fills the gap until saved history supersedes it", async (
   h.session.selectInvocation("b-run");
   await settle();
   assert.equal(h.view.invocation?.diagnostic, diagB);
-  assert.equal(h.view.invocation?.execution, undefined);
+  assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
   assert.equal(h.view.invocation?.record.exitCode, undefined);
   assert.equal(requestCount(h, "get_invocation"), 0);
   // The selection probe re-reads history for a late record; it is still absent.
@@ -1193,7 +1196,7 @@ test("a diagnostic row fills the gap until saved history supersedes it", async (
   assert.equal(h.view.invocationRows[1]?.diagnostic, undefined);
   assert.equal(h.view.invocation?.diagnostic, undefined);
   assert.equal(h.view.invocation?.record.exitCode, 0);
-  assert.equal(h.view.invocation?.execution, undefined);
+  assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
   const detail = pendingRequest(h, "get_invocation");
   assert.equal(detail.args?.workspace, WS);
   assert.equal(detail.args?.id, "b-run");
@@ -1218,7 +1221,7 @@ test("an unselected history page claims the newest row; live pins stay first", a
     ["b-run", "s-new", "s-old", "s-none-a", "s-none-b"],
   );
   assert.equal(h.view.invocation?.diagnostic?.id, "b-run");
-  // An older live execution still pins the head without disturbing the
+  // An older live invocation still pins the head without disturbing the
   // claimed selection.
   const live = owned("live-old", WS, { startedAt: 5 });
   h.emit("app-state", coreState({ revision: 2, invocations: [live] }));
@@ -1227,7 +1230,7 @@ test("an unselected history page claims the newest row; live pins stay first", a
     h.view.invocationRows.map((row) => row.record.id),
     ["live-old", "b-run", "s-new", "s-old", "s-none-a", "s-none-b"],
   );
-  assert.equal(h.view.invocationRows[0]?.execution, live);
+  assert.equal(h.view.invocationRows[0]?.zelithOwnedInvocation, live);
   assert.equal(h.view.selectedInvocationId, "b-run");
   assert.equal(h.view.invocation?.diagnostic?.id, "b-run");
 });
@@ -2090,7 +2093,7 @@ test("a start reply after release renders the saved result and reads for the sam
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, "inv-x");
   assert.equal(h.view.invocation?.record.exitCode, 0);
-  assert.equal(h.view.invocation?.execution, undefined);
+  assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
   const detail = pendingRequest(h, "get_invocation");
   assert.equal(detail.args?.workspace, WS);
   assert.equal(detail.args?.id, "inv-x");
@@ -2106,19 +2109,19 @@ test("a live Console suppresses saved reads until the entry is released", async 
   ]);
   // Live entries pin first and prefer their saved record for display.
   assert.equal(h.view.invocationRows.length, 2);
-  assert.equal(h.view.invocationRows[0]?.execution?.id, "a-run");
+  assert.equal(h.view.invocationRows[0]?.zelithOwnedInvocation?.id, "a-run");
   assert.equal(h.view.invocationRows[0]?.record.finishedAt, 2);
   assert.equal(h.view.invocationRows[1]?.record.id, "old-1");
-  assert.equal(h.view.invocationRows[1]?.execution, undefined);
+  assert.equal(h.view.invocationRows[1]?.zelithOwnedInvocation, undefined);
   h.session.selectInvocation("a-run");
   await settle();
-  assert.equal(h.view.invocation?.execution?.console, true);
+  assert.equal(h.view.invocation?.zelithOwnedInvocation?.console, true);
   // The BEP record exists, but the live Console keeps saved reads ineligible.
   assert.equal(requestCount(h, "get_invocation"), 0);
   h.emit("app-state", coreState({ revision: 3, invocations: [] }));
   await settle();
   assert.equal(h.view.invocation?.record.exitCode, 0);
-  assert.equal(h.view.invocation?.execution, undefined);
+  assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, "a-run");
   const detail = pendingRequest(h, "get_invocation");
@@ -2141,7 +2144,7 @@ test("saved reads require the record in history, not just an owned entry", async
   await settle();
   assert.equal(h.view.page, "history");
   assert.equal(h.view.selectedInvocationId, "q-1");
-  assert.equal(h.view.invocation?.execution?.id, "q-1");
+  assert.equal(h.view.invocation?.zelithOwnedInvocation?.id, "q-1");
   assert.equal(requestCount(h, "get_invocation"), 0);
 });
 
@@ -3245,7 +3248,7 @@ test("a start reply displays its live row even before the state event arrives", 
       state: coreState({ revision: 3, invocations: [owned("new", WS)] }),
     });
     await settle();
-    assert.equal(h.view.invocation?.execution?.id, "new");
+    assert.equal(h.view.invocation?.zelithOwnedInvocation?.id, "new");
     assert.equal(h.view.analyticsFilter.cmd, "test");
     assert.deepEqual(
       h.view.invocationFilter,
@@ -3256,7 +3259,7 @@ test("a start reply displays its live row even before the state event arrives", 
     await loadHistory(h, []);
     assert.equal(h.view.selectedInvocationId, "new");
     h.emit("app-state", coreState({ revision: 3, invocations: [owned("new", WS)] }));
-    assert.equal(h.view.invocation?.execution?.id, "new");
+    assert.equal(h.view.invocation?.zelithOwnedInvocation?.id, "new");
   }
 });
 
@@ -3351,7 +3354,7 @@ test("filter changes refresh only History and ignore stale matches", async () =>
   assert.equal(h.view.selectedInvocationId, null);
 });
 
-test("Running selects the remaining execution after the selected process exits", async () => {
+test("Running selects the remaining invocation after the selected process exits", async () => {
   const h = harness(Promise.resolve(READY), "history");
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD]);
@@ -3363,7 +3366,7 @@ test("Running selects the remaining execution after the selected process exits",
 
   h.emit("app-state", coreState({ revision: 3, invocations: [second] }));
   assert.equal(h.view.selectedInvocationId, second.id);
-  assert.equal(h.view.invocation?.execution?.id, second.id);
+  assert.equal(h.view.invocation?.zelithOwnedInvocation?.id, second.id);
 
   h.emit("app-state", coreState({ revision: 4, invocations: [] }));
   assert.equal(h.view.selectedInvocationId, null);
@@ -3405,7 +3408,7 @@ test("a live invocation arriving on an empty history page is selected", async ()
 
   assert.equal(h.view.selectedInvocationId, "live-1");
   assert.equal(h.view.invocation?.record.id, "live-1");
-  // A console execution is not saved-reader eligible, so nothing was fetched.
+  // A console invocation is not saved-reader eligible, so nothing was fetched.
   assert.equal(requestCount(h, "get_invocation"), 0);
 });
 
@@ -3467,7 +3470,7 @@ test("auto-selection never fires off the history page or over a selection", asyn
 
   h.session.showPage("history");
   await loadMatches(h, [RECORD]);
-  // The pinned live execution outranks the older history record.
+  // The pinned live invocation outranks the older history record.
   assert.equal(h.view.selectedInvocationId, "live-1");
 });
 

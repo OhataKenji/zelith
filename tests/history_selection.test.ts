@@ -22,7 +22,7 @@ function row(id: string, kind: Kind): InvocationRow[] {
     startedAt: new Date(2026, 10, kind === "otherDay" ? 2 : 1, 12).getTime(),
   };
   if (kind !== "live") return [{ record }];
-  const execution = {
+  const zelithOwnedInvocation = {
     ...record,
     workspace: "/ws",
     pattern: "//:app",
@@ -30,7 +30,7 @@ function row(id: string, kind: Kind): InvocationRow[] {
     stopping: false,
     stoppable: true,
   };
-  return [{ record: execution, execution }];
+  return [{ record: zelithOwnedInvocation, zelithOwnedInvocation }];
 }
 
 // Independent membership tables for the six fixtures in HistorySelection.tla.

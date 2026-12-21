@@ -9,7 +9,8 @@
 
 use crate::runargs::{argv, parse_arguments, validate_cmd, validate_pattern};
 use crate::state::{
-    ActiveInvocation, Core, CoreState, OwnedInvocation, ProcessDiagnostic, ProcessGroup, now_millis,
+    ActiveInvocation, Core, CoreState, ProcessDiagnostic, ProcessGroup, ZelithOwnedInvocation,
+    now_millis,
 };
 use rustix::process::{self, Pid, Signal};
 #[cfg(test)]
@@ -150,7 +151,7 @@ fn spawn(
     };
     state.invocations.insert(
         meta.id.to_string(),
-        OwnedInvocation {
+        ZelithOwnedInvocation {
             workspace: meta.workspace.to_path_buf(),
             cmd: meta.cmd.to_string(),
             pattern: meta.pattern.to_string(),
@@ -545,7 +546,7 @@ fn signal_process(process: &ActiveInvocation, pgid: i32, signal: Signal) -> io::
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{OwnedInvocation, ReceiverState};
+    use crate::state::{ReceiverState, ZelithOwnedInvocation};
     use crate::store;
     use crate::store::events::test_support::Fixture;
     use std::path::{Path, PathBuf};
@@ -571,7 +572,7 @@ mod tests {
         register_ws(&mut state, ws);
         state.invocations.insert(
             id.to_string(),
-            OwnedInvocation {
+            ZelithOwnedInvocation {
                 workspace: ws.to_path_buf(),
                 cmd: "build".to_string(),
                 pattern: "//pkg:b".to_string(),
@@ -684,7 +685,7 @@ mod tests {
         register_ws(&mut state, ws);
         state.invocations.insert(
             id.to_string(),
-            OwnedInvocation {
+            ZelithOwnedInvocation {
                 workspace: ws.to_path_buf(),
                 cmd: "query".to_string(),
                 pattern: "//pkg:*".to_string(),
@@ -972,7 +973,7 @@ mod tests {
             register_ws(&mut state, &ws);
             state.invocations.insert(
                 "new".to_string(),
-                OwnedInvocation {
+                ZelithOwnedInvocation {
                     workspace: ws.clone(),
                     cmd: "build".to_string(),
                     pattern: "//:b".to_string(),
@@ -983,7 +984,7 @@ mod tests {
             );
             state.invocations.insert(
                 "other".to_string(),
-                OwnedInvocation {
+                ZelithOwnedInvocation {
                     workspace: ws.clone(),
                     cmd: "build".to_string(),
                     pattern: "//:b".to_string(),

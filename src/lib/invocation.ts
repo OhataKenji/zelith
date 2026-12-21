@@ -3,7 +3,7 @@ import { targetError } from "./target.ts";
 import type {
   BazelCommand,
   InvocationRecord,
-  OwnedInvocation,
+  ZelithOwnedInvocation,
   ProcessDiagnostic,
   NamedCount,
   Section,
@@ -23,7 +23,7 @@ export interface InvocationStatus {
 /** A diagnostic's record never carries a BEP exit code. */
 export interface InvocationRow {
   record: InvocationRecord;
-  execution?: OwnedInvocation;
+  zelithOwnedInvocation?: ZelithOwnedInvocation;
   diagnostic?: ProcessDiagnostic;
 }
 
@@ -96,8 +96,12 @@ export const INVOCATION_SECTIONS = ["Targets", "Details", "Logs", "Timing"] as c
 export const INVOCATION_TABS = ["All", ...INVOCATION_SECTIONS, "Compare"] as const;
 export type InvocationTab = (typeof INVOCATION_TABS)[number];
 
-export function rowStatus({ record, execution, diagnostic }: InvocationRow): InvocationStatus {
-  return invocationStatus(record, execution, diagnostic?.processExitCode);
+export function rowStatus({
+  record,
+  zelithOwnedInvocation,
+  diagnostic,
+}: InvocationRow): InvocationStatus {
+  return invocationStatus(record, zelithOwnedInvocation, diagnostic?.processExitCode);
 }
 
 /** Shared record predicates. Workspace identity and process state belong to the caller. */
@@ -125,9 +129,9 @@ export function matchesInvocationFilter(
   filter: InvocationFilter,
   range = dateRange(filter),
 ): boolean {
-  const { record, execution, diagnostic } = row;
+  const { record, zelithOwnedInvocation, diagnostic } = row;
   if (filter.workspace && filter.workspace.path !== record.workspace) return false;
-  if (filter.outcome && (diagnostic || execution === record)) return false;
+  if (filter.outcome && (diagnostic || zelithOwnedInvocation === record)) return false;
   if (!matchesRecord(record, filter, range)) return false;
   if (filter.status === "all") return true;
   const { kind } = rowStatus(row);
@@ -204,11 +208,11 @@ function bepStatus(record: InvocationRecord): InvocationStatus {
  * failure or interruption, but cannot tell us the build succeeded. */
 export function invocationStatus(
   record: InvocationRecord | undefined,
-  execution?: OwnedInvocation,
+  zelithOwnedInvocation?: ZelithOwnedInvocation,
   processExitCode?: number | null,
 ): InvocationStatus {
-  if (execution) {
-    return execution.stopping
+  if (zelithOwnedInvocation) {
+    return zelithOwnedInvocation.stopping
       ? { kind: "stopping", label: "■ stopping" }
       : { kind: "running", label: "● running" };
   }

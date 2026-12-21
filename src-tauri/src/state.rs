@@ -3,7 +3,7 @@
 //! One mutex guards workspace and owned-invocation maps plus the shutdown
 //! flag; it serializes map ownership and process reap/signal decisions, not
 //! admission capacity. Each terminal or query invocation gets its own
-//! [`OwnedInvocation`] entry keyed by a fresh ID. We count `info` and `mod`
+//! [`ZelithOwnedInvocation`] entry keyed by a fresh ID. We count `info` and `mod`
 //! separately. Invocations observed only through BES have no local entry.
 
 use serde::Serialize;
@@ -30,7 +30,7 @@ pub struct AppStateDto {
     /// an operation, which always names its workspace explicitly.
     pub last_workspace: Option<String>,
     pub workspaces: Vec<WorkspaceDto>,
-    pub invocations: Vec<OwnedInvocationDto>,
+    pub invocations: Vec<ZelithOwnedInvocationDto>,
 }
 
 #[derive(Clone, Serialize)]
@@ -56,7 +56,7 @@ pub struct RegisteredWorkspace {
 /// never persisted as BEP history.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct OwnedInvocationDto {
+pub struct ZelithOwnedInvocationDto {
     pub id: String,
     pub workspace: String,
     pub cmd: String,
@@ -161,7 +161,7 @@ impl ActiveInvocation {
 /// One locally owned Bazel invocation. The entry exists exactly while its
 /// worker owns the process, including the final capture drain; the worker's
 /// release removes it.
-pub struct OwnedInvocation {
+pub struct ZelithOwnedInvocation {
     pub workspace: PathBuf,
     pub cmd: String,
     pub pattern: String,
@@ -209,7 +209,7 @@ pub struct CoreState {
     /// Registered workspaces by canonical path, each with its discovery scope.
     pub workspaces: BTreeMap<PathBuf, RegisteredWorkspace>,
     /// Terminal and query invocations still owned by Zelith, by invocation ID.
-    pub invocations: BTreeMap<String, OwnedInvocation>,
+    pub invocations: BTreeMap<String, ZelithOwnedInvocation>,
     /// Workspaces with a `bazel mod` operation in flight; the modules page
     /// fails fast per workspace rather than queueing.
     pub modules_running: BTreeSet<PathBuf>,
@@ -277,8 +277,11 @@ pub(crate) fn now_millis() -> i64 {
 }
 
 /// The DTO for one owned invocation in the aggregate state.
-fn owned_dto(id: &str, invocation: &OwnedInvocation) -> OwnedInvocationDto {
-    OwnedInvocationDto {
+fn zelith_owned_invocation_dto(
+    id: &str,
+    invocation: &ZelithOwnedInvocation,
+) -> ZelithOwnedInvocationDto {
+    ZelithOwnedInvocationDto {
         id: id.to_string(),
         workspace: invocation.workspace.to_string_lossy().into_owned(),
         cmd: invocation.cmd.clone(),
@@ -335,7 +338,7 @@ impl Core {
             invocations: st
                 .invocations
                 .iter()
-                .map(|(id, invocation)| owned_dto(id, invocation))
+                .map(|(id, invocation)| zelith_owned_invocation_dto(id, invocation))
                 .collect(),
         }
     }
@@ -358,8 +361,8 @@ impl Default for Core {
 mod tests {
     use super::*;
 
-    fn owned(ws: &Path) -> OwnedInvocation {
-        OwnedInvocation {
+    fn owned(ws: &Path) -> ZelithOwnedInvocation {
+        ZelithOwnedInvocation {
             workspace: ws.to_path_buf(),
             cmd: "build".to_string(),
             pattern: "//pkg:b".to_string(),
@@ -429,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn dto_lists_workspaces_and_owned_invocations_with_monotonic_revision() {
+    fn dto_lists_workspaces_and_zelith_owned_invocations_with_monotonic_revision() {
         let core = Core::new();
         let ws_a = PathBuf::from("/ws/a");
         let ws_b = PathBuf::from("/ws/b");

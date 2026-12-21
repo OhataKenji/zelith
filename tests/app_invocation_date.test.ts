@@ -5,7 +5,7 @@ import { createSession, emptyView } from "../src/lib/session.ts";
 import type {
   AppState,
   ExplorerSelection,
-  OwnedInvocation,
+  ZelithOwnedInvocation,
   TargetIndex,
   WorkspaceState,
 } from "../src/lib/types.ts";
@@ -115,7 +115,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   }
 
   await t.test("distinguishes simultaneous live rows by workspace", () => {
-    const local: OwnedInvocation = {
+    const local: ZelithOwnedInvocation = {
       id: "local",
       workspace: WS.workspace,
       cmd: "run",
@@ -131,8 +131,8 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
       core: CORE,
       state: WS,
       invocationRows: [
-        { record: local, execution: local },
-        { record: foreign, execution: foreign },
+        { record: local, zelithOwnedInvocation: local },
+        { record: foreign, zelithOwnedInvocation: foreign },
       ],
     };
     const html = render(AppView, { props: { view, session } }).body;
@@ -144,7 +144,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   await t.test("shows the owning workspace next to the Stop control", async () => {
     const { default: InvocationHeader } = await load("/src/lib/InvocationHeader.svelte");
     const record = { id: "foreign", cmd: "run", pattern: "//app:app" };
-    const execution: OwnedInvocation = {
+    const zelithOwnedInvocation: ZelithOwnedInvocation = {
       ...record,
       workspace: "/other/workspace",
       startedAt: 1_700_000_000_000,
@@ -153,7 +153,12 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
       stopping: false,
     };
     const html = render(InvocationHeader, {
-      props: { record, status: invocationStatus(record, execution), execution, onstop: () => {} },
+      props: {
+        record,
+        status: invocationStatus(record, zelithOwnedInvocation),
+        zelithOwnedInvocation,
+        onstop: () => {},
+      },
     }).body;
     assert.match(html, />Workspace \/other\/workspace<\/p>/);
     assert.match(html, /<button[^>]*aria-label="Stop in \/other\/workspace"/);

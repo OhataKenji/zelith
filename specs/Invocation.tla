@@ -1,6 +1,7 @@
 ---------------------------- MODULE Invocation ----------------------------
-\* One receiver and one reusable slot for an owned terminal or query invocation. Revocation is distinct
-\* from release: a worker can still own output after the pid is gone.
+\* One receiver and one reusable ZelithOwnedInvocation slot. Zelith may
+\* still be draining output after the process exits, so revoking the
+\* process group and releasing the slot are separate transitions.
 VARIABLES receiver, shutdown, process, signalled
 vars == <<receiver, shutdown, process, signalled>>
 Live == {"running", "interrupt", "kill"}

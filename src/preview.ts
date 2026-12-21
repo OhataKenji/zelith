@@ -18,7 +18,7 @@ import type {
   AppState,
   InvocationRecord,
   ModulesSnapshot,
-  OwnedInvocation,
+  ZelithOwnedInvocation,
   Target,
   ActionPage,
   TargetDetail,
@@ -103,14 +103,14 @@ function wsEntry(workspace: unknown): WorkspaceState {
   return entry;
 }
 
-function ownedFor(id: string): OwnedInvocation | undefined {
+function zelithOwnedInvocationFor(id: string): ZelithOwnedInvocation | undefined {
   return state.invocations.find((entry) => entry.id === id);
 }
 const consoles = new Map<string, { input: string; output: string; decoder: TextDecoder }>();
 
 function readConsole(workspace: string, id: string, offset: number) {
   wsEntry(workspace);
-  const owned = ownedFor(id);
+  const owned = zelithOwnedInvocationFor(id);
   if (!owned || !owned.console) throw new Error("Preview invocation not found");
   if (owned.workspace !== workspace) {
     throw new Error("Preview invocation belongs to another workspace");
@@ -125,7 +125,7 @@ function readConsole(workspace: string, id: string, offset: number) {
 
 function writeConsole(workspace: string, id: string, data: unknown) {
   wsEntry(workspace);
-  const owned = ownedFor(id);
+  const owned = zelithOwnedInvocationFor(id);
   if (owned && owned.workspace !== workspace) {
     throw new Error("Preview invocation belongs to another workspace");
   }
@@ -156,7 +156,7 @@ function getInvocation(workspace: string, id: unknown) {
 }
 
 function finishOwned(id: string) {
-  if (!ownedFor(id)) return;
+  if (!zelithOwnedInvocationFor(id)) return;
   state.invocations = state.invocations.filter((entry) => entry.id !== id);
   consoles.delete(id);
   emitState();
@@ -179,7 +179,7 @@ function startInvocation(workspace: string, cmd: string, pattern: string, args: 
   } else {
     records.unshift({ id, workspace, rootRelpath, cmd, pattern, startedAt: now });
   }
-  const owned: OwnedInvocation = {
+  const owned: ZelithOwnedInvocation = {
     id,
     workspace,
     cmd,
@@ -209,7 +209,7 @@ function startInvocation(workspace: string, cmd: string, pattern: string, args: 
 
 function stopInvocation(workspace: string, id: string) {
   wsEntry(workspace);
-  const owned = ownedFor(id);
+  const owned = zelithOwnedInvocationFor(id);
   if (owned && owned.workspace !== workspace) {
     throw new Error("Preview invocation belongs to another workspace");
   }
@@ -506,11 +506,12 @@ export function installPreview(): void {
             matchesRecord(r, filter, range) &&
             payload?.status !== "running" &&
             (payload?.status !== "failed" ||
-              (!ownedFor(r.id) && recordedOutcome(r.exitCode) === "failed")),
+              (!zelithOwnedInvocationFor(r.id) && recordedOutcome(r.exitCode) === "failed")),
         )
         .slice(0, 100);
       const rows = scoped.filter(
-        (r) => matches.includes(r) || r.id === payload?.selectedId || ownedFor(r.id),
+        (r) =>
+          matches.includes(r) || r.id === payload?.selectedId || zelithOwnedInvocationFor(r.id),
       );
       return { saved: { Ok: structuredClone(rows) }, diagnostics: [] };
     },
@@ -552,7 +553,7 @@ export function installPreview(): void {
             record.cmd === left.cmd &&
             record.pattern === left.pattern &&
             record.exitCode === 0 &&
-            !ownedFor(record.id),
+            !zelithOwnedInvocationFor(record.id),
         );
       return previous ? comparison(previous.id) : null;
     },
@@ -634,7 +635,7 @@ export function installPreview(): void {
       wsEntry(request.workspace);
       const { workspace, kind, expr } = request;
       const finished = previewQueryOutput(request);
-      const owned: OwnedInvocation = {
+      const owned: ZelithOwnedInvocation = {
         id: `preview-query-${crypto.randomUUID()}`,
         workspace,
         cmd: kind,

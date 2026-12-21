@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { BazelCommand, InvocationRecord, OwnedInvocation } from "./types";
+  import type { BazelCommand, InvocationRecord, ZelithOwnedInvocation } from "./types";
   import { rerunArgs, type InvocationStatus as Status } from "./invocation";
   import InvocationStatus from "./InvocationStatus.svelte";
 
   let {
     record,
     status,
-    execution,
+    zelithOwnedInvocation,
     canRerun = false,
     onstop,
     onrerun,
@@ -15,7 +15,7 @@
   }: {
     record: InvocationRecord;
     status: Status;
-    execution?: OwnedInvocation;
+    zelithOwnedInvocation?: ZelithOwnedInvocation;
     canRerun?: boolean;
     onstop: (id: string) => void;
     onrerun?: (cmd: BazelCommand, pattern: string) => void;
@@ -31,22 +31,22 @@
   <div class="row invocation-head-row">
     <InvocationStatus {...status} />
     <h1 class="truncate invocation-title" title={titleText}>{titleText}</h1>
-    {#if execution}<p class="flush no-shrink invocation-owner">Workspace {execution.workspace}</p>{/if}
-    <div class="row no-shrink" class:push={!execution && onrerun}>
-      {#if execution?.stoppable}
+    {#if zelithOwnedInvocation}<p class="flush no-shrink invocation-owner">Workspace {zelithOwnedInvocation.workspace}</p>{/if}
+    <div class="row no-shrink" class:push={!zelithOwnedInvocation && onrerun}>
+      {#if zelithOwnedInvocation?.stoppable}
         <button
           type="button"
           class="button button-danger icon-button"
-          disabled={execution.stopping}
-          title={execution.stopping ? "Stopping…" : "Stop"}
-          aria-label={`${execution.stopping ? "Stopping" : "Stop"} in ${execution.workspace}`}
-          onclick={() => onstop(execution.id)}
+          disabled={zelithOwnedInvocation.stopping}
+          title={zelithOwnedInvocation.stopping ? "Stopping…" : "Stop"}
+          aria-label={`${zelithOwnedInvocation.stopping ? "Stopping" : "Stop"} in ${zelithOwnedInvocation.workspace}`}
+          onclick={() => onstop(zelithOwnedInvocation.id)}
         >
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
             <rect x="1" y="1" width="8" height="8" rx="1.2" fill="currentColor" />
           </svg>
         </button>
-      {:else if !execution && onrerun}
+      {:else if !zelithOwnedInvocation && onrerun}
         <button
           type="button"
           class="button button-primary"

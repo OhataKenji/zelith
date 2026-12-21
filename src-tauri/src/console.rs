@@ -51,7 +51,7 @@ pub fn read(core: &Core, ws: &str, id: &str, offset: u64) -> io::Result<Output> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{ActiveInvocation, OwnedInvocation};
+    use crate::state::{ActiveInvocation, ZelithOwnedInvocation};
     use std::io::Write;
     use std::path::PathBuf;
 
@@ -84,7 +84,7 @@ mod tests {
             state.workspaces.insert(other.clone(), Default::default());
             state.invocations.insert(
                 id.clone(),
-                OwnedInvocation {
+                ZelithOwnedInvocation {
                     workspace: workspace.clone(),
                     cmd: "build".to_string(),
                     pattern: "//:b".to_string(),

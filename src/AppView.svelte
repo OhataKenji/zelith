@@ -295,11 +295,11 @@
 <svelte:window onkeydowncapture={onFocusKeydown} onkeydown={onWindowKeydown} />
 
 {#snippet invocationRow(row: InvocationRow)}
-  {@const { record, execution } = row}
+  {@const { record, zelithOwnedInvocation } = row}
   {@const startedAt = new Date(record.startedAt ?? NaN)}
   {@const status = rowStatus(row)}
   {@const active = view.page === "history" && view.invocation === row}
-  {@const owner = execution?.workspace}
+  {@const owner = zelithOwnedInvocation?.workspace}
   {@const workspace = owner ?? record.workspace}
   <li>
     <button
@@ -599,13 +599,13 @@
         {:else if view.page === "history"}
           {#if !showHistorySelection}
             <p class="workspace-empty dim">{filteredInvocations.length ? "Select an invocation from the sidebar." : historyEmpty}</p>
-          {:else if invocation?.execution?.console}
-            {#key `${invocation.execution.workspace}:${invocation.execution.id}`}
+          {:else if invocation?.zelithOwnedInvocation?.console}
+            {#key `${invocation.zelithOwnedInvocation.workspace}:${invocation.zelithOwnedInvocation.id}`}
               <div class="console-container">
                 {#await loadConsole() then { default: ConsoleView }}
                   <ConsoleView
                     record={invocation.record}
-                    execution={invocation.execution}
+                    zelithOwnedInvocation={invocation.zelithOwnedInvocation}
                     onstop={session.stop}
                   />
                 {/await}
