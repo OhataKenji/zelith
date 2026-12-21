@@ -106,8 +106,8 @@
       bind:this={flagsInput}
       class="input mono"
       type="text"
-      aria-label="Arguments"
-      placeholder="Flags, e.g. --config=opt --test_output=errors"
+      aria-label="Options and arguments"
+      placeholder="Options and arguments, e.g. --config=opt --test_output=errors"
       spellcheck={false}
       autocomplete="off"
       bind:value={flags}

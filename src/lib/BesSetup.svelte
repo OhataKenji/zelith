@@ -20,7 +20,7 @@ build --experimental_collect_system_network_usage`;
 {@render copyBlock(BAZELRC, "Copy .bazelrc settings")}
 {#if endpoint && endpoint !== DEFAULT_ENDPOINT}
   <p class="caption flush scope-help">
-    Temporary port: pass this flag on each Bazel command this session, not in <code>.bazelrc</code>.
+    Temporary port: pass this option on each Bazel command this session, not in <code>.bazelrc</code>.
   </p>
   {@render copyBlock(`--bes_backend=${endpoint}`, "Copy session option")}
 {/if}

@@ -68,10 +68,10 @@ test("maps each facet to its record or BEP source", () => {
       ["Command arguments", "//app:all", "//app:all"],
       ["Workspace", "Not recorded", "Not recorded"],
       ["Start date", new Date(1000).toLocaleString(), new Date(1000).toLocaleString()],
-      ["Explicit command line", "--cmd-explicit", "--cmd-explicit"],
-      ["Full command line", "--cmd-full", "--cmd-full"],
+      ["Explicit command options", "--cmd-explicit", "--cmd-explicit"],
+      ["Effective command options", "--cmd-full", "--cmd-full"],
       ["Explicit startup options", "--startup-explicit", "--startup-explicit"],
-      ["Full startup options", "--startup-full", "--startup-full"],
+      ["Effective startup options", "--startup-full", "--startup-full"],
     ],
   );
   assert.equal(row(rows, "Spawn cache hits").status, "unknown");
@@ -105,7 +105,7 @@ test("incomplete BEP data leaves option rows unknown and plain", () => {
     ),
   );
   assert.equal(row(rows, "Command").status, "changed");
-  const full = row(rows, "Full command line");
+  const full = row(rows, "Effective command options");
   assert.equal(full.status, "unknown");
   assert.equal(full.left, "--known");
   assert.equal(full.right, "Not recorded");
@@ -118,7 +118,7 @@ test("option arrays preserve order and duplicates", () => {
     invocation({ id: "x" }, options({ cmdLine: ["a", "b", "a"] })),
     invocation({ id: "x" }, options({ cmdLine: ["b", "a", "a"] })),
   );
-  const full = row(rows, "Full command line");
+  const full = row(rows, "Effective command options");
   assert.equal(full.status, "changed");
   assert.equal(full.left, "a\nb\na");
   assert.equal(full.right, "b\na\na");
@@ -129,7 +129,7 @@ test("option arrays compare element counts", () => {
     invocation({ id: "x" }, options({ cmdLine: ["a", "a"] })),
     invocation({ id: "x" }, options({ cmdLine: ["a"] })),
   );
-  assert.equal(row(rows, "Full command line").status, "changed");
+  assert.equal(row(rows, "Effective command options").status, "changed");
 });
 
 test("empty option arrays differ from absent options", () => {
@@ -137,7 +137,7 @@ test("empty option arrays differ from absent options", () => {
     invocation({ id: "x" }, options({ cmdLine: [] })),
     invocation({ id: "x" }, { status: "ok", data: { targets: [], tests: [], truncated: false } }),
   );
-  const full = row(rows, "Full command line");
+  const full = row(rows, "Effective command options");
   assert.equal(full.left, "No options");
   assert.equal(full.right, "Not recorded");
   assert.equal(full.status, "unknown");
@@ -150,7 +150,7 @@ test("empty options highlight only the recorded side", () => {
     invocation({ id: "x" }, options({ cmdLine: [] })),
     invocation({ id: "x" }, options({ cmdLine: ["--only"] })),
   );
-  const full = row(rows, "Full command line");
+  const full = row(rows, "Effective command options");
   assert.equal(full.status, "changed");
   assert.deepEqual(full.leftParts, [{ text: "No options", changed: false }]);
   assert.deepEqual(full.rightParts, [{ text: "--only", changed: true }]);
@@ -205,7 +205,7 @@ test("changed rows mark only the differing characters", () => {
     invocation({ id: "x" }, options({ cmdLine: ["--jobs=8"] })),
     invocation({ id: "x" }, options({ cmdLine: ["--jobs=16"] })),
   );
-  const full = row(rows, "Full command line");
+  const full = row(rows, "Effective command options");
   assert.equal(full.status, "changed");
   assert.equal(changedText(full.leftParts), "8");
   assert.equal(changedText(full.rightParts), "16");
@@ -218,7 +218,7 @@ test("inline diff parts reconstruct multiline displays", () => {
     invocation({ id: "x" }, options({ cmdLine: ["--a=1", "--b=2"] })),
     invocation({ id: "x" }, options({ cmdLine: ["--a=1", "--b=3", "--c=4"] })),
   );
-  const full = row(rows, "Full command line");
+  const full = row(rows, "Effective command options");
   assert.equal(full.status, "changed");
   assert.equal(text(full.leftParts), full.left);
   assert.equal(text(full.rightParts), full.right);
