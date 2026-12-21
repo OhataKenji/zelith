@@ -269,7 +269,7 @@
     code = { draft: producerQuery(path, owner), error: null };
   }
 
-  // Mirrors the core's `validate_expr` so Execute is never enabled for an
+  // Mirrors the core's `validate_expr` so Run is never enabled for an
   // expression the command would reject. Tab/LF/CR stay allowed.
   // oxlint-disable-next-line no-control-regex -- control characters are the thing being rejected
   const CTRL_REJECT = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/;
@@ -327,7 +327,7 @@
   <div class="row view-head">
     <h1 class="view-title" id="query-heading">Query</h1>
   </div>
-  <div class="tabs" role="tablist" aria-label="Bazel graph">
+  <div class="tabs" role="tablist" aria-label="Query command">
     {#each kinds as value}
       <button type="button" role="tab" aria-selected={kind === value} onclick={() => { if (kind !== value) onkindchange(value); }}>{value}</button>
     {/each}
@@ -463,9 +463,9 @@
             type="button"
             class="button button-primary"
             disabled={!canRun}
-            title={runBlockReason ?? "Execute query"}
+            title={runBlockReason ?? "Run query"}
             onclick={run}
-            >{qstate.running ? "Executing…" : "Execute"}</button
+            >{qstate.running ? "Running…" : "Run"}</button
           >
         </div>
       </div>
@@ -485,7 +485,7 @@
           type="button"
           role="tab"
           aria-selected={resultView !== "raw"}
-          onclick={() => (resultView = kind === "query" ? "graph" : "table")}>{kind === "query" ? "Graph" : "Table"}</button
+          onclick={() => (resultView = kind === "query" ? "graph" : "table")}>{kind === "query" ? "Graph" : kind === "aquery" ? "Actions" : "Table"}</button
         >
       </div>
       <span class="push caption">{resultCount}</span>
@@ -506,7 +506,7 @@
       (resultView === "raw" ? stored.stdoutTruncated : stored.truncated)}
       <Notice tone={resultView === "graph" ? "error" : "warning"}>
         {#if resultView === "raw"}Showing a truncated preview of the output.{:else if resultView === "graph"}Bazel truncated the graph output — it
-          cannot be rendered.{:else if kind === "aquery"}Action data exceeds 32 MiB. Narrow the expression and execute again.{:else}Bazel truncated this output.{/if}
+          cannot be rendered.{:else if kind === "aquery"}Action data exceeds 32 MiB. Narrow the expression and run again.{:else}Bazel truncated this output.{/if}
       </Notice>
     {/if}
     {#if graph && "error" in graph}
@@ -514,7 +514,7 @@
     {/if}
     <div class="scroll-x">
       {#if qstate.running}
-        <p class="query-empty" role="status">Executing…</p>
+        <p class="query-empty" role="status">Running…</p>
       {:else if stored && !failedOutput}
         {#if resultView === "raw"}
           {#if rawLines.length === 0}
@@ -648,7 +648,7 @@
       {:else if busyReason}
         <p class="query-empty">Waiting — {busyReason}.</p>
       {:else}
-        <p class="query-empty">Select Execute to fetch results.</p>
+        <p class="query-empty">Select Run to fetch results.</p>
       {/if}
     </div>
   </section>

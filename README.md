@@ -47,9 +47,9 @@ Package builds and tests can include targets outside the list.
 
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 
-### Record terminal invocations (optional)
+### Record CLI invocations (optional)
 
-To record terminal builds and tests, keep Zelith open and add these lines to your workspace’s `.bazelrc`.
+To record CLI invocations such as builds and tests, keep Zelith open and add these lines to your workspace’s `.bazelrc`.
 
 ```bazelrc
 build --bes_backend=grpc://127.0.0.1:4718
@@ -58,13 +58,13 @@ build --bes_timeout=5s
 build --experimental_collect_system_network_usage
 ```
 
-If Workspace shows a temporary port, pass the displayed `--bes_backend` flag on each command for that session. Keep the temporary port out of `.bazelrc`.
+If Workspace shows a temporary port, pass the displayed `--bes_backend` option on each command for that session. Keep the temporary port out of `.bazelrc`.
 
 ## Features
 
 ### Workspace
 
-Find build outputs and test logs. Choose which packages to scan and set up recording for terminal builds.
+Find build outputs and test logs. Choose target patterns and set up recording for CLI invocations.
 
 ![The Workspace tab shows where Bazel stores build output and test logs](docs/screenshots/workspace-info.png)
 
@@ -88,7 +88,7 @@ Write `query`, `cquery`, and `aquery` expressions visually or in code. Explore d
 
 ### History
 
-Follow Bazel invocations across worktrees. Check logs and test results, find slow steps, and compare flags between invocations.
+Follow Bazel invocations across worktrees. Check logs and test results, find slow steps, and compare options between invocations.
 
 ![A rate_server build with a nine-second phase selected on the main thread](docs/screenshots/history-timing.png)
 
@@ -105,7 +105,7 @@ Track daily results, build times, and cache hits. Select a day to investigate in
 | Open a workspace                                                      | `⌘O`      | `Ctrl+O`          |
 | Switch pages (Workspace, Targets, Modules, Query, History, Analytics) | `⌘1`–`⌘6` | `Ctrl+1`–`Ctrl+6` |
 | Find a target or invocation                                           | `⌘P`      | `Ctrl+P`          |
-| Open the command palette                                              | `⌘⇧P`     | `Ctrl+Shift+P`    |
+| Open the Command Palette                                              | `⌘⇧P`     | `Ctrl+Shift+P`    |
 | Open the run dialog                                                   | `⌘⇧R`     | `Ctrl+Shift+R`    |
 | Run a query                                                           | `⌘Enter`  | `Ctrl+Enter`      |
 | Toggle the sidebar                                                    | `⌘B`      | `Ctrl+B`          |
@@ -123,8 +123,8 @@ Track daily results, build times, and cache hits. Select a day to investigate in
 | Tabs                                   | `←` / `→`          | Previous / next tab               |
 | Sidebar divider                        | `←` / `→`          | Narrow / widen the sidebar        |
 | Sidebar divider                        | `Home` / `End`     | Minimum / maximum width           |
-| Search or command palette              | `↑` / `↓`          | Previous / next result            |
-| Search or command palette              | `Enter` / `Esc`    | Select / dismiss                  |
+| Command Palette                        | `↑` / `↓`          | Previous / next result            |
+| Command Palette                        | `Enter` / `Esc`    | Select / dismiss                  |
 | Workspace switcher                     | `Esc`              | Close                             |
 | Build options or custom command filter | `Enter` / `Esc`    | Apply / cancel                    |
 | Analytics                              | `Enter` or `Space` | Open the selected day in History  |

@@ -130,9 +130,9 @@ serialize は AST から query 文字列を作る純粋関数とする。
 
 欄エラーがあっても serialize は試み、失敗する場合はその旨を command の欄に出す。
 生成式そのものの表示は持たず、command 表示が式を内包する。
-エラーがある間は Execute と Copy command を無効にする。
+エラーがある間は Run と Copy command を無効にする。
 式・flag・出力形式を変更すると結果と実行エラーを消す。
-Code モードには欄エラーがないため、式が空の間だけ Execute と Copy command を無効にする。
+Code モードには欄エラーがないため、式が空の間だけ Run と Copy command を無効にする。
 
 ### Builder ⇄ Code の往復
 
@@ -157,7 +157,7 @@ serialize は `binary` に常に括弧を付け、記号表記を単語形に正
 式の先頭が `-` の場合、bazel はこれを query ではなく flag と解釈し得る。
 最終的な1引数が `-` で始まる場合は core 側でも実行を拒否する(`--` 区切りで回避できるかは spike で確かめる)。
 
-Execute は build・test・run と同じ Bazel process slot と process lifecycle を使い、query 出力は stdout/stderr pipe から読む。
+Run は build・test・run と同じ Bazel process slot と process lifecycle を使い、query 出力は stdout/stderr pipe から読む。
 Stop と app exit も同じ process-group lifecycle を使い、query 固有の自動 timeout は設けない。
 busy 中の呼び出しはアプリ側で拒否し、同じ output base で別の bazel が lock を持っている場合は Bazel の既定どおり完了を待機する（Stop またはアプリ終了で中断可能）。
 [移動履歴](./navigation.md) にはコマンドの種類（`query`、`cquery`、`aquery`）を記録する。
@@ -165,7 +165,7 @@ busy 中の呼び出しはアプリ側で拒否し、同じ output base で別�
 手動操作や「戻る」「進む」でコマンドの種類が変わると、入力を再検証し、前の結果を消す。
 workspace を切り替えると入力と結果を消す。
 
-出力形式の切り替えやプリセット選択では実行しない。Execute ボタンまたは Cmd/Ctrl+Enter で明示的に実行する。
+出力形式の切り替えやプリセット選択では実行しない。Run ボタンまたは Cmd/Ctrl+Enter で明示的に実行する。
 `--keep_going` は付けない。部分結果を知る手段がないため、早く失敗して式を直させる方が扱いやすい。
 
 query が非0終了した場合は、結果欄に exit code と stderr の末尾を表示する。
@@ -176,7 +176,7 @@ query が非0終了した場合は、結果欄に exit code と stderr の末尾
 
 結果は Raw と Graph の二つの見方だけを提供する。
 実行は現在選択中の出力形式で行い、結果は一件だけ保持する。
-出力形式を切り替えたら結果を消し、次の Execute を待つ。前の形式に戻しても結果は復元しない。
+出力形式を切り替えたら結果を消し、次の Run を待つ。前の形式に戻しても結果は復元しない。
 
 - **Raw**：`--output=label` の1行1label テキスト。件数の多い結果の表示は保証範囲に含めない
 - **Graph**：`--output=graph` の DOT を Graphviz で描画し、SVG を `<img>` の blob URL で表示する。v1 では rule class や target の詳細は出さない
@@ -255,7 +255,7 @@ query と結果には workspace の構造情報が含まれるが、local のま
 - kind selector の切替：`deps`→`rdeps` で `expr` が保たれ `universe` に既定値が入ること、`deps`→`somepath` で `expr` が `from` に移ること、`intersect`→`union` で左右が保たれること
 - Code の parse：括弧、左結合、`^`/`+`/`-` が AST に戻ること。`set`・`let`・`$name` を含む式が Builder に戻らないこと
 - flag の組み合わせで生成 command が変わること
-- 実行経路：検証エラー中の Execute 無効、非0終了の表示、同時実行の拒否、式・flag・出力形式の変更時の結果消去、変更後・dispose 後の応答破棄、出力形式を切り替えても Execute まで実行されないこと
+- 実行経路：検証エラー中の Run 無効、非0終了の表示、同時実行の拒否、式・flag・出力形式の変更時の結果消去、変更後・dispose 後の応答破棄、出力形式を切り替えても Run まで実行されないこと
 - 空の式にも target 入力欄があり、入力を全削除しても同じ欄で編集を続けられること
 - **smoke**：Bazel 8.7以上の小さな repo で catalog 全16関数を実行し、signature・既定値・受理可否を確かめる
 - **smoke**：`--nograph:factored`・`--graph:node_limit` の flag 組と、SVG の `<img>` 表示を実機で確かめる

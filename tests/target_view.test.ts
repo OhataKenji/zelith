@@ -932,7 +932,7 @@ test("PackageView lists direct package targets and hides actions for grouping fo
   await t.test("a package lists direct targets and picks Test for a test_suite", () => {
     const html = output(MIXED, "app");
     assert.match(html, /<h1[^>]*>\/\/app:all<\/h1>/);
-    assert.match(html, />\s*1 discovered target\s*</);
+    assert.match(html, />\s*1 target in scope\s*</);
     assert.ok(
       html.includes(
         "Zelith only lists targets in your workspace scope. Bazel may build or test unlisted targets in this package.",
@@ -952,7 +952,7 @@ test("PackageView lists direct package targets and hides actions for grouping fo
     // //app:all may not name a real Bazel package, so no actions are offered.
     assert.match(html, /<h1[^>]*>\/\/app:all<\/h1>/);
     assert.match(html, />1 target in tree</);
-    assert.match(html, /No targets discovered directly at this path\./);
+    assert.match(html, /No targets found directly at this path\./);
     assert.ok(html.includes('title="//app/lib"'));
     assert.ok(html.includes('title="//app/web"'));
     assert.doesNotMatch(html, /<tr class="selectable"/);
@@ -968,7 +968,7 @@ test("PackageView lists direct package targets and hides actions for grouping fo
     );
     const html = output(targets, "app");
     assert.equal((html.match(/<tr class="selectable"/g) ?? []).length, 500);
-    assert.match(html, /Showing first 500 of 501 targets — use Quick Open to find a target\./);
+    assert.match(html, /Showing first 500 of 501 targets — use Command Palette to find a target\./);
 
     const exactHtml = output(targets.slice(0, 500), "app");
     assert.equal((exactHtml.match(/<tr class="selectable"/g) ?? []).length, 500);

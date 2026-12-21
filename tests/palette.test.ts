@@ -81,7 +81,7 @@ function labels(items: ReturnType<typeof paletteItems>, group?: string): string[
   return items.filter((item) => group === undefined || item.group === group).map((i) => i.label);
 }
 
-test("Quick Open starts with the five most recent invocations", () => {
+test("Command Palette starts with the five most recent invocations", () => {
   for (const query of ["", "   "]) {
     assert.deepEqual(
       paletteItems(input({ query })).map((item) => item.action),
@@ -94,7 +94,7 @@ test("the command prefix switches result sets, including late invocation hits", 
   assert.deepEqual(labels(paletteItems(input({ query: ">" }))), [
     ...pages.map((page) => `Go to ${page.label}`),
     "Run Bazel…",
-    "Reload targets",
+    "Refresh targets",
     "Open workspace…",
   ]);
   const targets = paletteItems(input({ query: "test" }));
@@ -112,7 +112,7 @@ test("canRun and canRefresh gate their commands", () => {
   const items = paletteItems(input({ query: ">", canRun: false, canRefresh: false }));
   const commands = labels(items, "commands");
   assert.equal(commands.includes("Run Bazel…"), false);
-  assert.equal(commands.includes("Reload targets"), false);
+  assert.equal(commands.includes("Refresh targets"), false);
   assert.equal(commands.includes("Open workspace…"), true);
 });
 

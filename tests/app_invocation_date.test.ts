@@ -81,7 +81,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
 
   await t.test("names workspace rail domains accessibly", () => {
     const html = output(1_700_000_000_000);
-    const nav = html.match(/<nav[^>]*aria-label="Workspace domains"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    const nav = html.match(/<nav[^>]*aria-label="Pages"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
     assert.ok(nav, "workspace rail navigation is missing");
     assert.match(nav, /Workspace/);
     assert.match(nav, /Targets/);

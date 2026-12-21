@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createSvelteHarness } from "./svelte.ts";
 import { makeCall, target, validate } from "../src/lib/query.ts";
 
-test("QueryView initial editor and Execute availability", async (t) => {
+test("QueryView initial editor and Run availability", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: QueryView } = await load("/src/lib/QueryView.svelte");
 
@@ -25,15 +25,15 @@ test("QueryView initial editor and Execute availability", async (t) => {
     assert.match(html, /<textarea[^>]*aria-label="Bazel query expression"/);
   });
 
-  await t.test("missing Bazel disables Execute and explains why", () => {
+  await t.test("missing Bazel disables Run and explains why", () => {
     const html = output(false);
     assert.match(html, /class="button button-primary"[^>]*disabled/);
     assert.match(html, /Bazel is not available/);
   });
 
-  await t.test("available Bazel leaves Execute enabled with no reason", () => {
+  await t.test("available Bazel leaves Run enabled with no reason", () => {
     const html = output(true);
-    assert.match(html, /class="button button-primary" title="Execute query"/);
+    assert.match(html, /class="button button-primary" title="Run query"/);
     assert.doesNotMatch(html, /class="button button-primary"[^>]*disabled/);
     assert.doesNotMatch(html, /query-busy/);
     assert.equal(html.match(/<h1[\s>]/g)?.length, 1);

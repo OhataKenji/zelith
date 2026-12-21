@@ -71,12 +71,12 @@ test("AppView shows the palette trigger only with a workspace", async (t) => {
     invocationRows: [],
   });
   const html = render(AppView, { props: { view, session } }).body;
-  assert.match(html, /<button[^>]*aria-label="Search targets and invocations"/);
-  assert.match(html, /Search targets and invocations…/);
+  assert.match(html, /<button[^>]*aria-label="Find target or invocation"/);
+  assert.match(html, /Find target or invocation…/);
   assert.doesNotMatch(html, /Ctrl\+K|⌘K/);
 
   const empty = render(AppView, { props: { view: emptyView("targets"), session } }).body;
-  assert.doesNotMatch(empty, /aria-label="Search targets and invocations"/);
+  assert.doesNotMatch(empty, /aria-label="Find target or invocation"/);
 });
 
 test("each page exposes its visible focus regions in F6 order", async (t) => {
