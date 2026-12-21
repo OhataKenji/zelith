@@ -17,7 +17,9 @@ HasBepData == bepStatus \in {"ok", "incomplete"}
 \* with a non-"ok" BEP status. Options renders plain empty text when ok without
 \* options, never a second Notice.
 DetailsNoticeCount == IF bepStatus \in {"incomplete", "missing", "error"} THEN 1 ELSE 0
-DetailsAnnounces == DetailsNoticeCount = 1 /\ active = "Details"
+\* Notice.svelte hides tone icons from assistive technology. Neutral
+\* missing-data notices have no live role, even on the Details tab.
+DetailsAnnounces == bepStatus \in {"incomplete", "error"} /\ active = "Details"
 
 \* BuildMetricsDetails renders its heading only when BEP data exists or is loading.
 ShowsMetricsHeading == HasBepData \/ loading
@@ -80,6 +82,8 @@ TypeOK ==
     /\ (~HasBepData => ~hasMetrics /\ ~hasOptions)
 
 AtMostOneNotice == DetailsNoticeCount <= 1
+
+MissingIsSilent == bepStatus = "missing" => ~DetailsAnnounces
 
 NoLiveRegionOnAll == active = "All" => ~DetailsAnnounces
 

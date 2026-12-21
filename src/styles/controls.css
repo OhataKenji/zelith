@@ -162,16 +162,34 @@
 }
 
 .notice {
-  font-size: 12px;
-  overflow-wrap: anywhere;
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
-  padding: 8px 12px;
+  padding: 10px 12px;
+  border: var(--control-border);
+  border-radius: var(--radius-lg);
   background: var(--background);
-  border-left: 3px solid;
-  border-radius: var(--radius-md);
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.notice > svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.notice-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.notice > .button {
+  height: 26px;
+  margin-block: -4px;
+  padding: 0 8px;
 }
 
 .notice-body :is(p, pre) {
@@ -187,12 +205,7 @@
   margin-top: 6px;
 }
 
-.notice--neutral {
-  border-color: var(--hairline);
-}
-
-.negative,
-.notice--error {
+.negative {
   color: var(--destructive);
   background: var(--destructive-muted);
 }
@@ -200,16 +213,6 @@
 .positive {
   color: var(--success);
   background: var(--success-muted);
-}
-
-.notice--warning {
-  color: var(--warning);
-  background: var(--warning-muted);
-}
-
-.notice--info {
-  color: var(--info);
-  background: var(--info-muted);
 }
 
 .field-error {
