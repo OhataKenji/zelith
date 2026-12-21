@@ -1,12 +1,14 @@
 --------------------------- MODULE StoreAdmission ---------------------------
 EXTENDS Naturals
 CONSTANT Clients, Roots
-VARIABLES target, phase, owner, disk, writes
-vars == <<target, phase, owner, disk, writes>>
+VARIABLES readers, walReady, target, phase, owner, disk, writes
+vars == <<readers, walReady, target, phase, owner, disk, writes>>
 
-\* src-tauri/src/store/database.rs: Store::open takes static ACCESS before
+\* src-tauri/src/store/database.rs: Store::connect takes static ACCESS before
 \* inspecting *any* root. _access lives in Store through the caller's SQL.
-\* One open and one representative write (refresh_workspace) per client.
+\* Each client can request a read or a write. Only a current WAL database
+\* without a rollback journal admits a direct read. Other opens use the
+\* durable path, including first reads that require initialization.
 \* disk records logical schema state. Physical WAL contents, checkpoints,
 \* other processes and crashes are outside this model. "orphan" means an
 \* absent main file with a WAL, SHM or journal.
@@ -17,18 +19,25 @@ RejectBeforeSync == {"orphan", "empty", "tooOld", "newer"}
 Pending == {"multiple", "last"}
 DiskKinds == RejectBeforeSync \cup Pending \cup {"absent", "current"}
 Stages == Pending \cup {"initial"}
-Holding == Stages \cup {"inspect", "synchronous", "commit", "configure", "use"}
+Holding == Stages \cup {"inspect", "read", "synchronous", "commit", "configure", "use"}
 Final == {"ok", "error"}
-Init == /\ target \in [Clients -> Roots]
+Databases == {d \in Roots : disk[d] \notin {"absent", "empty", "orphan"}}
+Init == /\ readers \in SUBSET Clients
+        /\ target \in [Clients -> Roots]
         /\ phase = [c \in Clients |-> "waiting"]
         /\ owner = "none" /\ disk \in [Roots -> DiskKinds]
+        /\ walReady \in SUBSET Databases
         /\ writes = [d \in Roots |-> {}]
 
 SetPhase(c,p) == phase' = [phase EXCEPT ![c] = p]
 Acquire(c) == /\ phase[c] = "waiting" /\ owner = "none"
               /\ owner' = c /\ SetPhase(c,"inspect") /\ UNCHANGED <<disk, writes>>
 \* Read user_version before PRAGMA synchronous=FULL can load the schema.
+Direct(c,d) == c \in readers /\ d \in walReady /\ disk[d] = "current"
+OpenReader(c,d) == /\ phase[c] = "inspect" /\ Direct(c,d)
+                   /\ SetPhase(c,"read") /\ UNCHANGED <<owner, disk, writes>>
 Inspect(c,d) ==
+    /\ ~Direct(c,d)
     /\ phase[c] = "inspect"
     /\ disk[d] \notin RejectBeforeSync
     /\ disk' = IF disk[d] = "absent" THEN [disk EXCEPT ![d] = "empty"] ELSE disk
@@ -57,16 +66,28 @@ Commit(c,d) == /\ phase[c] = "commit"
                /\ disk' = [disk EXCEPT ![d] = "current"] /\ SetPhase(c,"configure")
                /\ UNCHANGED <<owner, writes>>
 Finish(c,p) == SetPhase(c,p) /\ owner' = "none"
-Use(c,d) == /\ phase[c] = "use" /\ Finish(c,"ok")
-            /\ writes' = [writes EXCEPT ![d] = @ \cup {c}] /\ UNCHANGED disk
+Use(c,d) == /\ phase[c] \in {"read", "use"} /\ Finish(c,"ok")
+            /\ writes' = IF c \in readers THEN writes ELSE [writes EXCEPT ![d] = @ \cup {c}]
+            /\ UNCHANGED disk
 Fail(c) == /\ phase[c] \in Holding /\ Finish(c,"error") /\ UNCHANGED <<disk, writes>>
-Proceed(c,d) == Inspect(c,d) \/ Prepare(c,d) \/ Advance(c) \/ Commit(c,d) \/ Use(c,d)
-Step(c) == /\ UNCHANGED target
+Proceed(c,d) == OpenReader(c,d) \/ Inspect(c,d) \/ Prepare(c,d)
+             \/ Advance(c) \/ Commit(c,d) \/ Use(c,d)
+\* SQLite can leave the mode unchanged. Failures before WAL setup leave
+\* readiness intact. A later sync failure can fail from "use" before SQL.
+Step(c) == /\ UNCHANGED <<target,readers>>
            /\ (Acquire(c) \/ (owner = c /\ (Proceed(c,target[c]) \/ Fail(c))))
+           /\ IF phase[c] = "configure" /\ phase'[c] = "use"
+              THEN walReady' \in {walReady, walReady \cup {target[c]}}
+              ELSE UNCHANGED walReady
 Done == \A c \in Clients : phase[c] \in Final
 Next == (\E c \in Clients : Step(c)) \/ (Done /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 
+ReaderSafety ==
+    /\ walReady \subseteq Databases
+    /\ \A c \in Clients :
+        /\ (phase[c] = "read" => Direct(c,target[c]))
+        /\ (c \in readers => c \notin writes[target[c]])
 GuardLifetime == {c \in Clients : phase[c] \in Holding} =
                  (IF owner = "none" THEN {} ELSE {owner})
 VersionBeforeSync == \A c \in Clients :
@@ -78,9 +99,9 @@ CanProceed == \A c \in Clients :
     phase[c] \in Holding /\ ~MustReject(c)
     => ENABLED Proceed(c,target[c])
 OnlyCurrentUse == \A c \in Clients :
-    phase[c] \in {"configure", "use"} => disk[target[c]] = "current"
+    phase[c] \in {"configure", "use", "ok"} => disk[target[c]] = "current"
 CommittedExactlyOnce == \A d \in Roots :
-    writes[d] = {c \in Clients : target[c] = d /\ phase[c] = "ok"}
+    writes[d] = {c \in Clients \ readers : target[c] = d /\ phase[c] = "ok"}
 \* Start at the first missing stage and apply each remaining stage in order.
 UpgradeOrder == [][\A c \in Clients :
     LET p == phase[c]

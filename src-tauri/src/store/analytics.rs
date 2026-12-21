@@ -171,7 +171,7 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
     use rusqlite::OptionalExtension;
 
     let ws = super::database::workspace_path(ws)?;
-    let mut store = Store::open(data)?;
+    let mut store = Store::read(data)?;
     let tx = store.conn.transaction()?;
     let DateRange { today, start, end } = date_range(&tx, &filter)?;
     let span: f64 = tx.query_row(

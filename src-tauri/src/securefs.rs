@@ -27,7 +27,7 @@ fn name(value: &OsStr) -> io::Result<CString> {
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid child name"))
 }
 
-fn owned(file: &File, directory: bool) -> io::Result<()> {
+fn owned(file: &File, directory: bool) -> io::Result<fs::Metadata> {
     let meta = file.metadata()?;
     // The same FD is used for checking and reading, including FIFO rejection.
     if meta.uid() != rustix::process::geteuid().as_raw()
@@ -39,49 +39,36 @@ fn owned(file: &File, directory: bool) -> io::Result<()> {
             "unsafe file ownership or type",
         ));
     }
-    Ok(())
-}
-
-// Existing system ancestors may contain platform links (for example /var on
-// macOS). Resolve those once. Create each missing ancestor through its parent
-// FD so its directory entry is durable before creating the next level.
-fn parent_directory(path: &Path) -> io::Result<(File, PathBuf)> {
-    match path.canonicalize() {
-        Ok(canonical) => Ok((File::open(&canonical)?, canonical)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let parent = path
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::InvalidInput, "missing directory parent")
-                })?;
-            let child = path.file_name().ok_or_else(|| {
-                io::Error::new(io::ErrorKind::InvalidInput, "invalid directory name")
-            })?;
-            let (parent_fd, parent_path) = parent_directory(parent)?;
-            let created = Dir::at(&parent_fd, &parent_path, child, true, false)?;
-            Ok((created.fd, created.path))
-        }
-        Err(error) => Err(error),
-    }
+    Ok(meta)
 }
 
 impl Dir {
+    /// Open an existing root without creating or syncing directory entries.
+    pub(super) fn existing_root(path: &Path) -> io::Result<Self> {
+        Self::open_root(path, false)
+    }
+
     pub(super) fn root(path: &Path) -> io::Result<Self> {
+        Self::open_root(path, true)
+    }
+
+    fn open_root(path: &Path, create: bool) -> io::Result<Self> {
         let parent = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
-            .ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "data directory must have a parent",
-                )
-            })?;
-        let (parent_fd, parent) = parent_directory(parent)?;
-        let base = path
-            .file_name()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid data directory"))?;
-        Self::at(&parent_fd, &parent, base, true, false)
+            .ok_or(io::ErrorKind::InvalidInput)?;
+        let base = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        // Existing ancestors may contain platform links (e.g. /var on macOS).
+        // Make each missing ancestor durable before creating its child.
+        let (fd, parent) = match parent.canonicalize() {
+            Ok(path) => (File::open(&path)?, path),
+            Err(e) if create && e.kind() == io::ErrorKind::NotFound => {
+                let dir = Self::root(parent)?;
+                (dir.fd, dir.path)
+            }
+            Err(e) => return Err(e),
+        };
+        Self::at(&fd, &parent, base, create, false)
     }
 
     fn at(
@@ -108,8 +95,10 @@ impl Dir {
                 | OFlags::NONBLOCK,
             Mode::empty(),
         )?);
-        owned(&fd, true)?;
-        fd.set_permissions(fs::Permissions::from_mode(0o700))?;
+        let meta = owned(&fd, true)?;
+        if meta.mode() & 0o7777 != 0o700 {
+            fd.set_permissions(fs::Permissions::from_mode(0o700))?;
+        }
         if create {
             // Sync every link in the path before exposing a usable child. This
             // also covers an existing entry left by an earlier failed sync.
@@ -157,9 +146,9 @@ impl Dir {
             flags,
             Mode::from_raw_mode(0o600),
         )?);
-        owned(&file, false)?;
+        let meta = owned(&file, false)?;
         // Do not change permissions on existing artifacts. Refuse unsafe files.
-        if private && file.metadata()?.mode() & 0o077 != 0 {
+        if private && meta.mode() & 0o077 != 0 {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "unsafe file permissions",
@@ -214,6 +203,17 @@ mod tests {
     }
 
     #[test]
+    fn only_writers_create_missing_ancestors() {
+        let fixture = Fixture::new();
+        let parent = fixture.root.join("missing");
+        let root = parent.join("data");
+        assert!(Dir::existing_root(&root).is_err());
+        assert!(!parent.exists());
+        let created = Dir::root(&root).unwrap();
+        assert_eq!(Dir::existing_root(&root).unwrap().path(), created.path());
+    }
+
+    #[test]
     fn rejects_symlinked_directory_and_file_and_detects_dangling_link() {
         let fixture = Fixture::new();
         fs::create_dir(fixture.root.join("real-dir")).unwrap();
@@ -223,6 +223,7 @@ mod tests {
         symlink("missing", fixture.root.join("dangling")).unwrap();
 
         assert!(fixture.dir.child("linked-dir", false).is_err());
+        assert!(Dir::existing_root(&fixture.root.join("linked-dir")).is_err());
         assert!(fixture.dir.artifact("linked-file").is_err());
         assert!(fixture.dir.exists("dangling").unwrap());
         assert!(!fixture.dir.exists("missing").unwrap());
