@@ -13,20 +13,12 @@ See [README.md](README.md) for the project overview and
   [.github/pull_request_template.md](.github/pull_request_template.md),
   including instructions in HTML comments.
 
-## Observability
+## [Observability](https://opentelemetry.io/docs/concepts/observability-primer/#what-is-observability)
 
-> Observability lets you understand a system from the outside by letting
-> you ask questions about that system without knowing its inner workings.
->
-> — [OpenTelemetry](https://opentelemetry.io/docs/concepts/observability-primer/#what-is-observability)
-
-- In TypeScript and Rust, record operation outcomes and failure reasons.
-- Pass trace context across IPC.
-- For slow operations, use [spans](docs/development.md#development-traces)
-  to distinguish CPU work, rendering, disk I/O, network I/O, and Bazel waits.
-- In Rust, use the `zelith::operations` target and default to `skip_all`
-  with `#[tracing::instrument]`.
-- Never record sensitive data. Avoid per-item spans in hot loops.
+- Trace outcomes and failures across TypeScript and Rust. Propagate context over IPC.
+- Add [spans](docs/development.md#development-traces) where needed to isolate
+  disk I/O, network I/O, or Bazel waits. Avoid per-item spans in hot loops.
+- Never record sensitive data. In Rust, use `zelith::operations` and default to `skip_all`.
 
 ## /README.md
 
