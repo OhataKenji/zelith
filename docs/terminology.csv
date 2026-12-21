@@ -4,9 +4,7 @@ Command Palette,The keyboard-driven overlay for running Zelith commands and jump
 Git-relative path,"A Bazel workspace's path relative to its Git repository root, stored as root_relpath in zelith.db."
 invocation,"One call to Bazel with any command, including build, test, run or query."
 query expression,"An expression evaluated by query, cquery or aquery, such as deps(//app:all)."
-Result,The outcome derived from the build exit code recorded by Bazel.
 Run dialog,The dialog for choosing a Bazel command and editing its arguments before launch.
-Status,The current invocation state derived from process state and recorded results.
 target pattern,"A specification of a set of Bazel targets, such as //app:all."
 workspace,The main repository and its external repositories (Bazel) or the Bazel workspace root (Zelith).
 zelith.db,The SQLite database that stores workspace registrations and invocation records.
