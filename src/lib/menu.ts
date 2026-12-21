@@ -10,7 +10,11 @@ export function navigationItems(activate: (destination: MenuAction) => void): Me
       accelerator: `CmdOrCtrl+${index + 1}`,
       action: () => activate(id),
     })),
-    { text: "Quick Open…", accelerator: "CmdOrCtrl+P", action: () => activate("quick-open") },
+    {
+      text: "Find target or invocation…",
+      accelerator: "CmdOrCtrl+P",
+      action: () => activate("quick-open"),
+    },
     {
       text: "Command Palette…",
       accelerator: "CmdOrCtrl+Shift+P",

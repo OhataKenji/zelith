@@ -79,8 +79,8 @@ function commands(input: PaletteInput): PaletteCommand[] {
   if (input.canRefresh) {
     list.push({
       id: "command:refresh",
-      label: "Reload targets",
-      keywords: "refresh info scope sync",
+      label: "Refresh targets",
+      keywords: "reload info scope sync",
       action: { kind: "refresh" },
     });
   }

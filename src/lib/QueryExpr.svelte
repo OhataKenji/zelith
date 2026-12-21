@@ -157,7 +157,7 @@
       <SearchInput
         id={fieldId("text")}
         aria-label="{context} target pattern"
-        placeholder="Fuzzy :all / //pkg:target"
+        placeholder="Search targets or enter a pattern"
         aria-invalid={!!textError}
         aria-describedby={textError ? `${fieldId("text")}-error` : undefined}
         index={searchIndex}

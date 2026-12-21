@@ -394,12 +394,12 @@
       <button
         type="button"
         class="row caption toolbar-search"
-        aria-label="Search targets and invocations"
+        aria-label="Find target or invocation"
         disabled={!canOpenPalette}
         onclick={() => activate("quick-open")}
       >
         <MagnifyingGlass size={15} />
-        <span class="truncate grow">Search targets and invocations…</span>
+        <span class="truncate grow">Find target or invocation…</span>
         {#if isTauri()}<kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘P" : "Ctrl+P"}</kbd>{/if}
       </button>
     {/if}
@@ -430,7 +430,7 @@
   {/if}
   {#if core && st}
     <div class="lens-workspace" hidden={surface?.kind === "workspace"}>
-      <nav data-focus-region="navigation" class="stack rail" aria-label="Workspace domains">
+      <nav data-focus-region="navigation" class="stack rail" aria-label="Pages">
         {#each pages as { id, label } (id)}
           {@const Icon = pageIcons[id]}
           <button
@@ -455,8 +455,8 @@
               <button
                 type="button"
                 class="button button-ghost icon-button"
-                aria-label="Reload targets"
-                title="Reload targets"
+                aria-label="Refresh targets"
+                title="Refresh targets"
                 onclick={session.refresh}
                 disabled={view.snapshotLoading}
               >
@@ -527,7 +527,7 @@
             </Notice>
           {:else if snap && view.snapshotError}
             <Notice tone="warning" onaction={session.refresh}>
-              Refresh failed — showing the snapshot from {new Date(
+              Refresh failed — showing the target list from {new Date(
                 snap.meta.fetchedAt,
               ).toLocaleTimeString()} ({view.snapshotError})
             </Notice>

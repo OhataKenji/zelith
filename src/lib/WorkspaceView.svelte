@@ -86,8 +86,8 @@
     <button
       type="button"
       class="button button-ghost icon-button"
-      aria-label="Reload Bazel info"
-      title="Reload Bazel info"
+      aria-label="Refresh Bazel info"
+      title="Refresh Bazel info"
       disabled={loading}
       onclick={onretry}
     >
@@ -131,13 +131,13 @@
 
 <section class="section">
   <div class="row section-head">
-    <h2>Target Discovery Scope</h2>
+    <h2>Target patterns</h2>
   </div>
   <form class="stack-spaced" onsubmit={saveScope}>
     <textarea
       class="input mono text-sm scope-input"
       rows="3"
-      aria-label="Target discovery patterns"
+      aria-label="Target patterns"
       spellcheck={false}
       bind:value={includeText}
       disabled={saving}
@@ -145,7 +145,7 @@
     {#if save.kind === "failed" && save.error}<Notice tone="error">{save.error}</Notice>{/if}
     <div>
       <button type="submit" class="button" disabled={saving || includeText.trim() === ""}>
-        {saving ? "Saving…" : "Save scope"}
+        {saving ? "Saving…" : "Save target patterns"}
       </button>
     </div>
   </form>

@@ -316,9 +316,7 @@ async fn serve_ready(
     {
         let mut state = core.state.lock().expect("application state lock poisoned");
         let warning = (address.port() != 4718).then(|| {
-            format!(
-                "BES port 4718 is occupied; use --bes_backend={endpoint} for terminal invocations"
-            )
+            format!("BES port 4718 is occupied; use --bes_backend={endpoint} for CLI invocations")
         });
         state.receiver = ReceiverState::Listening { endpoint, warning };
     }
