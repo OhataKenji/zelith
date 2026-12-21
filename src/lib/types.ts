@@ -246,7 +246,7 @@ export interface OpenWorkspaceResult {
   state: AppState;
 }
 
-/** Commands accepted by the command composer. */
+/** Commands accepted by the Run dialog. */
 export type BazelCommand = "build" | "test" | "run";
 
 /** An invocation and the facts observed in its build events. */

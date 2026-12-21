@@ -1,11 +1,11 @@
 //! The bazel command line Zelith assembles for one invocation: which commands
-//! the composer may send, which target strings are safe to pass verbatim, and
+//! the Run dialog offers, which target strings are safe to pass verbatim, and
 //! the observation flags every invocation carries.
 //!
 //! The request rules are deliberately tiny and pure so they can mirror the
 //! UI's `targetError` exactly — the two validations must stay in lockstep.
 
-/// Commands the composer offers. Arguments cannot change the command.
+/// Commands available in the Run dialog. Arguments cannot change the command.
 const COMMANDS: [&str; 3] = ["build", "test", "run"];
 
 /// Parse shell-style words, without executing expansions or operators.
@@ -43,7 +43,7 @@ pub fn argv(cmd: &str, arguments: &[String], endpoint: Option<&str>, id: &str) -
     args
 }
 
-/// Only the composer's own commands are supported.
+/// Only commands available in the Run dialog are supported.
 pub fn validate_cmd(cmd: &str) -> Result<(), String> {
     if COMMANDS.contains(&cmd) {
         Ok(())

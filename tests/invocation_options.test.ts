@@ -29,7 +29,7 @@ test("quotes shell metacharacters and leaves empty option lists empty", () => {
   assert.equal(formatOptions([]), "");
 });
 
-test("zelithRunFlags builds explicit color and BES flags for launch pad and direct runs", () => {
+test("zelithRunFlags builds explicit color and BES flags for the Run dialog and direct invocations", () => {
   assert.equal(
     zelithRunFlags("grpc://127.0.0.1:4718"),
     "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 --bes_proxy= --bes_upload_mode=wait_for_upload_complete --tool_tag=zelith",
