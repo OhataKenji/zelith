@@ -61,7 +61,8 @@ test("WorkspacePrompt supports direct path input and folder picking", async (t) 
     assert.match(choose, /type="button"/);
     assert.doesNotMatch(choose.slice(0, choose.indexOf(">") + 1), /\bdisabled\b/);
     assert.match(submitButton(html), /\bdisabled\b/);
-    assert.match(html, /Do not open an untrusted repository\./);
+    assert.match(html, /Choose a Bazel workspace to explore its targets and invocation history\./);
+    assert.match(html, /Do not open an untrusted workspace\./);
     assert.match(html, /<h1>Open a workspace<\/h1>/);
     assert.match(html, /Target patterns/);
     assert.match(html, /scope-patterns/);

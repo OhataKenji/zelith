@@ -87,7 +87,7 @@
   const summary = $derived([
     period,
     value.cmd === "*" ? "All commands" : (value.cmd ?? "build / test / run"),
-    rootLabel && `Bazel root: ${rootLabel}`,
+    rootLabel && `Git-relative path: ${rootLabel}`,
     value.workspace?.path,
     value.outcome && `Result: ${value.outcome}`,
     value.status !== "all" && `Status: ${value.status}`,
@@ -148,9 +148,9 @@
           title="Reset dates to last 30 days" onclick={() => patch({ start: null, end: null })}>×</button>
       {/if}
     </div>
-    <label>Bazel root<select title={rootLabel} class="field" value={value.rootRelpath ?? allRoots}
+    <label>Git-relative path<select title={rootLabel} class="field" value={value.rootRelpath ?? allRoots}
       onchange={(e) => patch({ rootRelpath: e.currentTarget.value === allRoots ? null : e.currentTarget.value })}>
-      <option value={allRoots}>All roots</option>
+      <option value={allRoots}>All paths</option>
       {#each roots as root}<option value={root}>{root || "Unknown"}</option>{/each}
     </select></label>
     {#if compact}

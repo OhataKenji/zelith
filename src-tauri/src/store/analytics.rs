@@ -19,7 +19,7 @@ pub struct Filter {
     /// ranking always includes all command arguments in the filtered period.
     pub command_arguments: Option<String>,
     pub workspace_id: Option<String>,
-    /// None includes all roots. An empty string selects unknown roots only.
+    /// None includes all paths. An empty string selects unknown paths only.
     pub root_relpath: Option<String>,
 }
 #[derive(Debug, Serialize)]

@@ -137,8 +137,8 @@
       cache: () => {
         if (day.spawnTotal <= 0) return "no spawn metrics";
         const rate = Math.round((day.spawnCacheHits / day.spawnTotal) * 100);
-        const executed = Math.max(0, day.spawnTotal - day.spawnCacheHits);
-        return `${day.spawnCacheHits} cached, ${executed} executed (${rate}% hit rate)${progress}`;
+        const nonCached = Math.max(0, day.spawnTotal - day.spawnCacheHits);
+        return `${day.spawnCacheHits} cached, ${nonCached} non-cached (${rate}% hit rate)${progress}`;
       },
     };
     return `${day.day}: ${detail[kind]()} — open in History`;
@@ -351,7 +351,7 @@
     {#if hasSpawnData}
       <section class="card">
         <h2>Spawn cache</h2>
-        <p class="dim">Daily cached vs executed spawns</p>
+        <p class="dim">Daily cached vs non-cached spawns</p>
         {#snippet cacheChart()}
           {#each data.days as day, index}
             {@const cachedH = (Math.min(day.spawnCacheHits, day.spawnTotal) / maxSpawns) * PLOT.height}
@@ -379,7 +379,7 @@
         {@render chartSvg("Spawn cache per day", compactCount.format(maxSpawns), "0", "cache", cacheChart)}
         <p class="label wrap legend">
           <span><i class="sw" style:background="var(--success)"></i>Cached</span>
-          <span><i class="sw" style:background="var(--chart-executed)"></i>Executed</span>
+          <span><i class="sw" style:background="var(--chart-executed)"></i>Non-cached</span>
         </p>
       </section>
     {/if}
@@ -392,7 +392,7 @@
           <thead>
             <tr>
               <th>Command arguments</th>
-              <th>Bazel root</th>
+              <th>Git-relative path</th>
               <th>Invocations</th>
               <th>Total</th>
               <th>p50</th>

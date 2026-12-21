@@ -38,7 +38,7 @@ Git ルートの `repo/` と、その配下の `app/`、`tools/` にそれぞれ
 History と Analytics は、選択中の Workspace の実行記録を対象とする。
 選択中の Workspace に `repo_url` がある場合は、その値が完全に一致する他の Workspace の記録も含める。
 
-**Workspace**（実行元）に加えて **Bazel root**（Git ルートからの相対パス）でも絞り込めるようにする。
+**Workspace**（実行元）に加えて **Git-relative path**（Git ルートからの相対パス）でも絞り込めるようにする。
 History と Analytics は同じ規則で照合し、条件は別々に持つ。
 
 ```mermaid
@@ -69,11 +69,11 @@ Workspace は正規化した絶対パスで識別する。SQLite ではパスご
 | `root_relpath` | `git rev-parse --show-prefix` | 直下は `.`、配下は末尾の `/` を除いた相対パス     |
 
 同じパスの再登録では `workspace.id` を保ち、両列を上書きする。取得不能な値も以前の値を残さず `NULL` にする。
-Bazel root の All roots は相対パスが不明な記録も含む。Unknown は相対パスが `NULL` の記録だけを対象とする。
+Git-relative path の All paths は相対パスが不明な記録も含む。Unknown は相対パスが `NULL` の記録だけを対象とする。
 
 ### 一覧と集計
 
-Bazel root と Workspace はどちらからでも選べる。片方を変えても、もう片方の候補と選択は変わらない。
+Git-relative path と Workspace はどちらからでも選べる。片方を変えても、もう片方の候補と選択は変わらない。
 両方の条件に一致する記録に絞ってから、件数制限や集計を行う。一致する記録がなければ 0 件になる。
 
 Analytics のランキングは、Bazel ルートの相対パスとコマンド引数（ターゲットパターンまたはクエリ式、`target_pattern`）の組で集計する。
