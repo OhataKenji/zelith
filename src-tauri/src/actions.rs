@@ -1,5 +1,5 @@
 //! Share graph resolution between Targets and Query Editor. Expand inputs on demand.
-pub use crate::protocol::generated::analysis::ActionGraphContainer as TargetActions;
+pub use crate::protocol::generated::analysis::ActionGraphContainer;
 use crate::protocol::generated::analysis::{
     Action, Artifact, AspectDescriptor, Configuration, DepSetOfFiles, PathFragment, Target,
 };
@@ -13,16 +13,17 @@ use std::sync::{
 };
 use tauri::State;
 
-pub fn parse(mut input: impl Read) -> Result<TargetActions, String> {
+pub fn parse(mut input: impl Read) -> Result<ActionGraphContainer, String> {
     let mut bytes = Vec::new();
     input
         .read_to_end(&mut bytes)
         .map_err(|e| format!("failed to read aquery output: {e}"))?;
-    TargetActions::decode(bytes.as_slice()).map_err(|e| format!("invalid aquery protobuf: {e}"))
+    ActionGraphContainer::decode(bytes.as_slice())
+        .map_err(|e| format!("invalid aquery protobuf: {e}"))
 }
 
 /// Query Editor also shows the raw JSON, so it requests JSON encoding.
-pub fn parse_json(input: &[u8]) -> Result<TargetActions, String> {
+pub fn parse_json(input: &[u8]) -> Result<ActionGraphContainer, String> {
     serde_json::from_slice(input).map_err(|e| format!("invalid aquery jsonproto: {e}"))
 }
 
@@ -85,8 +86,8 @@ struct Graph {
     aspects: HashMap<u32, AspectDescriptor>,
 }
 
-impl From<TargetActions> for Graph {
-    fn from(data: TargetActions) -> Self {
+impl From<ActionGraphContainer> for Graph {
+    fn from(data: ActionGraphContainer) -> Self {
         // When multiple actions declare an output, trace to the first one.
         let producers = data
             .actions
@@ -300,7 +301,7 @@ impl Slot {
 }
 
 impl Request {
-    pub fn open(self, data: TargetActions) -> Result<Page, String> {
+    pub fn open(self, data: ActionGraphContainer) -> Result<Page, String> {
         let graph = Graph::from(data);
         let total = graph.actions.len();
         let rows = graph.rows(0)?;
@@ -436,7 +437,7 @@ mod tests {
             "depSetOfFiles":[{"id":5,"directArtifactIds":[2],"transitiveDepSetIds":[6,6]},
                 {"id":6,"directArtifactIds":[1,2]}]
         });
-        Graph::from(serde_json::from_value::<TargetActions>(raw).unwrap())
+        Graph::from(serde_json::from_value::<ActionGraphContainer>(raw).unwrap())
     }
 
     #[test]
@@ -518,21 +519,21 @@ mod tests {
         let target = graphs
             .target
             .begin()
-            .open(TargetActions::default())
+            .open(ActionGraphContainer::default())
             .unwrap();
         let editor = graphs
             .editor
             .begin()
-            .open(TargetActions::default())
+            .open(ActionGraphContainer::default())
             .unwrap();
-        assert!(old.open(TargetActions::default()).is_err());
+        assert!(old.open(ActionGraphContainer::default()).is_err());
         assert!(graphs.get(target.id).is_ok());
         graphs.release(editor.id);
         assert!(graphs.get(editor.id).is_err());
         let pending = graphs.editor.begin();
         graphs.reset();
         assert!(graphs.get(target.id).is_err());
-        assert!(pending.open(TargetActions::default()).is_err());
+        assert!(pending.open(ActionGraphContainer::default()).is_err());
     }
 
     #[test]

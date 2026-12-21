@@ -177,7 +177,7 @@ impl TargetRead {
 
 enum ParsedRead {
     Ready(TargetReadData),
-    Actions(actions::TargetActions),
+    Actions(actions::ActionGraphContainer),
 }
 
 /// Each inspector read returns the bare payload of the requested step.

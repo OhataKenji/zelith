@@ -8,11 +8,11 @@ keep their state in their views.
 - Rust owns processes by workspace and invocation ID.
 - All six pages share up to 101 visits per window, including the current
   destination. Back and Forward restore page selections and conditions.
-  Opening another workspace adds a visit. Back and Forward switch the execution
-  root and screen together using the registered scope, without changing the
+  Opening another workspace adds a visit. Back and Forward switch the
+  workspace and screen together using the registered scope, without changing the
   startup workspace. Modules resolves a pending key after a manual graph load.
 - History and Analytics keep separate filters until the workspace changes.
-  Bazel root (Git-relative path) and Workspace (execution origin) each keep
+  Bazel root (Git-relative path) and Workspace (absolute path) each keep
   their options and selection when the other changes. Rows must match both.
   Selecting a chart day copies the Analytics filters into History for that day
   and resets Status to All. History alone applies
@@ -22,9 +22,9 @@ keep their state in their views.
 - History shows saved records and live invocations across workspaces with the
   same Git origin. Console and Stop use the workspace and
   ID of the matching `ZelithOwnedInvocation`.
-  Without a BEP record, the owning workspace can show a bounded in-memory
+  Without a saved invocation record, the owning workspace can show a bounded in-memory
   diagnostic (process exit code and output tail). Failed includes known process
-  failures without implying a BEP result. A matching BEP record supersedes it.
+  failures without implying a build result. A matching saved record supersedes it.
 - Async responses must match their captured owner and a live session, including
   A→B→A navigation. Core snapshots must have a newer revision.
 - A build, test, or run dispatches immediately; Bazel's default output-base lock

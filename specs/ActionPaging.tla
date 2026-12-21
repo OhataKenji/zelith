@@ -1,6 +1,6 @@
 ----------------------------- MODULE ActionPaging -----------------------------
 EXTENDS Integers, Sequences
-\* Graph::rows and TargetActions.more. Each summary carries its source
+\* Graph::rows and TargetActions.more page through one ActionGraphContainer. Each summary carries its source
 \* graph and zero-based index. The first page arrives with the graph.
 Size == 100
 Min(a,b) == IF a < b THEN a ELSE b

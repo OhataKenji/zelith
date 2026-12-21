@@ -1929,7 +1929,7 @@ test("Back restores the package only in its original workspace", async () => {
   assert.deepEqual(h.view.selection, { kind: "package", path: "app" });
 });
 
-test("Back and Forward restore the execution root and scope without reopening either repository", async () => {
+test("Back and Forward restore the workspace and scope without reopening either repository", async () => {
   const h = harness();
   await initReady(h);
   const target = { kind: "target", label: "//app:first" } as const;
