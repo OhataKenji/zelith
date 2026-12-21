@@ -333,7 +333,7 @@ pub(crate) fn read_invocation(
 /// Recheck the left invocation even when the UI has cached its details.
 /// Both sides must be visible in History. Automatic choices must also
 /// match the left Bazel root, grouping unknown roots together.
-pub(crate) fn comparison_record(
+pub(crate) fn comparison_invocation(
     data: &Path,
     ws: &Path,
     left_id: &str,
@@ -929,6 +929,12 @@ mod tests {
         assert_eq!(tables, ["invocation", "workspace"]);
     }
 
+    #[track_caller]
+    fn assert_rejected(data: &Path, expected: ErrorKind) {
+        assert_eq!(Store::read(data).err().unwrap().kind, expected);
+        assert_eq!(Store::open(data).err().unwrap().kind, expected);
+    }
+
     #[test]
     fn rejects_unsupported_versions_without_modification() {
         for version in [-1, 0, 1, 2] {
@@ -938,12 +944,8 @@ mod tests {
                 .unwrap();
             let path = f.data.join("zelith.db");
             let bytes = fs::read(&path).unwrap();
-            assert_eq!(
-                Store::open(&f.data).err().unwrap().kind,
-                ErrorKind::UnsupportedSchema,
-                "version {version}"
-            );
-            assert_eq!(fs::read(path).unwrap(), bytes);
+            assert_rejected(&f.data, ErrorKind::UnsupportedSchema);
+            assert_eq!(fs::read(path).unwrap(), bytes, "version {version}");
         }
     }
 
@@ -994,10 +996,7 @@ mod tests {
              PRAGMA writable_schema=OFF;",
         )?;
         drop(conn);
-        assert_eq!(
-            Store::open(&f.data).err().unwrap().kind,
-            ErrorKind::NewerSchema
-        );
+        assert_rejected(&f.data, ErrorKind::NewerSchema);
         Ok(())
     }
 
@@ -1006,15 +1005,15 @@ mod tests {
         let f = Fixture::new();
         let root = Dir::root(&f.data).unwrap();
         root.file("zelith.db-wal", true).unwrap();
-        assert_eq!(Store::open(&f.data).err().unwrap().kind, ErrorKind::Corrupt);
+        assert_rejected(&f.data, ErrorKind::Corrupt);
         assert!(!f.data.join("zelith.db").exists());
         fs::remove_file(f.data.join("zelith.db-wal")).unwrap();
         drop(released_db(&f, ""));
-        assert_eq!(Store::open(&f.data).err().unwrap().kind, ErrorKind::Corrupt);
+        assert_rejected(&f.data, ErrorKind::Corrupt);
         assert_eq!(fs::metadata(f.data.join("zelith.db")).unwrap().len(), 0);
         fs::write(f.data.join("zelith.db"), b"invalid").unwrap();
         fs::set_permissions(f.data.join("zelith.db"), fs::Permissions::from_mode(0o600)).unwrap();
-        assert_eq!(Store::open(&f.data).err().unwrap().kind, ErrorKind::Corrupt);
+        assert_rejected(&f.data, ErrorKind::Corrupt);
         fs::remove_file(f.data.join("zelith.db")).unwrap();
         let store = Store::open(&f.data).unwrap();
         store
@@ -1022,10 +1021,7 @@ mod tests {
             .pragma_update(None, "user_version", CURRENT + 1)
             .unwrap();
         drop(store);
-        assert_eq!(
-            Store::open(&f.data).err().unwrap().kind,
-            ErrorKind::NewerSchema
-        );
+        assert_rejected(&f.data, ErrorKind::NewerSchema);
     }
     #[test]
     fn invocations_are_invisible_to_unobserved_workspaces() {
@@ -1391,7 +1387,8 @@ mod tests {
         drop(store);
 
         let previous = |id: &str| {
-            comparison_record(&current.data, &current.ws, id, None, &["running".into()]).unwrap()
+            comparison_invocation(&current.data, &current.ws, id, None, &["running".into()])
+                .unwrap()
         };
         assert_eq!(previous(left_id).unwrap().record.id, "previous");
         assert!(previous(&current.stream.invocation_id).is_none());
@@ -1422,7 +1419,7 @@ mod tests {
         drop(store);
 
         let previous = |ws: &Path| {
-            comparison_record(&current.data, ws, left_id, None, &[])
+            comparison_invocation(&current.data, ws, left_id, None, &[])
                 .unwrap()
                 .map(|r| r.record.id)
         };
@@ -1448,7 +1445,7 @@ mod tests {
         let left_id = &left.stream.invocation_id;
         let right_id = &current.stream.invocation_id;
         let compare = |ws: &Path, right: &str| {
-            comparison_record(&current.data, ws, left_id, Some(right), &[])
+            comparison_invocation(&current.data, ws, left_id, Some(right), &[])
         };
         let mut git = GitMetadata::read(&left.ws);
         git.root_relpath = Some("tools".into());
@@ -1596,6 +1593,41 @@ mod tests {
     }
 
     #[test]
+    fn read_enables_wal_then_reopens_read_only() -> Result<(), StoreError> {
+        let f = Fixture::new();
+        let store = Store::open(&f.data)?;
+        let mode: String = store
+            .conn
+            .query_row("PRAGMA journal_mode=DELETE", [], |r| r.get(0))?;
+        assert_eq!(mode, "delete");
+        drop(store);
+
+        let first = Store::read(&f.data)?;
+        assert!(!first.conn.is_readonly(rusqlite::MAIN_DB)?);
+        let mode: String = first
+            .conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
+        assert_eq!(mode, "wal");
+        drop(first);
+
+        let second = Store::read(&f.data)?;
+        assert!(second.conn.is_readonly(rusqlite::MAIN_DB)?);
+        Ok(())
+    }
+
+    #[test]
+    fn rollback_journal_forces_a_writable_read_in_wal_mode() -> Result<(), StoreError> {
+        let f = Fixture::new();
+        let store = Store::open(&f.data)?;
+        store.root.file("zelith.db-journal", true)?;
+        drop(store);
+
+        let reader = Store::read(&f.data)?;
+        assert!(!reader.conn.is_readonly(rusqlite::MAIN_DB)?);
+        Ok(())
+    }
+
+    #[test]
     fn independent_readers_keep_sqlite_sidecars_safe() {
         let f = Fixture::new();
         f.complete();
@@ -1616,14 +1648,7 @@ mod tests {
         let f = Fixture::new();
         drop(Store::open(&f.data).unwrap());
         symlink(f.data.join("zelith.db"), f.data.join("zelith.db-wal")).unwrap();
-        assert_eq!(
-            Store::read(&f.data).err().unwrap().kind,
-            ErrorKind::Permission
-        );
-        assert_eq!(
-            Store::open(&f.data).err().unwrap().kind,
-            ErrorKind::Permission
-        );
+        assert_rejected(&f.data, ErrorKind::Permission);
     }
 
     fn read_history_repeatedly(f: &Fixture) {

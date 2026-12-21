@@ -98,7 +98,7 @@ The Vite middleware serves immutable fixture traces. The static design mock rend
 
 ## What a successful run means
 
-TLC 2.19 checked all 69,088 reachable states of the [store admission model](StoreAdmission.tla). `ReaderSafety` restricts direct reads to current WAL stores without a rollback journal and excludes reader writes. `CanProceed` checks that supported versions can advance. `RefuseInvalid` covers existing empty files, orphan sidecars and unsupported versions. `UpgradeOrder` and `AtomicSchemaChange` check that each required step runs in order and only a complete upgrade is published. `FailedUpgradeRollsBack` checks that a failed migration or commit leaves the original version and recorded writes intact. SQL definitions are outside the model.
+TLC 2.19 checked all 47,112 reachable states of the [store admission model](StoreAdmission.tla). WAL setup can enable direct reads for the next client. A schema commit alone cannot enable WAL. `ReaderSafety` restricts direct reads to current WAL stores without a rollback journal and excludes reader writes. `CanProceed` checks that supported versions can advance. `RefuseInvalid` covers existing empty files, orphan sidecars and unsupported versions. `UpgradeOrder` and `AtomicSchemaChange` check that each required step runs in order and only a complete upgrade is published. `FailedUpgradeRollsBack` checks that a failed migration or commit leaves the original version and recorded writes intact. SQL definitions are outside the model.
 
 An earlier run of TLC 2.19 (tools v1.7.4) exhausted the 54 configurations excluding ReleaseDraft. The sum of the distinct-state counts across these separate searches was 153,062. Each queue ended empty.
 

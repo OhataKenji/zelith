@@ -21,11 +21,12 @@ DiskKinds == RejectBeforeSync \cup Pending \cup {"absent", "current"}
 Stages == Pending \cup {"initial"}
 Holding == Stages \cup {"inspect", "read", "synchronous", "commit", "configure", "use"}
 Final == {"ok", "error"}
+Databases == {d \in Roots : disk[d] \notin {"absent", "empty", "orphan"}}
 Init == /\ readers \in SUBSET Clients
-        /\ walReady \in SUBSET Roots
         /\ target \in [Clients -> Roots]
         /\ phase = [c \in Clients |-> "waiting"]
         /\ owner = "none" /\ disk \in [Roots -> DiskKinds]
+        /\ walReady \in SUBSET Databases
         /\ writes = [d \in Roots |-> {}]
 
 SetPhase(c,p) == phase' = [phase EXCEPT ![c] = p]
@@ -71,15 +72,22 @@ Use(c,d) == /\ phase[c] \in {"read", "use"} /\ Finish(c,"ok")
 Fail(c) == /\ phase[c] \in Holding /\ Finish(c,"error") /\ UNCHANGED <<disk, writes>>
 Proceed(c,d) == OpenReader(c,d) \/ Inspect(c,d) \/ Prepare(c,d)
              \/ Advance(c) \/ Commit(c,d) \/ Use(c,d)
-Step(c) == /\ UNCHANGED <<target,readers,walReady>>
+\* SQLite can leave the mode unchanged. Failures before WAL setup leave
+\* readiness intact. A later sync failure can fail from "use" before SQL.
+Step(c) == /\ UNCHANGED <<target,readers>>
            /\ (Acquire(c) \/ (owner = c /\ (Proceed(c,target[c]) \/ Fail(c))))
+           /\ IF phase[c] = "configure" /\ phase'[c] = "use"
+              THEN walReady' \in {walReady, walReady \cup {target[c]}}
+              ELSE UNCHANGED walReady
 Done == \A c \in Clients : phase[c] \in Final
 Next == (\E c \in Clients : Step(c)) \/ (Done /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 
-ReaderSafety == \A c \in Clients :
-    /\ (phase[c] = "read" => Direct(c,target[c]))
-    /\ (c \in readers => c \notin writes[target[c]])
+ReaderSafety ==
+    /\ walReady \subseteq Databases
+    /\ \A c \in Clients :
+        /\ (phase[c] = "read" => Direct(c,target[c]))
+        /\ (c \in readers => c \notin writes[target[c]])
 GuardLifetime == {c \in Clients : phase[c] \in Holding} =
                  (IF owner = "none" THEN {} ELSE {owner})
 VersionBeforeSync == \A c \in Clients :
