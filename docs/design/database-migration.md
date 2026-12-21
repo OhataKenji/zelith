@@ -38,7 +38,7 @@ Zelith v0.3.0 以降の利用者が、途中のリリースを飛ばして更新
 flowchart LR
   Open[Store::open] --> Connect[Store::connect]
   Read[Store::read] --> Connect
-  Connect -->|読み取り専用接続を使える| F
+  Connect -->|"Store::read かつ読み取り専用接続を使える"| F
   Connect -->|読み書き接続を使う| B{ファイルと版の確認}
   B -->|新規| C[v3 を作成]
   B -->|v3 / v4| D[未適用の差分を適用]
