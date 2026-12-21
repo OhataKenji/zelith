@@ -159,12 +159,12 @@ export function comparisonRows(
     row("Workspace", (invocation) => invocation.record.workspace, left, right),
     row("Start date", (invocation) => invocation.record.startedAt, left, right, formatDate),
     row(
-      "Explicit command line",
+      "Explicit command options",
       (invocation) => bepOptions(invocation)?.explicitCmdLine,
       left,
       right,
     ),
-    row("Full command line", (invocation) => bepOptions(invocation)?.cmdLine, left, right),
+    row("Effective command options", (invocation) => bepOptions(invocation)?.cmdLine, left, right),
     row(
       "Explicit startup options",
       (invocation) => bepOptions(invocation)?.explicitStartupOptions,
@@ -172,7 +172,7 @@ export function comparisonRows(
       right,
     ),
     row(
-      "Full startup options",
+      "Effective startup options",
       (invocation) => bepOptions(invocation)?.startupOptions,
       left,
       right,

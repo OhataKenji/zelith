@@ -67,7 +67,7 @@
           onopenflags(primaryCmd, target);
         }}
       >
-        <span>Run with flags…</span>
+        <span>Run with options…</span>
         <span class="menu-meta">{isMac ? "⌘⇧R" : "Ctrl+Shift+R"}</span>
       </button>
     </div>

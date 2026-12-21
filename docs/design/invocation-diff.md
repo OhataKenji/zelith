@@ -46,23 +46,23 @@ SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲�
 
 比較行は BuildBuddy の compare view の FACETS に合わせ、項目名と値の対応は次の通り。
 
-| 項目                     | 値の由来                                                         |
-| ------------------------ | ---------------------------------------------------------------- |
-| Workspace                | `record.workspace`                                               |
-| Spawn cache hits         | cache hit 数と全 spawn 数                                        |
-| Tests                    | ビルドイベントにテスト結果がある場合の成功数と失敗一覧           |
-| Invocation ID            | `record.id`                                                      |
-| Command                  | `record.cmd`                                                     |
-| Command arguments        | `record.commandArguments`                                        |
-| Exit code                | `record.exitCode`                                                |
-| Start date               | `record.startedAt`                                               |
-| Duration                 | `record.finishedAt − record.startedAt`(両端が記録され非負のとき) |
-| Explicit command line    | `bep.options.explicitCmdLine`                                    |
-| Full command line        | `bep.options.cmdLine`                                            |
-| Explicit startup options | `bep.options.explicitStartupOptions`                             |
-| Full startup options     | `bep.options.startupOptions`                                     |
+| 項目                      | 値の由来                                                         |
+| ------------------------- | ---------------------------------------------------------------- |
+| Workspace                 | `record.workspace`                                               |
+| Spawn cache hits          | cache hit 数と全 spawn 数                                        |
+| Tests                     | ビルドイベントにテスト結果がある場合の成功数と失敗一覧           |
+| Invocation ID             | `record.id`                                                      |
+| Command                   | `record.cmd`                                                     |
+| Command arguments         | `record.commandArguments`                                        |
+| Exit code                 | `record.exitCode`                                                |
+| Start date                | `record.startedAt`                                               |
+| Duration                  | `record.finishedAt − record.startedAt`(両端が記録され非負のとき) |
+| Explicit command options  | `bep.options.explicitCmdLine`                                    |
+| Effective command options | `bep.options.cmdLine`                                            |
+| Explicit startup options  | `bep.options.explicitStartupOptions`                             |
+| Effective startup options | `bep.options.startupOptions`                                     |
 
-`originalCommandLine` と `canonicalCommandLine` は explicit/full の options 配列とは別の文字列で、対応する facet がないため行に出さない。
+`originalCommandLine` と `canonicalCommandLine` は上の options 配列とは別の文字列で、対応する facet がないため行に出さない。
 
 ### 表示と欠損
 

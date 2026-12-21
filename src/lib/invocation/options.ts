@@ -2,7 +2,7 @@ const SAFE_SHELL_ARGUMENT = /^[A-Za-z0-9_:\-,.%@/=]+$/;
 const FLAG_ASSIGNMENT = /^--[A-Za-z0-9_:\-,.%@/]+=/;
 
 export const MISSING_FLAGS_NOTICE =
-  "Recorded flags are unavailable for this invocation. Review or enter flags before running.";
+  "Recorded options are unavailable for this invocation. Review or enter options before running.";
 
 /** Default flags for a freshly opened Run dialog and direct target or package invocations.
  * Re-run takes its flags from rerunPrompt instead. */
