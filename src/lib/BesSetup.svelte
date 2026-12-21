@@ -16,7 +16,9 @@ build --experimental_collect_system_network_usage`;
     <CopyButton {text} {label} />
   </div>
 {/snippet}
-<p class="caption flush scope-help">Add to your workspace's <code>.bazelrc</code> to record CLI invocations:</p>
+<p class="caption flush scope-help">
+  Add to your workspace's <code>.bazelrc</code> to record CLI invocations such as builds and tests:
+</p>
 {@render copyBlock(BAZELRC, "Copy .bazelrc settings")}
 {#if endpoint && endpoint !== DEFAULT_ENDPOINT}
   <p class="caption flush scope-help">

@@ -73,11 +73,11 @@ interface SavedReader extends Reader<InvocationDetail> {
 }
 
 interface TargetReaders {
-  /** Static detail: fetched once per selection, independent of tab/flags. */
+  /** Static detail: fetched once per selection, independent of tab/options. */
   detail: Reader<TargetDetail>;
   build: Reader<string>;
   /** The active non-Definition tab's tagged result; replaced whenever its
-   * tab (re)activates or the applied flags change. */
+   * tab (re)activates or the applied options change. */
   tabData: Reader<TargetTabData>;
 }
 
@@ -98,7 +98,7 @@ interface Workspace {
   refresh: object | null;
   target: TargetReaders;
   targetBusy: boolean;
-  /** Applied build flags for the configured/actions reads; "" is default. */
+  /** Applied build options for the configured/actions reads; "" is default. */
   targetFlags: string;
   modules: Modules;
   /** A new panel on travel, even when Back restores the same pair. */
@@ -552,7 +552,7 @@ export function createSession(
   /**
    * The selected target's reads: static detail once per selection, then only
    * the active BUILD or tab read while the targets page is showing. Tab
-   * and flag changes replace `ws.target`, so every awaited step re-checks
+   * and option changes replace `ws.target`, so every awaited step re-checks
    * that its reader is still current before scheduling another read.
    */
   function loadTarget() {
@@ -609,7 +609,7 @@ export function createSession(
     }
   }
 
-  // The BUILD result belongs to the selection, even across tab and flag changes.
+  // The BUILD result belongs to the selection, even across tab and option changes.
   async function readBuild(ws: Workspace, slot: Reader<string>, label: string) {
     if (slot.state.phase !== "empty") return;
     await read(
@@ -1112,7 +1112,7 @@ export function createSession(
 
   /** Replaces the tab reader; loadTarget reloads only the active one. */
   function reloadTargetTab(ws: Workspace) {
-    // An in-flight detail read will load the latest tab using the current flags.
+    // An in-flight detail read will load the latest tab using the current options.
     if (ws.target.detail.state.phase !== "loading") ws.target = { ...ws.target, tabData: reader() };
     publish();
     loadTarget();
@@ -1144,9 +1144,9 @@ export function createSession(
     if (showBuild) loadTarget();
   }
 
-  /** Applies build flags; the active non-Definition tab reloads, even
-   * for unchanged flags. Definition keeps its static read. Malformed or
-   * reserved flags are rejected by the backend before any Bazel process
+  /** Applies build options; the active non-Definition tab reloads, even
+   * for unchanged options. Definition keeps its static read. Malformed or
+   * reserved options are rejected by the backend before any Bazel process
    * spawns and surface as the tab error. */
   function applyTargetFlags(flags: string) {
     const ws = state.workspace;

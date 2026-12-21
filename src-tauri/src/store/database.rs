@@ -332,7 +332,7 @@ pub(crate) fn read_invocation(
 
 /// Recheck the left invocation even when the UI has cached its details.
 /// Both sides must be visible in History. Automatic choices must also
-/// match the left Bazel root, grouping unknown roots together.
+/// match the left Git-relative path, grouping unknown paths together.
 pub(crate) fn comparison_invocation(
     data: &Path,
     ws: &Path,

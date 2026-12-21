@@ -145,7 +145,7 @@
 <dialog
   class="modal palette-modal"
   bind:this={dialog}
-  aria-label={commands ? "Command Palette" : "Quick Open"}
+  aria-label="Command Palette"
   onclose={() => {
     // A queued close event can land after a rapid reopen; only a dialog that
     // is actually closed may ask the owner to clear the palette surface.
@@ -176,7 +176,7 @@
     onkeydown={onKeydown}
   />
   <div class="caption dim palette-hint">
-    {commands ? "Remove > for Quick Open" : "Type > for commands"}
+    {commands ? "Remove > to search targets and invocations" : "Type > for commands"}
     {#if isTauri()}<kbd>{commands ? (isMac ? "⌘P" : "Ctrl+P") : (isMac ? "⌘⇧P" : "Ctrl+Shift+P")}</kbd>{/if}
   </div>
   <div class="palette-results" id={listId} role="listbox" aria-label="Palette results">

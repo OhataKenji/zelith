@@ -30,11 +30,11 @@
     <h1 class="view-title mono">{pattern}</h1>
     {#if targets.length > 0}
       <div class="view-meta">
-        {targets.length} discovered {targets.length === 1 ? "target" : "targets"}
+        {targets.length} {targets.length === 1 ? "target" : "targets"} in scope
       </div>
       <p class="view-meta">{packageScopeNote(pattern)}</p>
     {:else}
-      <p class="view-meta">No targets discovered directly at this path.</p>
+      <p class="view-meta">No targets found directly at this path.</p>
     {/if}
   </div>
   {#if targets.length > 0}
@@ -70,7 +70,7 @@
 {:else}
   <table class="lens-table">
     <thead>
-      <tr><th>Target</th><th>Rule</th></tr>
+      <tr><th>Target</th><th>Rule class</th></tr>
     </thead>
     <tbody>
       {#each targets.slice(0, ROW_CAP) as target (target.label)}
@@ -96,6 +96,6 @@
 {/if}
 {#if targets.length > ROW_CAP}
   <p class="caption package-cap-note">
-    Showing first {ROW_CAP} of {targets.length} targets — use Quick Open to find a target.
+    Showing first {ROW_CAP} of {targets.length} targets — use Command Palette to find a target.
   </p>
 {/if}

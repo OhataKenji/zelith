@@ -1,7 +1,7 @@
 //! Configured-target Bazel reads for the inspector's Configured tab.
 //!
 //! `config("label", target)` names the target's own configuration under the
-//! applied build flags; the same expression feeds the protobuf result,
+//! applied build options; the same expression feeds the protobuf result,
 //! the lite transitions report, and the files list, so retained copies of
 //! the same label under other configurations cannot leak in. Each read is
 //! one Bazel process — Bazel's default output-base lock applies per process

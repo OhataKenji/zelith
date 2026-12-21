@@ -60,7 +60,7 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
       /<dt title="DIGEST_MISMATCH" class="build-metrics-subkey">Digest mismatch<\/dt>/,
     );
     assert.equal(
-      groupText(html, "Output artifacts from action cache"),
+      groupText(html, "Output artifacts from local action cache"),
       "Files 7 Size 2.00 KiB (2,048 B)",
     );
     assert.equal(groupText(html, "Runner count"), "internal 4 darwin-sandbox 5 Total 9");

@@ -56,7 +56,7 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
       assert.equal(select.match(/<option/g)?.length, 1);
     });
 
-    await t.test("Bazel root and Workspace keep all choices independently", async () => {
+    await t.test("Git-relative path and Workspace keep all choices independently", async () => {
       const { default: Filters } = await server!.ssrLoadModule("/src/lib/InvocationFilters.svelte");
       const workspace = { id: "3", path: "/main", rootRelpath: "." };
       const html = render(Filters, {
@@ -73,8 +73,9 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
           onchange: () => {},
         },
       }).body.replace(/<!--[\s\S]*?-->/g, "");
-      const roots = tag(html, /Bazel root\s*<select[\s\S]*?<\/select>/);
+      const roots = tag(html, /Git-relative path\s*<select[\s\S]*?<\/select>/);
       assert.equal(roots.match(/<option/g)?.length, 5);
+      assert.match(roots, />All paths<\/option>/);
       assert.match(roots, /value=""[^>]*>Unknown<\/option>/);
       assert.match(roots, />tools<\/option>/);
       assert.match(roots, />\.<\/option>/);

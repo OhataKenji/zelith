@@ -87,28 +87,28 @@ pub struct QueryOutput {
     pub actions: Option<actions::Page>,
 }
 
-/// User flags precede the managed output settings so rc configs expand before
-/// them. Standalone flags must not consume the following argument as a value.
+/// User options precede the managed output settings so rc configs expand before
+/// them. Standalone options must not consume the following argument as a value.
 /// Shared by the ad-hoc query runner and the inspector's configured-target
-/// reads so both enforce the same flag policy.
+/// reads so both enforce the same option policy.
 pub(crate) fn build_flags(kind: QueryKind, flags: &str) -> Result<Vec<String>, String> {
     if flags.len() > MAX_FLAGS_LEN {
-        return Err("build flags exceed 16 KiB".into());
+        return Err("build options exceed 16 KiB".into());
     }
     if flags.chars().any(|c| c.is_control() && c != '\t') {
-        return Err("build flags contain control characters".into());
+        return Err("build options contain control characters".into());
     }
     if kind == QueryKind::Query && !flags.trim().is_empty() {
-        return Err("query does not accept build flags".into());
+        return Err("query does not accept build options".into());
     }
     let flags = runargs::parse_arguments(flags)?;
     if flags.len() > MAX_FLAGS {
-        return Err("build flags exceed 128 tokens".into());
+        return Err("build options exceed 128 tokens".into());
     }
     for flag in &flags {
         let name = flag.split_once('=').map_or(flag.as_str(), |(name, _)| name);
         if !name.starts_with('-') || name.len() < 2 {
-            return Err("expected a build flag in --flag=value form".into());
+            return Err("expected a build option in --flag=value form".into());
         }
         if matches!(
             name,
@@ -126,7 +126,7 @@ pub(crate) fn build_flags(kind: QueryKind, flags: &str) -> Result<Vec<String>, S
                 | "--proto:include_configurations"
                 | "--noproto:include_configurations"
         ) {
-            return Err("build flags must not override query options".into());
+            return Err("build options must not override query options".into());
         }
         if !flag.contains('=')
             && !matches!(
@@ -138,7 +138,7 @@ pub(crate) fn build_flags(kind: QueryKind, flags: &str) -> Result<Vec<String>, S
                     | "--noremote_upload_local_results"
             )
         {
-            return Err("use --flag=value unless the flag is an allowed boolean switch".into());
+            return Err("use --flag=value unless the option is an allowed boolean switch".into());
         }
     }
     Ok(flags)

@@ -115,7 +115,7 @@
     <pre class="code-block code-box">{preview}</pre>
     <div class="row">
       <button type="button" class="button" onclick={() => dialog.close()}>Cancel</button>
-      <button type="submit" class="button button-primary" disabled={!submittable}>Execute</button>
+      <button type="submit" class="button button-primary" disabled={!submittable}>Run</button>
     </div>
   </form>
 </dialog>
