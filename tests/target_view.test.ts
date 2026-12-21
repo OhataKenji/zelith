@@ -8,7 +8,7 @@ import type {
   Target,
   TargetDetail,
   TargetIndex,
-  TargetPhaseData,
+  TargetTabData,
   TargetTab,
 } from "../src/lib/types.ts";
 import { buildTree, packageContents, splitLabel } from "../src/lib/model.ts";
@@ -87,8 +87,8 @@ test("TargetView renders target details", async (t) => {
   const { default: TargetView } = await load("/src/lib/TargetView.svelte");
 
   interface ViewOptions {
-    phaseData?: TargetPhaseData | null;
-    phaseError?: string | null;
+    tabData?: TargetTabData | null;
+    tabError?: string | null;
     tab?: TargetTab;
     targetBuild?: SessionView["targetBuild"];
     flags?: string;
@@ -105,8 +105,8 @@ test("TargetView renders target details", async (t) => {
         canLoadExternal: options.canLoadExternal,
         index: options.index ?? INDEX,
         detail: options.detail ?? { ...DETAIL, target: options.target ?? PARSER },
-        phaseData: options.phaseData ?? null,
-        phaseError: options.phaseError ?? null,
+        tabData: options.tabData ?? null,
+        tabError: options.tabError ?? null,
         tab: options.tab ?? "definition",
         targetBuild: options.targetBuild ?? null,
         flags: options.flags ?? "",
@@ -175,7 +175,7 @@ test("TargetView renders target details", async (t) => {
 
     const actions = view({
       tab: "actions",
-      phaseData: { actions: actionPage([]) },
+      tabData: { actions: actionPage([]) },
     });
     assert.match(actions, /id="target-tab-actions"[^>]*aria-selected="true"/);
     assert.match(actions, />None</);
@@ -189,7 +189,7 @@ test("TargetView renders target details", async (t) => {
     assert.equal((flagged.match(/tab-flag/g) ?? []).length, 2);
   });
 
-  await t.test("definition keeps an empty Rules Output section without phase reads", () => {
+  await t.test("definition keeps an empty Rules Output section without tab reads", () => {
     const html = view();
     assert.match(html, />Attributes</);
     assert.doesNotMatch(html, /<dt>/);
@@ -547,7 +547,7 @@ test("TargetView renders target details", async (t) => {
   });
 
   await t.test("configured shows mnemonic, hash, outputs, and deps", () => {
-    const html = view({ tab: "configured", phaseData: { configured: CONFIGURED } });
+    const html = view({ tab: "configured", tabData: { configured: CONFIGURED } });
     assert.match(html, /k8-fastbuild/);
     assert.ok(html.includes("0123456789ab"));
     assert.match(html, /title="Copy configuration hash 0123456789abcdef0123"/);
@@ -598,7 +598,7 @@ test("TargetView renders target details", async (t) => {
             },
           ],
         },
-        phaseData: { configured: CONFIGURED },
+        tabData: { configured: CONFIGURED },
       });
       assert.match(html, /attribute-doc-configured-0.*?>-1</s);
       assert.doesNotMatch(html, /Choose stamping/);
@@ -609,7 +609,7 @@ test("TargetView renders target details", async (t) => {
   await t.test("configured lists report full counts and can expand", () => {
     const html = view({
       tab: "configured",
-      phaseData: {
+      tabData: {
         configured: {
           ...CONFIGURED,
           outputs: Array.from({ length: 12 }, (_, i) => `path${i}`),
@@ -624,12 +624,12 @@ test("TargetView renders target details", async (t) => {
   await t.test("configured loading, error, and empty states", () => {
     assert.match(view({ tab: "configured" }), /Loading configuration…/);
     assert.match(
-      view({ tab: "configured", phaseError: "cquery failed" }),
+      view({ tab: "configured", tabError: "cquery failed" }),
       /Could not load configuration: cquery failed/,
     );
     const empty = view({
       tab: "configured",
-      phaseData: {
+      tabData: {
         configured: {
           configuration: null,
           outputs: [],
@@ -646,7 +646,7 @@ test("TargetView renders target details", async (t) => {
   await t.test("action summaries pair mnemonic with the full Bazel output path", () => {
     const html = view({
       tab: "actions",
-      phaseData: {
+      tabData: {
         actions: actionPage([
           makeAction({
             output: "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
@@ -676,7 +676,7 @@ test("TargetView renders target details", async (t) => {
     const long = `bazel-out/k8-fastbuild/bin/app/lib/${"x".repeat(80)}.jar`;
     const html = view({
       tab: "actions",
-      phaseData: {
+      tabData: {
         actions: actionPage([
           makeAction({
             output: long,
@@ -698,9 +698,9 @@ test("TargetView renders target details", async (t) => {
 
   await t.test("actions loading, empty, and error states", () => {
     assert.match(view({ tab: "actions" }), /Loading actions…/);
-    assert.match(view({ tab: "actions", phaseData: { actions: actionPage([]) } }), />None</);
+    assert.match(view({ tab: "actions", tabData: { actions: actionPage([]) } }), />None</);
     assert.match(
-      view({ tab: "actions", phaseError: "aquery failed" }),
+      view({ tab: "actions", tabError: "aquery failed" }),
       /Could not load actions: aquery failed/,
     );
   });
@@ -711,7 +711,7 @@ test("TargetView renders target details", async (t) => {
         makeAction({ output: `out${i}`, outputs: [`out${i}`] }),
       ),
     );
-    const html = view({ tab: "actions", phaseData: { actions } });
+    const html = view({ tab: "actions", tabData: { actions } });
     assert.equal(actionSummaries(html).length, 100);
     assert.match(html, />Show more<.*?>100 of 101</s);
     assert.doesNotMatch(html, /title="out100"/);
@@ -721,7 +721,7 @@ test("TargetView renders target details", async (t) => {
 
     const exact = view({
       tab: "actions",
-      phaseData: { actions: { ...actions, total: 100 } },
+      tabData: { actions: { ...actions, total: 100 } },
     });
     assert.equal(actionSummaries(exact).length, 100);
     assert.doesNotMatch(exact, />Show more</);
@@ -760,7 +760,7 @@ test("TargetView renders target details", async (t) => {
   });
 
   await t.test("attributes render without the label filter and keep Show more", () => {
-    const html = view({ phaseData: { actions: actionPage([]) } });
+    const html = view({ tabData: { actions: actionPage([]) } });
     assert.ok(!html.includes("relation-filter"));
     assert.ok(!html.includes("Filter labels"));
     assert.ok(!html.includes("No matching"));
@@ -799,8 +799,8 @@ test("TargetView renders target details", async (t) => {
         index: { ...INDEX, targets: [...INDEX.targets, ...deps] },
         target: MANY.target,
         detail: MANY,
-        phaseData: { actions: actionPage([]) },
-        phaseError: null,
+        tabData: { actions: actionPage([]) },
+        tabError: null,
         tab: "definition",
         targetBuild: null,
         flags: "",

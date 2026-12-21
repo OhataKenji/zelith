@@ -547,8 +547,8 @@
                       {target}
                       {detail}
                       canLoadExternal={isTauri()}
-                      phaseData={view.targetPhase}
-                      phaseError={view.targetPhaseError}
+                      tabData={view.targetTabData}
+                      tabError={view.targetTabError}
                       tab={view.targetTab}
                       targetBuild={view.targetBuild}
                       onshowbuild={session.setShowBuild}
