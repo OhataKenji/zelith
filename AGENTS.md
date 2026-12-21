@@ -15,7 +15,7 @@ See [README.md](README.md) for the project overview and
 
 ## Writing
 
-- Use established terminology from primary sources.
+- Use established terminology from primary sources. Do not coin new terms.
 
 ## Observability
 
