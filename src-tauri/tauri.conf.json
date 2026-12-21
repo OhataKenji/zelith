@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Zelith",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "identifier": "io.github.ohatakenji.zelith",
   "build": {
     "frontendDist": "../dist",
