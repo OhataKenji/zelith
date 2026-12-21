@@ -13,6 +13,16 @@ See [README.md](README.md) for the project overview and
   [.github/pull_request_template.md](.github/pull_request_template.md),
   including instructions in HTML comments.
 
+## Observability
+
+Observability helps us understand how Zelith behaves and investigate unexpected
+problems without knowing its implementation.
+
+- Pass trace context across Tauri IPC to follow operations from TypeScript to Rust.
+- Distinguish Bazel waits from disk and network I/O in [development traces](docs/development.md#development-traces).
+- In Rust, use `zelith::operations` and default to `skip_all`. Keep sensitive
+  data, including Bazel inputs and artifacts, out of traces.
+
 ## /README.md
 
 The root README is the entry point for first-time visitors.
