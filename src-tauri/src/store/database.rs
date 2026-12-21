@@ -41,7 +41,7 @@ impl fmt::Display for StoreError {
             ErrorKind::Capacity => "invocation attempt limit reached",
             ErrorKind::NewerSchema => "zelith.db requires a newer version of Zelith",
             ErrorKind::Missing => "record or file is missing",
-            ErrorKind::Conflict => "history record or directory already exists",
+            ErrorKind::Conflict => "storage conflict",
             ErrorKind::Invalid => "invalid storage input",
             ErrorKind::Busy => "zelith.db is busy",
             ErrorKind::Io => "storage I/O error",
