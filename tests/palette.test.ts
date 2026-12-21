@@ -8,7 +8,7 @@ import {
   paletteQueryFor,
   type PaletteInput,
 } from "../src/lib/palette.ts";
-import type { InvocationRecord, OwnedInvocation, Target } from "../src/lib/types.ts";
+import type { InvocationRecord, ZelithOwnedInvocation, Target } from "../src/lib/types.ts";
 
 function target(label: string, ruleClass = "cc_library"): Target {
   const [pkg, name] = label.slice(2).split(":");
@@ -40,10 +40,14 @@ function record(id: string, over: Partial<InvocationRecord> = {}): InvocationRec
   };
 }
 
-function row(id: string, over: Partial<InvocationRecord> = {}, execution?: OwnedInvocation) {
-  return execution === undefined
+function row(
+  id: string,
+  over: Partial<InvocationRecord> = {},
+  zelithOwnedInvocation?: ZelithOwnedInvocation,
+) {
+  return zelithOwnedInvocation === undefined
     ? { record: record(id, over) }
-    : { record: record(id, over), execution };
+    : { record: record(id, over), zelithOwnedInvocation };
 }
 
 const KNOWN_UUID = "123e4567-e89b-42d3-a456-426614174000";

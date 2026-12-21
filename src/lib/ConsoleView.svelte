@@ -5,23 +5,23 @@
   import { FitAddon } from "@xterm/addon-fit";
   import { invoke } from "@tauri-apps/api/core";
   import "@xterm/xterm/css/xterm.css";
-  import type { InvocationRecord, OwnedInvocation } from "./types";
+  import type { InvocationRecord, ZelithOwnedInvocation } from "./types";
   import { createConsole, type ConsoleConnection } from "./console";
   import { TERMINAL_FONT, TERMINAL_THEME } from "./terminal_style";
   import InvocationHeader from "./InvocationHeader.svelte";
   import { invocationStatus } from "./invocation";
 
-  let { record, execution, onstop }: {
+  let { record, zelithOwnedInvocation, onstop }: {
     record: InvocationRecord;
-    execution: OwnedInvocation;
+    zelithOwnedInvocation: ZelithOwnedInvocation;
     onstop: (id: string) => void;
   } = $props();
   let host: HTMLDivElement;
   let terminal = $state.raw<Terminal>();
   let connection = $state.raw<ConsoleConnection>();
   let error = $state<string | null>(null);
-  const writable = $derived(execution.stoppable && !execution.stopping);
-  const status = $derived(invocationStatus(record, execution));
+  const writable = $derived(zelithOwnedInvocation.stoppable && !zelithOwnedInvocation.stopping);
+  const status = $derived(invocationStatus(record, zelithOwnedInvocation));
 
   $effect(() => {
     if (terminal) terminal.options.disableStdin = !writable;
@@ -38,7 +38,7 @@
     term.loadAddon(fit);
     term.open(host);
     terminal = term;
-    const stream = createConsole(execution.workspace, execution.id, { invoke },
+    const stream = createConsole(zelithOwnedInvocation.workspace, zelithOwnedInvocation.id, { invoke },
       (bytes) => new Promise<void>((resolve) => term.write(bytes, resolve)),
       (message) => { error = message; });
     stream.setWritable(writable);
@@ -79,7 +79,7 @@
 </script>
 
 <section class="pane invocation-page console-page">
-  <InvocationHeader {record} {status} {execution} {onstop} />
+  <InvocationHeader {record} {status} {zelithOwnedInvocation} {onstop} />
   {#if error}<Notice tone="error">{error}</Notice>{/if}
   <div class="pane scroll invocation-panel">
     <div class="console-terminal" bind:this={host}></div>

@@ -19,8 +19,9 @@ keep their state in their views.
   process status. The Filters button counts changes including status and counts
   the date range once. Selecting a specific status clears the recorded result
   and vice versa. Reset filters restores all defaults.
-- History shows saved records and live executions across workspaces with the
-  same Git origin. Console and Stop use the individual execution's owner.
+- History shows saved records and live invocations across workspaces with the
+  same Git origin. Console and Stop use the workspace and
+  ID of the matching `ZelithOwnedInvocation`.
   Without a BEP record, the owning workspace can show a bounded in-memory
   diagnostic (process exit code and output tail). Failed includes known process
   failures without implying a BEP result. A matching BEP record supersedes it.

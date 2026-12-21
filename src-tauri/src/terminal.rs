@@ -255,7 +255,7 @@ pub fn resize(core: &Core, ws: &str, id: &str, cols: u16, rows: u16) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{ActiveInvocation, OwnedInvocation};
+    use crate::state::{ActiveInvocation, ZelithOwnedInvocation};
     use std::path::PathBuf;
 
     const WS: &str = "/ws-terminal";
@@ -278,7 +278,7 @@ mod tests {
             st.workspaces.insert(PathBuf::from(WS), Default::default());
             st.invocations.insert(
                 id.clone(),
-                OwnedInvocation {
+                ZelithOwnedInvocation {
                     workspace: PathBuf::from(WS),
                     cmd: "build".to_string(),
                     pattern: "//:b".to_string(),

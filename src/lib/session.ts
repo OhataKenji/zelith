@@ -35,7 +35,7 @@ import type {
   InvocationHistory,
   InvocationRecord,
   OpenWorkspaceResult,
-  OwnedInvocation,
+  ZelithOwnedInvocation,
   ProcessDiagnostic,
   ConfiguredRule,
   ConfiguredDep,
@@ -186,8 +186,13 @@ function wsEntry(core: AppState | null, path: string | null): WorkspaceState | n
   return core.workspaces.find((entry) => entry.workspace === path) ?? null;
 }
 
-function matchesOwner(record: InvocationRecord, execution: OwnedInvocation): boolean {
-  return record.id === execution.id && record.workspace === execution.workspace;
+function matchesOwner(
+  record: InvocationRecord,
+  zelithOwnedInvocation: ZelithOwnedInvocation,
+): boolean {
+  return (
+    record.id === zelithOwnedInvocation.id && record.workspace === zelithOwnedInvocation.workspace
+  );
 }
 
 function selectedRow(state: SessionState, rows: InvocationRow[]): InvocationRow | undefined {
@@ -199,10 +204,13 @@ function selectedRow(state: SessionState, rows: InvocationRow[]): InvocationRow 
   );
 }
 
-function visibleExecution(state: SessionState, id: string): OwnedInvocation | undefined {
+function visibleZelithOwnedInvocation(
+  state: SessionState,
+  id: string,
+): ZelithOwnedInvocation | undefined {
   const rows = invocationRows(state);
-  if (selectedInvocationId(state) === id) return selectedRow(state, rows)?.execution;
-  return rows.find((row) => row.record.id === id)?.execution;
+  if (selectedInvocationId(state) === id) return selectedRow(state, rows)?.zelithOwnedInvocation;
+  return rows.find((row) => row.record.id === id)?.zelithOwnedInvocation;
 }
 
 function selectedInvocationId(state: SessionState): string | null {
@@ -210,23 +218,25 @@ function selectedInvocationId(state: SessionState): string | null {
 }
 
 function savedRecord(row?: InvocationRow): InvocationRecord | undefined {
-  return row && !row.diagnostic && row.record !== row.execution ? row.record : undefined;
+  return row && !row.diagnostic && row.record !== row.zelithOwnedInvocation
+    ? row.record
+    : undefined;
 }
 
 function showsSavedDetail(row?: InvocationRow): boolean {
-  return !!savedRecord(row) && !row?.execution?.console;
+  return !!savedRecord(row) && !row?.zelithOwnedInvocation?.console;
 }
 
 function sameScope(left: WorkspaceState, right: WorkspaceState): boolean {
   return JSON.stringify(left.scope.include) === JSON.stringify(right.scope.include);
 }
 
-/** Live executions in the current repository, even before BEP registration. */
+/** Live invocations in the current repository, even before BEP registration. */
 function pinnedInvocations(
   state: SessionState,
   records: InvocationRecord[],
   diagnostics: ProcessDiagnostic[],
-): OwnedInvocation[] {
+): ZelithOwnedInvocation[] {
   const core = state.core;
   const ws = state.workspace;
   if (!core?.invocations.length || !ws) return [];
@@ -253,27 +263,28 @@ function pinnedInvocations(
     .sort((a, b) => b.startedAt - a.startedAt);
 }
 
-/** Saved records join the projection in history order: they upgrade a
- * pinned row only when the execution owns them, and attach a live
- * execution of any workspace the record matches. */
+/** Saved records join the projection in history order: they replace a
+ * pinned row and attach a live invocation only when both the invocation ID
+ * and workspace match. */
 function addSavedRows(
   state: SessionState,
   records: InvocationRecord[],
   rows: Map<string, InvocationRow>,
 ) {
-  const executions = state.core?.invocations ?? [];
+  const zelithOwnedInvocations = state.core?.invocations ?? [];
   for (const record of records) {
-    const pinned = rows.get(record.id)?.execution;
+    const pinned = rows.get(record.id)?.zelithOwnedInvocation;
     if (pinned && !matchesOwner(record, pinned)) continue;
     rows.set(record.id, {
       record,
-      execution: pinned ?? executions.find((entry) => matchesOwner(record, entry)),
+      zelithOwnedInvocation:
+        pinned ?? zelithOwnedInvocations.find((entry) => matchesOwner(record, entry)),
     });
   }
 }
 
 // Before a saved record exists, the launch workspace supplies the root.
-function withWorkspaceRoot<T extends OwnedInvocation | ProcessDiagnostic>(
+function withWorkspaceRoot<T extends ZelithOwnedInvocation | ProcessDiagnostic>(
   core: AppState | null,
   entry: T,
 ) {
@@ -297,12 +308,12 @@ function addDiagnosticRows(
 }
 
 /** The single row projection shared by the view, first-row claiming, and
- * saved-reader eligibility. Pinned live executions keep the head — their
+ * saved-reader eligibility. Pinned live invocations keep the head — their
  * local start time can differ from the timestamp a record later reports —
  * and the rest sort newest first with undated rows last. A saved record
- * replaces its pinned row only when the execution owns it; a diagnostic
+ * replaces its pinned row only when both ID and workspace match; a diagnostic
  * yields to any same-owner row — live or saved — and takes the place of a
- * foreign same-id record, which is a different build that stays in saved
+ * foreign same-id record, which is a different invocation that stays in saved
  * history only. */
 function invocationRows(
   state: SessionState,
@@ -317,8 +328,8 @@ function invocationRows(
   const local = pin?.diagnostic ? [pin.diagnostic, ...diagnostics] : diagnostics;
   const rows = new Map<string, InvocationRow>();
   for (const owner of pinnedInvocations(state, savedRows, local)) {
-    const execution = withWorkspaceRoot(state.core, owner);
-    rows.set(execution.id, { record: execution, execution });
+    const zelithOwnedInvocation = withWorkspaceRoot(state.core, owner);
+    rows.set(zelithOwnedInvocation.id, { record: zelithOwnedInvocation, zelithOwnedInvocation });
   }
   const pinnedCount = rows.size;
   addSavedRows(state, savedRows, rows);
@@ -1241,12 +1252,12 @@ export function createSession(
   async function stop(id: string) {
     if (disposed) return;
     const ws = state.workspace;
-    const execution = visibleExecution(state, id);
-    if (!execution?.stoppable || execution.stopping) return;
+    const zelithOwnedInvocation = visibleZelithOwnedInvocation(state, id);
+    if (!zelithOwnedInvocation?.stoppable || zelithOwnedInvocation.stopping) return;
     try {
       await transport.invoke<void>(COMMANDS.stopInvocation, {
-        workspace: execution.workspace,
-        id: execution.id,
+        workspace: zelithOwnedInvocation.workspace,
+        id: zelithOwnedInvocation.id,
       });
     } catch (error) {
       if (disposed) return;

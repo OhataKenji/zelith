@@ -33,7 +33,7 @@
   } = $props();
   const selected = $derived(view.invocation);
   const shown = $derived(selected ? (view.detail?.record ?? selected.record) : undefined);
-  const execution = $derived(selected?.execution);
+  const zelithOwnedInvocation = $derived(selected?.zelithOwnedInvocation);
   const diagnostic = $derived(selected?.diagnostic ?? null);
   const detail = $derived(view.detail?.record.id === shown?.id ? view.detail : undefined);
   const bep = $derived(sectionData(detail?.bep));
@@ -53,9 +53,9 @@
       canSend(view, rerunCandidate.pattern),
   );
   const canRerunTest = $derived(
-    (pattern: string) => !execution && sameWorkspace && !view.detailLoading && canSend(view, pattern),
+    (pattern: string) => !zelithOwnedInvocation && sameWorkspace && !view.detailLoading && canSend(view, pattern),
   );
-  const status = $derived(invocationStatus(shown, execution, diagnostic?.processExitCode));
+  const status = $derived(invocationStatus(shown, zelithOwnedInvocation, diagnostic?.processExitCode));
   const sections = INVOCATION_SECTIONS;
   const tabs = INVOCATION_TABS;
   const active = $derived(view.invocationTab);
@@ -87,7 +87,7 @@
     <InvocationHeader
       record={shown}
       {status}
-      {execution}
+      {zelithOwnedInvocation}
       {canRerun}
       {onstop}
       onrerun={onrerun ? triggerRerun : undefined}
@@ -155,7 +155,7 @@
                     {ontestlog}
                     {canRerunTest}
                     {onselecttarget}
-                    onreruntest={!execution && sameWorkspace && shown?.cmd === "test" && onrerun
+                    onreruntest={!zelithOwnedInvocation && sameWorkspace && shown?.cmd === "test" && onrerun
                       ? (pattern) => triggerRerun("test", pattern)
                       : undefined}
                   />
@@ -243,7 +243,7 @@
                   </details>
                 {/if}
               {:else if section === "Timing"}
-                {#if execution}<p class="panel-empty">
+                {#if zelithOwnedInvocation}<p class="panel-empty">
                     Timing is available after the invocation finishes.
                   </p>
                 {:else if active === "Timing" && view.state}

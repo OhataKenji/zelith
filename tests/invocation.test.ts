@@ -14,7 +14,7 @@ import {
   sectionMessage,
   sectionNoticeTone,
 } from "../src/lib/invocation.ts";
-import type { InvocationRecord, OwnedInvocation } from "../src/lib/types.ts";
+import type { InvocationRecord, ZelithOwnedInvocation } from "../src/lib/types.ts";
 
 // Keep the dated fixtures inside the default 30-day window.
 mock.method(Date, "now", () => 86400000);
@@ -27,7 +27,7 @@ const RECORD: InvocationRecord = {
   startedAt: 1,
 };
 
-function owned(over: Partial<OwnedInvocation> = {}): OwnedInvocation {
+function owned(over: Partial<ZelithOwnedInvocation> = {}): ZelithOwnedInvocation {
   return {
     id: RECORD.id,
     workspace: "/workspace",
@@ -90,8 +90,8 @@ test("History filters distinguish process failures, running owners and saved res
   const rows = [
     { record, diagnostic },
     { record, diagnostic: { ...diagnostic, processExitCode: null } },
-    { record, execution: record },
-    { record, execution: owned({ stopping: true }) },
+    { record, zelithOwnedInvocation: record },
+    { record, zelithOwnedInvocation: owned({ stopping: true }) },
     { record: { ...RECORD, exitCode: 1 } },
     { record: { ...RECORD, exitCode: 0 } },
     { record: { ...RECORD, exitCode: 8 } },
@@ -179,7 +179,7 @@ test("Analytics drilldown keeps the chart's command, recorded result, workspace 
     { record: { ...record, workspace: "/other" } },
     { record: { ...record, pattern: "//:other" } },
     { record: { ...record, exitCode: 8 } },
-    { record: run, execution: run },
+    { record: run, zelithOwnedInvocation: run },
     { record, diagnostic: { ...run, processExitCode: 1, output: "" } },
   ];
   const filter = {
