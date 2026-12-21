@@ -1,8 +1,17 @@
 term,meaning
 BEP,The Build Event Protocol defines the format and meaning of build events.
+Command arguments,"The target patterns or query expression passed to a Bazel command, separate from its options."
+Command options,Options that control the behavior of a Bazel command.
+Command Palette,The keyboard-driven overlay for running Zelith commands and jumping to targets or invocations.
+Configuration,The set of build options and platform settings under which Bazel analyzes a target or runs an action.
+Exec configuration,"The Bazel configuration used to build and run tools executed during a build, shown as exec in actions."
+Git-relative path,"A Bazel workspace's path relative to its Git repository root, stored as root_relpath in zelith.db."
 invocation,"One call to Bazel with any command, including build, test, run or query."
 query expression,"An expression evaluated by query, cquery or aquery, such as deps(//app:all)."
+Result,The outcome derived from the build exit code recorded by Bazel.
 Run dialog,The dialog for choosing a Bazel command and editing its arguments before launch.
+Runner count,"Counts reported in BEP BuildMetrics.action_summary.runner_count, including cache hits, internal actions and totals."
+Status,The current invocation state derived from process state and recorded results.
 target pattern,"A specification of a set of Bazel targets, such as //app:all."
 workspace,The main repository and its external repositories (Bazel) or the Bazel workspace root (Zelith).
 zelith.db,The SQLite database that stores workspace registrations and invocation records.

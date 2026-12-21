@@ -1018,7 +1018,7 @@ export function emptyQueryState(): QueryState {
   return { running: false, error: null, result: null };
 }
 
-type QueryExecution =
+type QueryControllerState =
   | { phase: "idle" | "running" | "draining" | "disposed" }
   | { phase: "ready"; result: QueryOutput }
   | { phase: "failed"; error: string };
@@ -1040,7 +1040,7 @@ export function createQuery(
   t: Transport,
   changed: (s: QueryState) => void,
 ): QueryController {
-  let state: QueryExecution = { phase: "idle" };
+  let state: QueryControllerState = { phase: "idle" };
   let selected: QueryInputs | null = null;
   function release(result: QueryOutput) {
     if (result.actions)
@@ -1049,7 +1049,7 @@ export function createQuery(
   function inFlight() {
     return state.phase === "running" || state.phase === "draining";
   }
-  function update(next: QueryExecution) {
+  function update(next: QueryControllerState) {
     if (state.phase === "disposed") return;
     if (state.phase === "ready") release(state.result);
     state = next;
