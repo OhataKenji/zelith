@@ -1,5 +1,5 @@
 ---------------------------- MODULE Invocation ----------------------------
-\* One receiver and one reusable invocation slot. Revocation is distinct
+\* One receiver and one reusable slot for an owned terminal or query invocation. Revocation is distinct
 \* from release: a worker can still own output after the pid is gone.
 VARIABLES receiver, shutdown, process, signalled
 vars == <<receiver, shutdown, process, signalled>>

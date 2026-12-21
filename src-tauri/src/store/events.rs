@@ -877,7 +877,7 @@ mod tests {
             std::io::ErrorKind::NotFound
         );
         receipt.finish().unwrap();
-        // Later Bazel runs or completed BES replays must not change the copy.
+        // Later Bazel invocations or completed BES replays must not change the copy.
         std::fs::write(&source, b"replaced").unwrap();
         let mut replay = Receipt::begin(&f.data, &f.stream).unwrap();
         replay.append(&f.ordered(3, event)).unwrap();

@@ -1,6 +1,6 @@
 --------------------------- MODULE ComparisonLabels ---------------------------
 EXTENDS Naturals, FiniteSets
-\* One candidate set after filtering current and running IDs. A/B share an
+\* Exclude the current and running invocations from comparison candidates. A/B share an
 \* eight-character prefix, C has a distinct prefix. Each row has one caption.
 Ids == {"A","B","C"}
 VARIABLES caption, shown
