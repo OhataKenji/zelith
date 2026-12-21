@@ -1,13 +1,13 @@
 ----------------------------- MODULE RerunDialog -----------------------------
-\* Explicit state model for RunDialog (launch pad), Re-run flag/notice handoff,
-\* and direct Target/Package runs across InvocationView.svelte, AppView.svelte,
+\* Explicit state model for the Run dialog, Re-run flag/notice handoff,
+\* and invocations started from targets or packages across InvocationView.svelte, AppView.svelte,
 \* RunDialog.svelte, and runner.rs.
 \*
 \* Scope boundary: AppView surface arbitration (palette / workspace / shortcuts)
 \* is modeled in ViewSurface.tla. This spec focuses on selected invocation kind,
 \* saved detail loading, BEP options state (missing, known-empty, or recorded
-\* explicit flags), explicit flag prefill (Zelith defaults on direct launch pad
-\* open; recorded flags on Re-run), user edits (including removing BES flags),
+\* explicit flags), explicit flag prefill (Zelith defaults when opening the Run dialog directly,
+\* recorded flags on Re-run), user edits (including removing BES flags),
 \* and execution with no hidden BES/color flag injection.
 \* WorkspaceChange models both workspace loss (A -> null) and switch (A -> B),
 \* matching AppView's workspacePath $effect.
@@ -96,7 +96,7 @@ DirectTargetRun ==
   /\ executed' = "zelith"
   /\ UNCHANGED <<invKind, detailLoading, optionsState, dialog, dialogFlags, dialogNotice>>
 
-\* In the launch pad, the user can edit or clear any flags (including BES flags).
+\* In the Run dialog, the user can edit or clear any flags (including BES flags).
 EditFlags(f) ==
   /\ dialog = "open"
   /\ f \in OpenFlagValues
@@ -112,7 +112,7 @@ CancelDialog ==
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
-\* Submitting the launch pad executes exactly the flags shown in the dialog.
+\* Submitting the Run dialog executes exactly the flags shown in the dialog.
 SubmitDialog ==
   /\ dialog = "open"
   /\ dialog' = "closed"

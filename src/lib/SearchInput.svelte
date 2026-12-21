@@ -3,7 +3,7 @@
   import { keyAction, moveIndex, optionId, search, type SearchIndex } from "./search";
 
   /**
-   * The fuzzy combobox used by the command composer and every query input that
+   * The fuzzy combobox used by the Run dialog and every query input that
    * has candidates. `value` is controlled: the component reports every change
    * through `oninput`. Typing is always free-form; the dropdown only assists.
    */

@@ -158,7 +158,7 @@ serialize は `binary` に常に括弧を付け、記号表記を単語形に正
 最終的な1引数が `-` で始まる場合は core 側でも実行を拒否する(`--` 区切りで回避できるかは spike で確かめる)。
 
 Execute は build・test・run と同じ Bazel process slot と process lifecycle を使い、query 出力は stdout/stderr pipe から読む。
-Composer の Stop と app exit も同じ process-group lifecycle を使い、query 固有の自動 timeout は設けない。
+Stop と app exit も同じ process-group lifecycle を使い、query 固有の自動 timeout は設けない。
 busy 中の呼び出しはアプリ側で拒否し、同じ output base で別の bazel が lock を持っている場合は Bazel の既定どおり完了を待機する（Stop またはアプリ終了で中断可能）。
 [移動履歴](./navigation.md) にはコマンドの種類（`query`、`cquery`、`aquery`）を記録する。
 同じ workspace 内では、画面を移動しても入力と結果を保持する。
@@ -239,7 +239,7 @@ attribute 名(`attr` の `name`、`labels` の `attr_name`)は静的な候補リ
 - 画面の command 文字列(`'...'`)は表示と Copy command 用であり、実行経路ではない
 - 最終的な1引数が `-` で始まる場合は core 側でも実行を拒否する([m3](./m3-find-and-execute.md) と同じ規則)
 - 結果の label・DOT は workspace 由来の文字列であり、text として表示する。Graphviz の SVG 出力は DOM に埋め込まず、blob URL の `<img>` で表示する(svg の script・外部参照を封じる)
-- 式は任意の `bazel query` を表せるため、高コストな query は bazel server の時間とメモリを消費する。Composer Stop とアプリ終了時の process-group handling を使う
+- 式は任意の `bazel query` を表せるため、高コストな query は bazel server の時間とメモリを消費する。Stop とアプリ終了時の process-group handling を使う
 
 ## Privacy Concerns
 

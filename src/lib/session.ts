@@ -408,7 +408,7 @@ function sessionView(state: SessionState) {
   };
 }
 
-/** Whether the composer may send: connected, scoped workspace, Bazel and BES up. */
+/** Whether Zelith can start an invocation: connected, scoped workspace, Bazel and BES up. */
 export function canSend(view: SessionView, target: string): boolean {
   return !!(
     view.state &&
