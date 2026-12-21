@@ -12,7 +12,7 @@ Bazel がコマンドと排他を扱い、Zelith が起動したプロセスと�
 **workspace** は Zelith が開く Bazel ルートです。`REPO.bazel` だけがあるディレクトリも開けます。
 **invocation** は一回の Bazel コマンドです。
 **snapshot** は Bazel から取得した対象一覧です。
-**BEP** は Bazel が送るビルドイベントで、Zelith 内の **BES** が受信します。
+[Build Event Protocol (**BEP**)](https://bazel.build/remote/bep) はビルドイベントの形式と意味を定めます。Zelith の Build Event Service (**BES**) がイベントを受信します。
 **profile** は Bazel が出力するタイミングの記録です。
 
 ## Overview
@@ -20,14 +20,14 @@ Bazel がコマンドと排他を扱い、Zelith が起動したプロセスと�
 ### システムコンテキスト
 
 開発者は Zelith または端末から Bazel を使います。
-端末から起動した Bazel も、送信先を設定すれば Zelith に BEP を送れます。
+端末から起動した Bazel も、送信先を設定すれば Zelith にビルドイベントを送れます。
 
 ```mermaid
 flowchart LR
     DEV["開発者"] -->|"対象を選び実行結果を見る"| ZELITH["Zelith"]
     DEV -->|"端末から起動"| BAZEL["Bazel CLI"]
     ZELITH -->|"info / mod / query / build / test / run"| BAZEL
-    BAZEL -->|"BEP を送信"| ZELITH
+    BAZEL -->|"ビルドイベントを送信"| ZELITH
 ```
 
 ### コンテナ
@@ -40,7 +40,7 @@ Tauri の単一ウィンドウで、Svelte の UI と Rust コアが IPC で通�
 flowchart LR
     subgraph ZELITH["Zelith"]
         UI["Svelte / WebView"] <-->|"Tauri IPC"| CORE["Rust コア"]
-        CORE <-->|"保存と読取"| STORE[("SQLite / BEP・profile ファイル")]
+        CORE <-->|"保存と読取"| STORE[("SQLite / ビルドイベント・profile ファイル")]
     end
     CORE -->|"子プロセスの起動と操作"| BAZEL["Bazel CLI"]
     BAZEL -->|"標準出力と標準エラー、loopback BES"| CORE
@@ -111,13 +111,13 @@ History を開いたときとフィルターを確定したときに、条件に
 各一覧は保存記録と診断情報を一緒に受け取ります。
 実行中の履歴行は、同じ ID と所有元を持つ実行の状態を表示します。
 Console と Stop はその所有元を指定します。
-実行中は Console が端末出力を表示し、終了後は履歴が BEP の記録を表示します。
-BEP の記録がない場合は、コアがプロセスの終了コードと出力の末尾 16 KiB を直近 32 件までメモリに保持し、所有元の workspace の履歴にだけ返します。
-同じ workspace・ID の BEP が後から届けば、履歴はその記録に切り替わります。
+実行中は Console が端末出力を表示し、終了後は履歴がビルドイベントから得た記録を表示します。
+ビルドイベントから得た記録がない場合は、コアがプロセスの終了コードと出力の末尾 16 KiB を直近 32 件までメモリに保持し、所有元の workspace の履歴にだけ返します。
+同じ workspace・ID のビルドイベントが後から届けば、履歴はその記録に切り替わります。
 
-BEP の終了コードはビルドの結果です。
+`BuildFinished` イベントの終了コードはビルドの結果です。
 `run` ではビルド完了後もプログラムが実行中なら Console を使えます。
-プロセスの終了コードから BEP の結果を補わず、プログラムの端末出力は履歴に保存しません。
+プロセスの終了コードからビルドの結果を補わず、プログラムの端末出力は履歴に保存しません。
 DB が読めない間も、所有元の workspace ではプロセスを停止できます。
 
 ## 保存
@@ -125,7 +125,7 @@ DB が読めない間も、所有元の workspace ではプロセスを停止で
 Zelith は SQLite データベース `zelith.db` に workspace、コマンド、対象パターン、時刻、ビルド終了コードを保存します。
 [workspace の登録時と BES 受信時](./workspace-model.md#workspace-の識別)に、Git の取得 URL と Git ルートからの相対パスを更新します。
 正規化した絶対パスが同じ workspace は ID を保ち、取得できない値や認証情報を含む URL は `NULL` で上書きします。
-詳細は要求時に BEP と profile を読み、解析結果を永続化しません。
+詳細は要求時に保存したビルドイベントと profile を読み、解析結果を永続化しません。
 profile の原本は gzip で 512 MiB まで保存します。同梱の Perfetto ビューアは gzip 64 MiB までを直接読み込みます。
 DB は WAL と `PRAGMA user_version` を使います。初回アクセス時に [v3 と v4 を v5 に自動移行](./database-migration.md)します。未対応のスキーマや破損は利用不能として表示します。
 破損時に DB を再作成せず、履歴や成果物の自動整理を行いません。

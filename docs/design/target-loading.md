@@ -9,7 +9,7 @@ Zelith は workspace を開いたとき、Scope 内の rule を `bazel query --o
 取得した一覧は GUI が表示中の workspace の分だけ保持し、refresh が成功したときに一括で置き換える。workspace を切り替えると破棄し、戻ったときは再取得する。
 
 ターゲット一覧（`label_kind`）と内部の `query`、`cquery`、`aquery` の `proto` は、`--output_file` で一時ファイルに出力する。
-一覧全体とバイナリが BEP のログに混ざるのを防ぐ。Bazel の終了後に結果を読み、一時ファイルを削除する。
+一覧全体とバイナリが ビルドイベントのログに混ざるのを防ぐ。Bazel の終了後に結果を読み、一時ファイルを削除する。
 `cquery` の `transitions` と `files` は標準出力から読む。
 
 利用者が target を選ぶと、Zelith はその rule と直接依存する source file だけを proto 形式で取得する。

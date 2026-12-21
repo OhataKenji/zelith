@@ -21,7 +21,7 @@ phase の区切りとスレッド上の event を示し、観測できる範囲�
 ## Background
 
 invocation、snapshot、BEP などの共通用語は [overview](./overview.md#background) に従う。
-**BEP**(Build Event Protocol)は、Bazelが報告するイベント列である。
+[Build Event Protocol (**BEP**)](https://bazel.build/remote/bep) は、Bazel が報告するビルドイベントの形式と意味を定める。
 targetとtestの結果を含み、Zelith内のBuild Event Service(**BES**) receiverが受信する。
 **profile** は Bazel の JSON trace 形式の計測記録で、phase の marker とスレッドごとの event を持つ。
 invocationの終了結果にはBEPのBuildFinishedのexit codeを使う。
@@ -98,7 +98,7 @@ BEP表示データとログを一度の逐次parseで組み立て、別のログ
 `get_invocation` でBEPとログを一度に読む。
 `get_invocation_profile` ではprofileを別途読み、いずれも解析結果を保存しない。
 
-BEP は length-delimited protobuf event として parse し、末尾の frame が欠けた場合も受理できた結果を使う。
+保存したビルドイベントは長さ付きの protobuf メッセージとして読み取り、末尾の frame が欠けた場合も受理できた結果を使う。
 長さ prefix の overflow や不正 protobuf も incomplete とする。
 profile は gzip と JSON が完結していることを前提とし、完結していなければ parse error とする。
 

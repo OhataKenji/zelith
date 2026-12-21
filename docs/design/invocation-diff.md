@@ -20,7 +20,7 @@ _Status: Draft_
 
 ## Background
 
-- SQLite の record が command、pattern、開始終了時刻、exit code を持つ。**BEP** (Build Event Protocol) は Bazel が報告するイベント列であり、保存した event file から options、command line、target/test を読み取る([M4](./m4-invocation-history.md)、[detail.rs](../../src-tauri/src/detail.rs)、[types.ts](../../src/lib/types.ts))。これは [PRD](../prd.md) が次版に挙げる「二回のinvocationを選ぶdiff」への提案である。
+- SQLite の record が command、pattern、開始終了時刻、exit code を持つ。[Build Event Protocol (**BEP**)](https://bazel.build/remote/bep) に従って、保存したビルドイベントから options、command line、target/test を読み取る([M4](./m4-invocation-history.md)、[detail.rs](../../src-tauri/src/detail.rs)、[types.ts](../../src/lib/types.ts))。これは [PRD](../prd.md) が次版に挙げる「二回のinvocationを選ぶdiff」への提案である。
 - `get_invocation` は `record` と状態付きの `log`、`bep`(ok、incomplete、missing、parse_error、read_error)を返す([session.ts](../../src/lib/session.ts)、[lib.rs](../../src-tauri/src/lib.rs))。`InvocationView` は All、Targets、Details、Logs、Timing の表示切替を既に持つ([InvocationView.svelte](../../src/lib/InvocationView.svelte))。
 - 先行例の BuildBuddy は compare view で command line と startup options を facet として並べ([compare_invocations.tsx](https://github.com/buildbuddy-io/buildbuddy/blob/0ca572258f0eecd479a7a4df644ccdbae4c94cca/app/compare/compare_invocations.tsx))、項目内の文字列差分に diff-match-patch を使う([diff.tsx](https://github.com/buildbuddy-io/buildbuddy/blob/0ca572258f0eecd479a7a4df644ccdbae4c94cca/app/util/diff.tsx))。
 
@@ -50,7 +50,7 @@ SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲�
 | ------------------------ | ---------------------------------------------------------------- |
 | Workspace                | `record.workspace`                                               |
 | Spawn cache hits         | cache hit 数と全 spawn 数                                        |
-| Tests                    | BEP のテスト結果がある場合の成功数と失敗一覧                     |
+| Tests                    | ビルドイベントにテスト結果がある場合の成功数と失敗一覧           |
 | Invocation ID            | `record.id`                                                      |
 | Command                  | `record.cmd`                                                     |
 | Pattern                  | `record.pattern`                                                 |
@@ -69,13 +69,13 @@ SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲�
 - 表は項目名、左、右の三列で全行を表示し、値が変わった行全体を強調する。既知の値どうしには BuildBuddy と同じ diff-match-patch で項目内の文字列 diff を示し、正規化はしない。options は一引数一行で順序と重複を保つ。
 - 等価は raw な値で比較し、map 化や sort などの正規化はしない。delta や増減率は出さず、duration も左右に並べるだけとする。
 - 値がない項目は「Not recorded」と表示し、その行の比較は unknown とする。空の options 配列は既知の空として扱う。
-- BEP section が ok 以外のときは options 由来の行を比較不可とし、section の状態を併記する(record 由来の行は独立して比較する)。右側の request 全体の失敗は右側の error であり、欠損項目を捏造しない。
+- ビルドイベントのセクションが `ok` 以外のときは options 由来の行を比較不可とし、セクションの状態を併記する(record 由来の行は独立して比較する)。右側の request 全体の失敗は右側の error であり、欠損項目を捏造しない。
 
 ### 状態と寿命
 
 - 詳細タブを変えると、[現在の移動先](./navigation.md) にタブと左の invocation ID、実行元の Workspace を記録する。別の行を開くと All から始める。
 - 自動選択でも手動入力でも、右の読込に初めて成功した時点で現在の移動先に右 ID を記録する。別の右 ID の読込に成功したら移動先を追加する。失敗と同じ ID の再読込では履歴を変えない。
-- 「戻る」「進む」で詳細タブと左右の ID を復元する。右の入力値、record、BEP、loading、error は Compare 表示を離れると破棄する。同じ組に戻っても移動前の応答は捨てる。
+- 「戻る」「進む」で詳細タブと左右の ID を復元する。右の入力値、record、ビルドイベント、loading、error は Compare 表示を離れると破棄する。同じ組に戻っても移動前の応答は捨てる。
 - 左の detail が選択中の ID と一致し、loading でも error でもないときだけ diff を計算する。それ以外は既存の loading、error、待機表示を使う。active と分かる invocation が左右のどちらかにあるときは、完了まで比較できない旨を既存の known-active 情報で示す。polling や網羅的な完了判定はしない。
 
 ## Alternatives Considered
