@@ -14,7 +14,7 @@ test("a successful output read clears its previous error and retries the same of
       invoke: async <T>(command: string, args?: Record<string, unknown>) => {
         assert.equal(command, "read_console");
         assert.equal(args?.offset, 0);
-        if (fail) throw new Error("history storage permission or file safety error");
+        if (fail) throw new Error("storage permission or file safety error");
         return { data: [65], offset: 1 } as T;
       },
     },
@@ -29,7 +29,7 @@ test("a successful output read clears its previous error and retries the same of
   await console.poll();
   fail = false;
   await console.poll();
-  assert.deepEqual(reports, ["Error: history storage permission or file safety error", null]);
+  assert.deepEqual(reports, ["Error: storage permission or file safety error", null]);
   assert.deepEqual(displayed, [65]);
 });
 

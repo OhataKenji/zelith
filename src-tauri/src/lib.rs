@@ -609,8 +609,8 @@ fn registered_workspace(core: &Core, workspace: &str) -> Result<PathBuf, String>
         .workspace_path(workspace)
 }
 
-/// Sample the origin at open/restore, outside the core lock. The saved
-/// history store and live workspace registry use the same literal.
+/// Sample the origin at open/restore, outside the core lock. Use the same
+/// URL in the workspace table and the in-memory workspace registry.
 fn workspace_registration(
     ws: &Path,
     scope: scope::Scope,

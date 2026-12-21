@@ -1,4 +1,4 @@
-//! Create and upgrade history from the same sequence of released schemas.
+//! Create and upgrade zelith.db from the same sequence of released schemas.
 
 use super::{ErrorKind, StoreError, fail};
 use rusqlite::{Connection, TransactionBehavior};

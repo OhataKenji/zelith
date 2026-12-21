@@ -100,7 +100,7 @@ origin を変更すると、過去の実行も更新後の URL で分類され�
 
 ランキングと自動比較は入力パターンをそのまま使う。同じ Workspace の `a/` と `b/` で実行した `bazel test :test` は[区別できない](https://github.com/OhataKenji/zelith/issues/540)。
 
-[v5 への自動移行](./history-db-migration.md)では既存の Workspace の `root_relpath` を NULL にする。再登録やイベント受信で相対パスを取得するまでは Unknown に含める。
+[v5 への自動移行](./database-migration.md)では既存の Workspace の `root_relpath` を NULL にする。再登録やイベント受信で相対パスを取得するまでは Unknown に含める。
 
 ## Security Concerns
 
