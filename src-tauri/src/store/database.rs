@@ -316,6 +316,11 @@ impl Store {
     }
 }
 
+#[tracing::instrument(
+    target = "zelith::operations",
+    name = "store.invocation_read",
+    skip_all
+)]
 pub(crate) fn read_invocation(
     data: &Path,
     ws: &Path,
@@ -412,6 +417,7 @@ pub fn list(
 
 /// Diagnostic IDs are lookup-only. A recorded invocation can retire a local
 /// diagnostic even when it does not match the filter or the 100-row window.
+#[tracing::instrument(target = "zelith::operations", name = "store.history_list", skip_all)]
 pub(crate) fn list_history(
     data: &Path,
     ws: &Path,

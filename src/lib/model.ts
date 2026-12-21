@@ -1,4 +1,5 @@
 import type { Target } from "./types";
+import { withSpan } from "./telemetry.ts";
 
 /** Splits a Bazel label into package and target name. */
 export function splitLabel(label: string): { pkg: string; name: string } {
@@ -64,6 +65,15 @@ function compare(a: string, b: string): number {
  * the package view.
  */
 export function buildTree(targets: readonly Target[]): {
+  root: DirNode;
+  byPath: Map<string, DirNode>;
+} {
+  return withSpan("ui.target_tree.build", () => buildTreeUntraced(targets), {
+    "target.count": targets.length,
+  });
+}
+
+function buildTreeUntraced(targets: readonly Target[]): {
   root: DirNode;
   byPath: Map<string, DirNode>;
 } {

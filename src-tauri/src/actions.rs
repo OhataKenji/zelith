@@ -13,6 +13,7 @@ use std::sync::{
 };
 use tauri::State;
 
+#[tracing::instrument(target = "zelith::operations", name = "actions.proto_parse", skip_all)]
 pub fn parse(mut input: impl Read) -> Result<TargetActions, String> {
     let mut bytes = Vec::new();
     input
@@ -22,6 +23,7 @@ pub fn parse(mut input: impl Read) -> Result<TargetActions, String> {
 }
 
 /// Query Editor also shows the raw JSON, so it requests JSON encoding.
+#[tracing::instrument(target = "zelith::operations", name = "actions.json_parse", skip_all)]
 pub fn parse_json(input: &[u8]) -> Result<TargetActions, String> {
     serde_json::from_slice(input).map_err(|e| format!("invalid aquery jsonproto: {e}"))
 }
@@ -300,6 +302,7 @@ impl Slot {
 }
 
 impl Request {
+    #[tracing::instrument(target = "zelith::operations", name = "actions.graph_build", skip_all)]
     pub fn open(self, data: TargetActions) -> Result<Page, String> {
         let graph = Graph::from(data);
         let total = graph.actions.len();
@@ -345,6 +348,7 @@ impl Graphs {
 }
 
 #[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "actions.page", skip_all)]
 pub async fn action_page(
     graphs: State<'_, Graphs>,
     id: u64,
@@ -354,6 +358,7 @@ pub async fn action_page(
 }
 
 #[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "actions.detail", skip_all)]
 pub async fn action_detail(
     graphs: State<'_, Graphs>,
     id: u64,

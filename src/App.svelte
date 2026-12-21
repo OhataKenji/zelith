@@ -4,6 +4,7 @@
   import { listen } from "@tauri-apps/api/event";
   import AppView from "./AppView.svelte";
   import { createSession, emptyView } from "./lib/session";
+  import { traceTransport } from "./lib/telemetry";
 
   const requestedPage = typeof location === "undefined"
     ? null
@@ -17,11 +18,11 @@
       : undefined;
   let view = $state.raw(emptyView(initialPage));
   const session = createSession(
-    {
+    traceTransport({
       invoke,
       listen: <T>(event: string, callback: (payload: T) => void) =>
         listen<T>(event, (e) => callback(e.payload)),
-    },
+    }),
     (next) => {
       view = next;
     },

@@ -28,6 +28,7 @@ pub struct ConfiguredDep {
     pub destination: String,
 }
 
+#[tracing::instrument(target = "zelith::operations", name = "cquery.outputs_parse", skip_all)]
 pub(crate) fn parse_output_paths(input: impl BufRead) -> Result<Vec<String>, String> {
     input
         .lines()
@@ -41,6 +42,11 @@ pub(crate) fn parse_output_paths(input: impl BufRead) -> Result<Vec<String>, Str
 /// `attr#label#transition` rows. A missing header, a second column-0 line,
 /// a row before the header, or a malformed row rejects the whole report;
 /// stdout is always drained — dropping the pipe early can fail Bazel.
+#[tracing::instrument(
+    target = "zelith::operations",
+    name = "cquery.transitions_parse",
+    skip_all
+)]
 pub(crate) fn parse_transitions(mut input: impl BufRead) -> Result<Vec<ConfiguredDep>, String> {
     let parsed = parse_transition_section(&mut input);
     if parsed.is_err() {
@@ -111,6 +117,11 @@ fn split_label_transition(rest: &str) -> Option<(&str, &str)> {
 }
 
 /// Resolve the result's configuration by id, never by position in the dump.
+#[tracing::instrument(
+    target = "zelith::operations",
+    name = "cquery.configuration_parse",
+    skip_all
+)]
 pub(crate) fn parse_configuration(mut input: impl Read) -> Result<ConfiguredRule, String> {
     let mut bytes = Vec::new();
     input

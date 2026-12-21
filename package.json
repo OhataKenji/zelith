@@ -15,6 +15,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@opentelemetry/api": "1.10.0",
     "@tauri-apps/api": "^2.12.3",
     "@tauri-apps/plugin-dialog": "2.9.0",
     "@viz-js/viz": "3.32.0",
@@ -26,6 +27,7 @@
     "phosphor-svelte": "^3.1.1"
   },
   "devDependencies": {
+    "@opentelemetry/sdk-trace-base": "2.12.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
     "@tauri-apps/cli": "^2.12.2",
     "@tsconfig/svelte": "^5.0.8",

@@ -304,6 +304,7 @@ fn project(
 /// the tree once — every observed node merges metadata and every raw
 /// parent→child occurrence records an edge — then projection folds the
 /// edge relation into adjacency lists.
+#[tracing::instrument(target = "zelith::operations", name = "modules.graph_parse", skip_all)]
 fn parse_mod_graph(stdout: &[u8]) -> Result<ModulesSnapshot, String> {
     let root: RawNode =
         serde_json::from_slice(stdout).map_err(|e| format!("invalid bazel mod graph JSON: {e}"))?;
@@ -336,18 +337,21 @@ fn parse_mod_graph(stdout: &[u8]) -> Result<ModulesSnapshot, String> {
             pending.push((child, depth + 1, true));
         }
     }
-    let root_label = match root.name.as_deref() {
-        Some(name) if !name.is_empty() => {
-            let version = root
-                .version
-                .as_deref()
-                .filter(|v| !v.is_empty())
-                .unwrap_or("_");
-            format!("{} ({name}@{version})", root.key)
-        }
-        _ => root.key.clone(),
+    Ok(project(nodes, edges, &root.key, root_label(&root)))
+}
+
+/// `<key> (<name>@<version>)` for a named root, falling back to Bazel's
+/// `name@_` shape; bare key otherwise.
+fn root_label(root: &RawNode) -> String {
+    let Some(name) = root.name.as_deref().filter(|n| !n.is_empty()) else {
+        return root.key.clone();
     };
-    Ok(project(nodes, edges, &root.key, root_label))
+    let version = root
+        .version
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .unwrap_or("_");
+    format!("{} ({name}@{version})", root.key)
 }
 
 /// Module keys travel to `bazel mod explain` as a single argv element after

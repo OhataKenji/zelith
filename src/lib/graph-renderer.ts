@@ -1,3 +1,6 @@
+import { SpanStatusCode } from "@opentelemetry/api";
+import { startSpan } from "./telemetry.ts";
+
 interface GraphWorker {
   onmessage: ((event: MessageEvent<{ svg?: string; error?: string }>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
@@ -25,9 +28,18 @@ export function createGraphRenderer(makeWorker: () => GraphWorker): GraphRendere
     if (state.kind === "disposed") return () => {};
     if (state.kind === "rendering") state.owner();
     const worker = state.kind === "warm" ? state.worker : makeWorker();
+    const span = startSpan("ui.graph.render", { "graph.dot_bytes": dot.length });
+    // span.end() ignores repeats, so exactly the first outcome wins.
+    function endSpan(outcome: "ok" | "error" | "timeout" | "cancelled") {
+      span.setAttribute("graph.outcome", outcome);
+      if (outcome === "error" || outcome === "timeout") {
+        span.setStatus({ code: SpanStatusCode.ERROR });
+      }
+      span.end();
+    }
     // The cancel function identifies this render even if the worker is reused.
     function cancel() {
-      finish("cold");
+      if (finish("cold")) endSpan("cancelled");
     }
     function finish(next: "cold" | "warm") {
       if (state.kind !== "rendering" || state.owner !== cancel) return false;
@@ -45,15 +57,26 @@ export function createGraphRenderer(makeWorker: () => GraphWorker): GraphRendere
 
     state = { kind: "rendering", worker, owner: cancel };
     const timer = setTimeout(() => {
-      if (finish("cold")) fail("Graphviz could not lay out this result within 30s.");
+      if (finish("cold")) {
+        endSpan("timeout");
+        fail("Graphviz could not lay out this result within 30s.");
+      }
     }, VIZ_TIMEOUT);
     worker.onmessage = ({ data }) => {
       if (!finish("warm")) return;
-      if (data.error) fail(data.error);
-      else ok(data.svg ?? "");
+      if (data.error) {
+        endSpan("error");
+        fail(data.error);
+      } else {
+        endSpan("ok");
+        ok(data.svg ?? "");
+      }
     };
     worker.onerror = (event) => {
-      if (finish("cold")) fail(event.message || "the graph renderer crashed");
+      if (finish("cold")) {
+        endSpan("error");
+        fail(event.message || "the graph renderer crashed");
+      }
     };
     worker.postMessage(dot);
     return cancel;

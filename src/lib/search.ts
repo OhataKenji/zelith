@@ -1,5 +1,6 @@
 import fuzzysort, { type SnapshotKey } from "fuzzysort";
 import type { Target } from "./types.ts";
+import { withSpan } from "./telemetry.ts";
 
 /** Candidate and fuzzy-match ranges for one target label. */
 export interface Match {
@@ -20,7 +21,11 @@ export interface SearchIndex {
  * typing then only searches the index it holds.
  */
 export function createIndex(targets: readonly Target[]): SearchIndex {
-  return { targets, labels: fuzzysort.snapshot(targets, { key: "label" }) };
+  return withSpan(
+    "ui.search_index.build",
+    () => ({ targets, labels: fuzzysort.snapshot(targets, { key: "label" }) }),
+    { "target.count": targets.length },
+  );
 }
 
 /** A label-only candidate, for indexes over strings that are not targets. */

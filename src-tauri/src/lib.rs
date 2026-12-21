@@ -68,7 +68,7 @@ async fn get_workspace_info(
     workspace: String,
 ) -> Result<workspace::WorkspaceInfo, String> {
     let core = core.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || workspace::fetch_info(&core, &workspace))
+    telemetry::spawn_blocking(move || workspace::fetch_info(&core, &workspace))
         .await
         .map_err(|_| "workspace info worker failed".to_string())?
 }
@@ -82,7 +82,7 @@ async fn get_modules(
     workspace: String,
 ) -> Result<modules::ModulesSnapshot, String> {
     let op = modules::ModulesOperation::acquire(core.inner(), &workspace)?;
-    tauri::async_runtime::spawn_blocking(move || op.snapshot())
+    telemetry::spawn_blocking(move || op.snapshot())
         .await
         .map_err(|_| "modules worker failed".to_string())?
 }
@@ -97,7 +97,7 @@ async fn explain_module(
     module_key: String,
 ) -> Result<modules::ModuleExplanation, String> {
     let op = modules::ModulesOperation::acquire(core.inner(), &workspace)?;
-    tauri::async_runtime::spawn_blocking(move || op.explain(&module_key))
+    telemetry::spawn_blocking(move || op.explain(&module_key))
         .await
         .map_err(|_| "modules worker failed".to_string())?
 }
@@ -118,10 +118,8 @@ async fn get_target_detail(
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
-    match tauri::async_runtime::spawn_blocking(move || {
-        ingest::target_detail(app, core, &workspace, &label)
-    })
-    .await
+    match telemetry::spawn_blocking(move || ingest::target_detail(app, core, &workspace, &label))
+        .await
     {
         Ok(result) => result,
         Err(_) => {
@@ -148,7 +146,7 @@ async fn read_target(
     let emit_core = core.clone();
     let emit_app = app.clone();
     let request = app.state::<actions::Graphs>().target.begin();
-    match tauri::async_runtime::spawn_blocking(move || {
+    match telemetry::spawn_blocking(move || {
         ingest::read_target(app, request, core, &workspace, &label, &flags, step)
     })
     .await
@@ -217,11 +215,7 @@ async fn refresh(
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
-    match tauri::async_runtime::spawn_blocking(move || {
-        ingest::request(app, core, &workspace, scope)
-    })
-    .await
-    {
+    match telemetry::spawn_blocking(move || ingest::request(app, core, &workspace, scope)).await {
         Ok(result) => result,
         Err(_) => {
             emit_core.emit(&emit_app);
@@ -231,12 +225,13 @@ async fn refresh(
 }
 
 #[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "workspaces.list", skip_all)]
 async fn list_workspaces(app: AppHandle) -> Result<Vec<PathBuf>, String> {
     let data = app
         .path()
         .app_data_dir()
         .map_err(|error| error.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    telemetry::spawn_blocking(move || {
         store::frequent_workspaces(&data).map_err(|error| error.to_string())
     })
     .await
@@ -286,7 +281,7 @@ fn stop_invocation(
 /// invocation. The blocking work is spawned so this command does not hold
 /// the main thread for the whole query.
 #[tauri::command]
-#[tracing::instrument(target = "zelith::operations", name = "query.exec", skip_all)]
+#[tracing::instrument(target = "zelith::operations", name = "query.request", skip_all, fields(kind = request.kind.as_str()))]
 async fn run_query(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
@@ -298,8 +293,7 @@ async fn run_query(
     // A target BUILD query must leave the editor's action graph available.
     let graph = (request.kind == query::QueryKind::Aquery)
         .then(|| app.state::<actions::Graphs>().editor.begin());
-    match tauri::async_runtime::spawn_blocking(move || query::run(app, core, &request, graph)).await
-    {
+    match telemetry::spawn_blocking(move || query::run(app, core, &request, graph)).await {
         Ok(result) => result,
         // A panicked worker released its slot without emitting (Drop skips
         // emit while unwinding); tell the UI the query state changed here.
@@ -339,7 +333,7 @@ async fn read_console(
     offset: u64,
 ) -> Result<console::Output, String> {
     let core = core.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    telemetry::spawn_blocking(move || {
         console::read(&core, &workspace, &id, offset).map_err(|e| e.to_string())
     })
     .await
@@ -368,6 +362,7 @@ async fn list_invocations(
 }
 
 #[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "history.list", skip_all)]
 async fn list_history(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
@@ -389,7 +384,7 @@ async fn invocation_history(
     let ws = registered_workspace(&core, &workspace)?;
     let core = core.inner().clone();
     let data = app.path().app_data_dir().map_err(|error| error.to_string());
-    tauri::async_runtime::spawn_blocking(move || {
+    telemetry::spawn_blocking(move || {
         load_invocation_history(&core, &ws, selected_id, data, filter)
     })
     .await
@@ -434,6 +429,7 @@ fn load_invocation_history(
 }
 
 #[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "invocations.search", skip_all)]
 async fn search_invocation_ids(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
@@ -442,7 +438,7 @@ async fn search_invocation_ids(
 ) -> Result<Vec<InvocationRecord>, String> {
     let ws = registered_workspace(&core, &workspace)?;
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    telemetry::spawn_blocking(move || {
         store::search_ids(&data, &ws, &query).map_err(|e| e.to_string())
     })
     .await
@@ -451,6 +447,7 @@ async fn search_invocation_ids(
 
 /// Aggregate only a registered workspace; caller cannot name a DB or root.
 #[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "analytics.request", skip_all)]
 async fn get_analytics(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
@@ -459,7 +456,7 @@ async fn get_analytics(
 ) -> Result<store::analytics::Analytics, String> {
     let ws = registered_workspace(&core, &workspace)?;
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    telemetry::spawn_blocking(move || {
         store::analytics::query(&data, &ws, filter).map_err(|e| e.to_string())
     })
     .await
@@ -480,7 +477,7 @@ async fn get_invocation(
     id: String,
 ) -> Result<InvocationDetail, String> {
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    telemetry::spawn_blocking(move || {
         detail::invocation_detail(&data, &ws, &id).map_err(|e| e.to_string())
     })
     .await
@@ -501,7 +498,7 @@ async fn get_comparison(
         let state = core.state.lock().expect("application state lock poisoned");
         state.invocations.keys().cloned().collect()
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    telemetry::spawn_blocking(move || {
         store::comparison_invocation(&data, &ws, &left_id, right_id.as_deref(), &live)
             .map(|record| record.map(|r| detail::record_detail(r).into_comparison()))
             .map_err(|e| e.to_string())
@@ -531,7 +528,7 @@ async fn prepare_invocation_timing(
     // Reserve the grant before the first await so a newer selection can
     // supersede this one while the artifact is still opening.
     let token = pending.begin();
-    let file = tauri::async_runtime::spawn_blocking(move || {
+    let file = telemetry::spawn_blocking(move || {
         profile::open(&data, &ws, &id).map_err(|e| match e.kind() {
             io::ErrorKind::NotFound => {
                 "No saved timing profile is available for this invocation.".to_string()
@@ -566,7 +563,7 @@ async fn get_test_log(
     configuration: Option<String>,
 ) -> Result<detail::Section<String>, String> {
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    telemetry::spawn_blocking(move || {
         detail::invocation_test_log(
             &data,
             &ws,
@@ -696,34 +693,13 @@ pub fn run() {
             restore_workspace(app, core);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            get_state,
-            get_workspace_info,
-            get_modules,
-            explain_module,
-            get_target_detail,
-            read_target,
-            actions::action_page,
-            actions::action_detail,
-            actions::release_actions,
-            read_console,
-            write_console,
-            resize_console,
-            open_workspace,
-            refresh,
-            list_workspaces,
-            start_invocation,
-            stop_invocation,
-            run_query,
-            list_invocations,
-            list_history,
-            search_invocation_ids,
-            get_analytics,
-            get_invocation,
-            get_comparison,
-            prepare_invocation_timing,
-            get_test_log
-        ])
+        .invoke_handler({
+            let handler = handler();
+            move |invoke| {
+                let parent = telemetry::ipc_parent_span(invoke.message.headers());
+                parent.in_scope(|| handler(invoke))
+            }
+        })
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|handle, event| {
@@ -735,6 +711,41 @@ pub fn run() {
                 telemetry::shutdown(handle);
             }
         });
+}
+
+/// All IPC commands in one handler, wrapped at the builder so every invoke
+/// can join the frontend trace that its `traceparent` header carries.
+fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
+    tauri::generate_handler![
+        get_state,
+        get_workspace_info,
+        get_modules,
+        explain_module,
+        get_target_detail,
+        read_target,
+        actions::action_page,
+        actions::action_detail,
+        actions::release_actions,
+        read_console,
+        write_console,
+        resize_console,
+        open_workspace,
+        refresh,
+        list_workspaces,
+        start_invocation,
+        stop_invocation,
+        run_query,
+        list_invocations,
+        list_history,
+        search_invocation_ids,
+        get_analytics,
+        get_invocation,
+        get_comparison,
+        prepare_invocation_timing,
+        get_test_log,
+        telemetry::telemetry_enabled,
+        telemetry::export_traces
+    ]
 }
 
 #[cfg(test)]

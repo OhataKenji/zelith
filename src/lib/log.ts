@@ -1,4 +1,5 @@
 import Anser from "anser";
+import { withSpan } from "./telemetry.ts";
 import { LOG_LINE_HEIGHT, TERMINAL_COLORS } from "./terminal_style.ts";
 
 const ANSI_COLORS: Record<string, string> = Object.fromEntries(
@@ -29,17 +30,24 @@ export type LogLine = Array<{ text: string; style: string }>;
 
 /** Splits parsed log spans into display lines; `\r` and `\n` both break lines. */
 export function logLines(log: string): LogLine[] {
-  const lines: LogLine[] = [[]];
-  const append = (text: string, style: string) => {
-    if (text) lines[lines.length - 1].push({ text, style });
-  };
-  for (const span of logSpans(log)) {
-    for (const [index, text] of span.text.split(/\r\n|\r|\n/).entries()) {
-      if (index > 0) lines.push([]);
-      append(text, span.style);
-    }
-  }
-  return lines;
+  return withSpan(
+    "ui.log.parse",
+    (span) => {
+      const lines: LogLine[] = [[]];
+      const append = (text: string, style: string) => {
+        if (text) lines[lines.length - 1].push({ text, style });
+      };
+      for (const part of logSpans(log)) {
+        for (const [index, text] of part.text.split(/\r\n|\r|\n/).entries()) {
+          if (index > 0) lines.push([]);
+          append(text, part.style);
+        }
+      }
+      span.setAttribute("log.lines", lines.length);
+      return lines;
+    },
+    { "log.bytes": log.length },
+  );
 }
 
 /** Conservative width in monospace columns: tabs use 8, non-ASCII UTF-16 units use 2. */

@@ -15,6 +15,7 @@ pub const COMPRESSED_LIMIT: u64 = 64 * 1024 * 1024;
 /// the compressed bound before the handle is issued. Metadata rejects
 /// oversized files before any allocation; holding the `File` keeps the read
 /// pinned to the validated inode.
+#[tracing::instrument(target = "zelith::operations", name = "profile.open", skip_all)]
 pub fn open(data: &Path, workspace: &Path, id: &str) -> io::Result<File> {
     let file = store::artifact(data, workspace, id, "profile.json.gz")?;
     if file.metadata()?.len() > COMPRESSED_LIMIT {
@@ -28,6 +29,7 @@ pub fn open(data: &Path, workspace: &Path, id: &str) -> io::Result<File> {
 
 /// Read a granted artifact. The bounded read stays as a backstop if the file
 /// grew past the limit after `open`.
+#[tracing::instrument(target = "zelith::operations", name = "profile.read", skip_all)]
 pub fn read(file: File) -> io::Result<Vec<u8>> {
     trace_bytes(file, COMPRESSED_LIMIT)
 }

@@ -119,6 +119,7 @@ pub(crate) fn capture_tail(pipe: &mut impl Read, cap: usize) -> io::Result<Vec<u
 /// once `shutting_down` is set, cancels and reaps the child group on shutdown,
 /// and notifies `exit_stop` when finished.
 /// One deadline covers spawn, Bazel's default lock wait, exit and pipe drain.
+#[tracing::instrument(target = "zelith::operations", name = "bazel.run", skip_all)]
 pub(crate) fn run_bazel_bounded(
     core: &Core,
     bazel: &Path,

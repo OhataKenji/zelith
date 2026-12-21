@@ -49,9 +49,16 @@ Start [Jaeger](https://www.jaegertracing.io/docs/2.22/getting-started/) with OTL
 ZELITH_OTLP_ENDPOINT=http://127.0.0.1:4318 pnpm tauri dev
 ```
 
-View native timings under `zelith-dev` in [Jaeger](http://localhost:16686).
-Export is debug-only and opt-in. Inputs, artifacts and inherited OTLP credentials stay local.
-Background threads use separate traces; exit may drop traces.
+View native (`zelith`) and frontend (`zelith-frontend`) timings under
+`zelith-dev` in [Jaeger](http://localhost:16686). Frontend spans reach the
+same provider over Tauri IPC, so the webview never connects to the collector
+directly. Every frontend IPC call passes a W3C `traceparent` header, so the
+command's native spans — including async commands polled later on the Tokio
+runtime — join the frontend trace instead of starting orphan roots. Blocking
+command workers stay attached to their parent command trace; detached
+background threads use separate traces. Export is debug-only and opt-in.
+Inputs, artifacts and inherited OTLP credentials stay local.
+Exit may drop traces.
 
 Each BES stream has a `bes.stream` trace. `bes.receive` includes time waiting
 for Bazel to send events and close its request stream. Its `append_ms` field

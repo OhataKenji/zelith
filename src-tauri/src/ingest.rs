@@ -119,6 +119,16 @@ pub enum TargetRead {
 }
 
 impl TargetRead {
+    /// Low-cardinality step label for tracing and diagnostics.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Configuration => "configuration",
+            Self::Transitions => "transitions",
+            Self::Outputs => "outputs",
+            Self::Actions => "actions",
+        }
+    }
+
     /// Each cquery asks about the selected target's configuration; actions
     /// quotes the label for aquery.
     fn command(
@@ -193,7 +203,12 @@ pub enum TargetReadData {
 /// One inspector read for the selected target under the applied build
 /// flags: a single `cquery`/`aquery` process per call. Definition never
 /// reaches this command.
-#[tracing::instrument(target = "zelith::operations", name = "target.read", skip_all)]
+#[tracing::instrument(
+    target = "zelith::operations",
+    name = "target.read",
+    skip_all,
+    fields(step = step.as_str())
+)]
 pub fn read_target(
     app: AppHandle,
     request: actions::Request,
@@ -290,7 +305,8 @@ fn read_result<T: Send + 'static>(
         return Ok((exit, parse(BufReader::new(Box::new(file)))));
     }
     let stdout = child.stdout.take().expect("stdout piped");
-    let handle = thread::spawn(move || parse(BufReader::new(Box::new(stdout))));
+    let span = tracing::Span::current();
+    let handle = thread::spawn(move || span.in_scope(|| parse(BufReader::new(Box::new(stdout)))));
     let exit = runner::wait_query(core, id, child)?;
     let parsed = handle
         .join()

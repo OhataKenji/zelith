@@ -1,4 +1,5 @@
 import { COMMANDS } from "./commands.ts";
+import { withAsyncSpan } from "./telemetry.ts";
 import {
   current as currentDestination,
   createNavigation,
@@ -54,7 +55,13 @@ import type {
 
 /** IPC boundary used by a session to call the core and subscribe to events. */
 export interface Transport {
-  invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
+  invoke<T>(
+    command: string,
+    args?: Record<string, unknown>,
+    // `headers` is required inside options so the Tauri `invoke` (whose
+    // InvokeOptions requires it) stays assignable to this interface.
+    options?: { headers: Record<string, string> },
+  ): Promise<T>;
   listen<T>(event: string, callback: (payload: T) => void): Promise<() => void>;
 }
 
@@ -1364,7 +1371,7 @@ export function createSession(
       start = resolve;
     });
     initialization.promise = promise;
-    start(initialize());
+    start(withAsyncSpan("session.init", () => initialize()));
     return promise;
   }
 

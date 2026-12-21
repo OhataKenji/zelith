@@ -66,5 +66,6 @@ tracing-opentelemetry = { version = "0.34", default-features = false }
 fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs", rev = "c4c45d503ea115a839aae718d02f79e7c7f0f673" }
 
 [dev-dependencies]
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "testing"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }

@@ -1,4 +1,5 @@
 import DiffMatchPatch from "diff-match-patch";
+import { withSpan } from "./telemetry.ts";
 import { summarizeRunners, testName } from "./invocation.ts";
 import type { InvocationDetail, InvocationRecord } from "./types.ts";
 import { quoteShellArgument } from "./invocation/options.ts";
@@ -142,6 +143,17 @@ function testSummary(invocation: ComparisonInvocation): string | undefined {
 }
 
 export function comparisonRows(
+  left: ComparisonInvocation | null,
+  right: ComparisonInvocation | null,
+): ComparisonRow[] {
+  return withSpan("ui.invocation.diff", (span) => {
+    const rows = comparisonRowsUntraced(left, right);
+    span.setAttribute("diff.rows", rows.length);
+    return rows;
+  });
+}
+
+function comparisonRowsUntraced(
   left: ComparisonInvocation | null,
   right: ComparisonInvocation | null,
 ): ComparisonRow[] {
