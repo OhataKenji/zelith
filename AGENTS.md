@@ -15,19 +15,18 @@ See [README.md](README.md) for the project overview and
 
 ## Observability
 
-For latency-sensitive changes in TypeScript or Rust, check whether
-[OpenTelemetry traces](docs/development.md#development-traces) explain
-the time from user action to visible result. Add spans only where needed.
+> Observability lets you understand a system from the outside by letting
+> you ask questions about that system without knowing its inner workings.
+>
+> — [OpenTelemetry](https://opentelemetry.io/docs/concepts/observability-primer/#what-is-observability)
 
-- **Work** — separate data processing from UI rendering.
-- **Waits** — separate disk I/O, network I/O, IPC, and external processes
-  such as Bazel.
-
-Pass trace context across IPC. Never record sensitive data.
-Avoid per-item spans in hot loops.
-
-In Rust, use the `zelith::operations` target and default to `skip_all`
-with `#[tracing::instrument]`.
+- In TypeScript and Rust, record operation outcomes and failure reasons.
+- Pass trace context across IPC.
+- For slow operations, use [spans](docs/development.md#development-traces)
+  to distinguish CPU work, rendering, disk I/O, network I/O, and Bazel waits.
+- In Rust, use the `zelith::operations` target and default to `skip_all`
+  with `#[tracing::instrument]`.
+- Never record sensitive data. Avoid per-item spans in hot loops.
 
 ## /README.md
 
