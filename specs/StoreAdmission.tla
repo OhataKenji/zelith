@@ -9,7 +9,7 @@ vars == <<readers, walReady, target, phase, owner, disk, writes>>
 \* Each client can request a read or a write. Only a current WAL database
 \* without a rollback journal admits a direct read. Other opens use the
 \* durable path, including first reads that require initialization.
-\* disk records logical schema state. Physical WAL contents, checkpoints,
+\* disk records the schema state of zelith.db. Physical WAL contents, checkpoints,
 \* other processes and crashes are outside this model. "orphan" means an
 \* absent main file with a WAL, SHM or journal.
 \* Only user_version selects the upgrade path. DDL is not an input.

@@ -31,20 +31,20 @@ pub struct StoreError {
 impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self.kind {
-            ErrorKind::Corrupt => "history database is damaged or not a SQLite database",
-            ErrorKind::UnsupportedSchema => "unsupported history database version",
+            ErrorKind::Corrupt => "zelith.db is damaged or not a SQLite database",
+            ErrorKind::UnsupportedSchema => "unsupported zelith.db schema version",
             ErrorKind::MigrationFailed(version) => {
-                return write!(f, "history database migration to v{version} failed");
+                return write!(f, "zelith.db migration to v{version} failed");
             }
-            ErrorKind::Permission => "history storage permission or file safety error",
-            ErrorKind::DiskFull => "history storage is full",
-            ErrorKind::Capacity => "history capacity limit reached",
-            ErrorKind::NewerSchema => "history database requires a newer Zelith version",
-            ErrorKind::Missing => "history record or artifact is missing",
+            ErrorKind::Permission => "storage permission or file safety error",
+            ErrorKind::DiskFull => "storage is full",
+            ErrorKind::Capacity => "invocation attempt limit reached",
+            ErrorKind::NewerSchema => "zelith.db requires a newer version of Zelith",
+            ErrorKind::Missing => "record or file is missing",
             ErrorKind::Conflict => "history record or directory already exists",
-            ErrorKind::Invalid => "invalid history input",
-            ErrorKind::Busy => "history database is busy",
-            ErrorKind::Io => "history storage I/O error",
+            ErrorKind::Invalid => "invalid storage input",
+            ErrorKind::Busy => "zelith.db is busy",
+            ErrorKind::Io => "storage I/O error",
         })
     }
 }
@@ -830,7 +830,7 @@ mod tests {
     }
 
     #[test]
-    fn opens_history_with_repo_url_added_by_alter_table() {
+    fn opens_database_with_repo_url_added_by_alter_table() {
         let v3 = V3.replace(
             ",repo_url TEXT);",
             "); ALTER TABLE workspace ADD COLUMN repo_url TEXT;",

@@ -1,4 +1,4 @@
-//! Bazel invocation facts in SQLite, with event details in local files.
+//! Workspaces and Bazel invocations in SQLite, with event details in local files.
 
 pub mod analytics;
 mod database;

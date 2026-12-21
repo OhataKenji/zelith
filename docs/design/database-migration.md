@@ -1,4 +1,4 @@
-# Zelith 設計: 履歴 DB の自動移行
+# Zelith 設計: `zelith.db` の自動移行
 
 _Codex_
 _Last update: 2026/12/20_
@@ -68,7 +68,7 @@ Zelith はアプリ専用ディレクトリの `zelith.db` を管理する。
 移行の判断には SQLite の `user_version` だけを使う。
 `application_id` は読み書きしない。
 
-v0.6.0 では、SQLite が `ALTER TABLE` で `repo_url` を追加した際の空白により、正常な履歴を開けなかった。
+v0.6.0 では、SQLite が `ALTER TABLE` で `repo_url` を追加した際の空白により、正常な DB を開けなかった。
 同じ版でも作成経路によって CREATE 文の書式や列順は異なるため、起動時の照合を廃止した。
 各配布版からの移行と、移行後の読み書きはテストで確認する。
 

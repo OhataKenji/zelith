@@ -233,7 +233,7 @@ mod tests {
     async fn generic_otlp_credentials_are_not_exported() {
         let request = exported_request("OTEL_EXPORTER_OTLP_HEADERS").await;
         assert!(!request.contains("private-token"));
-        assert!(!request.contains("history record or artifact is missing"));
+        assert!(!request.contains("record or file is missing"));
         assert!(!request.contains("StoreError"));
         assert!(!request.contains(env!("CARGO_MANIFEST_DIR")));
         assert!(request.contains("application/x-protobuf"));
@@ -244,7 +244,7 @@ mod tests {
     async fn trace_otlp_credentials_are_not_exported() {
         let request = exported_request("OTEL_EXPORTER_OTLP_TRACES_HEADERS").await;
         assert!(!request.contains("private-token"));
-        assert!(!request.contains("history record or artifact is missing"));
+        assert!(!request.contains("record or file is missing"));
         assert!(!request.contains("StoreError"));
         assert!(!request.contains(env!("CARGO_MANIFEST_DIR")));
         assert!(request.contains("application/x-protobuf"));
