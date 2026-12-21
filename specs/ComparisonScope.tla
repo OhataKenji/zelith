@@ -1,7 +1,7 @@
 ---- MODULE ComparisonScope ----
 EXTENDS Naturals
 \* Three older rows, newest first. Only row 1 is in Recent.
-\* Eligible means successful, settled, same known command and pattern.
+\* Eligible means successful, settled, same known command and arguments.
 Rows == 1..3
 None == 0
 VARIABLES owner, root, eligible, visible, saved, result

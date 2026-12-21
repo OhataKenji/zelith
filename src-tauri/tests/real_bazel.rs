@@ -163,7 +163,7 @@ fn assert_success(output: &std::process::Output, cmd: &str) {
 /// The recorded invocation of `cmd pattern`, exited cleanly.
 fn assert_invocation(record: &zelith_lib::InvocationRecord, cmd: &str, pattern: &str) {
     assert_eq!(record.cmd.as_deref(), Some(cmd));
-    assert_eq!(record.pattern.as_deref(), Some(pattern));
+    assert_eq!(record.command_arguments.as_deref(), Some(pattern));
     assert_eq!(record.exit_code, Some(0));
 }
 

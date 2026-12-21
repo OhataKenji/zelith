@@ -23,7 +23,7 @@ const RECORD: InvocationRecord = {
   id: "one",
   workspace: "/workspace",
   cmd: "build",
-  pattern: "//:app",
+  commandArguments: "//:app",
   startedAt: 1,
 };
 
@@ -32,7 +32,7 @@ function owned(over: Partial<ZelithOwnedInvocation> = {}): ZelithOwnedInvocation
     id: RECORD.id,
     workspace: "/workspace",
     cmd: "build",
-    pattern: "//:app",
+    commandArguments: "//:app",
     startedAt: 1,
     stoppable: true,
     stopping: false,
@@ -161,14 +161,14 @@ test("a shared date range includes both local endpoints and keeps History order"
   );
 });
 
-test("Analytics drilldown keeps the chart's command, recorded result, workspace and pattern", () => {
+test("Analytics drilldown keeps the chart's command, recorded result, workspace and arguments", () => {
   const day = "2026-11-01";
   const startedAt = new Date(2026, 10, 1, 12).getTime();
   const record = {
     ...RECORD,
     workspace: "/workspace",
     rootRelpath: "app",
-    pattern: "//:app",
+    commandArguments: "//:app",
     startedAt,
     exitCode: 0,
   };
@@ -177,7 +177,7 @@ test("Analytics drilldown keeps the chart's command, recorded result, workspace 
     { record },
     { record: { ...record, cmd: "query" } },
     { record: { ...record, workspace: "/other" } },
-    { record: { ...record, pattern: "//:other" } },
+    { record: { ...record, commandArguments: "//:other" } },
     { record: { ...record, exitCode: 8 } },
     { record: run, zelithOwnedInvocation: run },
     { record, diagnostic: { ...run, processExitCode: 1, output: "" } },
@@ -186,7 +186,7 @@ test("Analytics drilldown keeps the chart's command, recorded result, workspace 
     ...DEFAULT_FILTER,
     rootRelpath: "app",
     workspace: { id: "workspace-id", path: record.workspace, rootRelpath: "app" },
-    pattern: record.pattern,
+    commandArguments: record.commandArguments,
     outcome: "ok" as const,
     start: day,
     end: day,
@@ -194,7 +194,7 @@ test("Analytics drilldown keeps the chart's command, recorded result, workspace 
   assert.deepEqual(analyticsQuery(filter), {
     workspaceId: "workspace-id",
     rootRelpath: "app",
-    pattern: record.pattern,
+    commandArguments: record.commandArguments,
     outcome: "ok",
     start: day,
     end: day,

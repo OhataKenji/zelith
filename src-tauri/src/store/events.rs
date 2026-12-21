@@ -29,7 +29,7 @@ struct Facts {
     workspace: Option<PathBuf>,
     git: crate::workspace::GitMetadata,
     cmd: Option<String>,
-    pattern: Option<String>,
+    command_arguments: Option<String>,
     started: Option<i64>,
     finished: Option<i64>,
     exit: Option<i32>,
@@ -63,7 +63,7 @@ impl Facts {
         Ok(())
     }
 
-    /// Plain `query` Started omits the workspace and target pattern; recover
+    /// Plain `query` Started omits the workspace and query expression; recover
     /// them from Bazel's canonical argv, never overwriting Started facts.
     fn observe_query_line(&mut self, line: &CommandLine) -> Result<(), StoreError> {
         let mut paths = line
@@ -86,8 +86,8 @@ impl Facts {
         if let Some(path) = workspace {
             self.set_workspace(path)?;
         }
-        if self.pattern.is_none() {
-            self.pattern = line
+        if self.command_arguments.is_none() {
+            self.command_arguments = line
                 .sections
                 .iter()
                 .rev()
@@ -332,7 +332,7 @@ impl Receipt {
             self.facts.set_workspace(&started.workspace_directory)?;
         }
         self.facts.cmd = Some(started.command.clone());
-        self.facts.pattern = (!plain_query || !pattern.is_empty()).then_some(pattern);
+        self.facts.command_arguments = (!plain_query || !pattern.is_empty()).then_some(pattern);
         self.facts.started = millis(started.start_time.as_ref(), started.start_time_millis);
         Ok(())
     }
@@ -342,7 +342,7 @@ impl Receipt {
         struct StoredFacts {
             workspace: Option<Vec<u8>>,
             cmd: Option<String>,
-            pattern: Option<String>,
+            command_arguments: Option<String>,
             started: Option<i64>,
             finished: Option<i64>,
             exit: Option<i32>,
@@ -364,7 +364,7 @@ impl Receipt {
                 Ok(StoredFacts {
                     workspace: r.get(0)?,
                     cmd: r.get(1)?,
-                    pattern: r.get(2)?,
+                    command_arguments: r.get(2)?,
                     started: r.get(3)?,
                     finished: r.get(4)?,
                     exit: r.get(5)?,
@@ -386,7 +386,10 @@ impl Receipt {
         // Reject contradictory reports; an absent value is not a contradiction.
         if conflicts(existing.workspace.as_ref(), path.as_ref())
             || conflicts(existing.cmd.as_ref(), self.facts.cmd.as_ref())
-            || conflicts(existing.pattern.as_ref(), self.facts.pattern.as_ref())
+            || conflicts(
+                existing.command_arguments.as_ref(),
+                self.facts.command_arguments.as_ref(),
+            )
             || conflicts(existing.started.as_ref(), self.facts.started.as_ref())
             || conflicts(existing.finished.as_ref(), self.facts.finished.as_ref())
             || conflicts(existing.exit.as_ref(), self.facts.exit.as_ref())
@@ -442,7 +445,7 @@ impl Receipt {
         // invocation.
         let updated = tx.execute(
             "UPDATE invocation SET workspace_id=coalesce(workspace_id,?3),cmd=coalesce(cmd,?4),target_pattern=coalesce(target_pattern,?5),started_at_ms=coalesce(started_at_ms,?6),finished_at_ms=coalesce(finished_at_ms,?7),exit_code=coalesce(exit_code,?8),spawn_cache_hits=coalesce(spawn_cache_hits,?9),spawn_total=coalesce(spawn_total,?10),analysis_ms=coalesce(analysis_ms,?11),execution_ms=coalesce(execution_ms,?12),received_complete=?13 WHERE id=?1 AND attempt=?2 AND received_complete=0",
-            params![invocation_id,attempt,ws_id,self.facts.cmd,self.facts.pattern,self.facts.started,self.facts.finished,self.facts.exit,self.facts.spawn_cache_hits,self.facts.spawn_total,self.facts.analysis_ms,self.facts.execution_ms,complete],
+            params![invocation_id,attempt,ws_id,self.facts.cmd,self.facts.command_arguments,self.facts.started,self.facts.finished,self.facts.exit,self.facts.spawn_cache_hits,self.facts.spawn_total,self.facts.analysis_ms,self.facts.execution_ms,complete],
         )?;
         if updated != 1 {
             return Err(fail(ErrorKind::Conflict));

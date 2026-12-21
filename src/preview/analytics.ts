@@ -4,7 +4,7 @@ import type { InvocationRecord } from "../lib/types.ts";
 
 type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt" | "rootRelpath"> & {
   cmd: string;
-  pattern: string;
+  commandArguments: string;
   startedAt: number;
   workspace: string;
   spawnCacheHits?: number;
@@ -20,7 +20,7 @@ function sampleExitCode(sequence: number): number {
 
 /** Keep the charts populated without adding synthetic entries to History. */
 export function sampleActivity(
-  seeds: readonly Pick<AnalyticsRecord, "cmd" | "pattern" | "workspace" | "rootRelpath">[],
+  seeds: readonly Pick<AnalyticsRecord, "cmd" | "commandArguments" | "workspace" | "rootRelpath">[],
   now: number,
 ): AnalyticsRecord[] {
   const samples: AnalyticsRecord[] = [];
@@ -34,7 +34,7 @@ export function sampleActivity(
     day.setDate(day.getDate() - (counts.length - 1 - index));
     const startedAt = day.setHours(0, 0, 0, 0);
     for (let i = 0; i < count; i++) {
-      const { cmd, pattern, workspace, rootRelpath } = seeds[(index + i) % seeds.length];
+      const { cmd, commandArguments, workspace, rootRelpath } = seeds[(index + i) % seeds.length];
       const sequence = samples.length + 1;
       const spawnTotal = 40 + ((sequence * 17) % 80);
       const spawnCacheHits = Math.round(spawnTotal * (0.72 + 0.16 * Math.sin(index / 3)));
@@ -42,7 +42,7 @@ export function sampleActivity(
       const executionMs = (spawnTotal - spawnCacheHits) * (cmd === "test" ? 420 : 160);
       samples.push({
         cmd,
-        pattern,
+        commandArguments,
         workspace,
         rootRelpath,
         startedAt,
@@ -108,7 +108,8 @@ function resolveFilter(requested: Partial<AnalyticsFilter>, now: number) {
     (filter.cmd != null && filter.cmd !== "*" && !/^[a-zA-Z0-9_-]{1,64}$/.test(filter.cmd)) ||
     (filter.outcome != null &&
       !["ok", "failed", "interrupted", "unknown"].includes(filter.outcome)) ||
-    (filter.pattern != null && new TextEncoder().encode(filter.pattern).length > 64 * 1024)
+    (filter.commandArguments != null &&
+      new TextEncoder().encode(filter.commandArguments).length > 64 * 1024)
   ) {
     throw new Error("invalid analytics filter");
   }
@@ -161,7 +162,7 @@ function recordInvocation(
   inv: AnalyticsRecord,
   filter: ResolvedFilter,
 ) {
-  if (filter.pattern != null && inv.pattern !== filter.pattern) return;
+  if (filter.commandArguments != null && inv.commandArguments !== filter.commandArguments) return;
   const slot = days.get(dayString(new Date(inv.startedAt)));
   if (!slot) throw new Error("Preview analytics day was not initialized.");
   slot.count += 1;
@@ -202,39 +203,41 @@ function dailyAnalytics(
   }));
 }
 
-function patternAnalytics(invocations: readonly AnalyticsRecord[]): DailyAnalytics["patterns"] {
+function rankCommandArguments(
+  invocations: readonly AnalyticsRecord[],
+): DailyAnalytics["commandArgumentRanking"] {
   type Group = {
     rootRelpath: string | null;
-    pattern: string;
+    commandArguments: string;
     invocations: number;
     durations: number[];
   };
-  const patterns = new Map<string, Group>();
+  const commandArgumentRanking = new Map<string, Group>();
   for (const inv of invocations) {
-    if (!inv.pattern) continue;
+    if (!inv.commandArguments) continue;
     const rootRelpath = inv.rootRelpath ?? null;
-    const key = JSON.stringify([inv.pattern, rootRelpath]);
-    const slot: Group = patterns.get(key) ?? {
+    const key = JSON.stringify([inv.commandArguments, rootRelpath]);
+    const slot: Group = commandArgumentRanking.get(key) ?? {
       rootRelpath,
-      pattern: inv.pattern,
+      commandArguments: inv.commandArguments,
       invocations: 0,
       durations: [],
     };
     slot.invocations += 1;
     const elapsed = duration(inv);
     if (elapsed !== null) slot.durations.push(elapsed);
-    patterns.set(key, slot);
+    commandArgumentRanking.set(key, slot);
   }
   function compare(a: string | null, b: string | null) {
     if (a === b) return 0;
     return b === null || (a !== null && a < b) ? -1 : 1;
   }
-  return [...patterns.values()]
+  return [...commandArgumentRanking.values()]
     .map(({ durations, ...row }) => ({ ...row, ...timing(durations) }))
     .sort(
       (a, b) =>
         b.totalMs - a.totalMs ||
-        compare(a.pattern, b.pattern) ||
+        compare(a.commandArguments, b.commandArguments) ||
         compare(a.rootRelpath, b.rootRelpath),
     )
     .slice(0, 10);
@@ -255,7 +258,7 @@ export function previewAnalytics(
   if (filter.workspaceId != null && !workspaces.some((w) => w.id === filter.workspaceId)) {
     throw new Error("invalid analytics filter");
   }
-  const ranking = { ...filter, pattern: null };
+  const ranking = { ...filter, commandArguments: null };
   const invocations = records.filter(
     (inv) =>
       (filter.workspaceId == null || filter.workspaceId === inv.workspace) &&
@@ -265,8 +268,8 @@ export function previewAnalytics(
     filter,
     today: dayString(new Date(now)),
     days: dailyAnalytics(invocations, filter, first, spanDays),
-    // The ranking intentionally ignores the selected pattern list.
-    patterns: patternAnalytics(invocations),
+    // The ranking intentionally ignores the selected arguments.
+    commandArgumentRanking: rankCommandArguments(invocations),
     workspaces,
   };
 }

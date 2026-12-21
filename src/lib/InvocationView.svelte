@@ -166,8 +166,8 @@
                 <dl class="properties invocation-details">
                   <dt>Command</dt>
                   <dd>{#if shown.cmd}<code>{shown.cmd}</code>{:else}Not recorded{/if}</dd>
-                  <dt>Pattern</dt>
-                  <dd>{#if shown.pattern}<code>{shown.pattern}</code>{:else}Not recorded{/if}</dd>
+                  <dt>Command arguments</dt>
+                  <dd>{#if shown.commandArguments}<code>{shown.commandArguments}</code>{:else}Not recorded{/if}</dd>
                   <dt>Workspace</dt>
                   <dd><code>{shown.workspace ?? "Not recorded"}</code></dd>
                   <dt>Invocation ID</dt>

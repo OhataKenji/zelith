@@ -198,7 +198,7 @@ export interface ZelithOwnedInvocation {
   id: string;
   workspace: string;
   cmd: string;
-  pattern: string;
+  commandArguments: string;
   startedAt: number;
   stoppable: boolean;
   stopping: boolean;
@@ -213,7 +213,7 @@ export interface ProcessDiagnostic {
   id: string;
   workspace: string;
   cmd: string;
-  pattern: string;
+  commandArguments: string;
   startedAt: number;
   processExitCode: number | null;
   output: string;
@@ -255,7 +255,7 @@ export interface InvocationRecord {
   workspace?: string;
   rootRelpath?: string | null;
   cmd?: string;
-  pattern?: string;
+  commandArguments?: string;
   startedAt?: number;
   finishedAt?: number;
   exitCode?: number;

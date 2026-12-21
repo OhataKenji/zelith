@@ -3,7 +3,7 @@
     "record": {
       "id": "00000000-0000-4000-8000-000000000001",
       "cmd": "build",
-      "pattern": "//...",
+      "commandArguments": "//...",
       "startedAt": 20934,
       "finishedAt": 24202,
       "exitCode": 0
@@ -1016,7 +1016,7 @@
     "record": {
       "id": "00000000-0000-4000-8000-000000000002",
       "cmd": "test",
-      "pattern": "//dispatch:quote_contract_test",
+      "commandArguments": "//dispatch:quote_contract_test",
       "startedAt": 17936,
       "finishedAt": 20878,
       "exitCode": 0
@@ -1506,7 +1506,7 @@
     "record": {
       "id": "00000000-0000-4000-8000-000000000003",
       "cmd": "build",
-      "pattern": "//rates:rate_server",
+      "commandArguments": "//rates:rate_server",
       "startedAt": 0,
       "finishedAt": 17824,
       "exitCode": 0
@@ -8744,7 +8744,7 @@
     "record": {
       "id": "00000000-0000-4000-8000-000000000004",
       "cmd": "build",
-      "pattern": "//dispatch:quote",
+      "commandArguments": "//dispatch:quote",
       "startedAt": 2073600000,
       "finishedAt": 2073613990,
       "exitCode": 36
@@ -9950,7 +9950,7 @@
     "record": {
       "id": "00000000-0000-4000-8000-000000000005",
       "cmd": "test",
-      "pattern": "//dispatch:quote_contract_test",
+      "commandArguments": "//dispatch:quote_contract_test",
       "startedAt": 2073656678,
       "finishedAt": 2074329255,
       "exitCode": 0
@@ -11253,7 +11253,7 @@
     "record": {
       "id": "00000000-0000-4000-8000-000000000006",
       "cmd": "build",
-      "pattern": "//dispatch:quote",
+      "commandArguments": "//dispatch:quote",
       "startedAt": 2074329375,
       "finishedAt": 2074330826,
       "exitCode": 0
@@ -11747,7 +11747,7 @@
     "record": {
       "id": "00000000-0000-4000-8000-000000000007",
       "cmd": "run",
-      "pattern": "//dispatch:quote",
+      "commandArguments": "//dispatch:quote",
       "startedAt": 2074331644,
       "finishedAt": 2074331988,
       "exitCode": 0

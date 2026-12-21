@@ -44,7 +44,7 @@ test("maps each facet to its record or BEP source", () => {
     {
       id: "run",
       cmd: "build",
-      pattern: "//app:all",
+      commandArguments: "//app:all",
       exitCode: 0,
       startedAt: 1000,
       finishedAt: 2500,
@@ -65,7 +65,7 @@ test("maps each facet to its record or BEP source", () => {
       ["Exit code", "0", "0"],
       ["Invocation ID", "run", "run"],
       ["Command", "build", "build"],
-      ["Pattern", "//app:all", "//app:all"],
+      ["Command arguments", "//app:all", "//app:all"],
       ["Workspace", "Not recorded", "Not recorded"],
       ["Start date", new Date(1000).toLocaleString(), new Date(1000).toLocaleString()],
       ["Explicit command line", "--cmd-explicit", "--cmd-explicit"],
@@ -228,29 +228,29 @@ test("inline diff parts reconstruct multiline displays", () => {
 
 test("raw values matching sentinel text still diff inline", () => {
   const rows = comparisonRows(
-    invocation({ id: "x", pattern: "No options" }),
-    invocation({ id: "x", pattern: "More options" }),
+    invocation({ id: "x", commandArguments: "No options" }),
+    invocation({ id: "x", commandArguments: "More options" }),
   );
-  const pattern = row(rows, "Pattern");
-  assert.equal(pattern.status, "changed");
-  assert.ok(pattern.leftParts.some((part) => part.changed));
-  assert.ok(pattern.rightParts.some((part) => part.changed));
-  assert.equal(text(pattern.leftParts), "No options");
-  assert.equal(text(pattern.rightParts), "More options");
+  const commandArguments = row(rows, "Command arguments");
+  assert.equal(commandArguments.status, "changed");
+  assert.ok(commandArguments.leftParts.some((part) => part.changed));
+  assert.ok(commandArguments.rightParts.some((part) => part.changed));
+  assert.equal(text(commandArguments.leftParts), "No options");
+  assert.equal(text(commandArguments.rightParts), "More options");
 });
 
 test("diff parts keep surrogate pairs intact", () => {
   const unpaired = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
   const rows = comparisonRows(
-    invocation({ id: "x", pattern: "//😀:target" }),
-    invocation({ id: "x", pattern: "//😃:target" }),
+    invocation({ id: "x", commandArguments: "//😀:target" }),
+    invocation({ id: "x", commandArguments: "//😃:target" }),
   );
-  const pattern = row(rows, "Pattern");
-  assert.equal(pattern.status, "changed");
-  assert.ok(pattern.leftParts.every((part) => !unpaired.test(part.text)));
-  assert.ok(pattern.rightParts.every((part) => !unpaired.test(part.text)));
-  assert.equal(text(pattern.leftParts), pattern.left);
-  assert.equal(text(pattern.rightParts), pattern.right);
+  const commandArguments = row(rows, "Command arguments");
+  assert.equal(commandArguments.status, "changed");
+  assert.ok(commandArguments.leftParts.every((part) => !unpaired.test(part.text)));
+  assert.ok(commandArguments.rightParts.every((part) => !unpaired.test(part.text)));
+  assert.equal(text(commandArguments.leftParts), commandArguments.left);
+  assert.equal(text(commandArguments.rightParts), commandArguments.right);
 });
 
 test("unloaded sides render placeholders without highlights", () => {
@@ -284,7 +284,7 @@ test("Compare distinguishes failures of the same label in different configuratio
 
 test("spawn cache hits and tests row", () => {
   const left = invocation(
-    { id: "cur", cmd: "test", pattern: "//app:t", exitCode: 3, startedAt: 3000 },
+    { id: "cur", cmd: "test", commandArguments: "//app:t", exitCode: 3, startedAt: 3000 },
     {
       status: "ok",
       data: {
@@ -302,7 +302,7 @@ test("spawn cache hits and tests row", () => {
     },
   );
   const right = invocation(
-    { id: "prev", cmd: "test", pattern: "//app:t", exitCode: 0, startedAt: 2000 },
+    { id: "prev", cmd: "test", commandArguments: "//app:t", exitCode: 0, startedAt: 2000 },
     {
       status: "ok",
       data: {
@@ -326,7 +326,7 @@ test("spawn cache hits and tests row", () => {
 test("comparison labels disambiguate invocations with the same ID prefix", () => {
   const records = ["preview-a", "preview-b", "123456789"].map((id) => ({
     cmd: "build",
-    pattern: "//:x",
+    commandArguments: "//:x",
     id,
   }));
   assert.deepEqual(comparisonLabels(records), [

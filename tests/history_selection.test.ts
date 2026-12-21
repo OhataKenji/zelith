@@ -25,7 +25,7 @@ function row(id: string, kind: Kind): InvocationRow[] {
   const zelithOwnedInvocation = {
     ...record,
     workspace: "/ws",
-    pattern: "//:app",
+    commandArguments: "//:app",
     console: true,
     stopping: false,
     stoppable: true,

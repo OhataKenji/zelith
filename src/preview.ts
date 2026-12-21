@@ -62,7 +62,7 @@ const shift = NOW - Math.max(...history.map((h) => h.record.finishedAt));
 type PreviewRecord = InvocationRecord & {
   workspace: string;
   cmd: string;
-  pattern: string;
+  commandArguments: string;
   startedAt: number;
 };
 const records: PreviewRecord[] = history
@@ -177,13 +177,13 @@ function startInvocation(workspace: string, cmd: string, pattern: string, args: 
       id,
     });
   } else {
-    records.unshift({ id, workspace, rootRelpath, cmd, pattern, startedAt: now });
+    records.unshift({ id, workspace, rootRelpath, cmd, commandArguments: pattern, startedAt: now });
   }
   const owned: ZelithOwnedInvocation = {
     id,
     workspace,
     cmd,
-    pattern,
+    commandArguments: pattern,
     startedAt: now,
     stoppable: true,
     stopping: false,
@@ -542,7 +542,7 @@ export function installPreview(): void {
         return { record, bep };
       };
       if (payload?.rightId != null) return comparison(payload.rightId);
-      if (!left.cmd || !left.pattern) return null;
+      if (!left.cmd || !left.commandArguments) return null;
       const previous = records
         .toSorted((a, b) => b.startedAt - a.startedAt || a.id.localeCompare(b.id))
         .find(
@@ -551,7 +551,7 @@ export function installPreview(): void {
             (record.rootRelpath ?? null) === (left.rootRelpath ?? null) &&
             record.startedAt < left.startedAt &&
             record.cmd === left.cmd &&
-            record.pattern === left.pattern &&
+            record.commandArguments === left.commandArguments &&
             record.exitCode === 0 &&
             !zelithOwnedInvocationFor(record.id),
         );
@@ -639,7 +639,7 @@ export function installPreview(): void {
         id: `preview-query-${crypto.randomUUID()}`,
         workspace,
         cmd: kind,
-        pattern: expr,
+        commandArguments: expr,
         startedAt: Date.now(),
         stoppable: true,
         stopping: false,

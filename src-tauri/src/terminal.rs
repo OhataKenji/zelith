@@ -281,7 +281,7 @@ mod tests {
                 ZelithOwnedInvocation {
                     workspace: PathBuf::from(WS),
                     cmd: "build".to_string(),
-                    pattern: "//:b".to_string(),
+                    command_arguments: "//:b".to_string(),
                     started_at: 1,
                     process: ActiveInvocation {
                         terminal: Some(control),

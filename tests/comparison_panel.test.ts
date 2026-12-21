@@ -175,14 +175,17 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
         .trim();
     }
 
-    const withCmd = header({ id: "run-id", cmd: "build", pattern: "//app:server" });
+    const withCmd = header({ id: "run-id", cmd: "build", commandArguments: "//app:server" });
     assert.equal(h1Text(withCmd), "build //app:server");
     assert.ok(!withCmd.includes('class="badge"'));
 
-    assert.equal(h1Text(header({ id: "run-id", pattern: "//app:server" })), "//app:server");
+    assert.equal(
+      h1Text(header({ id: "run-id", commandArguments: "//app:server" })),
+      "//app:server",
+    );
     assert.equal(h1Text(header({ id: "run-id", cmd: "build" })), "build run-id");
 
-    const record: InvocationRecord = { id: "run-id", cmd: "test", pattern: "//pkg:all" };
+    const record: InvocationRecord = { id: "run-id", cmd: "test", commandArguments: "//pkg:all" };
     const enabled = render(InvocationHeader, {
       props: {
         record,

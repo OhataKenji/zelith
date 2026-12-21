@@ -87,7 +87,7 @@ mod tests {
                 ZelithOwnedInvocation {
                     workspace: workspace.clone(),
                     cmd: "build".to_string(),
-                    pattern: "//:b".to_string(),
+                    command_arguments: "//:b".to_string(),
                     started_at: 1,
                     process: ActiveInvocation::stub(42),
                     console: Some(session_log),

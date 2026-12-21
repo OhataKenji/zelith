@@ -100,7 +100,7 @@ function invocationItem(row: InvocationRow): PaletteItem {
   return {
     id: `invocation:${record.id}`,
     group: "invocations",
-    label: `${record.cmd ?? "?"} ${record.pattern ?? record.id}`,
+    label: `${record.cmd ?? "?"} ${record.commandArguments ?? record.id}`,
     detail: `${status.label} · ${record.id.slice(0, 8)}`,
     action: { kind: "invocation", row },
   };
@@ -109,15 +109,15 @@ function invocationItem(row: InvocationRow): PaletteItem {
 function invocationRows(input: PaletteInput, needle: string): readonly InvocationRow[] {
   if (!needle) return input.invocations.slice(0, EMPTY_QUERY_INVOCATIONS);
 
-  // Keep live status on duplicate IDs and rank ID hits above command and pattern hits.
+  // Keep live status on duplicate IDs and rank ID hits above commands and their arguments.
   const idHits = input.invocations.filter(({ record }) => record.id.toLowerCase().includes(needle));
   const hits = new Map(idHits.map((row) => [row.record.id, row]));
   for (const record of input.idMatches ?? []) {
     if (!hits.has(record.id)) hits.set(record.id, { record });
   }
   for (const row of input.invocations) {
-    const { id, pattern, cmd } = row.record;
-    if (pattern?.toLowerCase().includes(needle) || cmd?.toLowerCase().includes(needle)) {
+    const { id, commandArguments, cmd } = row.record;
+    if (commandArguments?.toLowerCase().includes(needle) || cmd?.toLowerCase().includes(needle)) {
       hits.set(id, row);
     }
   }

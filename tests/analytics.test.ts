@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { DEFAULT_FILTER, analyticsQuery, patternChoice } from "../src/lib/invocation.ts";
+import { DEFAULT_FILTER, analyticsQuery, commandArgumentChoice } from "../src/lib/invocation.ts";
 import assert from "node:assert/strict";
 import {
   analyticsDateError,
@@ -44,7 +44,7 @@ const RESULT: DailyAnalytics = {
     end: "2026-03-30",
     cmd: null,
     outcome: null,
-    pattern: null,
+    commandArguments: null,
     workspaceId: null,
     rootRelpath: null,
   },
@@ -68,7 +68,7 @@ const RESULT: DailyAnalytics = {
       executionMs: 4200,
     },
   ],
-  patterns: [],
+  commandArgumentRanking: [],
   workspaces: [],
 };
 function day(count: number, extra: Partial<DailyAnalytics["days"][number]> = {}) {
@@ -221,26 +221,31 @@ test("workspace selection uses its ID and retains the available paths", async ()
   assert.deepEqual(h.view.data?.workspaces, workspaces);
 });
 
-test("ranking selects the root and exact patterns, then clears just the patterns", () => {
+test("ranking selects the root and exact arguments, then clears just the arguments", () => {
   const workspace = { id: "1", path: "/main/app", rootRelpath: "app" };
-  const row = { rootRelpath: "app", pattern: "//:a //:b" };
-  const filter = { ...DEFAULT_FILTER, cmd: "test", workspace, pattern: row.pattern };
-  const choice = patternChoice(filter, row);
+  const row = { rootRelpath: "app", commandArguments: "//:a //:b" };
+  const filter = {
+    ...DEFAULT_FILTER,
+    cmd: "test",
+    workspace,
+    commandArguments: row.commandArguments,
+  };
+  const choice = commandArgumentChoice(filter, row);
   assert.equal(choice.active, false);
   assert.deepEqual(choice.next, { ...filter, rootRelpath: "app" });
-  const repeat = patternChoice(choice.next, row);
+  const repeat = commandArgumentChoice(choice.next, row);
   assert.equal(repeat.active, true);
-  assert.deepEqual(repeat.next, { ...filter, rootRelpath: "app", pattern: null });
+  assert.deepEqual(repeat.next, { ...filter, rootRelpath: "app", commandArguments: null });
 });
 
 test("an unknown ranking row selects only unknown roots without choosing a workspace", () => {
-  const row = { rootRelpath: null, pattern: "//:a" };
-  const all = { ...DEFAULT_FILTER, pattern: row.pattern };
-  const choice = patternChoice(all, row);
+  const row = { rootRelpath: null, commandArguments: "//:a" };
+  const all = { ...DEFAULT_FILTER, commandArguments: row.commandArguments };
+  const choice = commandArgumentChoice(all, row);
   assert.equal(choice.active, false);
   assert.deepEqual(choice.next, { ...all, rootRelpath: "" });
   const workspace = { id: "1", path: "/owner", rootRelpath: null };
-  const repeat = patternChoice({ ...choice.next, workspace }, row);
+  const repeat = commandArgumentChoice({ ...choice.next, workspace }, row);
   assert.equal(repeat.active, true);
   assert.deepEqual(repeat.next, { ...DEFAULT_FILTER, rootRelpath: "", workspace });
 });
