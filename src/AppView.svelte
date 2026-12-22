@@ -495,14 +495,9 @@
                 {#each filteredInvocations as row (row.record.id)}
                   {@render invocationRow(row)}
                 {:else}
-                  <li class="caption empty-row">{historyEmpty}</li>
+                  {#if !view.invocationsError}<li class="caption empty-row">{historyEmpty}</li>{/if}
                 {/each}
               </ul>
-              {#if view.invocationsError}
-                <Notice tone="error" onaction={session.loadInvocations}>
-                  {view.invocationsError}
-                </Notice>
-              {/if}
             </div>
           {/if}
         </ResizableSidebar>
@@ -609,9 +604,14 @@
             <Notice tone="error" onaction={session.refresh}>{view.snapshotError}</Notice>
           {/if}
         {:else if view.page === "history"}
-          {#if !showHistorySelection}
+          {#if view.invocationsError}
+            <Notice tone="error" onaction={session.loadInvocations}>
+              Could not load history: {view.invocationsError}
+            </Notice>
+          {/if}
+          {#if !showHistorySelection && !view.invocationsError}
             <p class="workspace-empty dim">{filteredInvocations.length ? "Select an invocation from the sidebar." : historyEmpty}</p>
-          {:else if invocation?.zelithOwnedInvocation?.console}
+          {:else if showHistorySelection && invocation?.zelithOwnedInvocation?.console}
             {#key `${invocation.zelithOwnedInvocation.workspace}:${invocation.zelithOwnedInvocation.id}`}
               <div class="console-container">
                 {#await loadConsole() then { default: ConsoleView }}
@@ -623,7 +623,7 @@
                 {/await}
               </div>
             {/key}
-          {:else}
+          {:else if showHistorySelection && (invocation || !view.invocationsError)}
             {#key `${st.workspace}:${view.selectedInvocationId}`}
               <InvocationView
                 {view}
