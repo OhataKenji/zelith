@@ -1839,6 +1839,10 @@ test("Back and Forward restore the tab and BUILD preference for each visit", asy
   assert.equal(h.view.targetBuild, null);
   assert.equal(h.view.targetTab, "configured");
   assert.equal(h.view.canGoBack, true);
+
+  // Selecting the second target from the tree instead of Forward starts a new visit.
+  h.session.select({ kind: "target", label: "//app:second" });
+  assert.equal(h.view.targetTab, "definition");
 });
 
 test("refresh retains a missing selection between back and forward entries", async () => {
@@ -2554,8 +2558,11 @@ test("configured steps carry flags and label and stop on reselection", async () 
   await settle();
   lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:second"));
   await settle();
-  const secondConfiguration = lastRead(h, "configuration");
-  assert.equal(secondConfiguration.args?.label, "//app:second");
+  assert.equal(h.view.targetTab, "definition");
+  assert.equal(
+    readRequests(h).some((call) => call.args?.label === "//app:second"),
+    false,
+  );
   // The orphaned read issued configuration + transitions but never outputs.
   assert.equal(readRequests(h).filter((call) => call.args?.label === "//app:first").length, 2);
 });

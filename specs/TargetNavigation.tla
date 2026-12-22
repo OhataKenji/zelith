@@ -13,7 +13,7 @@ Init == entries = <<Empty>> /\ cursor = 1
 
 Pick(item) ==
   IF item = Current.item THEN UNCHANGED vars
-  ELSE LET destination == [item |-> item, tab |-> Current.tab, build |-> FALSE]
+  ELSE LET destination == [item |-> item, tab |-> "definition", build |-> FALSE]
            visited == SubSeq(entries, 1, cursor)
        IN /\ entries' = Append(IF cursor = Capacity THEN Tail(visited) ELSE visited,
                                destination)
@@ -46,7 +46,7 @@ PickUpdatesHistory ==
   [][\A i \in Items : Pick(i) =>
        IF i = Current.item THEN UNCHANGED vars
        ELSE /\ cursor' = Len(entries')
-            /\ Current'.item = i /\ Current'.tab = Current.tab /\ ~Current'.build
+            /\ Current'.item = i /\ Current'.tab = "definition" /\ ~Current'.build
             /\ SubSeq(entries', 1, cursor'-1) =
                  SubSeq(entries, IF cursor = Capacity THEN 2 ELSE 1, cursor)]_vars
 

@@ -1184,7 +1184,7 @@ export function createSession(
       present(ws, ws.nav);
       return;
     }
-    visit(ws, repeat ? targets : { ...targets, selection, showBuild: false });
+    visit(ws, repeat ? targets : { ...targets, selection, tab: "definition", showBuild: false });
   }
 
   function restorableWorkspace(snapshot: AppState): string | null {
