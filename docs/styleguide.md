@@ -16,3 +16,5 @@ Follow the configured formatter and linter when their rules conflict with the gu
 
 This is a project convention, following the distinction in the
 [Rust Book's test organization chapter](https://doc.rust-lang.org/book/ch11-03-test-organization.html).
+
+See [Feedback](design/feedback.md) for status, warning, and error messages.
