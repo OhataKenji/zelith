@@ -6,6 +6,7 @@ use crate::protocol::generated::blaze::invocation_policy::{
 use crate::protocol::generated::command_line::{
     ChunkList, CommandLine, CommandLineSection, Option as Flag, command_line_section::SectionType,
 };
+use url::Url;
 
 const REDACTED: &str = "<REDACTED>";
 
@@ -165,8 +166,32 @@ fn masked_value(name: &str, value: &str) -> Option<String> {
             let (key, _) = value.split_once('=')?;
             (!key.is_empty()).then(|| format!("{key}={REDACTED}"))
         }
-        "default_override" | "invocation_policy" | "experimental_tool_command_line" => {
-            Some(REDACTED.into())
+        "default_override"
+        | "invocation_policy"
+        | "experimental_tool_command_line"
+        | "remote_header"
+        | "remote_cache_header"
+        | "remote_exec_header"
+        | "remote_downloader_header"
+        | "bes_header" => Some(REDACTED.into()),
+        "remote_cache"
+        | "remote_http_cache"
+        | "remote_executor"
+        | "experimental_remote_downloader"
+        | "remote_downloader"
+        | "experimental_remote_output_service"
+        | "remote_proxy"
+        | "remote_cache_proxy"
+        | "bes_backend"
+        | "bes_proxy"
+        | "bes_results_url" => masked_url(value, UrlKind::Endpoint),
+        "remote_default_exec_properties" => {
+            let (key, _) = value.split_once('=')?;
+            matches!(
+                key,
+                "container-registry-username" | "container-registry-password"
+            )
+            .then(|| format!("{key}={REDACTED}"))
         }
         "build_metadata" => {
             let (key, value) = value.split_once('=')?;
@@ -182,8 +207,94 @@ fn redact_metadata(key: &str, value: &mut String) {
     }
 }
 
-fn metadata_value(key: &str, _value: &str) -> Option<String> {
-    (key == "EXPLICIT_COMMAND_LINE").then(|| REDACTED.into())
+fn metadata_value(key: &str, value: &str) -> Option<String> {
+    // Workspace status uses STABLE_ to distinguish stable from volatile keys.
+    match key.strip_prefix("STABLE_").unwrap_or(key) {
+        "EXPLICIT_COMMAND_LINE" => Some(REDACTED.into()),
+        "REPO_URL"
+        | "GIT_URL"
+        | "GIT_REPOSITORY_URL"
+        | "CI_REPOSITORY_URL"
+        | "CIRCLE_REPOSITORY_URL"
+        | "BUILDKITE_REPO"
+        | "GITHUB_REPOSITORY"
+        | "TRAVIS_REPO_SLUG" => masked_url(value, UrlKind::Repository),
+        _ => None,
+    }
+}
+
+enum UrlKind {
+    Endpoint,
+    Repository,
+}
+
+fn masked_url(value: &str, kind: UrlKind) -> Option<String> {
+    if !value.contains(['@', '?', '#']) {
+        return None;
+    }
+    let (endpoint, suffix) = value.split_at(value.find(['?', '#']).unwrap_or(value.len()));
+    let Some(mut masked) = endpoint_without_credentials(endpoint, kind) else {
+        return Some(REDACTED.into());
+    };
+    if suffix.starts_with('?') {
+        masked.push('?');
+        masked.push_str(REDACTED);
+    }
+    if suffix.contains('#') {
+        masked.push('#');
+        masked.push_str(REDACTED);
+    }
+    (masked != value).then_some(masked)
+}
+
+fn bare_authority(address: &str, kind: UrlKind) -> Option<&str> {
+    let (host, path) = address.split_once('/').unwrap_or((address, ""));
+    // Git's user@host:path accepts both relative and absolute paths containing '@'.
+    if matches!(kind, UrlKind::Repository)
+        && let Some((login, _)) = host.split_once(':')
+        && login.contains('@')
+    {
+        return Some(login);
+    }
+    // Bare HOST[:PORT] is valid, but don't mistake a broken scheme delimiter
+    // such as "grpcs:/" or "https//" for a host followed by a safe path.
+    if (host.ends_with(':') || path.starts_with('/')) && !matches!(host, "file:" | "unix:") {
+        return None;
+    }
+    Some(host)
+}
+
+// Validate URLs with a scheme, but slice the original so explicit default
+// ports, host spelling and escaped paths don't change in Compare.
+fn endpoint_without_credentials(endpoint: &str, kind: UrlKind) -> Option<String> {
+    if endpoint.contains(['\\', '\t', '\r', '\n']) {
+        return None;
+    }
+    let (start, authority) = if let Some((scheme, address)) = endpoint.split_once("://") {
+        let url = Url::parse(endpoint).ok()?;
+        let local = matches!(url.scheme(), "file" | "unix");
+        if !url.scheme().eq_ignore_ascii_case(scheme)
+            || (!local && (!url.has_host() || address.starts_with('/')))
+        {
+            return None;
+        }
+        (endpoint.len() - address.len(), address.split('/').next()?)
+    } else {
+        let address = endpoint.strip_prefix("//").unwrap_or(endpoint);
+        (
+            endpoint.len() - address.len(),
+            bare_authority(address, kind)?,
+        )
+    };
+    let Some((userinfo, host)) = authority.rsplit_once('@') else {
+        return Some(endpoint.into());
+    };
+    if host.is_empty() {
+        return None;
+    }
+    let mut masked = endpoint.to_owned();
+    masked.replace_range(start..start + userinfo.len(), REDACTED);
+    Some(masked)
 }
 
 #[cfg(test)]
@@ -371,6 +482,151 @@ mod tests {
         assert_eq!(
             options.invocation_policy.unwrap().flag_policies,
             [set("test_env", "MODE=<REDACTED>"), set("jobs", "8")]
+        );
+    }
+
+    #[test]
+    fn hides_entire_headers_and_only_registry_login_properties() {
+        let mut options = OptionsParsed {
+            cmd_line: vec![
+                "--remote_header=Authorization=Bearer demo".into(),
+                "--remote_cache_header=X-Custom=a=b".into(),
+                "--remote_exec_header".into(),
+                "X-Other=demo".into(),
+                "--remote_downloader_header=X-Download=demo".into(),
+                "--bes_header X-Build=demo".into(),
+                "--remote_default_exec_properties=container-registry-username=alice".into(),
+                "--remote_default_exec_properties=container-registry-password=a=b".into(),
+                "--remote_default_exec_properties=Arch=arm64".into(),
+            ],
+            ..Default::default()
+        };
+        parsed(&mut options);
+        assert_eq!(
+            options.cmd_line,
+            [
+                "--remote_header=<REDACTED>",
+                "--remote_cache_header=<REDACTED>",
+                "--remote_exec_header=<REDACTED>",
+                "--remote_downloader_header=<REDACTED>",
+                "--bes_header=<REDACTED>",
+                "--remote_default_exec_properties=container-registry-username=<REDACTED>",
+                "--remote_default_exec_properties=container-registry-password=<REDACTED>",
+                "--remote_default_exec_properties=Arch=arm64",
+            ]
+        );
+    }
+
+    #[test]
+    fn preserves_endpoint_spelling_without_leaving_a_second_copy_of_credentials() {
+        let mut flag = Flag {
+            option_name: "remote_cache".into(),
+            option_value: "https://alice:p%40ss@Cache.example:443/a%2Fb?sig=1#part".into(),
+            combined_form:
+                "--remote_http_cache=https://alice:p%40ss@Cache.example:443/a%2Fb?sig=1#part".into(),
+            ..Default::default()
+        };
+        redact_flag(&mut flag);
+        assert_eq!(
+            flag.option_value,
+            "https://<REDACTED>@Cache.example:443/a%2Fb?<REDACTED>#<REDACTED>"
+        );
+        assert_eq!(
+            flag.combined_form,
+            format!("--remote_cache={}", flag.option_value)
+        );
+    }
+
+    #[test]
+    fn masks_endpoint_userinfo_but_keeps_safe_options_verbatim() {
+        let mut args = vec![
+            "--remote_executor=worker@exec.example:443".into(),
+            "--bes_backend=grpcs://demo@[::1]:4718".into(),
+            "--experimental_remote_downloader=grpcs://proxy.example:443?token=demo".into(),
+            "--remote_downloader=grpc://example/path#part".into(),
+            "--remote_http_cache=http://demo@cache.example:80".into(),
+            "--remote_cache=grpc://cache.example/v1/@project".into(),
+            "--bes_backend=grpc://127.0.0.1:4718".into(),
+            "--bes_proxy=unix:/tmp/demo.sock".into(),
+            "--define=URL=https://demo@example.org".into(),
+        ];
+        arguments(&mut args);
+        assert_eq!(
+            args,
+            [
+                "--remote_executor=<REDACTED>@exec.example:443",
+                "--bes_backend=grpcs://<REDACTED>@[::1]:4718",
+                "--experimental_remote_downloader=grpcs://proxy.example:443?<REDACTED>",
+                "--remote_downloader=grpc://example/path#<REDACTED>",
+                "--remote_http_cache=http://<REDACTED>@cache.example:80",
+                "--remote_cache=grpc://cache.example/v1/@project",
+                "--bes_backend=grpc://127.0.0.1:4718",
+                "--bes_proxy=unix:/tmp/demo.sock",
+                "--define=URL=https://demo@example.org",
+            ]
+        );
+    }
+
+    #[test]
+    fn removes_git_credentials_in_options_metadata_and_workspace_status() {
+        let url = "https://user:demo@git.example/org/repo.git";
+        let expected = "https://<REDACTED>@git.example/org/repo.git";
+        let mut args = vec![format!("--build_metadata=REPO_URL={url}")];
+        arguments(&mut args);
+        assert_eq!(args, [format!("--build_metadata=REPO_URL={expected}")]);
+
+        let metadata = Payload::BuildMetadata(bep::BuildMetadata {
+            metadata: [
+                ("REPO_URL".into(), url.into()),
+                ("OTHER".into(), url.into()),
+            ]
+            .into(),
+        });
+        let Payload::BuildMetadata(metadata) = redacted(metadata) else {
+            unreachable!()
+        };
+        assert_eq!(metadata.metadata["REPO_URL"], expected);
+        assert_eq!(metadata.metadata["OTHER"], url);
+
+        let status = Payload::WorkspaceStatus(bep::WorkspaceStatus {
+            item: vec![bep::workspace_status::Item {
+                key: "STABLE_GIT_URL".into(),
+                value: "git@Git.example:repo@v1.git".into(),
+            }],
+        });
+        let Payload::WorkspaceStatus(status) = redacted(status) else {
+            unreachable!()
+        };
+        assert_eq!(status.item[0].value, "<REDACTED>@Git.example:repo@v1.git");
+        assert_eq!(
+            metadata_value("REPO_URL", "git@Host:/srv/repo@v1.git").as_deref(),
+            Some("<REDACTED>@Host:/srv/repo@v1.git")
+        );
+        assert_eq!(
+            metadata_value("REPO_URL", "file:///home/dev@example.org/repo.git"),
+            None
+        );
+    }
+
+    #[test]
+    fn malformed_credential_urls_are_masked_wholesale() {
+        let mut args = vec![
+            "--remote_cache=https://user:demo@[invalid".into(),
+            "--build_metadata=CI_REPOSITORY_URL=https://user:demo@".into(),
+            "--remote_executor=grpcs:/user:demo@host".into(),
+            "--build_metadata=REPO_URL=https//alice:demo@git.example/repo.git".into(),
+            "--remote_cache=https:/alice:demo@cache.example/mirror://bucket".into(),
+        ];
+        arguments(&mut args);
+        assert_eq!(
+            args,
+            [
+                "--remote_cache=<REDACTED>",
+                "--build_metadata=CI_REPOSITORY_URL=<REDACTED>",
+                "--remote_executor=<REDACTED>",
+                "--build_metadata=REPO_URL=<REDACTED>",
+                "--remote_cache=<REDACTED>",
+            ]
         );
     }
 

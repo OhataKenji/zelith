@@ -76,7 +76,8 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 ### event fileと受信
 
 保存先は `<app data dir>/invocations/<invocation_id>/attempt/<number>/bep.binpb.zst` とする。
-受信側は DB の項目を取り出す前に、Bazel が報告した環境変数の値と、コマンドラインの原文を含むフィールドを `<REDACTED>` に置き換える。
+受信側は DB の項目を取り出す前に、Bazel が報告した環境変数の値、既知の認証情報、コマンドラインの原文を含むフィールドを `<REDACTED>` に置き換える。
+接続先や Git リポジトリの URL はユーザー情報、クエリ、フラグメントをマスクし、ホスト名やパスを残す。
 対象のイベントは再エンコードするため、Zelith の proto 定義にないフィールドは残らない。
 対象外のイベントは元のバイト列を使い、部分保存でも同じ処理を通す。
 Re-run はマスクしたオプションを初期値から除き、Run ダイアログで再入力を促す。

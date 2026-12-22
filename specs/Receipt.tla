@@ -17,10 +17,13 @@ Begin(s) == /\ stream[s].phase = "unused"
             /\ UNCHANGED complete
 
 \* Re-encode designated events after redaction, even if no value changed.
+\* Malformed protected URLs in options or metadata never fall back to raw bytes.
 \* "original" means forwarding the input bytes, including unknown fields.
 Frame(replay, p) ==
     IF replay \/ p = "wrapper" THEN "none"
-    ELSE IF p \in {"env", "execRequestEnv", "opaqueCommandLine", "toolCommandLine", "plainOptions"}
+    ELSE IF p \in {"env", "execRequestEnv", "opaqueCommandLine", "toolCommandLine",
+                   "credentialHeader", "endpointUrl", "gitUrl", "registryAuthorization",
+                   "malformedEndpointUrl", "malformedGitUrl", "plainOptions", "plainMetadata"}
          THEN "redacted" ELSE "original"
 
 \* Payload classes do not affect ordering. Check all of them at append and

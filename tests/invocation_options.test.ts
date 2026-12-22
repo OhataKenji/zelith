@@ -71,6 +71,9 @@ test("rerunPrompt omits redacted options and preserves the order and quoting of 
         "--action_env=FOO=<REDACTED>",
         "--run_env=MODE=<REDACTED>",
         "--test_env=INHERITED",
+        "--remote_cache=grpcs://<REDACTED>@cache.example:8443/project?<REDACTED>#<REDACTED>",
+        "--bes_backend=grpc://127.0.0.1:4718",
+        "--bes_header=<REDACTED>",
         "--invocation_id=abc-123",
         "--default_override=<REDACTED>",
         "--define=message=two words",
@@ -78,7 +81,9 @@ test("rerunPrompt omits redacted options and preserves the order and quoting of 
       ],
     }),
     {
-      flags: "--config=opt --test_env=INHERITED --define='message=two words' --config=opt",
+      flags:
+        "--config=opt --test_env=INHERITED --bes_backend=grpc://127.0.0.1:4718 " +
+        "--define='message=two words' --config=opt",
       notice: REDACTED_FLAGS_NOTICE,
     },
   );

@@ -129,16 +129,23 @@ test("matching options with redacted values remain visible but compare as unknow
 });
 
 test("redaction on one side leaves matching options unknown in either direction", () => {
-  const masked = invocation({}, options({ cmdLine: ["--action_env=MODE=<REDACTED>", "--jobs=8"] }));
-  for (const [env, jobs, expected] of [
-    ["--action_env=MODE=old", "--jobs=8", "unknown"],
-    ["--action_env=OTHER=old", "--jobs=8", "changed"],
-    ["--action_env=MODE=old", "--jobs=4", "changed"],
-  ]) {
-    const clear = invocation({}, options({ cmdLine: [env, jobs] }));
+  function checkBoth(maskedFlags: string[], clearFlags: string[], expected: "unknown" | "changed") {
+    const masked = invocation({}, options({ cmdLine: maskedFlags }));
+    const clear = invocation({}, options({ cmdLine: clearFlags }));
     assert.equal(row(comparisonRows(clear, masked), "Effective command options").status, expected);
     assert.equal(row(comparisonRows(masked, clear), "Effective command options").status, expected);
   }
+
+  const env = ["--action_env=MODE=<REDACTED>", "--jobs=8"];
+  checkBoth(env, ["--action_env=MODE=old", "--jobs=8"], "unknown");
+  checkBoth(env, ["--action_env=OTHER=old", "--jobs=8"], "changed");
+  checkBoth(env, ["--action_env=MODE=old", "--jobs=4"], "changed");
+
+  const cache = [
+    "--remote_cache=grpcs://<REDACTED>@cache.example:8443/project?<REDACTED>#<REDACTED>",
+  ];
+  checkBoth(cache, ["--remote_cache=grpcs://user@cache.example:8443/project?q=1#part"], "unknown");
+  checkBoth(cache, ["--remote_cache=grpcs://user@other.example:8443/project?q=1#part"], "changed");
 });
 
 test("visible option differences still count as changes alongside redactions", () => {
