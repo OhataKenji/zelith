@@ -30,6 +30,7 @@ Quiet == /\ phase = "disposed" /\ UNCHANGED vars
 Next == (\E k \in Keys \cup {"none"} : Select(k))
         \/ Explain \/ Reply \/ Load \/ Loaded \/ LoadFailed \/ Dispose \/ Quiet
 Spec == Init /\ [][Next]_vars
+KeepGraphOnFailure == [][LoadFailed => UNCHANGED <<graph, selected, explanation>>]_vars
 SelectionMatchesView == selected = Resolve(desired, graph)
 ExplanationOwned == explanation # "none" => explanation = selected /\ ~changed
 SlotHeld == [][phase = "draining" /\ phase' # "disposed" => phase' \in {"idle","draining"}]_vars
