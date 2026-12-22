@@ -1,5 +1,5 @@
 ----------------------------- MODULE WorkspaceDraft -----------------------------
-\* WorkspaceView reads a persisted (path, include) key. An identical
+\* SettingsView reads a persisted (path, include) key. An identical
 \* publication must not erase an edit. The input is disabled while saving;
 \* a server publication can still reseed it independently of the save reply.
 Scopes == {"A","B"}

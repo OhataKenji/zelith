@@ -17,7 +17,7 @@ Init == /\ kind \in {"prompt", "comparison", "scope"}
 Busy == phase \in {"choosing", "submitting", "loading", "saving"} \/
         (kind = "prompt" /\ opening)
 
-\* Form edits are blocked while busy. WorkspaceView can independently
+\* Form edits are blocked while busy. SettingsView can independently
 \* reseed the draft on a changed persistedScope key, even during save.
 Edit == /\ mounted /\ (~Busy \/ kind = "scope")
         /\ (kind = "comparison" => gate)

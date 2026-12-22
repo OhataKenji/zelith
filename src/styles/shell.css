@@ -108,6 +108,10 @@
 }
 
 @media (min-width: 761px) {
+  .rail-settings {
+    margin-top: auto;
+  }
+
   .lens-workspace > :is(.sidebar, .content, .inspector) {
     border-block: var(--divider);
   }

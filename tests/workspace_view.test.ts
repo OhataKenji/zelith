@@ -18,13 +18,10 @@ test("WorkspaceView info rows offer per-value copy buttons", async (t) => {
   const html = render(WorkspaceView, {
     props: {
       workspace: "/ws",
-      scope: { include: ["//..."] },
       info: INFO,
       loading: false,
       error: null,
-      besEndpoint: null,
       onretry: () => {},
-      onsavescope: async () => true,
     },
   }).body;
 
@@ -35,23 +32,19 @@ test("WorkspaceView info rows offer per-value copy buttons", async (t) => {
   assert.doesNotMatch(html, /Click to copy/);
 });
 
-test("a Bazel info retry does not lock the scope editor", async (t) => {
+test("Workspace shows Bazel info loading without settings", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: WorkspaceView } = await load("/src/lib/WorkspaceView.svelte");
   const html = render(WorkspaceView, {
     props: {
       workspace: "/ws",
-      scope: { include: ["//app/..."] },
       info: null,
       loading: true,
       error: null,
-      besEndpoint: null,
       onretry: () => {},
-      onsavescope: async () => true,
     },
   }).body;
 
   assert.match(html, /Loading bazel info…/);
-  assert.match(html, /<textarea\b(?![^>]*\bdisabled\b)[^>]*>/);
-  assert.match(html, /<button\b(?![^>]*\bdisabled\b)[^>]*type="submit"[^>]*>/);
+  assert.doesNotMatch(html, /Target patterns|\.bazelrc/);
 });

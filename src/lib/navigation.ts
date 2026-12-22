@@ -34,6 +34,7 @@ export type Destination =
   | TargetsDestination
   | HistoryDestination
   | { workspace: string; page: "workspace" }
+  | { workspace: string; page: "settings" }
   | { workspace: string; page: "modules"; key: string | null }
   | { workspace: string; page: "query"; kind: QueryKind }
   | { workspace: string; page: "analytics"; filter: InvocationFilter; breakdown: Breakdown };
@@ -50,6 +51,7 @@ export function createNavigation(workspace: string, page: Page): Navigation {
     page,
     pages: {
       workspace: { workspace, page: "workspace" },
+      settings: { workspace, page: "settings" },
       targets: {
         workspace,
         page: "targets",

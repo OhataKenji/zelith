@@ -1,38 +1,24 @@
 <script lang="ts">
-  import { untrack } from "svelte";
   import { ArrowClockwise } from "phosphor-svelte";
-  import BesSetup from "./BesSetup.svelte";
   import CopyButton from "./CopyButton.svelte";
   import Notice from "./Notice.svelte";
-  import type { TargetScope, WorkspaceInfo } from "./types";
+  import type { WorkspaceInfo } from "./types";
 
   let {
     workspace,
-    scope,
     info,
     loading,
     error,
-    besEndpoint,
     onretry,
-    onsavescope,
   }: {
     workspace: string;
-    scope: TargetScope;
     info: WorkspaceInfo | null;
     loading: boolean;
     error: string | null;
-    besEndpoint: string | null;
     onretry: () => void;
-    onsavescope: (scope: TargetScope) => Promise<boolean>;
   } = $props();
 
   const name = $derived(workspace.split(/[\\/]/).filter(Boolean).at(-1) ?? workspace);
-  const persistedScope = $derived(`${workspace}\0${scope.include.join("\n")}`);
-  let includeText = $state(untrack(() => scope.include.join("\n")));
-  let lastScopeKey = untrack(() => `${workspace}\0${scope.include.join("\n")}`);
-  type ScopeSave = { kind: "idle" } | { kind: "saving" } | { kind: "failed"; error: string };
-  let save = $state<ScopeSave>({ kind: "idle" });
-  const saving = $derived(save.kind === "saving");
   let expanded = $state(false);
 
   const PRIMARY_KEYS = [
@@ -50,25 +36,6 @@
     ),
   );
   const rows = $derived(expanded ? entries : primary);
-
-  $effect(() => {
-    if (persistedScope !== lastScopeKey) {
-      lastScopeKey = persistedScope;
-      includeText = scope.include.join("\n");
-    }
-  });
-
-  async function saveScope(event: SubmitEvent) {
-    event.preventDefault();
-    if (saving || includeText.trim() === "") return;
-    save = { kind: "saving" };
-    try {
-      await onsavescope({ include: includeText.split("\n") });
-      save = { kind: "idle" };
-    } catch (e) {
-      save = { kind: "failed", error: String(e) };
-    }
-  }
 </script>
 
 <div class="row view-head">
@@ -127,33 +94,4 @@
       {expanded ? "Show less" : `Show all (${entries.length})`}
     </button>
   {/if}
-</section>
-
-<section class="section">
-  <div class="row section-head">
-    <h2>Target patterns</h2>
-  </div>
-  <form class="stack-spaced" onsubmit={saveScope}>
-    <textarea
-      class="input mono text-sm scope-input"
-      rows="3"
-      aria-label="Target patterns"
-      spellcheck={false}
-      bind:value={includeText}
-      disabled={saving}
-    ></textarea>
-    {#if save.kind === "failed" && save.error}<Notice tone="error">{save.error}</Notice>{/if}
-    <div>
-      <button type="submit" class="button" disabled={saving || includeText.trim() === ""}>
-        {saving ? "Saving…" : "Save target patterns"}
-      </button>
-    </div>
-  </form>
-</section>
-
-<section class="section">
-  <div class="row section-head">
-    <h2>Local BES Receiver</h2>
-  </div>
-  <BesSetup endpoint={besEndpoint} />
 </section>

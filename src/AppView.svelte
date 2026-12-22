@@ -10,6 +10,7 @@
     ChartBar,
     ClockCounterClockwise,
     Folders,
+    Gear,
     HardDrives,
     MagnifyingGlass,
     Package,
@@ -36,6 +37,7 @@
   import Tree from "./lib/Tree.svelte";
   import PackageView from "./lib/PackageView.svelte";
   import TargetView from "./lib/TargetView.svelte";
+  import SettingsView from "./lib/SettingsView.svelte";
   import WorkspaceView from "./lib/WorkspaceView.svelte";
   import WorkspacePrompt from "./lib/WorkspacePrompt.svelte";
   import WorkspaceSwitcher from "./lib/WorkspaceSwitcher.svelte";
@@ -123,6 +125,7 @@
     query: TreeStructure,
     history: ClockCounterClockwise,
     analytics: ChartBar,
+    settings: Gear,
   } satisfies Record<Page, typeof Folders>;
 
   const filteredInvocations = $derived(filterInvocations(view.invocationRows, invocationFilter));
@@ -436,6 +439,7 @@
           <button
             type="button"
             class="button button-ghost rail-btn"
+            class:rail-settings={id === "settings"}
             title={isTauri() ? `${label} (${pageShortcut(id, isMac)})` : label}
             aria-label={label}
             aria-current={view.page === id ? "page" : undefined}
@@ -510,12 +514,20 @@
             {#key st.workspace}
               <WorkspaceView
                 workspace={st.workspace}
-                scope={st.scope}
                 info={view.workspaceInfo}
                 loading={view.workspaceInfoLoading}
                 error={view.workspaceInfoError}
-                besEndpoint={core.besEndpoint}
                 onretry={session.loadWorkspaceInfo}
+              />
+            {/key}
+          </div>
+        {:else if view.page === "settings"}
+          <div class="page-center">
+            {#key st.workspace}
+              <SettingsView
+                workspace={st.workspace}
+                scope={st.scope}
+                besEndpoint={core.besEndpoint}
                 onsavescope={(scope) => session.openWorkspace(st.workspace, scope)}
               />
             {/key}

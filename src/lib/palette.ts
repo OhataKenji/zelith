@@ -57,6 +57,7 @@ const pageKeywords: Record<Page, string> = {
   query: "expr bazel",
   history: "invocations logs runs",
   analytics: "stats metrics",
+  settings: "scope target patterns bazelrc bes",
 };
 
 function commands(input: PaletteInput): PaletteCommand[] {

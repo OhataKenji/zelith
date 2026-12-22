@@ -90,6 +90,7 @@ test("each page exposes its visible focus regions in F6 order", async (t) => {
     ["query", "content"],
     ["history", "list", "content"],
     ["analytics", "content"],
+    ["settings", "content"],
   ] as const) {
     const view = { ...emptyView(id), core: CORE, state: WS, modules: emptyModulesState() };
     const html = render(AppView, { props: { view, session } }).body;

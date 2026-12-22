@@ -12,7 +12,8 @@
     requestedPage === "targets" ||
     requestedPage === "analytics" ||
     requestedPage === "query" ||
-    requestedPage === "modules"
+    requestedPage === "modules" ||
+    requestedPage === "settings"
       ? requestedPage
       : undefined;
   let view = $state.raw(emptyView(initialPage));

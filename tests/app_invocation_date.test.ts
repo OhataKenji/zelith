@@ -89,17 +89,25 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     assert.match(nav, /Query/);
     assert.match(nav, /History/);
     assert.match(nav, /Analytics/);
+    assert.match(nav, /aria-label="Settings"/);
+  });
+
+  await t.test("Settings lets users edit the current scope while workspace info loads", () => {
+    const view = { ...emptyView("settings"), core: CORE, state: WS, workspaceInfoLoading: true };
+    const { body } = render(AppView, { props: { view, session } });
+    assert.match(body, /<textarea\b(?![^>]*\bdisabled\b)[^>]*>\/\/app\/\.\.\.<\/textarea>/);
+    assert.match(body, /<button\b(?![^>]*\bdisabled\b)[^>]*type="submit"[^>]*>/);
   });
 
   const boundConfig =
     /<code>build --bes_backend=grpc:\/\/127\.0\.0\.1:4718\nbuild --experimental_build_event_upload_strategy=local\nbuild --bes_timeout=5s\nbuild --experimental_collect_system_network_usage<\/code>/;
 
   for (const besEndpoint of [CORE.besEndpoint, "grpc://127.0.0.1:12345", null]) {
-    await t.test(`shows CLI setup on both workspace screens with endpoint ${besEndpoint}`, () => {
+    await t.test(`CLI setup on open and in Settings for ${besEndpoint}`, () => {
       const core = { ...CORE, besEndpoint };
       for (const view of [
         { ...emptyView(), core },
-        { ...emptyView("workspace"), core, state: WS },
+        { ...emptyView("settings"), core, state: WS },
       ]) {
         const { body } = render(AppView, { props: { view, session } });
         assert.match(body, boundConfig);
