@@ -696,7 +696,7 @@
       open={surface?.kind === "palette"}
       {targetIndex}
       workspace={st.workspace}
-      searchInvocationIds={session.searchInvocationIds}
+      paletteInvocations={session.paletteInvocations}
       invocations={view.paletteRows}
       canRun={!missingPackage && (pkg ? canRunPackage(view, pkg) : canSend(view, selectedTarget ?? "//..."))}
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}

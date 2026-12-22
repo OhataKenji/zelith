@@ -434,16 +434,16 @@ fn load_invocation_history(
 }
 
 #[tauri::command]
-async fn search_invocation_ids(
+async fn palette_invocations(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
     workspace: String,
-    query: String,
+    query: Option<String>,
 ) -> Result<Vec<InvocationRecord>, String> {
     let ws = registered_workspace(&core, &workspace)?;
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        store::search_ids(&data, &ws, &query).map_err(|e| e.to_string())
+        store::palette_invocations(&data, &ws, query.as_deref()).map_err(|e| e.to_string())
     })
     .await
     .map_err(|_| "invocation search worker failed".to_string())?
@@ -717,7 +717,7 @@ pub fn run() {
             run_query,
             list_invocations,
             list_history,
-            search_invocation_ids,
+            palette_invocations,
             get_analytics,
             get_invocation,
             get_comparison,

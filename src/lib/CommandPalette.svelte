@@ -3,6 +3,7 @@
   import { moveIndex, optionId } from "./search";
   import {
     invocationIdQuery,
+    paletteRows,
     paletteItems,
     type PaletteAction,
     type PaletteGroup,
@@ -18,7 +19,7 @@
     targetIndex,
     invocations,
     workspace,
-    searchInvocationIds,
+    paletteInvocations,
     canRun,
     canRefresh,
     isMac,
@@ -29,7 +30,7 @@
     query?: string;
     targetIndex: PaletteInput["targetIndex"];
     workspace: string;
-    searchInvocationIds: Session["searchInvocationIds"];
+    paletteInvocations: Session["paletteInvocations"];
     invocations: PaletteInput["invocations"];
     canRun: boolean;
     canRefresh: boolean;
@@ -54,33 +55,43 @@
   let pointerX = -1;
   let pointerY = -1;
 
-  let idMatches = $state.raw<InvocationRecord[]>([]);
-  let searchStatus = $state("");
-  $effect(() => {
-    const fragment = open && invocationIdQuery(query);
-    idMatches = [];
-    searchStatus = "";
-    if (!fragment) return;
+  // Recent rows and ID hits load independently. Each effect discards its
+  // own stale replies when the workspace, query or dialog changes.
+  type Result = { records: InvocationRecord[]; status: string };
+  const recent = $state<Result>({ records: [], status: "" });
+  const ids = $state<Result>({ records: [], status: "" });
 
+  function loadInvocations(result: Result, fragment: string | null) {
     let stale = false;
-    searchStatus = "Searching…";
-    void searchInvocationIds(workspace, fragment).then(
+    result.status = "Searching…";
+    void paletteInvocations(workspace, fragment).then(
       (records) => {
         if (stale) return;
-        idMatches = records;
-        searchStatus = "";
+        result.records = records;
+        result.status = "";
       },
       () => {
-        if (!stale) searchStatus = "Could not search saved invocations";
+        if (!stale) result.status = "Could not search saved invocations";
       },
     );
     return () => {
       stale = true;
+      result.records = [];
+      result.status = "";
     };
+  }
+
+  $effect(() => {
+    if (open && !commands) return loadInvocations(recent, null);
+  });
+  $effect(() => {
+    const fragment = open && invocationIdQuery(query);
+    if (fragment) return loadInvocations(ids, fragment);
   });
 
+  const rows = $derived(paletteRows(invocations, recent.records));
   const items = $derived(
-    open ? paletteItems({ query, targetIndex, invocations, idMatches, canRun, canRefresh, isMac }) : [],
+    open ? paletteItems({ query, targetIndex, invocations: rows, idMatches: ids.records, canRun, canRefresh, isMac }) : [],
   );
   $effect(() => { void query; activeIndex = 0; });
   const activeIdx = $derived(moveIndex(activeIndex, 0, items.length));
@@ -208,7 +219,7 @@
         {/each}
       </div>
     {:else}
-      <div class="caption palette-empty">{searchStatus || "No matches"}</div>
+      <div class="caption palette-empty">{ids.status || recent.status || "No matches"}</div>
     {/each}
   </div>
 </dialog>

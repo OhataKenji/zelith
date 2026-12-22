@@ -487,14 +487,14 @@ export function installPreview(): void {
       }
       throw new Error("Unknown target read step");
     },
-    search_invocation_ids: (payload) =>
+    palette_invocations: (payload) =>
       records
         .filter(
           (inv) =>
             inv.workspace === payload?.workspace &&
-            inv.id.includes(String(payload.query).toLowerCase()),
+            (!payload.query || inv.id.includes(String(payload.query).toLowerCase())),
         )
-        .slice(0, 8),
+        .slice(0, payload?.query ? 8 : 200),
     list_history: (payload) => {
       const filter = payload?.filter as AnalyticsFilter;
       const range = dateRange(filter);
