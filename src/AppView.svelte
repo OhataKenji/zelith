@@ -410,8 +410,8 @@
 
   {#if view.error}<Notice tone="error">{view.error}</Notice>{/if}
   {#if switchError}<Notice tone="error">{switchError}</Notice>{/if}
-  {#if core?.besError}
-    <Notice tone={core.besEndpoint ? "warning" : "error"}>BES receiver: {core.besError}</Notice>
+  {#if core?.besError && !core.besEndpoint}
+    <Notice tone="error">BES receiver: {core.besError}</Notice>
   {/if}
 
   {#if core === null}

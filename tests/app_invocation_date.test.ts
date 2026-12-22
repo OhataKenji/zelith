@@ -104,17 +104,23 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
 
   for (const besEndpoint of [CORE.besEndpoint, "grpc://127.0.0.1:12345", null]) {
     await t.test(`CLI setup on open and in Settings for ${besEndpoint}`, () => {
-      const core = { ...CORE, besEndpoint };
+      const core = {
+        ...CORE,
+        besEndpoint,
+        besError: besEndpoint === CORE.besEndpoint ? null : "Port busy",
+      };
       for (const view of [
         { ...emptyView(), core },
         { ...emptyView("settings"), core, state: WS },
       ]) {
         const { body } = render(AppView, { props: { view, session } });
+        if (besEndpoint === null) assert.match(body, /BES receiver: Port busy/);
+        else assert.doesNotMatch(body, /BES receiver:/);
         assert.match(body, boundConfig);
         assert.match(body, /Copy \.bazelrc settings/);
         if (besEndpoint === "grpc://127.0.0.1:12345") {
           assert.match(body, /<code>--bes_backend=grpc:\/\/127\.0\.0\.1:12345<\/code>/);
-          assert.match(body, /Copy session option/);
+          assert.match(body, /default port is busy.*Copy session option.*Copy \.bazelrc settings/s);
         } else {
           assert.doesNotMatch(body, /Copy session option/);
         }

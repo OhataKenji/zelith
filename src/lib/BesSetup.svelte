@@ -16,13 +16,13 @@ build --experimental_collect_system_network_usage`;
     <CopyButton {text} {label} />
   </div>
 {/snippet}
+{#if endpoint && endpoint !== DEFAULT_ENDPOINT}
+  <p class="caption flush scope-help">
+    The default port is busy. Add this option to each Bazel command for this session only.
+  </p>
+  {@render copyBlock(`--bes_backend=${endpoint}`, "Copy session option")}
+{/if}
 <p class="caption flush scope-help">
   Add to your workspace's <code>.bazelrc</code> to record CLI invocations such as builds and tests:
 </p>
 {@render copyBlock(BAZELRC, "Copy .bazelrc settings")}
-{#if endpoint && endpoint !== DEFAULT_ENDPOINT}
-  <p class="caption flush scope-help">
-    Temporary port: pass this option on each Bazel command this session, not in <code>.bazelrc</code>.
-  </p>
-  {@render copyBlock(`--bes_backend=${endpoint}`, "Copy session option")}
-{/if}
