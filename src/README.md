@@ -44,9 +44,12 @@ keep their state in their views.
   Folders with no direct targets link
   to child folders and show their subtree counts.
   Run, Query, and the command palette share the target search index derived
-  once per snapshot. The palette searches saved invocation IDs across the
-  repository for 4–36 hex digits or hyphens. Up to eight matches supplement
-  the recent 100 rows. Selecting an older match pins it in History.
+  once per snapshot. Quick Open merges saved and local invocations and
+  searches the latest 200 by command, arguments and ID as one string.
+  Repeated commands with identical arguments show only the newest match.
+  For 4–36 hex digits or hyphens, Quick Open also searches saved IDs across
+  the repository and shows individual ID matches first. Selecting an older
+  match pins it in History.
 - Target reads have two lifetimes: static detail once per selection, then one
   tab reader for the active target detail tab (configured or actions) under the
   workspace's applied build options; Definition loads BUILD on demand with a separate query cached for the selection. The UI

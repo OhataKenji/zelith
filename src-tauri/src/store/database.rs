@@ -375,21 +375,25 @@ pub(crate) fn comparison_invocation(
         .optional()?)
 }
 
-/// Search saved IDs across the same repository scope as the recent list.
-pub fn search_ids(
+/// Quick Open filters recent commands locally. ID fragments search the entire repository.
+pub fn palette_invocations(
     data: &Path,
     ws: &Path,
-    query: &str,
+    id_fragment: Option<&str>,
 ) -> Result<Vec<InvocationRecord>, StoreError> {
     let ws = workspace_path(ws)?;
     let store = Store::read(data)?;
+    let limit = if id_fragment.is_some() { 8 } else { 200 };
     Ok(store
         .conn
         .prepare(&format!(
-            "SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND instr(r.id,lower(?2)) > 0
-             ORDER BY r.started_at_ms DESC,r.id LIMIT 8"
+            "SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND (?2 IS NULL OR instr(r.id,lower(?2)) > 0)
+             ORDER BY r.started_at_ms DESC,r.id LIMIT ?3"
         ))?
-        .query_map(params![ws.as_os_str().as_bytes(), query], row_record)?
+        .query_map(
+            params![ws.as_os_str().as_bytes(), id_fragment, limit],
+            row_record,
+        )?
         .collect::<Result<_, _>>()?)
 }
 
@@ -1125,11 +1129,11 @@ mod tests {
         drop(store);
         let id = &sibling.stream.invocation_id;
         for query in [id.to_uppercase(), id[4..32].to_owned()] {
-            let hits = search_ids(&f.data, &f.ws, &query).unwrap();
+            let hits = palette_invocations(&f.data, &f.ws, Some(&query)).unwrap();
             assert_eq!(hits.len(), 1);
             assert_eq!(&hits[0].id, id);
         }
-        let hits = search_ids(&f.data, &f.ws, "recent").unwrap();
+        let hits = palette_invocations(&f.data, &f.ws, Some("recent")).unwrap();
         assert!(hits.iter().map(|r| &r.id).eq(recent.iter().rev().take(8)));
     }
 
@@ -1162,6 +1166,7 @@ mod tests {
         let ids =
             |rows: Vec<InvocationRecord>| rows.into_iter().map(|r| r.id.parse::<i32>().unwrap());
         assert!(ids(recent).eq((116..=215).rev()));
+        assert!(ids(palette_invocations(&f.data, &ws, None).unwrap()).eq((16..=215).rev()));
         assert!(ids(history.saved.unwrap()).eq((21..=120).rev()));
     }
 
@@ -1551,7 +1556,11 @@ mod tests {
             read_record(&f.data, &f.ws, &other_id).unwrap_err().kind,
             ErrorKind::Missing
         );
-        assert!(search_ids(&f.data, &f.ws, &other_id).unwrap().is_empty());
+        assert!(
+            palette_invocations(&f.data, &f.ws, Some(&other_id))
+                .unwrap()
+                .is_empty()
+        );
         assert!(artifact(&f.data, &f.ws, &other_id, "bep.binpb.zst").is_err());
         assert!(crate::detail::invocation_detail(&f.data, &f.ws, &other_id).is_err());
     }

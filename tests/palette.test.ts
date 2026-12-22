@@ -5,6 +5,7 @@ import { createIndex } from "../src/lib/search.ts";
 import {
   invocationIdQuery,
   paletteItems,
+  paletteRows,
   paletteQueryFor,
   type PaletteInput,
 } from "../src/lib/palette.ts";
@@ -58,11 +59,11 @@ const ROWS = [
     commandArguments: "//app/lib:parser_test",
     exitCode: 1,
   }),
-  row("run-c"),
-  row("run-d"),
-  row("run-e"),
-  row("run-f"),
-  row("run-g"),
+  row("run-c", { commandArguments: "//app:c" }),
+  row("run-d", { commandArguments: "//app:d" }),
+  row("run-e", { commandArguments: "//app:e" }),
+  row("run-f", { commandArguments: "//app:f" }),
+  row("run-g", { commandArguments: "//app:g" }),
 ];
 
 function input(over: Partial<PaletteInput> = {}): PaletteInput {
@@ -88,6 +89,62 @@ test("Command Palette starts with the five most recent invocations", () => {
       ROWS.slice(0, 5).map((row) => ({ kind: "invocation", row })),
     );
   }
+});
+
+test("Quick Open merges by ID and keeps the newest matching command before limiting results", () => {
+  const live = row("new", { startedAt: 10 });
+  const invocations = paletteRows(
+    [live],
+    [
+      record("new", { commandArguments: "//stale" }),
+      ...Array.from({ length: 10 }, (_, i) => record(`older-${i}`, { startedAt: i })),
+      record("different", { cmd: "run", startedAt: 0 }),
+    ],
+  );
+  for (const query of ["", "//app"]) {
+    const hits = paletteItems(input({ query, invocations, targetIndex: null }));
+    assert.deepEqual(
+      hits.map((item) => item.id),
+      ["invocation:new", "invocation:different"],
+    );
+    assert.deepEqual(hits[0].action, { kind: "invocation", row: live });
+  }
+  for (const query of ["BUILD //ap", "server new"]) {
+    assert.deepEqual(labels(paletteItems(input({ query, invocations }))), ["build //app:server"]);
+  }
+  const older = paletteItems(input({ query: "older-1", invocations }));
+  assert.deepEqual(
+    older.map((item) => item.id),
+    ["invocation:older-1"],
+  );
+});
+
+test("Quick Open drops an older History selection outside the latest 200 rows", () => {
+  const saved = Array.from({ length: 200 }, (_, i) => record(String(i), { startedAt: 200 - i }));
+  const invocations = paletteRows([row("pinned", { startedAt: 0 })], saved);
+  assert.deepEqual(
+    invocations.map((row) => row.record),
+    saved,
+  );
+});
+
+test("a single letter in both the command and the IDs keeps only the newest run", () => {
+  const invocations = [row("abcd1"), row("abcd2")];
+  const items = paletteItems(input({ query: "b", invocations, targetIndex: null }));
+  assert.deepEqual(
+    items.map((item) => item.id),
+    ["invocation:abcd1"],
+  );
+});
+
+test("ID matches keep separate runs of the same command", () => {
+  const items = paletteItems(
+    input({ query: "abcd", invocations: [row("abcd1")], idMatches: [record("abcd2")] }),
+  );
+  assert.deepEqual(
+    items.map((item) => item.id),
+    ["invocation:abcd1", "invocation:abcd2"],
+  );
 });
 
 test("the command prefix switches result sets, including late invocation hits", () => {
@@ -206,7 +263,7 @@ test("a saved match keeps the local row when the ID is already loaded", () => {
 
 test("an exact UUID id is promoted ahead of rows that only contain it", () => {
   const fillers = Array.from({ length: 8 }, (_, index) =>
-    row(`fill-${index}`, { commandArguments: `//pkg:file-${KNOWN_UUID}` }),
+    row(`fill-${index}`, { commandArguments: `//pkg:file-${index}-${KNOWN_UUID}` }),
   );
   const items = paletteItems(
     input({ query: KNOWN_UUID, invocations: [...fillers, row(KNOWN_UUID)] }),

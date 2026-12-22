@@ -438,7 +438,7 @@ export interface Session {
   loadModules: () => Promise<void> | undefined;
   selectModule: (key: string | null) => void;
   explainModule: () => Promise<void> | undefined;
-  searchInvocationIds: (workspace: string, query: string) => Promise<InvocationRecord[]>;
+  paletteInvocations: (workspace: string, query: string | null) => Promise<InvocationRecord[]>;
   selectInvocation: (target: string | InvocationRow) => void;
   setInvocationFilter: (filter: InvocationFilter) => void;
   setQueryKind: (kind: QueryKind) => void;
@@ -1399,8 +1399,8 @@ export function createSession(
     loadModules,
     selectModule,
     explainModule: (): Promise<void> | undefined => state.workspace?.modules.explain(),
-    searchInvocationIds: (workspace, query) =>
-      transport.invoke<InvocationRecord[]>(COMMANDS.searchInvocationIds, { workspace, query }),
+    paletteInvocations: (workspace, query) =>
+      transport.invoke<InvocationRecord[]>(COMMANDS.paletteInvocations, { workspace, query }),
     selectInvocation: openInvocation,
     setInvocationFilter,
     setAnalyticsFilter,

@@ -106,22 +106,47 @@ function invocationItem(row: InvocationRow): PaletteItem {
   };
 }
 
-function invocationRows(input: PaletteInput, needle: string): readonly InvocationRow[] {
-  if (!needle) return input.invocations.slice(0, EMPTY_QUERY_INVOCATIONS);
+/** Prefer live rows when the same invocation also arrived from SQLite. */
+export function paletteRows(
+  local: readonly InvocationRow[],
+  saved: readonly InvocationRecord[],
+): InvocationRow[] {
+  const rows = new Map<string, InvocationRow>(local.map((row) => [row.record.id, row]));
+  for (const record of saved) {
+    if (!rows.has(record.id)) rows.set(record.id, { record });
+  }
+  return [...rows.values()]
+    .sort((a, b) => (b.record.startedAt ?? -1) - (a.record.startedAt ?? -1))
+    .slice(0, 200);
+}
 
-  // Keep live status on duplicate IDs and rank ID hits above commands and their arguments.
+function idMatches(input: PaletteInput, needle: string): Map<string, InvocationRow> {
+  // ID matches identify individual runs, even when the command was repeated.
+  if (!invocationIdQuery(needle)) return new Map();
   const idHits = input.invocations.filter(({ record }) => record.id.toLowerCase().includes(needle));
   const hits = new Map(idHits.map((row) => [row.record.id, row]));
   for (const record of input.idMatches ?? []) {
     if (!hits.has(record.id)) hits.set(record.id, { record });
   }
+
+  return hits;
+}
+
+function invocationRows(input: PaletteInput, needle: string): readonly InvocationRow[] {
+  const hits = idMatches(input, needle);
+  const seen = new Set<string>();
+  const limit = needle ? MATCH_LIMIT : EMPTY_QUERY_INVOCATIONS;
   for (const row of input.invocations) {
+    if (hits.size >= limit) break;
     const { id, commandArguments, cmd } = row.record;
-    if (commandArguments?.toLowerCase().includes(needle) || cmd?.toLowerCase().includes(needle)) {
-      hits.set(id, row);
-    }
+    const command = [cmd, commandArguments].filter(Boolean).join(" ");
+    if (!`${command} ${id}`.toLowerCase().includes(needle)) continue;
+    const key = command || id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    hits.set(id, row);
   }
-  return [...hits.values()].slice(0, MATCH_LIMIT);
+  return [...hits.values()].slice(0, limit);
 }
 
 /** Builds the flat, grouped result list for one palette query. */
