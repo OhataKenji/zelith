@@ -71,10 +71,27 @@ export function current({ pages, page }: Navigation): Destination {
   return pages[page];
 }
 
-export function sameSelection(left: ExplorerSelection, right: ExplorerSelection): boolean {
+function sameSelection(left: ExplorerSelection, right: ExplorerSelection): boolean {
   return left.kind === "target" && right.kind === "target"
     ? left.label === right.label
     : left.kind === "package" && right.kind === "package" && left.path === right.path;
+}
+
+export function selectTarget(nav: Navigation, selection: ExplorerSelection): TargetsDestination {
+  const targets = nav.pages.targets;
+  if (targets.selection && sameSelection(targets.selection, selection)) return targets;
+
+  function matches(entry: Destination): entry is TargetsDestination {
+    return (
+      entry.page === "targets" &&
+      entry.workspace === targets.workspace &&
+      entry.selection !== null &&
+      sameSelection(entry.selection, selection)
+    );
+  }
+
+  const previous = nav.back.findLast(matches) ?? nav.forward.find(matches);
+  return { ...targets, selection, tab: previous?.tab ?? "definition", showBuild: false };
 }
 
 /** Edits one screen without moving, including when it is hidden. */

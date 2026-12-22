@@ -6,6 +6,7 @@ import {
   move,
   push,
   replace,
+  selectTarget,
   type TargetsDestination,
 } from "../src/lib/navigation.ts";
 
@@ -46,4 +47,12 @@ test("replacing a visit leaves the forward branch and previous state intact", ()
   assert.deepEqual(current(changed), { ...first, showBuild: true });
   assert.equal(current(back), first);
   assert.equal(current(move(changed, "forward")), second);
+});
+
+test("the same target label in another workspace starts on Definition", () => {
+  const first = { ...destination("/a"), tab: "actions" } as const;
+  const nav = replace(createNavigation("/a", "targets"), first);
+  const next = push(nav, { workspace: "/b", page: "workspace" });
+  const target = selectTarget(next, { kind: "target", label: "//:same" });
+  assert.deepEqual(target, destination("/b"));
 });

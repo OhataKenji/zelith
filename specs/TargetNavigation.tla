@@ -3,7 +3,7 @@
 EXTENDS Naturals, Sequences
 CONSTANT Capacity
 Items == {"package", "a", "b"}
-Tabs == {"definition", "actions"}
+Tabs == {"definition", "configured", "actions"}
 VARIABLES entries, cursor
 vars == <<entries, cursor>>
 Empty == [item |-> "none", tab |-> "definition", build |-> FALSE]
@@ -11,9 +11,16 @@ Current == entries[cursor]
 
 Init == entries = <<Empty>> /\ cursor = 1
 
+TabFor(item) ==
+  LET past == {i \in 1..(cursor-1) : entries[i].item = item}
+      future == {i \in (cursor+1)..Len(entries) : entries[i].item = item}
+  IN IF past # {} THEN entries[CHOOSE i \in past : \A j \in past : i >= j].tab
+     ELSE IF future # {} THEN entries[CHOOSE i \in future : \A j \in future : i <= j].tab
+     ELSE "definition"
+
 Pick(item) ==
   IF item = Current.item THEN UNCHANGED vars
-  ELSE LET destination == [item |-> item, tab |-> Current.tab, build |-> FALSE]
+  ELSE LET destination == [item |-> item, tab |-> TabFor(item), build |-> FALSE]
            visited == SubSeq(entries, 1, cursor)
        IN /\ entries' = Append(IF cursor = Capacity THEN Tail(visited) ELSE visited,
                                destination)
@@ -46,7 +53,7 @@ PickUpdatesHistory ==
   [][\A i \in Items : Pick(i) =>
        IF i = Current.item THEN UNCHANGED vars
        ELSE /\ cursor' = Len(entries')
-            /\ Current'.item = i /\ Current'.tab = Current.tab /\ ~Current'.build
+            /\ Current'.item = i /\ Current'.tab = TabFor(i) /\ ~Current'.build
             /\ SubSeq(entries', 1, cursor'-1) =
                  SubSeq(entries, IF cursor = Capacity THEN 2 ELSE 1, cursor)]_vars
 
