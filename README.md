@@ -58,13 +58,13 @@ build --bes_timeout=5s
 build --experimental_collect_system_network_usage
 ```
 
-If Workspace shows a temporary port, pass the displayed `--bes_backend` option on each command for that session. Keep the temporary port out of `.bazelrc`.
+If Settings shows a temporary port, pass the displayed `--bes_backend` option on each command for that session. Keep the temporary port out of `.bazelrc`.
 
 ## Features
 
 ### Workspace
 
-Find build outputs and test logs. Choose target patterns and set up recording for CLI invocations.
+Find build outputs and test logs. Open Settings (the gear at the bottom left) to change target patterns or copy the `.bazelrc` example for recording CLI invocations.
 
 ![The Workspace tab shows where Bazel stores build output and test logs](docs/screenshots/workspace-info.png)
 
@@ -100,15 +100,15 @@ Track daily results, build times, and cache hits. Select a day to investigate in
 
 ## Desktop keymap
 
-| Action                                                                | macOS     | Linux             |
-| --------------------------------------------------------------------- | --------- | ----------------- |
-| Open a workspace                                                      | `⌘O`      | `Ctrl+O`          |
-| Switch pages (Workspace, Targets, Modules, Query, History, Analytics) | `⌘1`–`⌘6` | `Ctrl+1`–`Ctrl+6` |
-| Find a target or invocation                                           | `⌘P`      | `Ctrl+P`          |
-| Open the Command Palette                                              | `⌘⇧P`     | `Ctrl+Shift+P`    |
-| Open the run dialog                                                   | `⌘⇧R`     | `Ctrl+Shift+R`    |
-| Run a query                                                           | `⌘Enter`  | `Ctrl+Enter`      |
-| Toggle the sidebar                                                    | `⌘B`      | `Ctrl+B`          |
+| Action                                                                          | macOS     | Linux             |
+| ------------------------------------------------------------------------------- | --------- | ----------------- |
+| Open a workspace                                                                | `⌘O`      | `Ctrl+O`          |
+| Switch pages (Workspace, Targets, Modules, Query, History, Analytics, Settings) | `⌘1`–`⌘7` | `Ctrl+1`–`Ctrl+7` |
+| Find a target or invocation                                                     | `⌘P`      | `Ctrl+P`          |
+| Open the Command Palette                                                        | `⌘⇧P`     | `Ctrl+Shift+P`    |
+| Open the run dialog                                                             | `⌘⇧R`     | `Ctrl+Shift+R`    |
+| Run a query                                                                     | `⌘Enter`  | `Ctrl+Enter`      |
+| Toggle the sidebar                                                              | `⌘B`      | `Ctrl+B`          |
 
 | Focus                                  | Keys               | Action                            |
 | -------------------------------------- | ------------------ | --------------------------------- |

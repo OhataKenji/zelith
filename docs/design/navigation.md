@@ -21,7 +21,7 @@ History 画面には [invocation の記録](./workspace-model.md) が並ぶ。
 
 ## Overview
 
-ウィンドウごとに 1 本の移動履歴を持ち、全 6 画面とすべての Workspace で共有する。
+ウィンドウごとに 1 本の移動履歴を持ち、全画面とすべての Workspace で共有する。
 移動先を表す **Destination** に、実行先の Workspace、画面、対象、表示条件を含める。
 
 [Session](../../src/lib/session.ts) は、直接開くときも「戻る」「進む」のときも、現在位置の Destination に従って画面を表示する。
@@ -45,12 +45,13 @@ Workspace は [`open_workspace` が返す正規化済みの絶対パス](../../s
 
 | 画面      | 画面ごとに指定する情報                                                                                                                  |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Workspace | セクション                                                                                                                              |
+| Workspace | なし                                                                                                                                    |
 | Targets   | パッケージまたはラベル、タブ、ソース表示                                                                                                |
 | Modules   | モジュールのキー                                                                                                                        |
 | Query     | コマンドの種類（`query`、`cquery`、`aquery`）                                                                                           |
 | History   | 一覧の絞り込み条件、選択した invocation ID、実行元の Workspace、詳細タブ、比較相手の invocation ID、展開したテストログのラベルと構成 ID |
 | Analytics | 期間、絞り込み条件、グラフの内訳                                                                                                        |
+| Settings  | なし                                                                                                                                    |
 
 History は一覧と詳細を同じ画面に表示する。同じ invocation でも一覧の条件が違えば別の Destination になる。
 

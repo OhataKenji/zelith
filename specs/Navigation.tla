@@ -19,7 +19,8 @@ Query(kind) == [page |-> "query", kind |-> kind]
 Module(key) == [page |-> "modules", key |-> key]
 Defaults == [workspace |-> [page |-> "workspace"], targets |-> [page |-> "targets"],
              modules |-> Module("none"), query |-> Query("query"),
-             analytics |-> Chart("all", FALSE), history |-> History("all", "auto")]
+             analytics |-> Chart("all", FALSE), history |-> History("all", "auto"),
+             settings |-> [page |-> "settings"]]
 
 Init ==
   /\ back = <<>>

@@ -8,7 +8,7 @@ test("the native View menu follows rail order and dispatches each destination on
   const items = navigationItems((destination) => actions.push(destination));
   assert.deepEqual(
     items.map((item) => item.accelerator),
-    ["1", "2", "3", "4", "5", "6", "P", "Shift+P"].map((key) => "CmdOrCtrl+" + key),
+    ["1", "2", "3", "4", "5", "6", "7", "P", "Shift+P"].map((key) => "CmdOrCtrl+" + key),
   );
   for (const item of items) item.action?.("test");
   assert.deepEqual(actions, [...pages.map((page) => page.id), "quick-open", "commands"]);

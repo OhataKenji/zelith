@@ -90,6 +90,7 @@ test("each page exposes its visible focus regions in F6 order", async (t) => {
     ["query", "content"],
     ["history", "list", "content"],
     ["analytics", "content"],
+    ["settings", "content"],
   ] as const) {
     const view = { ...emptyView(id), core: CORE, state: WS, modules: emptyModulesState() };
     const html = render(AppView, { props: { view, session } }).body;
@@ -193,7 +194,8 @@ test("CommandPalette renders an accessible combobox listbox with grouped options
   assert.match(html, />Run Bazel…</);
   assert.match(html, />Ctrl\+Shift\+R</);
   const options = html.match(/role="option"/g) ?? [];
-  assert.equal(options.length, 9);
+  assert.equal(options.length, 10);
+  assert.match(html, />Go to Settings</);
   assert.match(html, /aria-selected="true"/);
 });
 
