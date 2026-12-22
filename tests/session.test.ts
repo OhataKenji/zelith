@@ -1815,40 +1815,6 @@ test("explorer history skips repeats and drops forward entries on a new selectio
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:second" });
 });
 
-test("new targets skip analysis and repeat visits restore each target's tab", async () => {
-  const h = harness();
-  await initReady(h);
-  await loadSnapshot(h);
-  const first = { kind: "target", label: "//app:first" } as const;
-  const second = { kind: "target", label: "//app:second" } as const;
-  h.session.select(first);
-  await settle();
-  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail(first.label));
-  await settle();
-  h.session.setTargetTab("actions");
-  await settle();
-  await resolveActions(h);
-
-  h.session.select(second);
-  await settle();
-  lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail(second.label));
-  await settle();
-  assert.equal(h.view.targetTab, "definition");
-  assert.equal(
-    readRequests(h).some((call) => call.args?.label === second.label),
-    false,
-  );
-
-  h.session.setTargetTab("configured");
-  h.session.select(first);
-  assert.equal(h.view.targetTab, "actions");
-  h.session.navigate("back");
-  assert.equal(h.view.targetTab, "configured");
-  h.session.navigate("back");
-  h.session.select(second);
-  assert.equal(h.view.targetTab, "configured");
-});
-
 test("Back and Forward restore the tab and BUILD preference for each visit", async () => {
   const h = harness();
   await initReady(h);
@@ -1873,6 +1839,10 @@ test("Back and Forward restore the tab and BUILD preference for each visit", asy
   assert.equal(h.view.targetBuild, null);
   assert.equal(h.view.targetTab, "configured");
   assert.equal(h.view.canGoBack, true);
+
+  // Selecting the second target from the tree instead of Forward starts a new visit.
+  h.session.select({ kind: "target", label: "//app:second" });
+  assert.equal(h.view.targetTab, "definition");
 });
 
 test("refresh retains a missing selection between back and forward entries", async () => {

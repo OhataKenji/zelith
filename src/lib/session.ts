@@ -6,7 +6,7 @@ import {
   move,
   push,
   replace,
-  selectTarget,
+  sameSelection,
   type Breakdown,
   type Destination,
   type Navigation,
@@ -1177,14 +1177,14 @@ export function createSession(
     const ws = state.workspace;
     if (disposed || !ws) return;
     const { targets } = ws.nav.pages;
-    const destination = selectTarget(ws.nav, selection);
-    if (destination === targets && state.page === "targets") {
+    const repeat = targets.selection && sameSelection(targets.selection, selection);
+    if (repeat && state.page === "targets") {
       // A fresh selection reopens collapsed ancestors in the tree.
       ws.nav = replace(ws.nav, { ...targets, selection });
       present(ws, ws.nav);
       return;
     }
-    visit(ws, destination);
+    visit(ws, repeat ? targets : { ...targets, selection, tab: "definition", showBuild: false });
   }
 
   function restorableWorkspace(snapshot: AppState): string | null {
