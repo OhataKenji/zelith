@@ -4,7 +4,7 @@ CONSTANT Streams, Limit
 VARIABLES stream, current, complete, superseded
 vars == <<stream, current, complete, superseded>>
 Empty == [phase |-> "unused", replay |-> FALSE, first |-> 0, last |-> 0,
-          sealed |-> FALSE, flushed |-> FALSE, saved |-> FALSE, ack |-> 0, seen |-> {}]
+          written |-> {}, sealed |-> FALSE, flushed |-> FALSE, saved |-> FALSE, ack |-> 0, seen |-> {}]
 Init == /\ stream = [s \in Streams |-> Empty] /\ current = "none"
         /\ complete = FALSE /\ superseded = {}
 
@@ -16,13 +16,18 @@ Begin(s) == /\ stream[s].phase = "unused"
             /\ UNCHANGED complete
 
 \* A last_message seals Bazel payloads but not outer stream wrappers.
+\* Model a decoded event by its environment value, or "other" for an unrelated field.
+ForStorage(field) == IF field = "value" THEN "masked" ELSE field
 Append(s) == LET r == stream[s] IN
              /\ r.phase = "receive"
-             /\ \E n \in 1..Limit, kind \in {"wrapper", "bazel", "last"} :
+             /\ \E n \in 1..Limit, kind \in {"wrapper", "bazel", "last"},
+                    field \in {"value", "other"} :
                  /\ IF r.first = 0 THEN r.replay \/ n = 1 ELSE n = r.last + 1
                  /\ ~r.sealed \/ kind = "wrapper"
                  /\ stream' = [stream EXCEPT ![s].first = IF r.first = 0 THEN n ELSE r.first,
                                              ![s].seen = r.seen \cup {n}, ![s].last = n,
+                                             ![s].written = IF r.replay \/ kind = "wrapper"
+                                                 THEN r.written ELSE r.written \cup {ForStorage(field)},
                                              ![s].sealed = r.sealed \/ kind = "last"]
              /\ UNCHANGED <<current, complete, superseded>>
 
@@ -51,6 +56,7 @@ Done == /\ \A s \in Streams : stream[s].phase = "closed"
 Next == (\E s \in Streams : Begin(s) \/ Append(s) \/ EOF(s) \/ Commit(s)
                             \/ QueueAck(s) \/ Close(s)) \/ Done
 Spec == Init /\ [][Next]_vars
+NoRawEnvironment == \A s \in Streams : "value" \notin stream[s].written
 AckAfterSave == \A s \in Streams : LET r == stream[s] IN
                  r.ack > 0 => r.flushed /\ r.saved /\ r.ack \in r.first..r.last
 RangeRules == \A s \in Streams : LET r == stream[s] IN

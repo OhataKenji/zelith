@@ -1,5 +1,7 @@
 //! Connection-local event writer. SQL holds only invocation facts and the
 //! current receiving attempt; acknowledgements follow EOF, flush and SQL.
+mod environment;
+
 use super::securefs::Dir;
 use super::{ErrorKind, Store, StoreError, TestKey, database, fail, id};
 use crate::protocol::generated::command_line::{
@@ -129,6 +131,17 @@ pub struct Receipt {
     facts: Facts,
 }
 
+fn write_frame(writer: &mut impl Write, payload: &[u8]) -> Result<(), StoreError> {
+    if payload.len() > FRAME_LIMIT {
+        return Err(fail(ErrorKind::Invalid));
+    }
+    let mut bytes = Vec::with_capacity(10);
+    prost::encoding::encode_varint(payload.len() as u64, &mut bytes);
+    writer.write_all(&bytes)?;
+    writer.write_all(payload)?;
+    Ok(())
+}
+
 impl Receipt {
     #[tracing::instrument(target = "zelith::operations", name = "bes.save.begin", skip_all)]
     pub fn begin(data: &Path, stream: &bes::StreamId) -> Result<Self, StoreError> {
@@ -212,8 +225,9 @@ impl Receipt {
         {
             return Err(fail(ErrorKind::Invalid));
         }
-        let event =
+        let mut event =
             bep::BuildEvent::decode(any.value.as_slice()).map_err(|_| fail(ErrorKind::Invalid))?;
+        let redacted = environment::redact(event.payload.as_mut());
         let had_workspace = self.facts.workspace.is_some();
         self.observe(&event)?;
         let profile_uri = match &event.payload {
@@ -231,11 +245,10 @@ impl Receipt {
         } = &mut self.sink
         {
             let writer = writer.as_mut().expect("only finalization takes the writer");
-            // Keep the decoded BuildEvent, including Progress stdout/stderr.
-            let mut bytes = Vec::with_capacity(10);
-            prost::encoding::encode_varint(any.value.len() as u64, &mut bytes);
-            writer.write_all(&bytes)?;
-            writer.write_all(&any.value)?;
+            // Preserve unknown fields in unrelated events.
+            let encoded = redacted.then(|| event.encode_to_vec());
+            let payload = encoded.as_deref().unwrap_or(&any.value);
+            write_frame(writer, payload)?;
             // An unavailable profile must not fail the build receipt.
             profile_uri
                 .map_or(Ok(()), |uri| copy_profile(uri, dir))
@@ -907,6 +920,96 @@ mod tests {
             Some(0)
         );
         assert!(artifact(&f.data, &f.ws, &f.stream.invocation_id, "profile.json.gz").is_err());
+    }
+
+    #[test]
+    fn saved_events_mask_every_copy_of_environment_values() {
+        use crate::protocol::generated::command_line;
+        let f = Fixture::new();
+        let mut started = f.started();
+        let Some(Payload::Started(start)) = &mut started.payload else {
+            unreachable!()
+        };
+        start.options_description = "--jobs=8 --test_env='COLOR=fixture value'".into();
+        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
+        receipt.append(&f.ordered(1, started)).unwrap();
+        let args = vec![
+            "--client_env=PATH=fixture=value".to_owned(),
+            "--action_env".into(),
+            "COLOR=fixture value".into(),
+            "--default_override=0:build=--repo_env=HOME=fixture".into(),
+            "--test_env=INHERIT".into(),
+            "--define=KEEP=visible".into(),
+        ];
+        let payloads = [
+            Payload::StructuredCommandLine(CommandLine {
+                command_line_label: "original".into(),
+                sections: vec![CommandLineSection {
+                    section_label: "command options".into(),
+                    section_type: Some(SectionType::OptionList(command_line::OptionList {
+                        option: vec![command_line::Option {
+                            option_name: "client_env".into(),
+                            option_value: "LANG=fixture".into(),
+                            combined_form: "--client_env LANG=fixture".into(),
+                            ..Default::default()
+                        }],
+                    })),
+                }],
+            }),
+            Payload::UnstructuredCommandLine(bep::UnstructuredCommandLine { args: args.clone() }),
+            Payload::OptionsParsed(bep::OptionsParsed {
+                startup_options: args.clone(),
+                explicit_startup_options: args.clone(),
+                cmd_line: args.clone(),
+                explicit_cmd_line: args,
+                ..Default::default()
+            }),
+            Payload::ExecRequest(bep::ExecRequestConstructed {
+                environment_variable: vec![bep::EnvironmentVariable {
+                    name: b"MODE".to_vec(),
+                    value: b"fixture\xff".to_vec(),
+                }],
+                ..Default::default()
+            }),
+        ];
+        for (seq, payload) in (2..).zip(payloads) {
+            let event = bep::BuildEvent {
+                payload: Some(payload),
+                ..Default::default()
+            };
+            receipt.append(&f.ordered(seq, event)).unwrap();
+        }
+        receipt.append(&f.ordered(6, f.finished())).unwrap();
+        receipt.finish().unwrap();
+        let file = artifact(&f.data, &f.ws, &f.stream.invocation_id, "bep.binpb.zst").unwrap();
+        let bytes = zstd::stream::decode_all(file).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(!text.contains("fixture"));
+        assert!(!text.contains("--jobs=8"));
+        assert_eq!(text.matches("LANG=[REDACTED]").count(), 2);
+        let mut input = bytes.as_slice();
+        let mut events = Vec::new();
+        while !input.is_empty() {
+            events.push(bep::BuildEvent::decode_length_delimited(&mut input).unwrap());
+        }
+        let Some(Payload::UnstructuredCommandLine(line)) = &events[2].payload else {
+            unreachable!()
+        };
+        assert_eq!(
+            line.args,
+            [
+                "--client_env=PATH=[REDACTED]",
+                "--action_env",
+                "COLOR=[REDACTED]",
+                "--default_override=0:build=--repo_env=HOME=[REDACTED]",
+                "--test_env=INHERIT",
+                "--define=KEEP=visible",
+            ]
+        );
+        let Some(Payload::ExecRequest(request)) = &events[4].payload else {
+            unreachable!()
+        };
+        assert_eq!(request.environment_variable[0].value, b"[REDACTED]");
     }
 
     #[test]

@@ -76,7 +76,11 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 ### event fileと受信
 
 保存先は `<app data dir>/invocations/<invocation_id>/attempt/<number>/bep.binpb.zst` とする。
-BuildEventをlength-delimited protobufで順に書き、Progressのstdout/stderrもそのまま残す。
+BuildEventをlength-delimited protobufで順に書く。
+保存前に、BEPのコマンドラインとExecRequestの環境変数の値を一律に `[REDACTED]` に置き換える。
+変数名だけの継承指定は残す。環境変数を含むStartedのoptions_descriptionは全体を伏せる。
+再実行時はマスクした指定を除外し、Runダイアログに注意を表示する。
+既存の履歴は書き換えない。Progressのstdout/stderr、test log、profileの内容はこの処理の対象外とする。
 ログはevent内に一度だけ保存し、`log.txt` や `bep.json` は作らない。
 任意の `profile.json.gz` も同じattemptに保存し、DBが選ぶ現在のattemptの受信完了後だけ読む。
 完了済みの再送では成果物を書き換えない。取り込み条件は[M2](./m2-invocation-detail.md)に従う。

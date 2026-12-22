@@ -5,7 +5,7 @@
 \*
 \* Scope boundary: AppView surface arbitration (palette / workspace / shortcuts)
 \* is modeled in ViewSurface.tla. This spec focuses on selected invocation kind,
-\* saved detail loading, BEP options state (missing, known-empty, or recorded
+\* saved detail loading, BEP options state (missing, known-empty, masked, or recorded
 \* explicit options), option prefill (Zelith defaults when opening the Run dialog directly,
 \* recorded options on Re-run), user edits (including removing BES options),
 \* and execution with no hidden BES/color option injection.
@@ -24,10 +24,10 @@ VARIABLES
 vars == <<invKind, detailLoading, optionsState, dialog, dialogFlags, dialogNotice, executed>>
 
 InvKinds == {"none", "live", "diagnostic", "saved"}
-OptionsStates == {"none", "empty", "recorded"}
+OptionsStates == {"none", "empty", "recorded", "masked"}
 DialogStates == {"closed", "open"}
-FlagValues == {"none", "empty", "zelith", "recorded"}
-OpenFlagValues == {"empty", "zelith", "recorded"}
+FlagValues == {"none", "empty", "zelith", "recorded", "filtered"}
+OpenFlagValues == {"empty", "zelith", "recorded", "filtered"}
 RerunSources == {"header", "failed_test"}
 
 TypeOK ==
@@ -75,8 +75,10 @@ ClickRerun(src) ==
      THEN (invKind = "diagnostic") \/ (invKind = "saved" /\ ~detailLoading)
      ELSE (invKind = "saved" /\ ~detailLoading)
   /\ dialog' = "open"
-  /\ dialogFlags' = IF optionsState = "recorded" THEN "recorded" ELSE "empty"
-  /\ dialogNotice' = (optionsState = "none")
+  /\ dialogFlags' = CASE optionsState = "recorded" -> "recorded"
+                       [] optionsState = "masked" -> "filtered"
+                       [] OTHER -> "empty"
+  /\ dialogNotice' = (optionsState \in {"none", "masked"})
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
@@ -159,9 +161,11 @@ ExecuteMatchesSource ==
       \/ (dialog = "open" /\ dialog' = "closed" /\ executed' = dialogFlags)
       \/ (dialog = "closed" /\ dialog' = "closed" /\ executed' = "zelith")]_vars
 
-OpenNoticeOnlyWhenMissingOptions ==
+OpenNoticeOnlyWhenMissingOrMasked ==
   [][(dialog = "closed" /\ dialog' = "open" /\ dialogNotice') =>
-      (optionsState = "none" /\ dialogFlags' = "empty" /\ invKind \in {"diagnostic", "saved"} /\ ~detailLoading)]_vars
+      (\/ optionsState = "none" /\ dialogFlags' = "empty"
+       \/ optionsState = "masked" /\ dialogFlags' = "filtered")
+      /\ (invKind \in {"diagnostic", "saved"} /\ ~detailLoading)]_vars
 
 OpenPrefilledRecordedFlagsOnlyWhenRecorded ==
   [][(dialog = "closed" /\ dialog' = "open" /\ dialogFlags' = "recorded") =>

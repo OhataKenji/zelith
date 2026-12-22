@@ -37,7 +37,7 @@ test("zelithRunFlags builds explicit color and BES flags for the Run dialog and 
   assert.equal(zelithRunFlags(null), "--color=yes --curses=no");
 });
 
-test("rerunPrompt keeps recorded flags verbatim except --invocation_id and warns when missing", () => {
+test("rerunPrompt keeps unmasked flags verbatim except --invocation_id and warns when missing", () => {
   assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: MISSING_FLAGS_NOTICE });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: [] }), { flags: "" });
   assert.deepEqual(
@@ -56,4 +56,18 @@ test("rerunPrompt keeps recorded flags verbatim except --invocation_id and warns
         "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 --config=asan --test_env='FOO=bar baz'",
     },
   );
+});
+
+test("rerunPrompt omits masked assignments and keeps inherited variables", () => {
+  const prompt = rerunPrompt({
+    explicitCmdLine: [
+      "--test_env=TOKEN=[REDACTED]",
+      "--action_env",
+      "USER=[REDACTED]",
+      "--repo_env=PATH",
+      "--jobs=8",
+    ],
+  });
+  assert.equal(prompt.flags, "--repo_env=PATH --jobs=8");
+  assert.match(prompt.notice ?? "", /environment variables/);
 });
