@@ -1,10 +1,11 @@
 ------------------------------ MODULE Receipt ------------------------------
 EXTENDS Naturals
-CONSTANT Streams, Limit
+CONSTANT Streams, Limit, Payloads
 VARIABLES stream, current, complete, superseded
 vars == <<stream, current, complete, superseded>>
 Empty == [phase |-> "unused", replay |-> FALSE, first |-> 0, last |-> 0,
-          sealed |-> FALSE, flushed |-> FALSE, saved |-> FALSE, ack |-> 0, seen |-> {}]
+          sealed |-> FALSE, flushed |-> FALSE, saved |-> FALSE, ack |-> 0, seen |-> {},
+          frameErrors |-> {}]
 Init == /\ stream = [s \in Streams |-> Empty] /\ current = "none"
         /\ complete = FALSE /\ superseded = {}
 
@@ -15,15 +16,35 @@ Begin(s) == /\ stream[s].phase = "unused"
                              ELSE superseded \cup {current}
             /\ UNCHANGED complete
 
+\* Re-encode designated events after redaction, even if no value changed.
+\* "original" means forwarding the input bytes, including unknown fields.
+Frame(replay, p) ==
+    IF replay \/ p = "wrapper" THEN "none"
+    ELSE IF p \in {"env", "execRequestEnv", "opaqueCommandLine", "toolCommandLine", "plainOptions"}
+         THEN "redacted" ELSE "original"
+
+\* Payload classes do not affect ordering. Check all of them at append and
+\* keep only mismatches so the ACK states need no frame history.
+FrameErrors(r, kind) ==
+    LET inputs == IF kind = "wrapper" THEN {"wrapper"} ELSE Payloads
+        Expected(p) == IF r.replay \/ kind = "wrapper" THEN "none"
+                       ELSE IF p = "other" THEN "original" ELSE "redacted"
+    IN {p \in inputs : Frame(r.replay, p) # Expected(p)}
+
 \* A last_message seals Bazel payloads but not outer stream wrappers.
 Append(s) == LET r == stream[s] IN
              /\ r.phase = "receive"
              /\ \E n \in 1..Limit, kind \in {"wrapper", "bazel", "last"} :
                  /\ IF r.first = 0 THEN r.replay \/ n = 1 ELSE n = r.last + 1
                  /\ ~r.sealed \/ kind = "wrapper"
-                 /\ stream' = [stream EXCEPT ![s].first = IF r.first = 0 THEN n ELSE r.first,
-                                             ![s].seen = r.seen \cup {n}, ![s].last = n,
-                                             ![s].sealed = r.sealed \/ kind = "last"]
+                 /\ LET checked == [stream EXCEPT ![s].frameErrors = FrameErrors(r, kind)]
+                    IN \/ stream' = [checked EXCEPT
+                                       ![s].first = IF r.first = 0 THEN n ELSE r.first,
+                                       ![s].seen = r.seen \cup {n}, ![s].last = n,
+                                       ![s].sealed = r.sealed \/ kind = "last"]
+                       \* A failed write can leave a prefix without advancing the range.
+                       \/ /\ ~r.replay /\ kind # "wrapper"
+                          /\ stream' = [checked EXCEPT ![s].phase = "closed"]
              /\ UNCHANGED <<current, complete, superseded>>
 
 EOF(s) == /\ stream[s].phase = "receive" /\ stream[s].last > 0
@@ -51,6 +72,7 @@ Done == /\ \A s \in Streams : stream[s].phase = "closed"
 Next == (\E s \in Streams : Begin(s) \/ Append(s) \/ EOF(s) \/ Commit(s)
                             \/ QueueAck(s) \/ Close(s)) \/ Done
 Spec == Init /\ [][Next]_vars
+FrameWrites == \A s \in Streams : stream[s].frameErrors = {}
 AckAfterSave == \A s \in Streams : LET r == stream[s] IN
                  r.ack > 0 => r.flushed /\ r.saved /\ r.ack \in r.first..r.last
 RangeRules == \A s \in Streams : LET r == stream[s] IN

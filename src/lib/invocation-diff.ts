@@ -1,7 +1,7 @@
 import DiffMatchPatch from "diff-match-patch";
 import { summarizeRunners, testName } from "./invocation.ts";
 import type { InvocationDetail, InvocationRecord } from "./types.ts";
-import { quoteShellArgument } from "./invocation/options.ts";
+import { isRedactedOption, quoteShellArgument, REDACTION_MARKER } from "./invocation/options.ts";
 
 export type ComparisonInvocation = Pick<InvocationDetail, "record" | "bep">;
 
@@ -34,11 +34,30 @@ function duration(record: InvocationRecord | undefined): number | undefined {
   return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : undefined;
 }
 
-function sameValue(left: Value, right: Value): boolean {
-  if (Array.isArray(left) && Array.isArray(right)) {
-    return left.length === right.length && left.every((value, index) => value === right[index]);
+function visibleOptionPartsMatch(left: string, right: string): boolean {
+  const leftMasked = isRedactedOption(left);
+  if (leftMasked === isRedactedOption(right)) return left === right;
+
+  const [masked, clear] = leftMasked ? [left, right] : [right, left];
+  const [prefix, ...parts] = masked.split(REDACTION_MARKER);
+  const suffix = parts.pop() ?? "";
+  if (!clear.startsWith(prefix) || !clear.endsWith(suffix)) return false;
+
+  let offset = prefix.length;
+  for (const part of parts) {
+    const start = clear.indexOf(part, offset);
+    if (start === -1) return false;
+    offset = start + part.length;
   }
-  return left === right;
+  return offset + suffix.length <= clear.length;
+}
+
+function comparisonStatus(left: Cell, right: Cell): ComparisonRow["status"] {
+  if (left == null || right == null) return "unknown";
+  if (!Array.isArray(left) || !Array.isArray(right)) return left === right ? "same" : "changed";
+  if (left.length !== right.length) return "changed";
+  if (left.some((value, index) => !visibleOptionPartsMatch(value, right[index]))) return "changed";
+  return left.some(isRedactedOption) || right.some(isRedactedOption) ? "unknown" : "same";
 }
 
 function bepOptions(invocation: ComparisonInvocation) {
@@ -104,12 +123,7 @@ function row(
   const rightValue: Cell = right === null ? null : facet(right);
   const leftText = display(leftValue, format);
   const rightText = display(rightValue, format);
-  const status: ComparisonRow["status"] =
-    leftValue !== null && rightValue !== null && leftValue !== undefined && rightValue !== undefined
-      ? sameValue(leftValue, rightValue)
-        ? "same"
-        : "changed"
-      : "unknown";
+  const status = comparisonStatus(leftValue, rightValue);
   const leftEmpty = leftValue === "" || (Array.isArray(leftValue) && leftValue.length === 0);
   const rightEmpty = rightValue === "" || (Array.isArray(rightValue) && rightValue.length === 0);
   const { leftParts, rightParts } = diffParts(leftText, rightText, status, leftEmpty, rightEmpty);

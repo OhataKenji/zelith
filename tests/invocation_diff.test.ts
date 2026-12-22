@@ -113,6 +113,50 @@ test("incomplete BEP data leaves option rows unknown and plain", () => {
   assert.ok(full.rightParts.every((part) => !part.changed));
 });
 
+test("matching options with redacted values remain visible but compare as unknown", () => {
+  const detail = invocation(
+    {},
+    options({ explicitCmdLine: ["--jobs=8", "--action_env=FOO=<REDACTED>"] }),
+  );
+  const rows = comparisonRows(detail, structuredClone(detail));
+  const explicit = row(rows, "Explicit command options");
+  assert.equal(explicit.status, "unknown");
+  assert.equal(explicit.left, "--jobs=8\n--action_env='FOO=<REDACTED>'");
+  assert.equal(explicit.right, explicit.left);
+  assert.equal(changedText(explicit.leftParts), "");
+  assert.equal(changedText(explicit.rightParts), "");
+  assert.equal(row(rows, "Effective command options").status, "same");
+});
+
+test("redaction on one side leaves matching options unknown in either direction", () => {
+  const masked = invocation({}, options({ cmdLine: ["--action_env=MODE=<REDACTED>", "--jobs=8"] }));
+  for (const [env, jobs, expected] of [
+    ["--action_env=MODE=old", "--jobs=8", "unknown"],
+    ["--action_env=OTHER=old", "--jobs=8", "changed"],
+    ["--action_env=MODE=old", "--jobs=4", "changed"],
+  ]) {
+    const clear = invocation({}, options({ cmdLine: [env, jobs] }));
+    assert.equal(row(comparisonRows(clear, masked), "Effective command options").status, expected);
+    assert.equal(row(comparisonRows(masked, clear), "Effective command options").status, expected);
+  }
+});
+
+test("visible option differences still count as changes alongside redactions", () => {
+  const masked = "--test_env=FOO=<REDACTED>";
+  const rows = comparisonRows(
+    invocation({}, options({ cmdLine: [masked, "--jobs=8"], explicitCmdLine: [masked] })),
+    invocation(
+      {},
+      options({ cmdLine: [masked, "--jobs=4"], explicitCmdLine: ["--test_env=BAR=<REDACTED>"] }),
+    ),
+  );
+  const full = row(rows, "Effective command options");
+  assert.equal(full.status, "changed");
+  assert.equal(changedText(full.leftParts), "8");
+  assert.equal(changedText(full.rightParts), "4");
+  assert.equal(row(rows, "Explicit command options").status, "changed");
+});
+
 test("option arrays preserve order and duplicates", () => {
   const rows = comparisonRows(
     invocation({ id: "x" }, options({ cmdLine: ["a", "b", "a"] })),

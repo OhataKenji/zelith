@@ -66,6 +66,12 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
             .is_err()
     );
     let last = bep::BuildEvent {
+        payload: Some(bep::build_event::Payload::OptionsParsed(
+            bep::OptionsParsed {
+                explicit_cmd_line: vec!["--action_env=MODE=sample-value".into(), "--jobs=4".into()],
+                ..Default::default()
+            },
+        )),
         last_message: true,
         ..Default::default()
     };
@@ -88,7 +94,19 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
     );
     assert!(response.message().await.unwrap().is_none());
     let file = zelith_lib::open_invocation_artifact(&data, &temp.0, &id, "bep.binpb.zst").unwrap();
-    assert!(file.metadata().unwrap().len() > 0);
+    let bytes = zstd::stream::decode_all(file).unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains("sample-value"));
+    let mut frames = bytes.as_slice();
+    bep::BuildEvent::decode_length_delimited(&mut frames).unwrap();
+    let last = bep::BuildEvent::decode_length_delimited(&mut frames).unwrap();
+    let Some(bep::build_event::Payload::OptionsParsed(options)) = last.payload else {
+        panic!("expected the final options event");
+    };
+    assert_eq!(
+        options.explicit_cmd_line,
+        ["--action_env=MODE=<REDACTED>", "--jobs=4"]
+    );
+    assert!(last.last_message && frames.is_empty());
     assert_eq!(
         zelith_lib::list_invocation_records(&data, &temp.0, &[])
             .unwrap()

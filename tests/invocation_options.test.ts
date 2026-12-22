@@ -4,6 +4,7 @@ import {
   formatOptions,
   MISSING_FLAGS_NOTICE,
   quoteShellArgument,
+  REDACTED_FLAGS_NOTICE,
   rerunPrompt,
   zelithRunFlags,
 } from "../src/lib/invocation/options.ts";
@@ -37,9 +38,13 @@ test("zelithRunFlags builds explicit color and BES flags for the Run dialog and 
   assert.equal(zelithRunFlags(null), "--color=yes --curses=no");
 });
 
-test("rerunPrompt keeps recorded flags verbatim except --invocation_id and warns when missing", () => {
+test("rerunPrompt distinguishes missing options from an empty list or an invocation ID alone", () => {
   assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: MISSING_FLAGS_NOTICE });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: [] }), { flags: "" });
+  assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id=abc-123"] }), { flags: "" });
+});
+
+test("rerunPrompt keeps unredacted flags except --invocation_id", () => {
   assert.deepEqual(
     rerunPrompt({
       explicitCmdLine: [
@@ -55,5 +60,38 @@ test("rerunPrompt keeps recorded flags verbatim except --invocation_id and warns
       flags:
         "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 --config=asan --test_env='FOO=bar baz'",
     },
+  );
+});
+
+test("rerunPrompt omits redacted options and preserves the order and quoting of the rest", () => {
+  assert.deepEqual(
+    rerunPrompt({
+      explicitCmdLine: [
+        "--config=opt",
+        "--action_env=FOO=<REDACTED>",
+        "--run_env=MODE=<REDACTED>",
+        "--test_env=INHERITED",
+        "--invocation_id=abc-123",
+        "--default_override=<REDACTED>",
+        "--define=message=two words",
+        "--config=opt",
+      ],
+    }),
+    {
+      flags: "--config=opt --test_env=INHERITED --define='message=two words' --config=opt",
+      notice: REDACTED_FLAGS_NOTICE,
+    },
+  );
+});
+
+test("rerunPrompt warns even when every option contains a redaction", () => {
+  assert.deepEqual(
+    rerunPrompt({
+      explicitCmdLine: [
+        "--build_metadata=EXPLICIT_COMMAND_LINE=<REDACTED>",
+        "--test_env=FOO=before<REDACTED>after",
+      ],
+    }),
+    { flags: "", notice: REDACTED_FLAGS_NOTICE },
   );
 });

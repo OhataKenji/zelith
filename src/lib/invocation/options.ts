@@ -1,8 +1,16 @@
 const SAFE_SHELL_ARGUMENT = /^[A-Za-z0-9_:\-,.%@/=]+$/;
 const FLAG_ASSIGNMENT = /^--[A-Za-z0-9_:\-,.%@/]+=/;
 
+export const REDACTION_MARKER = "<REDACTED>";
 export const MISSING_FLAGS_NOTICE =
   "Recorded options are unavailable for this invocation. Review or enter options before running.";
+export const REDACTED_FLAGS_NOTICE =
+  "Redacted options were omitted. Re-enter any you need before running.";
+
+/** Each redacted BEP option and its value are stored in a single token. */
+export function isRedactedOption(option: string): boolean {
+  return option.includes(REDACTION_MARKER);
+}
 
 /** Default options for a freshly opened Run dialog and direct target or package invocations.
  * Re-run takes its options from rerunPrompt instead. */
@@ -19,19 +27,24 @@ export function zelithRunFlags(besEndpoint: string | null): string {
   return formatOptions(flags);
 }
 
-/** Builds RunDialog initial options and warning notice from recorded BEP options.
- * Drops only `--invocation_id=` because the runner assigns a fresh id per invocation. */
+/** Omit redacted options and let the runner assign a fresh invocation ID. */
 export function rerunPrompt(options?: { explicitCmdLine: readonly string[] }): {
   flags: string;
   notice?: string;
 } {
-  return options
-    ? {
-        flags: formatOptions(
-          options.explicitCmdLine.filter((flag) => !flag.startsWith("--invocation_id=")),
-        ),
-      }
-    : { flags: "", notice: MISSING_FLAGS_NOTICE };
+  if (!options) return { flags: "", notice: MISSING_FLAGS_NOTICE };
+
+  const kept: string[] = [];
+  let redacted = false;
+  for (const flag of options.explicitCmdLine) {
+    if (isRedactedOption(flag)) {
+      redacted = true;
+    } else if (!flag.startsWith("--invocation_id=")) {
+      kept.push(flag);
+    }
+  }
+  const flags = formatOptions(kept);
+  return redacted ? { flags, notice: REDACTED_FLAGS_NOTICE } : { flags };
 }
 
 /** Quotes one argument for a shell display without changing its value. */

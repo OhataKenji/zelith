@@ -5,9 +5,8 @@
 \*
 \* Scope boundary: AppView surface arbitration (palette / workspace / shortcuts)
 \* is modeled in ViewSurface.tla. This spec focuses on selected invocation kind,
-\* saved detail loading, BEP options state (missing, known-empty, or recorded
-\* explicit options), option prefill (Zelith defaults when opening the Run dialog directly,
-\* recorded options on Re-run), user edits (including removing BES options),
+\* saved detail loading, BEP options, option prefill (Zelith defaults when opening
+\* the Run dialog directly, unmasked options on Re-run), user edits (including removing BES options),
 \* and execution with no hidden BES/color option injection.
 \* WorkspaceChange models both workspace loss (A -> null) and switch (A -> B),
 \* matching AppView's workspacePath $effect.
@@ -24,10 +23,12 @@ VARIABLES
 vars == <<invKind, detailLoading, optionsState, dialog, dialogFlags, dialogNotice, executed>>
 
 InvKinds == {"none", "live", "diagnostic", "saved"}
-OptionsStates == {"none", "empty", "recorded"}
+\* "recorded" is the reusable part of the explicit options. "mixed" also
+\* contains placeholders; "masked" contains only placeholders.
+OptionsStates == {"none", "empty", "recorded", "mixed", "masked"}
 DialogStates == {"closed", "open"}
-FlagValues == {"none", "empty", "zelith", "recorded"}
-OpenFlagValues == {"empty", "zelith", "recorded"}
+FlagValues == OptionsStates \cup {"zelith"}
+OpenFlagValues == FlagValues \ {"none"}
 RerunSources == {"header", "failed_test"}
 
 TypeOK ==
@@ -36,7 +37,7 @@ TypeOK ==
   /\ optionsState \in OptionsStates
   /\ dialog \in DialogStates
   /\ dialogFlags \in FlagValues
-  /\ dialogNotice \in BOOLEAN
+  /\ dialogNotice \in {"none", "missing", "redacted"}
   /\ executed \in FlagValues
 
 Init ==
@@ -45,7 +46,7 @@ Init ==
   /\ optionsState = "none"
   /\ dialog = "closed"
   /\ dialogFlags = "none"
-  /\ dialogNotice = FALSE
+  /\ dialogNotice = "none"
   /\ executed = "none"
 
 SelectInvocation(kind) ==
@@ -75,8 +76,10 @@ ClickRerun(src) ==
      THEN (invKind = "diagnostic") \/ (invKind = "saved" /\ ~detailLoading)
      ELSE (invKind = "saved" /\ ~detailLoading)
   /\ dialog' = "open"
-  /\ dialogFlags' = IF optionsState = "recorded" THEN "recorded" ELSE "empty"
-  /\ dialogNotice' = (optionsState = "none")
+  /\ dialogFlags' = IF optionsState \in {"recorded", "mixed"} THEN "recorded" ELSE "empty"
+  /\ dialogNotice' = CASE optionsState = "none" -> "missing"
+                       [] optionsState \in {"mixed", "masked"} -> "redacted"
+                       [] OTHER -> "none"
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
@@ -86,7 +89,7 @@ OpenRunDirect ==
   /\ dialog = "closed"
   /\ dialog' = "open"
   /\ dialogFlags' = "zelith"
-  /\ dialogNotice' = FALSE
+  /\ dialogNotice' = "none"
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
@@ -108,7 +111,7 @@ CancelDialog ==
   /\ dialog = "open"
   /\ dialog' = "closed"
   /\ dialogFlags' = "none"
-  /\ dialogNotice' = FALSE
+  /\ dialogNotice' = "none"
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
@@ -118,7 +121,7 @@ SubmitDialog ==
   /\ dialog' = "closed"
   /\ executed' = dialogFlags
   /\ dialogFlags' = "none"
-  /\ dialogNotice' = FALSE
+  /\ dialogNotice' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
 WorkspaceChange ==
@@ -127,7 +130,7 @@ WorkspaceChange ==
   /\ optionsState' = "none"
   /\ dialog' = "closed"
   /\ dialogFlags' = "none"
-  /\ dialogNotice' = FALSE
+  /\ dialogNotice' = "none"
   /\ executed' = "none"
 
 Next ==
@@ -145,7 +148,7 @@ Spec == Init /\ [][Next]_vars
 
 \* State invariants
 ClosedDialogClean ==
-  dialog = "closed" => (dialogFlags = "none" /\ ~dialogNotice)
+  dialog = "closed" => (dialogFlags = "none" /\ dialogNotice = "none")
 
 OpenDialogHasFlags ==
   dialog = "open" => dialogFlags \in OpenFlagValues
@@ -159,20 +162,23 @@ ExecuteMatchesSource ==
       \/ (dialog = "open" /\ dialog' = "closed" /\ executed' = dialogFlags)
       \/ (dialog = "closed" /\ dialog' = "closed" /\ executed' = "zelith")]_vars
 
-OpenNoticeOnlyWhenMissingOptions ==
-  [][(dialog = "closed" /\ dialog' = "open" /\ dialogNotice') =>
-      (optionsState = "none" /\ dialogFlags' = "empty" /\ invKind \in {"diagnostic", "saved"} /\ ~detailLoading)]_vars
-
-OpenPrefilledRecordedFlagsOnlyWhenRecorded ==
-  [][(dialog = "closed" /\ dialog' = "open" /\ dialogFlags' = "recorded") =>
-      (optionsState = "recorded" /\ ~dialogNotice' /\ invKind = "saved" /\ ~detailLoading)]_vars
+\* Both Re-run sources must omit placeholders at prefill, not constrain later edits.
+RerunPrefill ==
+  [][(\E src \in RerunSources : ClickRerun(src)) =>
+      /\ invKind \in {"diagnostic", "saved"} /\ ~detailLoading
+      /\ <<dialogFlags', dialogNotice'>> =
+          CASE optionsState = "none" -> <<"empty", "missing">>
+            [] optionsState = "empty" -> <<"empty", "none">>
+            [] optionsState = "recorded" -> <<"recorded", "none">>
+            [] optionsState = "mixed" -> <<"recorded", "redacted">>
+            [] optionsState = "masked" -> <<"empty", "redacted">>]_vars
 
 OpenDirectPrefillsZelithFlagsWithoutNotice ==
-  [][(dialog = "closed" /\ dialog' = "open" /\ dialogFlags' = "zelith") => ~dialogNotice']_vars
+  [][OpenRunDirect => (dialogFlags' = "zelith" /\ dialogNotice' = "none")]_vars
 
 CloseClearsTransientState ==
   [][(dialog = "open" /\ dialog' = "closed") =>
-      (dialogFlags' = "none" /\ ~dialogNotice')]_vars
+      (dialogFlags' = "none" /\ dialogNotice' = "none")]_vars
 
 NoticeNeverAppearsAfterOpen ==
   [][(dialog = "open" /\ dialog' = "open") => (dialogNotice' = dialogNotice)]_vars
