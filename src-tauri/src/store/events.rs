@@ -1,7 +1,7 @@
 //! Connection-local event writer. SQL holds only invocation facts and the
 //! current receiving attempt; acknowledgements follow EOF, flush and SQL.
 use super::securefs::Dir;
-use super::{ErrorKind, Store, StoreError, TestKey, database, fail, id};
+use super::{ErrorKind, Store, StoreError, TestKey, database, fail, id, redact};
 use crate::protocol::generated::command_line::{
     CommandLine, CommandLineSection, command_line_section::SectionType,
 };
@@ -212,8 +212,12 @@ impl Receipt {
         {
             return Err(fail(ErrorKind::Invalid));
         }
-        let event =
+        let mut event =
             bep::BuildEvent::decode(any.value.as_slice()).map_err(|_| fail(ErrorKind::Invalid))?;
+        let reencode = redact::for_storage(&mut event);
+        if reencode && event.encoded_len() > FRAME_LIMIT {
+            return Err(fail(ErrorKind::Invalid));
+        }
         let had_workspace = self.facts.workspace.is_some();
         self.observe(&event)?;
         let profile_uri = match &event.payload {
@@ -231,11 +235,13 @@ impl Receipt {
         } = &mut self.sink
         {
             let writer = writer.as_mut().expect("only finalization takes the writer");
-            // Keep the decoded BuildEvent, including Progress stdout/stderr.
-            let mut bytes = Vec::with_capacity(10);
-            prost::encoding::encode_varint(any.value.len() as u64, &mut bytes);
-            writer.write_all(&bytes)?;
-            writer.write_all(&any.value)?;
+            // Preserve unknown protobuf fields on unrelated events.
+            let rewritten = reencode.then(|| event.encode_to_vec());
+            let bytes = rewritten.as_deref().unwrap_or(&any.value);
+            let mut length = Vec::with_capacity(10);
+            prost::encoding::encode_varint(bytes.len() as u64, &mut length);
+            writer.write_all(&length)?;
+            writer.write_all(bytes)?;
             // An unavailable profile must not fail the build receipt.
             profile_uri
                 .map_or(Ok(()), |uri| copy_profile(uri, dir))
@@ -909,17 +915,82 @@ mod tests {
         assert!(artifact(&f.data, &f.ws, &f.stream.invocation_id, "profile.json.gz").is_err());
     }
 
-    #[test]
-    fn zstd_preserves_every_length_delimited_event_byte() {
-        let f = Fixture::new();
-        let expected = [
-            f.started().encode_length_delimited_to_vec(),
-            f.finished().encode_length_delimited_to_vec(),
-        ]
-        .concat();
-        f.complete();
+    fn recorded_bep(f: &Fixture) -> Vec<u8> {
         let file = artifact(&f.data, &f.ws, &f.stream.invocation_id, "bep.binpb.zst").unwrap();
-        assert_eq!(zstd::stream::decode_all(file).unwrap(), expected);
+        zstd::stream::decode_all(file).unwrap()
+    }
+
+    fn next_event(frames: &mut &[u8]) -> bep::BuildEvent {
+        bep::BuildEvent::decode_length_delimited(frames).unwrap()
+    }
+
+    fn options_event(cmd_line: Vec<String>) -> bep::BuildEvent {
+        bep::BuildEvent {
+            payload: Some(Payload::OptionsParsed(bep::OptionsParsed {
+                cmd_line,
+                ..Default::default()
+            })),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn zstd_preserves_finished_bytes_including_unknown_fields() {
+        let f = Fixture::new();
+        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
+        receipt.append(&f.ordered(1, f.started())).unwrap();
+        let mut finished = f.ordered(2, f.finished());
+        let wrapper = finished.event.as_mut().unwrap();
+        let value = &mut wrapper.bazel_event.as_mut().unwrap().value;
+        value.extend_from_slice(&[0xa0, 0x06, 0x01]); // Unknown field 100, varint 1.
+        let mut expected = Vec::new();
+        prost::encode_length_delimiter(value.len(), &mut expected).unwrap();
+        expected.extend_from_slice(value);
+        receipt.append(&finished).unwrap();
+        receipt.finish().unwrap();
+
+        let bytes = recorded_bep(&f);
+        let mut frames = bytes.as_slice();
+        next_event(&mut frames);
+        assert_eq!(frames, expected.as_slice());
+    }
+
+    #[test]
+    fn partial_recording_excludes_the_original_command_line_and_the_rejected_frame() {
+        const SECRET: &str = "receipt-secret";
+        let f = Fixture::new();
+        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
+        let arg = format!("--action_env=NAME={SECRET}");
+        let mut started = f.started();
+        let Some(Payload::Started(start)) = &mut started.payload else {
+            unreachable!()
+        };
+        start.options_description = arg.clone();
+        receipt.append(&f.ordered(1, started)).unwrap();
+
+        let mut invalid = f.ordered(2, options_event(vec![arg]));
+        let event = invalid
+            .event
+            .as_mut()
+            .unwrap()
+            .bazel_event
+            .as_mut()
+            .unwrap();
+        event.value.push(0xff); // Truncated protobuf tag after the options.
+        assert_eq!(
+            receipt.append(&invalid).unwrap_err().kind,
+            ErrorKind::Invalid
+        );
+        receipt.partial().unwrap();
+
+        let bytes = recorded_bep(&f);
+        assert!(!bytes.windows(SECRET.len()).any(|w| w == SECRET.as_bytes()));
+        let mut frames = bytes.as_slice();
+        let Some(Payload::Started(start)) = next_event(&mut frames).payload else {
+            unreachable!()
+        };
+        assert_eq!(start.options_description, "<REDACTED>");
+        assert!(frames.is_empty());
     }
 
     #[test]
