@@ -70,6 +70,8 @@ SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲�
 - 等価は raw な値で比較し、map 化や sort などの正規化はしない。delta や増減率は出さず、duration も左右に並べるだけとする。
 - 片方でも options に `<REDACTED>` が含まれ、見える部分に差がなければ unknown とする。変数名や他のオプションに差があれば changed とする。
 - URL ではユーザー情報とホスト名を区別する。たとえば `https://<REDACTED>@cache.example` と `https://other.example/path/@cache.example` はホスト名が違うため changed とする。
+- マスクした値を比較できないことは、行の判定にかかわらず項目名の下に表示する。
+  この行では同名のオプションを出現順に対応付けて強調箇所を決める。たとえば `--jobs` が 4 から 8 に変わっても、`--test_env=TOKEN=demo` と `--test_env=TOKEN=<REDACTED>` の値は強調しない。
 - 値がない項目は「Not recorded」と表示し、その行の比較は unknown とする。空の options 配列は既知の空として扱う。
 - ビルドイベントのセクションが `ok` 以外のときは options 由来の行を比較不可とし、セクションの状態を併記する(record 由来の行は独立して比較する)。右側の request 全体の失敗は右側の error であり、欠損項目を捏造しない。
 

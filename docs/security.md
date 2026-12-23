@@ -47,7 +47,8 @@ Bazel can report environment variables that you never typed. Zelith masks assign
 - `--client_env`, `--action_env`, `--host_action_env`, `--repo_env`, `--test_env` and `--run_env`
 - `ExecRequestConstructed.environment_variable`, including non-text values
 
-Names remain visible. `--test_env=NAME` inherits a value and `--test_env==NAME` unsets it; neither contains a value to hide.
+Names remain visible. `--test_env=NAME` inherits a value from the client environment.
+Bazel 9.3.1 accepts `--test_env==NAME` to unset a variable; Bazel 8.7.0 rejects that syntax. Neither form contains an assigned value to hide.
 Zelith masks empty assignments (`--test_env=NAME=`) and malformed unsets (`--test_env==NAME=value`), including assignments in `environment_variable_to_clear`.
 
 Zelith replaces these raw copies with `<REDACTED>`:
@@ -58,7 +59,7 @@ Zelith replaces these raw copies with `<REDACTED>`:
 ### Tier 1: Known credentials and URLs
 
 - **Headers:** Zelith hides the entire value, including the header name, for `--bes_header`, `--remote_header`, `--remote_cache_header`, `--remote_exec_header` and `--remote_downloader_header`.
-- **Registry logins:** In `--remote_default_exec_properties`, Zelith hides the values of `container-registry-username` and `container-registry-password`. It hides the entire legacy `--remote_default_platform_properties` message.
+- **Registry logins:** In `--remote_default_exec_properties`, Zelith matches `container-registry-username` and `container-registry-password` regardless of ASCII case and hides their values. It hides the entire legacy `--remote_default_platform_properties` message.
 - **JVM passwords:** In `--host_jvm_args`, Zelith hides `-D` values for `http.proxyPassword`, `https.proxyPassword`, `javax.net.ssl.keyStorePassword` and `javax.net.ssl.trustStorePassword`.
 
 For the URLs listed here, Zelith hides user information, query strings and fragments.
@@ -81,12 +82,17 @@ Metadata keys match regardless of ASCII case, with or without a `STABLE_` or `VO
 
 ## Re-run and Compare
 
-Re-run fills the editable field with the recorded explicit Bazel options except `--invocation_id`.
+Re-run fills the editable field with the explicit command options Bazel reported in `explicitCmdLine`, except `--invocation_id`. It does not restore startup options.
+Zelith passes the text you leave in the field to Bazel, including any `<REDACTED>` markers.
 For example, if you leave `--test_env=TOKEN=<REDACTED>` unchanged, Bazel receives the literal string `<REDACTED>` as the value of `TOKEN`.
-Replace it in the field if the test needs the original value.
+
+**Replace redacted URLs and headers or remove those options before running.**
+Bazel 8.7.0 and 9.3.1 crash on `--remote_cache=https://<REDACTED>@cache.example` (exit code 37).
+Both reject `--remote_header=<REDACTED>` (exit code 2) because the header must be a `name=value` pair.
 
 Arguments after `--` in `bazel run` go to the program. They can appear elsewhere in the recording even when Bazel does not list them among the options used for Re-run.
 
 Compare reports a change when visible parts differ, such as a variable name or a cache host.
 If the visible parts match but a value is hidden, the result is unknown, not equal.
+Compare labels rows with redacted values and leaves those values unhighlighted even when another option changes.
 Compare cannot distinguish a literal `<REDACTED>` from a hidden value.
