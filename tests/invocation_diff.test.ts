@@ -130,16 +130,46 @@ test("matching options with redacted values remain visible but compare as unknow
 });
 
 test("redaction on one side leaves matching options unknown in either direction", () => {
-  const masked = invocation({}, options({ cmdLine: ["--action_env=MODE=<REDACTED>", "--jobs=8"] }));
-  for (const [env, jobs, expected] of [
-    ["--action_env=MODE=old", "--jobs=8", "unknown"],
-    ["--action_env=OTHER=old", "--jobs=8", "changed"],
-    ["--action_env=MODE=old", "--jobs=4", "changed"],
-  ]) {
-    const clear = invocation({}, options({ cmdLine: [env, jobs] }));
+  function checkBoth(maskedFlags: string[], clearFlags: string[], expected: "unknown" | "changed") {
+    const masked = invocation({}, options({ cmdLine: maskedFlags }));
+    const clear = invocation({}, options({ cmdLine: clearFlags }));
     assert.equal(row(comparisonRows(clear, masked), "Effective command options").status, expected);
     assert.equal(row(comparisonRows(masked, clear), "Effective command options").status, expected);
   }
+
+  const env = ["--action_env=MODE=<REDACTED>", "--jobs=8"];
+  checkBoth(env, ["--action_env=MODE=old", "--jobs=8"], "unknown");
+  checkBoth(env, ["--action_env=OTHER=old", "--jobs=8"], "changed");
+  checkBoth(env, ["--action_env=MODE=old", "--jobs=4"], "changed");
+
+  const cache = [
+    "--remote_cache=grpcs://<REDACTED>@cache.example:8443/project?<REDACTED>#<REDACTED>",
+  ];
+  checkBoth(cache, ["--remote_cache=grpcs://user@cache.example:8443/project?q=1#part"], "unknown");
+  checkBoth(cache, ["--remote_cache=grpcs://user@other.example:8443/project?q=1#part"], "changed");
+  checkBoth(cache, ["--remote_cache=grpcs://user@cache.example:8443/project?q=1"], "changed");
+  checkBoth(
+    cache,
+    ["--remote_cache=grpcs://user@cache.example:8443/project?q=1#extra#x"],
+    "unknown",
+  );
+
+  const split = ["--remote_cache", "grpcs://<REDACTED>@cache.example"];
+  checkBoth(split, ["--remote_cache=grpcs://user@cache.example"], "unknown");
+  checkBoth(split, ["--remote_cache=grpcs://other.example/v1/@cache.example"], "changed");
+  checkBoth(split, ["--remote_cache=grpcs://other.example?q=@cache.example"], "changed");
+  checkBoth(split, ["--remote_executor=grpcs://user@cache.example"], "changed");
+  checkBoth(split, ["--remote_cache=grpcs://<REDACTED>@another.example"], "changed");
+  checkBoth(
+    ["--build_metadata=REPO_URL=<REDACTED>@Host:org/repo.git"],
+    ["--build_metadata=REPO_URL=git@Host:org/repo.git"],
+    "unknown",
+  );
+  checkBoth(
+    ["--host_jvm_args=-Djavax.net.ssl.trustStorePassword=<REDACTED>"],
+    ["--host_jvm_args=-Djavax.net.ssl.trustStorePassword=demo"],
+    "unknown",
+  );
 });
 
 test("Compare keeps clear history visible and treats a masked pair as one option", () => {

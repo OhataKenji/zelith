@@ -91,3 +91,12 @@ test("Re-run keeps split options intact except for the previous invocation ID", 
     { flags: "--test_env 'TOKEN=<REDACTED>' --jobs=4" },
   );
 });
+
+test("Re-run keeps the masked cache URL and the following option editable", () => {
+  assert.deepEqual(
+    rerunPrompt({
+      explicitCmdLine: ["--remote_cache", "https://<REDACTED>@cache.example", "--jobs=4"],
+    }),
+    { flags: "--remote_cache 'https://<REDACTED>@cache.example' --jobs=4" },
+  );
+});

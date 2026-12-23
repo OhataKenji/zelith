@@ -75,6 +75,8 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
                     "--bes_header=x-demo=sample-value".into(),
                     "--remote_default_exec_properties=Container-Registry-Password=sample-value"
                         .into(),
+                    "--remote_cache=grpcs://sample-value@cache.example".into(),
+                    "--remote_executor=https:/alice:sample-value@host/mirror://bucket".into(),
                     "--jobs=4".into(),
                 ],
                 ..Default::default()
@@ -118,6 +120,8 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
             "--test_env==UNSET",
             "--bes_header=<REDACTED>",
             "--remote_default_exec_properties=Container-Registry-Password=<REDACTED>",
+            "--remote_cache=grpcs://<REDACTED>@cache.example",
+            "--remote_executor=<REDACTED>",
             "--jobs=4",
         ]
     );

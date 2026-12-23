@@ -20,12 +20,15 @@ Begin(s) == /\ stream[s].phase = "unused"
 \* both in the options and in the exec request's list of names to clear.
 Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
            "optionValue", "combinedForm", "rawLine", "toolLine",
-           "credentialHeader", "registryAuthorization", "mixedCaseRegistryLogin",
-           "jvmPassword", "opaquePlatform"}
-Visible == {"name", "inherit", "unset", "residual", "plainOptions", "other", "propertyName"}
+           "credentialHeader", "endpointUrl", "gitUrl", "registryAuthorization",
+           "mixedCaseRegistryLogin", "jvmPassword", "opaquePlatform", "fetchUrl", "childFetchUrl",
+           "malformedEndpointUrl", "malformedGitUrl"}
+\* A fetch and its parent's child reference retain the same per-attempt key.
+Visible == {"name", "inherit", "unset", "residual", "plainOptions", "other",
+            "host", "plainMetadata", "fetchKey", "propertyName"}
 Frame(replay, fields) ==
     IF replay \/ fields = {"wrapper"} THEN {}
-    ELSE IF fields \cap (Masked \cup {"plainOptions"}) # {}
+    ELSE IF fields \cap (Masked \cup {"plainOptions", "plainMetadata"}) # {}
          THEN (fields \ Masked) \cup {"encoded"}
          ELSE fields \cup {"original"}
 

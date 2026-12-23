@@ -12,6 +12,7 @@ use prost::Message;
 use rusqlite::params;
 use rustix::fs::{Mode, OFlags};
 use std::fs::File;
+use std::hash::RandomState;
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -126,6 +127,7 @@ pub struct Receipt {
     sink: ReceiptSink,
     range: Option<AckRange>,
     last_message: bool,
+    fetch_ids: RandomState,
     facts: Facts,
 }
 
@@ -169,6 +171,7 @@ impl Receipt {
             sink,
             range: None,
             last_message: false,
+            fetch_ids: RandomState::new(),
             facts: Facts::default(),
         })
     }
@@ -214,7 +217,7 @@ impl Receipt {
         }
         let mut event =
             bep::BuildEvent::decode(any.value.as_slice()).map_err(|_| fail(ErrorKind::Invalid))?;
-        let reencode = redact::for_storage(&mut event);
+        let reencode = redact::for_storage(&mut event, &self.fetch_ids);
         if reencode && event.encoded_len() > FRAME_LIMIT {
             return Err(fail(ErrorKind::Invalid));
         }
@@ -953,6 +956,47 @@ mod tests {
         let mut frames = bytes.as_slice();
         next_event(&mut frames);
         assert_eq!(frames, expected.as_slice());
+    }
+
+    #[test]
+    fn fetch_references_match_the_saved_ids_without_exposing_or_merging_signed_urls() {
+        let f = Fixture::new();
+        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
+        receipt.append(&f.ordered(1, f.started())).unwrap();
+        let fetch = |signature: &str| bep::BuildEventId {
+            id: Some(Id::Fetch(bep::build_event_id::FetchId {
+                url: format!("https://login@host.example/path?sig={signature}"),
+                ..Default::default()
+            })),
+        };
+        let parent = bep::BuildEvent {
+            children: vec![fetch("first-signature"), fetch("second-signature")],
+            payload: Some(Payload::Progress(bep::Progress {
+                stdout: "download".into(),
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let child = bep::BuildEvent {
+            id: Some(fetch("first-signature")),
+            payload: Some(Payload::Fetch(bep::Fetch { success: true })),
+            ..Default::default()
+        };
+        receipt.append(&f.ordered(2, parent)).unwrap();
+        receipt.append(&f.ordered(3, child)).unwrap();
+        receipt.partial().unwrap();
+
+        let bytes = recorded_bep(&f);
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(!text.contains("login") && !text.contains("-signature"));
+        assert_eq!(text.matches("host.example/path?").count(), 3);
+        let mut frames = bytes.as_slice();
+        next_event(&mut frames);
+        let parent = next_event(&mut frames);
+        let child = next_event(&mut frames);
+        assert_eq!(parent.children.first(), child.id.as_ref());
+        assert_ne!(parent.children[0], parent.children[1]);
+        assert!(matches!(parent.payload, Some(Payload::Progress(p)) if p.stdout == "download"));
     }
 
     #[test]

@@ -77,11 +77,15 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 
 保存先は `<app data dir>/invocations/<invocation_id>/attempt/<number>/bep.binpb.zst` とする。
 受信側は DB の項目を取り出す前に、Bazel が報告した環境変数の値、既知の認証情報、コマンドラインの原文を含むフィールドを `<REDACTED>` に置き換える。
+接続先や Git リポジトリの URL はユーザー情報、クエリ、フラグメントをマスクし、形式が曖昧な場合は値全体を隠す。
+`FetchId.url` は親の `children` と取得イベントの `id` で同じ表記にする。
+署名だけが違う取得を区別するため、マスクした URL には受信の試行ごとに異なる鍵で計算した識別子を付ける。
 対象のイベントは再エンコードするため、Zelith の proto 定義にないフィールドは残らない。
 対象外のイベントは元のバイト列を使い、部分保存でも同じ処理を通す。
 Re-run は `explicitCmdLine` から前回の `--invocation_id` を除いて Run ダイアログの入力欄に入れる。起動オプションは復元しない。
 `--test_env=NAME=<REDACTED>` を編集せずに実行すると、Bazel には `<REDACTED>` という文字列が渡る。
-マスク済みのヘッダーは、実行前に値を入れ直すかオプションを削除する必要がある。
+マスク済みのヘッダーや URL は、実行前に値を入れ直すかオプションを削除する必要がある。
+たとえば `--remote_cache=https://<REDACTED>@cache.example` をそのまま渡すと、Bazel 8.7.0 と 9.3.1 は異常終了する。
 
 BuildEvent を length-delimited protobuf で順に書き、Progress の stdout/stderr もそのまま残す。
 ログはevent内に一度だけ保存し、`log.txt` や `bep.json` は作らない。

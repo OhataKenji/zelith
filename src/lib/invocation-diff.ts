@@ -41,13 +41,35 @@ function duration(record: InvocationRecord | undefined): number | undefined {
   return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : undefined;
 }
 
-function visibleOptionPartsMatch(left: string, right: string): boolean {
-  const leftMasked = isRedactedOption(left);
-  if (leftMasked === isRedactedOption(right)) return left === right;
+function urlParts(option: string) {
+  const [beforeFragment] = option.split("#", 1);
+  const [endpoint] = beforeFragment.split("?", 1);
+  return { endpoint, query: endpoint !== beforeFragment, fragment: beforeFragment !== option };
+}
 
-  const [masked, clear] = leftMasked ? [left, right] : [right, left];
+function matchesMaskedOption(masked: string, other: string): boolean {
+  if (masked.endsWith(`=${REDACTION_MARKER}`)) {
+    return other.startsWith(masked.slice(0, -REDACTION_MARKER.length));
+  }
+
+  // Only URL credentials can be followed by visible text. Do not let a
+  // hidden login match a different host with an @ in its path or query.
+  const a = urlParts(masked);
+  const b = urlParts(other);
+  if (a.query !== b.query || a.fragment !== b.fragment) return false;
+  const at = a.endpoint.indexOf(`${REDACTION_MARKER}@`);
+  if (at === -1) return a.endpoint === b.endpoint;
+  const prefix = a.endpoint.slice(0, at);
+  const suffix = a.endpoint.slice(at + REDACTION_MARKER.length);
+  if (!b.endpoint.startsWith(prefix) || !b.endpoint.endsWith(suffix)) return false;
+  return !/[/\\]/.test(b.endpoint.slice(prefix.length, -suffix.length));
+}
+
+function visibleOptionPartsMatch(left: string, right: string): boolean {
   return (
-    masked.endsWith(REDACTION_MARKER) && clear.startsWith(masked.slice(0, -REDACTION_MARKER.length))
+    left === right ||
+    (isRedactedOption(left) && matchesMaskedOption(left, right)) ||
+    (isRedactedOption(right) && matchesMaskedOption(right, left))
   );
 }
 
