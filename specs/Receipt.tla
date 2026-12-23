@@ -19,8 +19,10 @@ Begin(s) == /\ stream[s].phase = "unused"
 \* Model all copies in a frame together. A malformed unset carries a value
 \* both in the options and in the exec request's list of names to clear.
 Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
-           "optionValue", "combinedForm", "rawLine", "toolLine"}
-Visible == {"name", "inherit", "unset", "residual", "plainOptions", "other"}
+           "optionValue", "combinedForm", "rawLine", "toolLine",
+           "credentialHeader", "registryAuthorization", "mixedCaseRegistryLogin",
+           "jvmPassword", "opaquePlatform"}
+Visible == {"name", "inherit", "unset", "residual", "plainOptions", "other", "propertyName"}
 Frame(replay, fields) ==
     IF replay \/ fields = {"wrapper"} THEN {}
     ELSE IF fields \cap (Masked \cup {"plainOptions"}) # {}

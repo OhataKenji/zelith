@@ -183,8 +183,34 @@ fn masked_value(name: &str, value: &str) -> Option<String> {
             }
             Some(format!("{key}={REDACTED}"))
         }
-        "default_override" | "invocation_policy" | "experimental_tool_command_line" => {
-            Some(REDACTED.into())
+        "default_override"
+        | "invocation_policy"
+        | "experimental_tool_command_line"
+        // The legacy platform flag is one opaque textproto, not key=value.
+        | "remote_default_platform_properties"
+        | "remote_header"
+        | "remote_cache_header"
+        | "remote_exec_header"
+        | "remote_downloader_header"
+        | "bes_header" => Some(REDACTED.into()),
+        "remote_default_exec_properties" => {
+            let (key, _) = value.split_once('=')?;
+            // BuildBuddy matches platform property names case-insensitively.
+            let name = key.trim();
+            (name.eq_ignore_ascii_case("container-registry-username")
+                || name.eq_ignore_ascii_case("container-registry-password"))
+                .then(|| format!("{key}={REDACTED}"))
+        }
+        "host_jvm_args" => {
+            let (key, _) = value.split_once('=')?;
+            matches!(
+                key,
+                "-Dhttp.proxyPassword"
+                    | "-Dhttps.proxyPassword"
+                    | "-Djavax.net.ssl.keyStorePassword"
+                    | "-Djavax.net.ssl.trustStorePassword"
+            )
+            .then(|| format!("{key}={REDACTED}"))
         }
         "build_metadata" => {
             let (key, value) = value.split_once('=')?;
@@ -450,6 +476,78 @@ mod tests {
         assert_eq!(
             options.invocation_policy.unwrap().flag_policies,
             [set("test_env", "MODE=<REDACTED>"), set("jobs", "8")]
+        );
+    }
+
+    #[test]
+    fn hides_entire_headers_and_only_registry_login_properties() {
+        let mut options = OptionsParsed {
+            cmd_line: vec![
+                "--remote_header=Authorization=Bearer demo".into(),
+                "--remote_cache_header=X-Custom=a=b".into(),
+                "--remote_exec_header".into(),
+                "X-Other=demo".into(),
+                "--remote_downloader_header=X-Download=demo".into(),
+                "--bes_header X-Build=demo".into(),
+                "--remote_default_exec_properties=container-registry-username=alice".into(),
+                "--remote_default_exec_properties=container-registry-password=a=b".into(),
+                "--remote_default_exec_properties=Container-Registry-Username=demo".into(),
+                "--remote_default_exec_properties=CONTAINER-REGISTRY-PASSWORD=demo".into(),
+                "--remote_default_exec_properties=Arch=arm64".into(),
+            ],
+            ..Default::default()
+        };
+        parsed(&mut options);
+        assert_eq!(
+            options.cmd_line,
+            [
+                "--remote_header=<REDACTED>",
+                "--remote_cache_header=<REDACTED>",
+                "--remote_exec_header=<REDACTED>",
+                "--remote_downloader_header=<REDACTED>",
+                "--bes_header=<REDACTED>",
+                "--remote_default_exec_properties=container-registry-username=<REDACTED>",
+                "--remote_default_exec_properties=container-registry-password=<REDACTED>",
+                "--remote_default_exec_properties=Container-Registry-Username=<REDACTED>",
+                "--remote_default_exec_properties=CONTAINER-REGISTRY-PASSWORD=<REDACTED>",
+                "--remote_default_exec_properties=Arch=arm64",
+            ]
+        );
+    }
+
+    #[test]
+    fn protects_known_startup_passwords_and_opaque_platform_properties() {
+        let mut options = OptionsParsed {
+            startup_options: vec![
+                "--host_jvm_args=-Dhttp.proxyPassword=demo".into(),
+                "--host_jvm_args=-Dhttps.proxyPassword=demo".into(),
+                "--host_jvm_args=-Djavax.net.ssl.keyStorePassword=a=b".into(),
+                "--host_jvm_args=-Djavax.net.ssl.trustStorePassword=demo".into(),
+                "--host_jvm_args=-Duser.language=en".into(),
+            ],
+            cmd_line: vec![
+                "--remote_default_platform_properties=properties:{name:'x' value:'demo'}".into(),
+                "--remote_default_exec_properties \t container-registry-password=demo".into(),
+            ],
+            ..Default::default()
+        };
+        parsed(&mut options);
+        assert_eq!(
+            options.startup_options,
+            [
+                "--host_jvm_args=-Dhttp.proxyPassword=<REDACTED>",
+                "--host_jvm_args=-Dhttps.proxyPassword=<REDACTED>",
+                "--host_jvm_args=-Djavax.net.ssl.keyStorePassword=<REDACTED>",
+                "--host_jvm_args=-Djavax.net.ssl.trustStorePassword=<REDACTED>",
+                "--host_jvm_args=-Duser.language=en",
+            ]
+        );
+        assert_eq!(
+            options.cmd_line,
+            [
+                "--remote_default_platform_properties=<REDACTED>",
+                "--remote_default_exec_properties=container-registry-password=<REDACTED>",
+            ]
         );
     }
 

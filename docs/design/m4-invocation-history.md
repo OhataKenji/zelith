@@ -76,11 +76,12 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 ### event fileと受信
 
 保存先は `<app data dir>/invocations/<invocation_id>/attempt/<number>/bep.binpb.zst` とする。
-受信側は DB の項目を取り出す前に、Bazel が報告した環境変数の値と、コマンドラインの原文を含むフィールドを `<REDACTED>` に置き換える。
+受信側は DB の項目を取り出す前に、Bazel が報告した環境変数の値、既知の認証情報、コマンドラインの原文を含むフィールドを `<REDACTED>` に置き換える。
 対象のイベントは再エンコードするため、Zelith の proto 定義にないフィールドは残らない。
 対象外のイベントは元のバイト列を使い、部分保存でも同じ処理を通す。
-Re-run は前回の `--invocation_id` を除き、保存した明示的なオプションを Run ダイアログの入力欄に入れる。
+Re-run は `explicitCmdLine` から前回の `--invocation_id` を除いて Run ダイアログの入力欄に入れる。起動オプションは復元しない。
 `--test_env=NAME=<REDACTED>` を編集せずに実行すると、Bazel には `<REDACTED>` という文字列が渡る。
+マスク済みのヘッダーは、実行前に値を入れ直すかオプションを削除する必要がある。
 
 BuildEvent を length-delimited protobuf で順に書き、Progress の stdout/stderr もそのまま残す。
 ログはevent内に一度だけ保存し、`log.txt` や `bep.json` は作らない。

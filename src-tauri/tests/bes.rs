@@ -72,6 +72,9 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
                     "--action_env=MODE=sample-value".into(),
                     "--test_env==FOO=sample-value".into(),
                     "--test_env==UNSET".into(),
+                    "--bes_header=x-demo=sample-value".into(),
+                    "--remote_default_exec_properties=Container-Registry-Password=sample-value"
+                        .into(),
                     "--jobs=4".into(),
                 ],
                 ..Default::default()
@@ -113,6 +116,8 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
             "--action_env=MODE=<REDACTED>",
             "--test_env=<REDACTED>",
             "--test_env==UNSET",
+            "--bes_header=<REDACTED>",
+            "--remote_default_exec_properties=Container-Registry-Password=<REDACTED>",
             "--jobs=4",
         ]
     );
