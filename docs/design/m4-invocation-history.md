@@ -79,9 +79,8 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 受信側は DB の項目を取り出す前に、Bazel が報告した環境変数の値と、コマンドラインの原文を含むフィールドを `<REDACTED>` に置き換える。
 対象のイベントは再エンコードするため、Zelith の proto 定義にないフィールドは残らない。
 対象外のイベントは元のバイト列を使い、部分保存でも同じ処理を通す。
-Re-run は `<REDACTED>` を含むオプションを `--test_env=NAME=<REDACTED>` のように Run ダイアログの入力欄の上に表示する。
-この文字列を利用者が指定した場合もマスクした値と区別できないため、実行するコマンドには含めない。
-必要なオプションだけを利用者が入力し直す。
+Re-run は前回の `--invocation_id` を除き、保存した明示的なオプションを Run ダイアログの入力欄に入れる。
+`--test_env=NAME=<REDACTED>` を編集せずに実行すると、Bazel には `<REDACTED>` という文字列が渡る。
 
 BuildEvent を length-delimited protobuf で順に書き、Progress の stdout/stderr もそのまま残す。
 ログはevent内に一度だけ保存し、`log.txt` や `bep.json` は作らない。

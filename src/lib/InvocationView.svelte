@@ -18,14 +18,14 @@
   import PerfettoView from "./PerfettoView.svelte";
   import TargetsPanel from "./invocation/TargetsPanel.svelte";
   import { tabKeydown } from "./tabs";
-  import { formatOptions, rerunPrompt, type RunPrompt } from "./invocation/options";
+  import { formatOptions, rerunPrompt } from "./invocation/options";
   import type { BazelCommand, TestKey } from "./types";
 
   let { view, reload, onstop, onrerun, onselecttarget, ontab, ontestlog, oncompare }: {
     view: SessionView;
     reload: () => void;
     onstop: (id: string) => void;
-    onrerun?: (cmd: BazelCommand, pattern: string, prompt: RunPrompt) => void;
+    onrerun?: (cmd: BazelCommand, pattern: string, flags: string, notice?: string) => void;
     onselecttarget?: (label: string) => void;
     ontestlog?: (test: TestKey | null) => void;
     ontab?: (tab: InvocationTab) => void;
@@ -38,7 +38,8 @@
   const detail = $derived(view.detail?.record.id === shown?.id ? view.detail : undefined);
   const bep = $derived(sectionData(detail?.bep));
   function triggerRerun(cmd: BazelCommand, pattern: string) {
-    onrerun?.(cmd, pattern, rerunPrompt(bep?.options));
+    const { flags, notice } = rerunPrompt(bep?.options);
+    onrerun?.(cmd, pattern, flags, notice);
   }
   // Target links navigate only when the shown record belongs to the
   // workspace whose snapshot is loaded.

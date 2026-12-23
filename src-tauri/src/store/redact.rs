@@ -134,7 +134,7 @@ fn arguments(args: &mut Vec<String>) {
             args.push(arg);
             continue;
         };
-        // Keep a redacted option in one token so Re-run can omit it as a unit.
+        // Store both spellings as --name=value.
         if inline.is_none() {
             tokens.next();
         }
@@ -241,6 +241,7 @@ mod tests {
                 "--experimental_tool_command_line".into(),
                 "wrapper --run_env=MODE=demo".into(),
                 "--define=OS=mac".into(),
+                "--test_arg=--password=demo".into(),
                 "--build_metadata=EXPLICIT_COMMAND_LINE=raw=command".into(),
             ],
             ..Default::default()
@@ -270,6 +271,7 @@ mod tests {
                 "--run_env=MODE=<REDACTED>",
                 "--experimental_tool_command_line=<REDACTED>",
                 "--define=OS=mac",
+                "--test_arg=--password=demo",
                 "--build_metadata=EXPLICIT_COMMAND_LINE=<REDACTED>",
             ]
         );

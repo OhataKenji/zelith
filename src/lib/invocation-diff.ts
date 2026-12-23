@@ -1,12 +1,7 @@
 import DiffMatchPatch from "diff-match-patch";
 import { summarizeRunners, testName } from "./invocation.ts";
 import type { InvocationDetail, InvocationRecord } from "./types.ts";
-import {
-  isRedactedOption,
-  optionGroups,
-  quoteShellArgument,
-  REDACTION_MARKER,
-} from "./invocation/options.ts";
+import { optionGroups, quoteShellArgument } from "./invocation/options.ts";
 
 export type ComparisonInvocation = Pick<InvocationDetail, "record" | "bep">;
 
@@ -32,6 +27,12 @@ type Format = (value: number) => string;
 const MISSING = "Not recorded";
 const NO_OPTIONS = "No options";
 const EMPTY = "—";
+const REDACTION_MARKER = "<REDACTED>";
+
+// A recording cannot distinguish a literal marker from a hidden value.
+function isRedactedOption(option: string): boolean {
+  return option.includes(REDACTION_MARKER);
+}
 
 function duration(record: InvocationRecord | undefined): number | undefined {
   if (record?.startedAt === undefined || record.finishedAt === undefined) return undefined;
