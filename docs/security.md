@@ -7,6 +7,7 @@ It does not search for the same value elsewhere. **If a test prints a secret, th
 | ------------------ | ------------------------------ | ----------------------------- |
 | Environment option | `--test_env=TOKEN=demo`        | `--test_env=TOKEN=<REDACTED>` |
 | Request header     | `--remote_header=X-Token=demo` | `--remote_header=<REDACTED>`  |
+| Test argument      | `--test_arg=TOKEN=demo`        | `--test_arg=TOKEN=demo`       |
 | Test output        | `TOKEN=demo`                   | `TOKEN=demo`                  |
 
 **Upgrading does not rewrite old recordings.** Opening, replaying a completed upload, or copying a recording does not add any protection.
@@ -41,7 +42,7 @@ These rules cover ordinary Bazel reports, not arbitrary data from a malicious se
 
 ### Tier 0: Environment values and raw command lines
 
-Bazel can report environment variables that you never typed. Zelith masks all assignment values in these fields, regardless of the variable name:
+Bazel can report environment variables that you never typed. Zelith masks assigned values in these fields, including values you set explicitly:
 
 - `--client_env`, `--action_env`, `--host_action_env`, `--repo_env`, `--test_env` and `--run_env`
 - `ExecRequestConstructed.environment_variable`, including non-text values
@@ -80,9 +81,12 @@ Metadata keys match regardless of ASCII case, with or without a `STABLE_` or `VO
 
 ## Re-run and Compare
 
-Re-run lists explicit command options containing `<REDACTED>` above the editable field, for example `--test_env=TOKEN=<REDACTED>`.
-It leaves the whole option out of the command. Re-enter the options you need before choosing **Run**.
-This also applies if you typed the literal text `<REDACTED>` yourself. The recording does not distinguish it from a hidden value.
+Re-run fills the editable field with the recorded explicit Bazel options except `--invocation_id`.
+For example, if you leave `--test_env=TOKEN=<REDACTED>` unchanged, Bazel receives the literal string `<REDACTED>` as the value of `TOKEN`.
+Replace it in the field if the test needs the original value.
+
+Arguments after `--` in `bazel run` go to the program. They can appear elsewhere in the recording even when Bazel does not list them among the options used for Re-run.
 
 Compare reports a change when visible parts differ, such as a variable name or a cache host.
 If the visible parts match but a value is hidden, the result is unknown, not equal.
+Compare cannot distinguish a literal `<REDACTED>` from a hidden value.

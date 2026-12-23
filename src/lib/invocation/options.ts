@@ -1,17 +1,8 @@
 const SAFE_SHELL_ARGUMENT = /^[A-Za-z0-9_:\-,.%@/=]+$/;
 const FLAG_ASSIGNMENT = /^--[A-Za-z0-9_:\-,.%@/]+=/;
 
-export const REDACTION_MARKER = "<REDACTED>";
-
-export interface RunPrompt {
-  flags: string;
-  notice?: "missing" | { omitted: string[] };
-}
-
-/** The recording has no way to distinguish a literal marker from a hidden value. */
-export function isRedactedOption(option: string): boolean {
-  return option.includes(REDACTION_MARKER);
-}
+export const MISSING_FLAGS_NOTICE =
+  "Recorded options are unavailable for this invocation. Review or enter options before running.";
 
 /** Group a split value with its option without changing the arguments we keep. */
 export function optionGroups(args: readonly string[]): string[][] {
@@ -44,19 +35,16 @@ export function zelithRunFlags(besEndpoint: string | null): string {
   return formatOptions(flags);
 }
 
-/** Only the editable flags go to Bazel. The notice lists what to re-enter. */
-export function rerunPrompt(options?: { explicitCmdLine: readonly string[] }): RunPrompt {
-  if (!options) return { flags: "", notice: "missing" };
-
-  const kept: string[] = [];
-  const omitted: string[] = [];
-  for (const group of optionGroups(options.explicitCmdLine)) {
-    if (/^--invocation_id(?:[=\s]|$)/.test(group[0])) continue;
-    if (group.some(isRedactedOption)) omitted.push(group.join("="));
-    else kept.push(...group);
-  }
-  const flags = formatOptions(kept);
-  return omitted.length ? { flags, notice: { omitted } } : { flags };
+/** Prefill recorded options as saved. Only the invocation ID is assigned afresh. */
+export function rerunPrompt(options?: { explicitCmdLine: readonly string[] }): {
+  flags: string;
+  notice?: string;
+} {
+  if (!options) return { flags: "", notice: MISSING_FLAGS_NOTICE };
+  const flags = optionGroups(options.explicitCmdLine)
+    .filter(([flag]) => !/^--invocation_id(?:[=\s]|$)/.test(flag))
+    .flat();
+  return { flags: formatOptions(flags) };
 }
 
 /** Quotes one argument for a shell display without changing its value. */
