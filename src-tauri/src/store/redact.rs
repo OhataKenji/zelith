@@ -1,5 +1,7 @@
 //! Redact the Bazel option reports before observing or storing an event.
-use crate::protocol::bep::{BuildEvent, OptionsParsed, build_event::Payload, build_event_id::Id};
+use crate::protocol::bep::{
+    BuildEvent, ExecRequestConstructed, OptionsParsed, build_event::Payload, build_event_id::Id,
+};
 use crate::protocol::generated::blaze::invocation_policy::{
     FlagPolicy, allow_values, disallow_values, flag_policy::Operation,
 };
@@ -23,11 +25,7 @@ pub(super) fn for_storage(event: &mut BuildEvent) -> bool {
             command_line(line, event.id.as_ref().and_then(|id| id.id.as_ref()));
         }
         Some(Payload::OptionsParsed(options)) => parsed(options),
-        Some(Payload::ExecRequest(request)) => {
-            for variable in &mut request.environment_variable {
-                variable.value = REDACTED.as_bytes().to_vec();
-            }
-        }
+        Some(Payload::ExecRequest(request)) => exec_request(request),
         Some(Payload::BuildMetadata(metadata)) => {
             for (key, value) in &mut metadata.metadata {
                 redact_metadata(key, value);
@@ -41,6 +39,18 @@ pub(super) fn for_storage(event: &mut BuildEvent) -> bool {
         _ => return false,
     }
     true
+}
+
+fn exec_request(request: &mut ExecRequestConstructed) {
+    for variable in &mut request.environment_variable {
+        variable.value = REDACTED.as_bytes().to_vec();
+    }
+    // --run_env==NAME=value also reaches the list of names to unset.
+    for name in &mut request.environment_variable_to_clear {
+        if name.contains(&b'=') {
+            *name = REDACTED.as_bytes().to_vec();
+        }
+    }
 }
 
 fn mask_raw_line(args: &mut Vec<String>) {
@@ -74,21 +84,26 @@ fn command_line(line: &mut CommandLine, id: Option<&Id>) {
 }
 
 fn split_flag(arg: &str) -> Option<(&str, Option<&str>)> {
-    let mut parts = arg.strip_prefix("--")?.splitn(2, ['=', ' ', '\t']);
-    Some((parts.next()?, parts.next()))
+    let flag = arg.strip_prefix("--")?;
+    let Some(end) = flag.find(['=', ' ', '\t']) else {
+        return Some((flag, None));
+    };
+    let (name, rest) = flag.split_at(end);
+    let value = rest
+        .strip_prefix('=')
+        .unwrap_or_else(|| rest.trim_start_matches([' ', '\t']));
+    Some((name, Some(value)))
 }
 
 fn redact_flag(flag: &mut Flag) {
-    // Original startup options can have only combined_form. Never keep a second
-    // copy of the original value when either representation needs redaction.
-    let masked = masked_value(&flag.option_name, &flag.option_value)
-        .map(|value| (flag.option_name.as_str(), value))
-        .or_else(|| {
-            let (name, value) = split_flag(&flag.combined_form)?;
-            Some((
-                name,
-                masked_value(name, value.unwrap_or(&flag.option_value))?,
-            ))
+    // Bazel may use an alias or supply only combined_form for startup options.
+    let (spelling, inline) = split_flag(&flag.combined_form).unwrap_or_default();
+    let masked = [flag.option_name.as_str(), spelling]
+        .into_iter()
+        .find_map(|name| {
+            let value = masked_value(name, &flag.option_value)
+                .or_else(|| inline.and_then(|value| masked_value(name, value)))?;
+            Some((name, value))
         });
     if let Some((name, value)) = masked {
         flag.combined_form = format!("--{name}={value}");
@@ -160,10 +175,13 @@ fn flag_policy(policy: &mut FlagPolicy) {
 
 fn masked_value(name: &str, value: &str) -> Option<String> {
     match name {
-        // NAME inherits a variable and =NAME unsets it. Neither supplies a value.
         "client_env" | "action_env" | "host_action_env" | "repo_env" | "test_env" | "run_env" => {
-            let (key, _) = value.split_once('=')?;
-            (!key.is_empty()).then(|| format!("{key}={REDACTED}"))
+            let (key, rest) = value.split_once('=')?;
+            // =NAME unsets a variable, but =NAME=value may be a mistyped assignment.
+            if key.is_empty() {
+                return (rest.is_empty() || rest.contains('=')).then(|| REDACTED.into());
+            }
+            Some(format!("{key}={REDACTED}"))
         }
         "default_override" | "invocation_policy" | "experimental_tool_command_line" => {
             Some(REDACTED.into())
@@ -255,6 +273,65 @@ mod tests {
                 "--build_metadata=EXPLICIT_COMMAND_LINE=<REDACTED>",
             ]
         );
+    }
+
+    #[test]
+    fn only_plain_names_are_preserved_as_unsets() {
+        let mut args = vec![
+            "--test_env==KEEP_UNSET".into(),
+            "--test_env==TOKEN=demo".into(),
+            "--run_env".into(),
+            "=TOKEN=demo".into(),
+        ];
+        arguments(&mut args);
+        assert_eq!(
+            args,
+            [
+                "--test_env==KEEP_UNSET",
+                "--test_env=<REDACTED>",
+                "--run_env=<REDACTED>"
+            ]
+        );
+
+        let request = Payload::ExecRequest(bep::ExecRequestConstructed {
+            environment_variable_to_clear: vec![b"KEEP_UNSET".to_vec(), b"TOKEN=demo".to_vec()],
+            ..Default::default()
+        });
+        let Payload::ExecRequest(request) = redacted(request) else {
+            unreachable!()
+        };
+        assert_eq!(
+            request.environment_variable_to_clear,
+            [b"KEEP_UNSET".as_slice(), REDACTED.as_bytes()]
+        );
+    }
+
+    #[test]
+    fn separates_flags_from_values_without_trimming_after_equals() {
+        let mut args = vec![
+            "--build_metadata \t EXPLICIT_COMMAND_LINE=demo".into(),
+            "--action_env= LEADING=demo".into(),
+        ];
+        arguments(&mut args);
+        assert_eq!(
+            args,
+            [
+                "--build_metadata=EXPLICIT_COMMAND_LINE=<REDACTED>",
+                "--action_env= LEADING=<REDACTED>"
+            ]
+        );
+    }
+
+    #[test]
+    fn masks_an_alias_with_a_value_only_in_combined_form() {
+        let mut flag = Flag {
+            option_name: "action_env".into(),
+            combined_form: "--alias  KEY=demo".into(),
+            ..Default::default()
+        };
+        redact_flag(&mut flag);
+        assert_eq!(flag.option_value, "KEY=<REDACTED>");
+        assert_eq!(flag.combined_form, "--action_env=KEY=<REDACTED>");
     }
 
     #[test]

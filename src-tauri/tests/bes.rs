@@ -68,7 +68,12 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
     let last = bep::BuildEvent {
         payload: Some(bep::build_event::Payload::OptionsParsed(
             bep::OptionsParsed {
-                explicit_cmd_line: vec!["--action_env=MODE=sample-value".into(), "--jobs=4".into()],
+                explicit_cmd_line: vec![
+                    "--action_env=MODE=sample-value".into(),
+                    "--test_env==FOO=sample-value".into(),
+                    "--test_env==UNSET".into(),
+                    "--jobs=4".into(),
+                ],
                 ..Default::default()
             },
         )),
@@ -104,7 +109,12 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
     };
     assert_eq!(
         options.explicit_cmd_line,
-        ["--action_env=MODE=<REDACTED>", "--jobs=4"]
+        [
+            "--action_env=MODE=<REDACTED>",
+            "--test_env=<REDACTED>",
+            "--test_env==UNSET",
+            "--jobs=4",
+        ]
     );
     assert!(last.last_message && frames.is_empty());
     assert_eq!(
