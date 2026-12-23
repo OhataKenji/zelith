@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { preventRepeatedEnter } from "./focus";
+  import type { RunPrompt } from "./invocation/options";
   import Notice from "./Notice.svelte";
   import SearchInput from "./SearchInput.svelte";
   import type { SearchIndex } from "./search";
@@ -17,12 +18,10 @@
     canRun,
     onrun,
     onclose,
-  }: {
+  }: RunPrompt & {
     workspace: string;
     cmd: BazelCommand;
     pattern: string;
-    flags: string;
-    notice?: string;
     targetIndex: SearchIndex | null;
     canRun: (target: string) => boolean;
     onrun: (cmd: BazelCommand, pattern: string, flags: string) => void;
@@ -100,13 +99,21 @@
       <div class="view-meta">{scopeNote}</div>
     {/if}
     {#if notice}
-      <Notice tone="warning">{notice}</Notice>
+      <Notice tone="warning" id="run-options-notice">
+        {#if notice === "missing"}
+          Recorded options are unavailable for this invocation. Review or enter options before running.
+        {:else}
+          <p>These options were left out. Re-enter any you need below.</p>
+          <pre class="run-omitted scroll">{notice.omitted.join("\n")}</pre>
+        {/if}
+      </Notice>
     {/if}
     <input
       bind:this={flagsInput}
       class="input mono"
       type="text"
       aria-label="Options and arguments"
+      aria-describedby={notice ? "run-options-notice" : undefined}
       placeholder="Options and arguments, e.g. --config=opt --test_output=errors"
       spellcheck={false}
       autocomplete="off"

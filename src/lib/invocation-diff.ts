@@ -1,7 +1,12 @@
 import DiffMatchPatch from "diff-match-patch";
 import { summarizeRunners, testName } from "./invocation.ts";
 import type { InvocationDetail, InvocationRecord } from "./types.ts";
-import { isRedactedOption, quoteShellArgument, REDACTION_MARKER } from "./invocation/options.ts";
+import {
+  isRedactedOption,
+  joinOptionPairs,
+  quoteShellArgument,
+  REDACTION_MARKER,
+} from "./invocation/options.ts";
 
 export type ComparisonInvocation = Pick<InvocationDetail, "record" | "bep">;
 
@@ -39,25 +44,26 @@ function visibleOptionPartsMatch(left: string, right: string): boolean {
   if (leftMasked === isRedactedOption(right)) return left === right;
 
   const [masked, clear] = leftMasked ? [left, right] : [right, left];
-  const [prefix, ...parts] = masked.split(REDACTION_MARKER);
-  const suffix = parts.pop() ?? "";
-  if (!clear.startsWith(prefix) || !clear.endsWith(suffix)) return false;
+  return (
+    masked.endsWith(REDACTION_MARKER) && clear.startsWith(masked.slice(0, -REDACTION_MARKER.length))
+  );
+}
 
-  let offset = prefix.length;
-  for (const part of parts) {
-    const start = clear.indexOf(part, offset);
-    if (start === -1) return false;
-    offset = start + part.length;
-  }
-  return offset + suffix.length <= clear.length;
+function optionsStatus(left: string[], right: string[]): ComparisonRow["status"] {
+  const a = joinOptionPairs(left, "compare");
+  const b = joinOptionPairs(right, "compare");
+  if (a.length !== b.length) return "changed";
+  if (a.some((value, index) => !visibleOptionPartsMatch(value, b[index]))) return "changed";
+  if (a.some(isRedactedOption) || b.some(isRedactedOption)) return "unknown";
+  return left.length === right.length && left.every((arg, i) => arg === right[i])
+    ? "same"
+    : "changed";
 }
 
 function comparisonStatus(left: Cell, right: Cell): ComparisonRow["status"] {
   if (left == null || right == null) return "unknown";
-  if (!Array.isArray(left) || !Array.isArray(right)) return left === right ? "same" : "changed";
-  if (left.length !== right.length) return "changed";
-  if (left.some((value, index) => !visibleOptionPartsMatch(value, right[index]))) return "changed";
-  return left.some(isRedactedOption) || right.some(isRedactedOption) ? "unknown" : "same";
+  if (Array.isArray(left) && Array.isArray(right)) return optionsStatus(left, right);
+  return left === right ? "same" : "changed";
 }
 
 function bepOptions(invocation: ComparisonInvocation) {

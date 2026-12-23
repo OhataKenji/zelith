@@ -141,6 +141,27 @@ test("redaction on one side leaves matching options unknown in either direction"
   }
 });
 
+test("Compare keeps clear history visible and treats a masked pair as one option", () => {
+  const rows = comparisonRows(
+    invocation({}, options({ cmdLine: ["--test_env", "TOKEN=old", "--jobs=4"] })),
+    invocation({}, options({ cmdLine: ["--test_env=TOKEN=<REDACTED>", "--jobs=4"] })),
+  );
+  const optionsRow = row(rows, "Effective command options");
+  assert.equal(optionsRow.status, "unknown");
+  assert.equal(optionsRow.left, "--test_env\nTOKEN=old\n--jobs=4");
+});
+
+test("Compare treats a literal marker outside protected options as recorded data", () => {
+  const label = "--define=TAG=<REDACTED>";
+  const detail = invocation({}, options({ cmdLine: [label] }));
+  const different = invocation({}, options({ cmdLine: ["--define=TAG=release"] }));
+  assert.equal(row(comparisonRows(detail, detail), "Effective command options").status, "same");
+  assert.equal(
+    row(comparisonRows(detail, different), "Effective command options").status,
+    "changed",
+  );
+});
+
 test("visible option differences still count as changes alongside redactions", () => {
   const masked = "--test_env=FOO=<REDACTED>";
   const rows = comparisonRows(

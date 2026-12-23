@@ -23,13 +23,15 @@ VARIABLES
 vars == <<invKind, detailLoading, optionsState, dialog, dialogFlags, dialogNotice, executed>>
 
 InvKinds == {"none", "live", "diagnostic", "saved"}
-\* "recorded" is the reusable part of the explicit options. "mixed" also
-\* contains placeholders; "masked" contains only placeholders.
-OptionsStates == {"none", "empty", "recorded", "mixed", "masked"}
+\* "mixed" and "pair" contain the same assignment and a reusable option.
+\* "pair" reports the flag and value separately. "literal" is unprotected.
+OptionsStates == {"none", "empty", "recorded", "literal", "mixed", "pair", "masked"}
 DialogStates == {"closed", "open"}
-FlagValues == OptionsStates \cup {"zelith"}
+FlagValues == {"none", "empty", "recorded", "literal", "zelith", "edited"}
 OpenFlagValues == FlagValues \ {"none"}
 RerunSources == {"header", "failed_test"}
+Assignment == "--test_env=NAME=<REDACTED>"
+Override == "--default_override=<REDACTED>"
 
 TypeOK ==
   /\ invKind \in InvKinds
@@ -37,7 +39,7 @@ TypeOK ==
   /\ optionsState \in OptionsStates
   /\ dialog \in DialogStates
   /\ dialogFlags \in FlagValues
-  /\ dialogNotice \in {"none", "missing", "redacted"}
+  /\ dialogNotice \in {"none", "missing", Assignment, Override}
   /\ executed \in FlagValues
 
 Init ==
@@ -76,9 +78,12 @@ ClickRerun(src) ==
      THEN (invKind = "diagnostic") \/ (invKind = "saved" /\ ~detailLoading)
      ELSE (invKind = "saved" /\ ~detailLoading)
   /\ dialog' = "open"
-  /\ dialogFlags' = IF optionsState \in {"recorded", "mixed"} THEN "recorded" ELSE "empty"
+  /\ dialogFlags' = CASE optionsState \in {"recorded", "mixed", "pair"} -> "recorded"
+                      [] optionsState = "literal" -> "literal"
+                      [] OTHER -> "empty"
   /\ dialogNotice' = CASE optionsState = "none" -> "missing"
-                       [] optionsState \in {"mixed", "masked"} -> "redacted"
+                       [] optionsState \in {"mixed", "pair"} -> Assignment
+                       [] optionsState = "masked" -> Override
                        [] OTHER -> "none"
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
@@ -162,7 +167,7 @@ ExecuteMatchesSource ==
       \/ (dialog = "open" /\ dialog' = "closed" /\ executed' = dialogFlags)
       \/ (dialog = "closed" /\ dialog' = "closed" /\ executed' = "zelith")]_vars
 
-\* Both Re-run sources must omit placeholders at prefill, not constrain later edits.
+\* Both Re-run sources show named omissions outside of the executable flags.
 RerunPrefill ==
   [][(\E src \in RerunSources : ClickRerun(src)) =>
       /\ invKind \in {"diagnostic", "saved"} /\ ~detailLoading
@@ -170,8 +175,10 @@ RerunPrefill ==
           CASE optionsState = "none" -> <<"empty", "missing">>
             [] optionsState = "empty" -> <<"empty", "none">>
             [] optionsState = "recorded" -> <<"recorded", "none">>
-            [] optionsState = "mixed" -> <<"recorded", "redacted">>
-            [] optionsState = "masked" -> <<"empty", "redacted">>]_vars
+            [] optionsState = "literal" -> <<"literal", "none">>
+            [] optionsState = "mixed" -> <<"recorded", Assignment>>
+            [] optionsState = "pair" -> <<"recorded", Assignment>>
+            [] optionsState = "masked" -> <<"empty", Override>>]_vars
 
 OpenDirectPrefillsZelithFlagsWithoutNotice ==
   [][OpenRunDirect => (dialogFlags' = "zelith" /\ dialogNotice' = "none")]_vars

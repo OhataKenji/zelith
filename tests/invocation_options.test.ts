@@ -2,9 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   formatOptions,
-  MISSING_FLAGS_NOTICE,
   quoteShellArgument,
-  REDACTED_FLAGS_NOTICE,
   rerunPrompt,
   zelithRunFlags,
 } from "../src/lib/invocation/options.ts";
@@ -39,7 +37,7 @@ test("zelithRunFlags builds explicit color and BES flags for the Run dialog and 
 });
 
 test("rerunPrompt distinguishes missing options from an empty list or an invocation ID alone", () => {
-  assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: MISSING_FLAGS_NOTICE });
+  assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: "missing" });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: [] }), { flags: "" });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id=abc-123"] }), { flags: "" });
 });
@@ -79,19 +77,51 @@ test("rerunPrompt omits redacted options and preserves the order and quoting of 
     }),
     {
       flags: "--config=opt --test_env=INHERITED --define='message=two words' --config=opt",
-      notice: REDACTED_FLAGS_NOTICE,
+      notice: {
+        omitted: [
+          "--action_env=FOO=<REDACTED>",
+          "--run_env=MODE=<REDACTED>",
+          "--default_override=<REDACTED>",
+        ],
+      },
     },
   );
 });
 
-test("rerunPrompt warns even when every option contains a redaction", () => {
+test("Re-run lists masked pairs without passing any part of them to Bazel", () => {
   assert.deepEqual(
     rerunPrompt({
       explicitCmdLine: [
         "--build_metadata=EXPLICIT_COMMAND_LINE=<REDACTED>",
-        "--test_env=FOO=before<REDACTED>after",
+        "--test_env",
+        "TOKEN=<REDACTED>",
       ],
     }),
-    { flags: "", notice: REDACTED_FLAGS_NOTICE },
+    {
+      flags: "",
+      notice: {
+        omitted: [
+          "--build_metadata=EXPLICIT_COMMAND_LINE=<REDACTED>",
+          "--test_env=TOKEN=<REDACTED>",
+        ],
+      },
+    },
+  );
+});
+
+test("Re-run preserves literal markers in unrelated options and leaves clear pairs alone", () => {
+  assert.deepEqual(
+    rerunPrompt({
+      explicitCmdLine: [
+        "--define=TAG=<REDACTED>",
+        "--test_env",
+        "MODE=release",
+        "--build_metadata=LABEL=<REDACTED>",
+      ],
+    }),
+    {
+      flags:
+        "--define='TAG=<REDACTED>' --test_env MODE=release --build_metadata='LABEL=<REDACTED>'",
+    },
   );
 });
