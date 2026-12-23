@@ -224,11 +224,11 @@ fn masked_value(name: &str, value: &str) -> Option<String> {
         | "bes_results_url" => masked_url(value, UrlKind::Endpoint),
         "remote_default_exec_properties" => {
             let (key, _) = value.split_once('=')?;
-            matches!(
-                key.trim(),
-                "container-registry-username" | "container-registry-password"
-            )
-            .then(|| format!("{key}={REDACTED}"))
+            // BuildBuddy matches platform property names case-insensitively.
+            let name = key.trim();
+            (name.eq_ignore_ascii_case("container-registry-username")
+                || name.eq_ignore_ascii_case("container-registry-password"))
+                .then(|| format!("{key}={REDACTED}"))
         }
         "host_jvm_args" => {
             let (key, _) = value.split_once('=')?;
@@ -630,6 +630,8 @@ mod tests {
                 "--bes_header X-Build=demo".into(),
                 "--remote_default_exec_properties=container-registry-username=alice".into(),
                 "--remote_default_exec_properties=container-registry-password=a=b".into(),
+                "--remote_default_exec_properties=Container-Registry-Username=demo".into(),
+                "--remote_default_exec_properties=CONTAINER-REGISTRY-PASSWORD=demo".into(),
                 "--remote_default_exec_properties=Arch=arm64".into(),
             ],
             ..Default::default()
@@ -645,6 +647,8 @@ mod tests {
                 "--bes_header=<REDACTED>",
                 "--remote_default_exec_properties=container-registry-username=<REDACTED>",
                 "--remote_default_exec_properties=container-registry-password=<REDACTED>",
+                "--remote_default_exec_properties=Container-Registry-Username=<REDACTED>",
+                "--remote_default_exec_properties=CONTAINER-REGISTRY-PASSWORD=<REDACTED>",
                 "--remote_default_exec_properties=Arch=arm64",
             ]
         );

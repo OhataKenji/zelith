@@ -82,8 +82,10 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 署名だけが違う取得を区別するため、マスクした URL には受信の試行ごとに異なる鍵で計算した識別子を付ける。
 対象のイベントは再エンコードするため、Zelith の proto 定義にないフィールドは残らない。
 対象外のイベントは元のバイト列を使い、部分保存でも同じ処理を通す。
-Re-run は前回の `--invocation_id` を除き、保存した明示的なオプションを Run ダイアログの入力欄に入れる。
+Re-run は `explicitCmdLine` から前回の `--invocation_id` を除いて Run ダイアログの入力欄に入れる。起動オプションは復元しない。
 `--test_env=NAME=<REDACTED>` を編集せずに実行すると、Bazel には `<REDACTED>` という文字列が渡る。
+マスク済みのヘッダーや URL は、実行前に値を入れ直すかオプションを削除する必要がある。
+たとえば `--remote_cache=https://<REDACTED>@cache.example` をそのまま渡すと、Bazel 8.7.0 と 9.3.1 は異常終了する。
 
 BuildEvent を length-delimited protobuf で順に書き、Progress の stdout/stderr もそのまま残す。
 ログはevent内に一度だけ保存し、`log.txt` や `bep.json` は作らない。
