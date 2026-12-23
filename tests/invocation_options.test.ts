@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   formatOptions,
+  MISSING_FLAGS_NOTICE,
   quoteShellArgument,
   rerunPrompt,
   zelithRunFlags,
@@ -37,7 +38,7 @@ test("zelithRunFlags builds explicit color and BES flags for the Run dialog and 
 });
 
 test("rerunPrompt distinguishes missing options from an empty list or an invocation ID alone", () => {
-  assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: "missing" });
+  assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: MISSING_FLAGS_NOTICE });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: [] }), { flags: "" });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id=abc-123"] }), { flags: "" });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id", "abc-123"] }), { flags: "" });
@@ -62,107 +63,40 @@ test("rerunPrompt keeps unredacted flags except --invocation_id", () => {
   );
 });
 
-test("rerunPrompt omits redacted options and preserves the order and quoting of the rest", () => {
+test("Re-run prefills recorded markers in order without a warning", () => {
   assert.deepEqual(
     rerunPrompt({
       explicitCmdLine: [
         "--config=opt",
         "--action_env=FOO=<REDACTED>",
-        "--run_env=MODE=<REDACTED>",
-        "--test_env=INHERITED",
-        "--remote_cache=grpcs://<REDACTED>@cache.example:8443/project?<REDACTED>#<REDACTED>",
-        "--bes_backend=grpc://127.0.0.1:4718",
-        "--bes_header=<REDACTED>",
         "--invocation_id=abc-123",
-        "--default_override=<REDACTED>",
-        "--define=message=two words",
+        "--define=TAG=<REDACTED>",
+        "--test_arg=two words",
         "--config=opt",
       ],
     }),
     {
       flags:
-        "--config=opt --test_env=INHERITED --bes_backend=grpc://127.0.0.1:4718 " +
-        "--define='message=two words' --config=opt",
-      notice: {
-        omitted: [
-          "--action_env=FOO=<REDACTED>",
-          "--run_env=MODE=<REDACTED>",
-          "--remote_cache=grpcs://<REDACTED>@cache.example:8443/project?<REDACTED>#<REDACTED>",
-          "--bes_header=<REDACTED>",
-          "--default_override=<REDACTED>",
-        ],
-      },
+        "--config=opt --action_env='FOO=<REDACTED>' --define='TAG=<REDACTED>' " +
+        "--test_arg='two words' --config=opt",
     },
   );
 });
 
-test("Re-run lists masked pairs without passing any part of them to Bazel", () => {
+test("Re-run keeps split options intact except for the previous invocation ID", () => {
   assert.deepEqual(
     rerunPrompt({
-      explicitCmdLine: [
-        "--build_metadata=EXPLICIT_COMMAND_LINE=<REDACTED>",
-        "--test_env",
-        "TOKEN=<REDACTED>",
-      ],
+      explicitCmdLine: ["--test_env", "TOKEN=<REDACTED>", "--invocation_id", "abc-123", "--jobs=4"],
     }),
-    {
-      flags: "",
-      notice: {
-        omitted: [
-          "--build_metadata=EXPLICIT_COMMAND_LINE=<REDACTED>",
-          "--test_env=TOKEN=<REDACTED>",
-        ],
-      },
-    },
+    { flags: "--test_env 'TOKEN=<REDACTED>' --jobs=4" },
   );
 });
 
-test("Re-run never submits recorded markers, even on unfamiliar options", () => {
-  assert.deepEqual(
-    rerunPrompt({
-      explicitCmdLine: [
-        "--keep_going",
-        "--define=TAG=<REDACTED>",
-        "--test_env",
-        "MODE=release",
-        "--other_option",
-        "name=<REDACTED>",
-        "--invocation_id",
-        "abc-123",
-        "--jobs=4",
-      ],
-    }),
-    {
-      flags: "--keep_going --test_env MODE=release --jobs=4",
-      notice: { omitted: ["--define=TAG=<REDACTED>", "--other_option=name=<REDACTED>"] },
-    },
-  );
-});
-
-test("Re-run omits a split cache URL without consuming the next option", () => {
+test("Re-run keeps the masked cache URL and the following option editable", () => {
   assert.deepEqual(
     rerunPrompt({
       explicitCmdLine: ["--remote_cache", "https://<REDACTED>@cache.example", "--jobs=4"],
     }),
-    {
-      flags: "--jobs=4",
-      notice: { omitted: ["--remote_cache=https://<REDACTED>@cache.example"] },
-    },
-  );
-});
-
-test("Re-run lists masked metadata and properties without parsing their keys again", () => {
-  const omitted = [
-    "--registry=https://registry.example?<REDACTED>",
-    "--build_metadata=\u0085volatile_repo_url=https://<REDACTED>@git.example",
-    "--build_metadata=stable_explicit_command_line=<REDACTED>",
-    "--remote_default_exec_properties=container-registry-password=<REDACTED>",
-    "--remote_default_platform_properties=<REDACTED>",
-  ];
-  assert.deepEqual(
-    rerunPrompt({
-      explicitCmdLine: [...omitted, "--remote_default_exec_properties=Arch=arm64"],
-    }),
-    { flags: "--remote_default_exec_properties=Arch=arm64", notice: { omitted } },
+    { flags: "--remote_cache 'https://<REDACTED>@cache.example' --jobs=4" },
   );
 });

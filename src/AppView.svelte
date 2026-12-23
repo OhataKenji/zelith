@@ -26,7 +26,7 @@
     rowStatus,
     type InvocationRow,
   } from "./lib/invocation";
-  import { zelithRunFlags, type RunPrompt } from "./lib/invocation/options";
+  import { zelithRunFlags } from "./lib/invocation/options";
   import { buildTree, packageContents } from "./lib/model";
   import { paletteQueryFor, type PaletteAction } from "./lib/palette";
   import { pageShortcut, pages, type Page } from "./lib/pages";
@@ -84,7 +84,7 @@
   type Surface =
     | { kind: "workspace"; path: string }
     | { kind: "palette" }
-    | { kind: "run"; cmd: BazelCommand; pattern: string; prompt: RunPrompt };
+    | { kind: "run"; cmd: BazelCommand; pattern: string; flags: string; notice?: string };
   let surface = $state<Surface | null>(null);
 
   let paletteQuery = $state("");
@@ -146,9 +146,10 @@
   function openRunDialog(
     cmd: BazelCommand,
     pattern: string,
-    prompt: RunPrompt = { flags: zelithRunFlags(core?.besEndpoint ?? null) },
+    flags = zelithRunFlags(core?.besEndpoint ?? null),
+    notice?: string,
   ) {
-    surface = { kind: "run", cmd, pattern, prompt };
+    surface = { kind: "run", cmd, pattern, flags, notice };
   }
 
   function openWorkspacePrompt(path = "") {
@@ -710,7 +711,8 @@
         workspace={st.workspace}
         cmd={surface.cmd}
         pattern={surface.pattern}
-        {...surface.prompt}
+        flags={surface.flags}
+        notice={surface.notice}
         {targetIndex}
         canRun={(pattern) => canSend(view, pattern)}
         onrun={(cmd, pattern, flags) => session.start(cmd, pattern, flags)}
