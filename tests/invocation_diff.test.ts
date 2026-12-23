@@ -121,6 +121,7 @@ test("matching options with redacted values remain visible but compare as unknow
   const rows = comparisonRows(detail, structuredClone(detail));
   const explicit = row(rows, "Explicit command options");
   assert.equal(explicit.status, "unknown");
+  assert.ok(explicit.hasRedactions);
   assert.equal(explicit.left, "--jobs=8\n--action_env='FOO=<REDACTED>'");
   assert.equal(explicit.right, explicit.left);
   assert.equal(changedText(explicit.leftParts), "");
@@ -154,6 +155,33 @@ test("Compare keeps clear history visible and treats a masked pair as one option
 test("Compare cannot establish equality from a marker on an unfamiliar option", () => {
   const detail = invocation({}, options({ cmdLine: ["--other_option=TAG=<REDACTED>"] }));
   assert.equal(row(comparisonRows(detail, detail), "Effective command options").status, "unknown");
+});
+
+test("a change to jobs does not highlight an incomparable environment value", () => {
+  const rows = comparisonRows(
+    invocation({}, options({ cmdLine: ["--test_env=TOKEN=demo", "--jobs=4"] })),
+    invocation({}, options({ cmdLine: ["--test_env=TOKEN=<REDACTED>", "--jobs=8"] })),
+  );
+  const full = row(rows, "Effective command options");
+  assert.equal(full.status, "changed");
+  assert.ok(full.hasRedactions);
+  assert.equal(changedText(full.leftParts), "4");
+  assert.equal(changedText(full.rightParts), "8");
+  assert.equal(text(full.leftParts), "--test_env=TOKEN=demo\n--jobs=4");
+  assert.equal(text(full.rightParts), "--test_env='TOKEN=<REDACTED>'\n--jobs=8");
+});
+
+test("an added flag does not turn a split, redacted option into a change", () => {
+  const rows = comparisonRows(
+    invocation({}, options({ cmdLine: ["--jobs=4", "--test_env=TOKEN=<REDACTED>"] })),
+    invocation({}, options({ cmdLine: ["--jobs=4", "--keep_going", "--test_env", "TOKEN=demo"] })),
+  );
+  const full = row(rows, "Effective command options");
+  assert.equal(full.status, "changed");
+  assert.equal(changedText(full.leftParts), "");
+  assert.equal(changedText(full.rightParts).trim(), "--keep_going");
+  assert.equal(text(full.leftParts), full.left);
+  assert.equal(text(full.rightParts), "--jobs=4\n--keep_going\n--test_env\nTOKEN=demo");
 });
 
 test("visible option differences still count as changes alongside redactions", () => {

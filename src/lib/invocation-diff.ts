@@ -17,6 +17,7 @@ export interface ComparisonRow {
   leftParts: ComparisonPart[];
   rightParts: ComparisonPart[];
   status: "same" | "changed" | "unknown";
+  hasRedactions: boolean;
 }
 
 type Value = string | number | string[] | undefined;
@@ -50,29 +51,6 @@ function visibleOptionPartsMatch(left: string, right: string): boolean {
   );
 }
 
-function optionsStatus(left: string[], right: string[]): ComparisonRow["status"] {
-  const a = optionGroups(left);
-  const b = optionGroups(right);
-  if (a.length !== b.length) return "changed";
-  let status: ComparisonRow["status"] = "same";
-  for (const [index, group] of a.entries()) {
-    const other = b[index];
-    if (group.some(isRedactedOption) || other.some(isRedactedOption)) {
-      if (!visibleOptionPartsMatch(group.join("="), other.join("="))) return "changed";
-      status = "unknown";
-    } else if (group[0] !== other[0] || group[1] !== other[1]) {
-      return "changed";
-    }
-  }
-  return status;
-}
-
-function comparisonStatus(left: Cell, right: Cell): ComparisonRow["status"] {
-  if (left == null || right == null) return "unknown";
-  if (Array.isArray(left) && Array.isArray(right)) return optionsStatus(left, right);
-  return left === right ? "same" : "changed";
-}
-
 function bepOptions(invocation: ComparisonInvocation) {
   return invocation.bep.status === "ok" ? invocation.bep.data.options : undefined;
 }
@@ -87,8 +65,8 @@ function diffParts(
   left: string,
   right: string,
   status: ComparisonRow["status"],
-  leftEmpty: boolean,
-  rightEmpty: boolean,
+  leftEmpty = false,
+  rightEmpty = false,
 ): { leftParts: ComparisonPart[]; rightParts: ComparisonPart[] } {
   const plain = { leftParts: plainParts(left), rightParts: plainParts(right) };
   if (status !== "changed" || left === right) return plain;
@@ -125,6 +103,78 @@ function display(value: Cell, format?: Format): string {
   return value;
 }
 
+function optionEntries(options: string[]) {
+  return optionGroups(options).map((args, index) => {
+    const text = display(args);
+    const name = args[0].split("=", 1)[0];
+    return { name, args, index, text, parts: [{ text, changed: true }] };
+  });
+}
+
+function optionParts(entries: ReturnType<typeof optionEntries>): ComparisonPart[] {
+  if (!entries.length) return plainParts(NO_OPTIONS);
+  return entries.flatMap(({ parts }, i) =>
+    i ? [{ text: "\n", changed: false }, ...parts] : parts,
+  );
+}
+
+// Pop repeated flags in their recorded order. Inserting a different flag
+// must not turn a hidden value into a replacement for an unrelated option.
+function optionsByName(entries: ReturnType<typeof optionEntries>) {
+  const byName = new Map<string, typeof entries>();
+  for (const entry of entries.toReversed()) {
+    const matches = byName.get(entry.name) ?? [];
+    matches.push(entry);
+    byName.set(entry.name, matches);
+  }
+  return byName;
+}
+
+function optionStatus(left: string[], right: string[]): ComparisonRow["status"] {
+  if (left.some(isRedactedOption) || right.some(isRedactedOption)) {
+    return visibleOptionPartsMatch(left.join("="), right.join("=")) ? "unknown" : "changed";
+  }
+  return comparisonStatus(left, right);
+}
+
+function redactedOptionsRow(label: string, left: string[], right: string[]): ComparisonRow {
+  const a = optionEntries(left);
+  const b = optionEntries(right);
+  const byName = optionsByName(b);
+  let changed = a.length !== b.length;
+  for (const entry of a) {
+    const other = byName.get(entry.name)?.pop();
+    if (!other) {
+      changed = true;
+      continue;
+    }
+    const status = optionStatus(entry.args, other.args);
+    if (entry.index !== other.index || status === "changed") changed = true;
+    const { leftParts, rightParts } = diffParts(entry.text, other.text, status);
+    entry.parts = leftParts;
+    other.parts = rightParts;
+  }
+  return {
+    label,
+    left: display(left),
+    right: display(right),
+    leftParts: optionParts(a),
+    rightParts: optionParts(b),
+    status: changed ? "changed" : "unknown",
+    hasRedactions: true,
+  };
+}
+
+function comparisonStatus(left: Cell, right: Cell): ComparisonRow["status"] {
+  if (left == null || right == null) return "unknown";
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((arg, i) => arg === right[i])
+      ? "same"
+      : "changed";
+  }
+  return left === right ? "same" : "changed";
+}
+
 function row(
   label: string,
   facet: Facet,
@@ -134,13 +184,28 @@ function row(
 ): ComparisonRow {
   const leftValue: Cell = left === null ? null : facet(left);
   const rightValue: Cell = right === null ? null : facet(right);
+  if (
+    Array.isArray(leftValue) &&
+    Array.isArray(rightValue) &&
+    (leftValue.some(isRedactedOption) || rightValue.some(isRedactedOption))
+  ) {
+    return redactedOptionsRow(label, leftValue, rightValue);
+  }
   const leftText = display(leftValue, format);
   const rightText = display(rightValue, format);
   const status = comparisonStatus(leftValue, rightValue);
   const leftEmpty = leftValue === "" || (Array.isArray(leftValue) && leftValue.length === 0);
   const rightEmpty = rightValue === "" || (Array.isArray(rightValue) && rightValue.length === 0);
   const { leftParts, rightParts } = diffParts(leftText, rightText, status, leftEmpty, rightEmpty);
-  return { label, left: leftText, right: rightText, leftParts, rightParts, status };
+  return {
+    label,
+    left: leftText,
+    right: rightText,
+    leftParts,
+    rightParts,
+    status,
+    hasRedactions: false,
+  };
 }
 
 const formatDate = (value: number) => new Date(value).toLocaleString();
