@@ -37,9 +37,14 @@ test("zelithRunFlags builds explicit color and BES flags for the Run dialog and 
   assert.equal(zelithRunFlags(null), "--color=yes --curses=no");
 });
 
-test("rerunPrompt keeps recorded flags verbatim except --invocation_id and warns when missing", () => {
+test("rerunPrompt distinguishes missing options from an empty list or an invocation ID alone", () => {
   assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: MISSING_FLAGS_NOTICE });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: [] }), { flags: "" });
+  assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id=abc-123"] }), { flags: "" });
+  assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id", "abc-123"] }), { flags: "" });
+});
+
+test("rerunPrompt keeps unredacted flags except --invocation_id", () => {
   assert.deepEqual(
     rerunPrompt({
       explicitCmdLine: [
@@ -55,5 +60,34 @@ test("rerunPrompt keeps recorded flags verbatim except --invocation_id and warns
       flags:
         "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 --config=asan --test_env='FOO=bar baz'",
     },
+  );
+});
+
+test("Re-run prefills recorded markers in order without a warning", () => {
+  assert.deepEqual(
+    rerunPrompt({
+      explicitCmdLine: [
+        "--config=opt",
+        "--action_env=FOO=<REDACTED>",
+        "--invocation_id=abc-123",
+        "--define=TAG=<REDACTED>",
+        "--test_arg=two words",
+        "--config=opt",
+      ],
+    }),
+    {
+      flags:
+        "--config=opt --action_env='FOO=<REDACTED>' --define='TAG=<REDACTED>' " +
+        "--test_arg='two words' --config=opt",
+    },
+  );
+});
+
+test("Re-run keeps split options intact except for the previous invocation ID", () => {
+  assert.deepEqual(
+    rerunPrompt({
+      explicitCmdLine: ["--test_env", "TOKEN=<REDACTED>", "--invocation_id", "abc-123", "--jobs=4"],
+    }),
+    { flags: "--test_env 'TOKEN=<REDACTED>' --jobs=4" },
   );
 });
