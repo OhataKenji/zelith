@@ -1,7 +1,12 @@
-//! Redact raw command lines before observing or storing a Bazel event.
-use crate::protocol::bep::{BuildEvent, build_event::Payload, build_event_id::Id};
+//! Redact the Bazel option reports before observing or storing an event.
+use crate::protocol::bep::{
+    BuildEvent, ExecRequestConstructed, OptionsParsed, build_event::Payload, build_event_id::Id,
+};
+use crate::protocol::generated::blaze::invocation_policy::{
+    FlagPolicy, allow_values, disallow_values, flag_policy::Operation,
+};
 use crate::protocol::generated::command_line::{
-    ChunkList, CommandLine, CommandLineSection, command_line_section::SectionType,
+    ChunkList, CommandLine, CommandLineSection, Option as Flag, command_line_section::SectionType,
 };
 
 const REDACTED: &str = "<REDACTED>";
@@ -17,8 +22,10 @@ pub(super) fn for_storage(event: &mut BuildEvent) -> bool {
         }
         Some(Payload::UnstructuredCommandLine(line)) => mask_raw_line(&mut line.args),
         Some(Payload::StructuredCommandLine(line)) => {
-            return command_line(line, event.id.as_ref().and_then(|id| id.id.as_ref()));
+            command_line(line, event.id.as_ref().and_then(|id| id.id.as_ref()));
         }
+        Some(Payload::OptionsParsed(options)) => parsed(options),
+        Some(Payload::ExecRequest(request)) => exec_request(request),
         Some(Payload::BuildMetadata(metadata)) => {
             for (key, value) in &mut metadata.metadata {
                 redact_metadata(key, value);
@@ -34,13 +41,25 @@ pub(super) fn for_storage(event: &mut BuildEvent) -> bool {
     true
 }
 
+fn exec_request(request: &mut ExecRequestConstructed) {
+    for variable in &mut request.environment_variable {
+        variable.value = REDACTED.as_bytes().to_vec();
+    }
+    // --run_env==NAME=value also reaches the list of names to unset.
+    for name in &mut request.environment_variable_to_clear {
+        if name.contains(&b'=') {
+            *name = REDACTED.as_bytes().to_vec();
+        }
+    }
+}
+
 fn mask_raw_line(args: &mut Vec<String>) {
     if !args.is_empty() {
         *args = vec![REDACTED.into()];
     }
 }
 
-fn command_line(line: &mut CommandLine, id: Option<&Id>) -> bool {
+fn command_line(line: &mut CommandLine, id: Option<&Id>) {
     // Bazel uses the "tool" event ID even when a wrapper supplies its own
     // label and sections in a base64-encoded --experimental_tool_command_line.
     if line.command_line_label == "tool"
@@ -55,22 +74,142 @@ fn command_line(line: &mut CommandLine, id: Option<&Id>) -> bool {
                 ..Default::default()
             }];
         }
-        return true;
+        return;
     }
-    false
+    for section in &mut line.sections {
+        if let Some(SectionType::OptionList(list)) = &mut section.section_type {
+            list.option.iter_mut().for_each(redact_flag);
+        }
+    }
+}
+
+fn split_flag(arg: &str) -> Option<(&str, Option<&str>)> {
+    let flag = arg.strip_prefix("--")?;
+    let Some(end) = flag.find(['=', ' ', '\t']) else {
+        return Some((flag, None));
+    };
+    let (name, rest) = flag.split_at(end);
+    let value = rest
+        .strip_prefix('=')
+        .unwrap_or_else(|| rest.trim_start_matches([' ', '\t']));
+    Some((name, Some(value)))
+}
+
+fn redact_flag(flag: &mut Flag) {
+    // Bazel may use an alias or supply only combined_form for startup options.
+    let (spelling, inline) = split_flag(&flag.combined_form).unwrap_or_default();
+    let masked = [flag.option_name.as_str(), spelling]
+        .into_iter()
+        .find_map(|name| {
+            let value = masked_value(name, &flag.option_value)
+                .or_else(|| inline.and_then(|value| masked_value(name, value)))?;
+            Some((name, value))
+        });
+    if let Some((name, value)) = masked {
+        flag.combined_form = format!("--{name}={value}");
+        flag.option_value = value;
+    }
+}
+
+fn parsed(options: &mut OptionsParsed) {
+    arguments(&mut options.startup_options);
+    arguments(&mut options.explicit_startup_options);
+    arguments(&mut options.cmd_line);
+    arguments(&mut options.explicit_cmd_line);
+    if let Some(policy) = &mut options.invocation_policy {
+        policy.flag_policies.iter_mut().for_each(flag_policy);
+    }
+}
+
+fn arguments(args: &mut Vec<String>) {
+    let mut tokens = std::mem::take(args).into_iter().peekable();
+    args.reserve(tokens.len());
+    while let Some(arg) = tokens.next() {
+        let Some((name, inline)) = split_flag(&arg) else {
+            args.push(arg);
+            continue;
+        };
+        let value = inline.or_else(|| tokens.peek().map(String::as_str));
+        let Some(masked) = value.and_then(|value| masked_value(name, value)) else {
+            args.push(arg);
+            continue;
+        };
+        // Store both spellings as --name=value.
+        if inline.is_none() {
+            tokens.next();
+        }
+        args.push(format!("--{name}={masked}"));
+    }
+}
+
+fn flag_policy(policy: &mut FlagPolicy) {
+    let Some(name) = &policy.flag_name else {
+        return;
+    };
+    let mask = |value: &mut String| {
+        if let Some(masked) = masked_value(name, value) {
+            *value = masked;
+        }
+    };
+    match &mut policy.operation {
+        Some(Operation::SetValue(set)) => set.flag_value.iter_mut().for_each(mask),
+        Some(Operation::AllowValues(allow)) => {
+            allow.allowed_values.iter_mut().for_each(mask);
+            if let Some(allow_values::ReplacementValue::NewValue(value)) =
+                &mut allow.replacement_value
+            {
+                mask(value);
+            }
+        }
+        Some(Operation::DisallowValues(disallow)) => {
+            disallow.disallowed_values.iter_mut().for_each(mask);
+            if let Some(disallow_values::ReplacementValue::NewValue(value)) =
+                &mut disallow.replacement_value
+            {
+                mask(value);
+            }
+        }
+        Some(Operation::UseDefault(_)) | None => {}
+    }
+}
+
+fn masked_value(name: &str, value: &str) -> Option<String> {
+    match name {
+        "client_env" | "action_env" | "host_action_env" | "repo_env" | "test_env" | "run_env" => {
+            let (key, rest) = value.split_once('=')?;
+            // =NAME unsets a variable, but =NAME=value may be a mistyped assignment.
+            if key.is_empty() {
+                return (rest.is_empty() || rest.contains('=')).then(|| REDACTED.into());
+            }
+            Some(format!("{key}={REDACTED}"))
+        }
+        "default_override" | "invocation_policy" | "experimental_tool_command_line" => {
+            Some(REDACTED.into())
+        }
+        "build_metadata" => {
+            let (key, value) = value.split_once('=')?;
+            metadata_value(key, value).map(|masked| format!("{key}={masked}"))
+        }
+        _ => None,
+    }
 }
 
 fn redact_metadata(key: &str, value: &mut String) {
-    if key == "EXPLICIT_COMMAND_LINE" {
-        *value = REDACTED.into();
+    if let Some(masked) = metadata_value(key, value) {
+        *value = masked;
     }
+}
+
+fn metadata_value(key: &str, _value: &str) -> Option<String> {
+    (key == "EXPLICIT_COMMAND_LINE").then(|| REDACTED.into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::protocol::bep;
-    use crate::protocol::generated::command_line::{Option as Flag, OptionList};
+    use crate::protocol::generated::blaze::invocation_policy::{InvocationPolicy, SetValue};
+    use crate::protocol::generated::command_line::OptionList;
 
     fn redacted(payload: Payload) -> Payload {
         let mut event = BuildEvent {
@@ -79,6 +218,168 @@ mod tests {
         };
         assert!(for_storage(&mut event));
         event.payload.unwrap()
+    }
+
+    #[test]
+    fn masks_assignments_in_all_four_option_lists_but_keeps_inherited_names() {
+        let mut options = OptionsParsed {
+            startup_options: vec!["--client_env=EMPTY=".into()],
+            explicit_startup_options: vec!["--invocation_policy=opaque".into()],
+            cmd_line: vec![
+                "--incompatible_strict_action_env".into(),
+                "--repo_env=BOOL=true".into(),
+                "--host_action_env=NUMBER=0".into(),
+                "--default_override=1:build=--define=OS=mac".into(),
+            ],
+            explicit_cmd_line: vec![
+                "--action_env".into(),
+                "TEXT='a=b c'\nnext line".into(),
+                "--action_env=INHERIT".into(),
+                "--test_env==UNSET".into(),
+                "--test_env TEST=1".into(),
+                "--run_env=MODE=demo".into(),
+                "--experimental_tool_command_line".into(),
+                "wrapper --run_env=MODE=demo".into(),
+                "--define=OS=mac".into(),
+                "--test_arg=--password=demo".into(),
+                "--build_metadata=EXPLICIT_COMMAND_LINE=raw=command".into(),
+            ],
+            ..Default::default()
+        };
+        parsed(&mut options);
+        assert_eq!(options.startup_options, ["--client_env=EMPTY=<REDACTED>"]);
+        assert_eq!(
+            options.explicit_startup_options,
+            ["--invocation_policy=<REDACTED>"]
+        );
+        assert_eq!(
+            options.cmd_line,
+            [
+                "--incompatible_strict_action_env",
+                "--repo_env=BOOL=<REDACTED>",
+                "--host_action_env=NUMBER=<REDACTED>",
+                "--default_override=<REDACTED>",
+            ]
+        );
+        assert_eq!(
+            options.explicit_cmd_line,
+            [
+                "--action_env=TEXT=<REDACTED>",
+                "--action_env=INHERIT",
+                "--test_env==UNSET",
+                "--test_env=TEST=<REDACTED>",
+                "--run_env=MODE=<REDACTED>",
+                "--experimental_tool_command_line=<REDACTED>",
+                "--define=OS=mac",
+                "--test_arg=--password=demo",
+                "--build_metadata=EXPLICIT_COMMAND_LINE=<REDACTED>",
+            ]
+        );
+    }
+
+    #[test]
+    fn only_plain_names_are_preserved_as_unsets() {
+        let mut args = vec![
+            "--test_env==KEEP_UNSET".into(),
+            "--test_env==TOKEN=demo".into(),
+            "--run_env".into(),
+            "=TOKEN=demo".into(),
+        ];
+        arguments(&mut args);
+        assert_eq!(
+            args,
+            [
+                "--test_env==KEEP_UNSET",
+                "--test_env=<REDACTED>",
+                "--run_env=<REDACTED>"
+            ]
+        );
+
+        let request = Payload::ExecRequest(bep::ExecRequestConstructed {
+            environment_variable_to_clear: vec![b"KEEP_UNSET".to_vec(), b"TOKEN=demo".to_vec()],
+            ..Default::default()
+        });
+        let Payload::ExecRequest(request) = redacted(request) else {
+            unreachable!()
+        };
+        assert_eq!(
+            request.environment_variable_to_clear,
+            [b"KEEP_UNSET".as_slice(), REDACTED.as_bytes()]
+        );
+    }
+
+    #[test]
+    fn separates_flags_from_values_without_trimming_after_equals() {
+        let mut args = vec![
+            "--build_metadata \t EXPLICIT_COMMAND_LINE=demo".into(),
+            "--action_env= LEADING=demo".into(),
+        ];
+        arguments(&mut args);
+        assert_eq!(
+            args,
+            [
+                "--build_metadata=EXPLICIT_COMMAND_LINE=<REDACTED>",
+                "--action_env= LEADING=<REDACTED>"
+            ]
+        );
+    }
+
+    #[test]
+    fn masks_an_alias_with_a_value_only_in_combined_form() {
+        let mut flag = Flag {
+            option_name: "action_env".into(),
+            combined_form: "--alias  KEY=demo".into(),
+            ..Default::default()
+        };
+        redact_flag(&mut flag);
+        assert_eq!(flag.option_value, "KEY=<REDACTED>");
+        assert_eq!(flag.combined_form, "--action_env=KEY=<REDACTED>");
+    }
+
+    #[test]
+    fn masks_both_forms_of_an_option_and_preserves_run_arguments() {
+        let mut line = CommandLine {
+            command_line_label: "original".into(),
+            sections: vec![
+                CommandLineSection {
+                    section_label: "command options".into(),
+                    section_type: Some(SectionType::OptionList(OptionList {
+                        option: vec![
+                            Flag {
+                                option_name: "action_env".into(),
+                                option_value: "MODE=demo".into(),
+                                combined_form: "--action_env MODE=demo".into(),
+                                source: "sample.rc".into(),
+                                ..Default::default()
+                            },
+                            Flag {
+                                combined_form: "--invocation_policy=raw-policy".into(),
+                                ..Default::default()
+                            },
+                        ],
+                    })),
+                },
+                CommandLineSection {
+                    section_label: "residual".into(),
+                    section_type: Some(SectionType::ChunkList(ChunkList {
+                        chunk: vec!["//:app".into(), "--action_env=MODE=app".into()],
+                    })),
+                },
+            ],
+        };
+        let residual = line.sections[1].clone();
+        command_line(&mut line, None);
+        let Some(SectionType::OptionList(list)) = &line.sections[0].section_type else {
+            unreachable!()
+        };
+        assert_eq!(list.option[0].option_value, "MODE=<REDACTED>");
+        assert_eq!(list.option[0].combined_form, "--action_env=MODE=<REDACTED>");
+        assert_eq!(list.option[0].source, "sample.rc");
+        assert_eq!(
+            list.option[1].combined_form,
+            "--invocation_policy=<REDACTED>"
+        );
+        assert_eq!(line.sections[1], residual);
     }
 
     #[test]
@@ -129,6 +430,30 @@ mod tests {
     }
 
     #[test]
+    fn masks_flag_policy_values_without_discarding_other_settings() {
+        let set = |name: &str, value: &str| FlagPolicy {
+            flag_name: Some(name.into()),
+            operation: Some(Operation::SetValue(SetValue {
+                flag_value: vec![value.into()],
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let mut options = OptionsParsed {
+            invocation_policy: Some(InvocationPolicy {
+                flag_policies: vec![set("test_env", "MODE=local"), set("jobs", "8")],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        parsed(&mut options);
+        assert_eq!(
+            options.invocation_policy.unwrap().flag_policies,
+            [set("test_env", "MODE=<REDACTED>"), set("jobs", "8")]
+        );
+    }
+
+    #[test]
     fn masks_opaque_command_lines_without_classifying_their_contents() {
         let raw = Payload::UnstructuredCommandLine(bep::UnstructuredCommandLine {
             args: vec!["build".into(), "opaque".into()],
@@ -150,5 +475,23 @@ mod tests {
         };
         assert_eq!(info.metadata["EXPLICIT_COMMAND_LINE"], REDACTED);
         assert_eq!(info.metadata["BRANCH_NAME"], "main");
+    }
+
+    #[test]
+    fn exec_request_preserves_names_and_argv_but_never_environment_bytes() {
+        let report = Payload::ExecRequest(bep::ExecRequestConstructed {
+            environment_variable: vec![bep::EnvironmentVariable {
+                name: b"DATA".to_vec(),
+                value: b"binary\xff".to_vec(),
+            }],
+            argv: vec![b"run".to_vec()],
+            ..Default::default()
+        });
+        let Payload::ExecRequest(request) = redacted(report) else {
+            unreachable!()
+        };
+        assert_eq!(request.environment_variable[0].name, b"DATA");
+        assert_eq!(request.environment_variable[0].value, REDACTED.as_bytes());
+        assert_eq!(request.argv, [b"run"]);
     }
 }

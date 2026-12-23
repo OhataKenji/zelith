@@ -994,6 +994,26 @@ mod tests {
     }
 
     #[test]
+    fn rejects_oversized_redacted_frame_before_writing() {
+        let f = Fixture::new();
+        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
+        receipt.append(&f.ordered(1, f.started())).unwrap();
+        // The short options and BES envelope fit in 3 KiB, but the masked options do not.
+        let mut args = vec!["--action_env=NAME=x".into(); 128];
+        args.push("x".repeat(FRAME_LIMIT - 3 * 1024));
+        let ordered = f.ordered(2, options_event(args));
+        assert!(ordered.encoded_len() <= FRAME_LIMIT);
+        let error = receipt.append(&ordered).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Invalid);
+        receipt.partial().unwrap();
+
+        let bytes = recorded_bep(&f);
+        let mut frames = bytes.as_slice();
+        assert_eq!(next_event(&mut frames), f.started());
+        assert!(frames.is_empty());
+    }
+
+    #[test]
     fn progress_before_started_is_saved_without_workspace_and_completion_is_a_separate_fact() {
         let f = Fixture::new();
         let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();

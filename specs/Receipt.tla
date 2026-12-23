@@ -16,11 +16,14 @@ Begin(s) == /\ stream[s].phase = "unused"
                              ELSE superseded \cup {current}
             /\ UNCHANGED complete
 
-Masked == {"rawLine", "toolLine"}
-Visible == {"other"}
+\* Model all copies in a frame together. A malformed unset carries a value
+\* both in the options and in the exec request's list of names to clear.
+Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
+           "optionValue", "combinedForm", "rawLine", "toolLine"}
+Visible == {"name", "inherit", "unset", "residual", "plainOptions", "other"}
 Frame(replay, fields) ==
     IF replay \/ fields = {"wrapper"} THEN {}
-    ELSE IF fields \cap Masked # {}
+    ELSE IF fields \cap (Masked \cup {"plainOptions"}) # {}
          THEN (fields \ Masked) \cup {"encoded"}
          ELSE fields \cup {"original"}
 
