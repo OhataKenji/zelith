@@ -181,15 +181,9 @@ test("Compare keeps clear history visible and treats a masked pair as one option
   assert.equal(optionsRow.left, "--test_env\nTOKEN=old\n--jobs=4");
 });
 
-test("Compare treats a literal marker outside protected options as recorded data", () => {
-  const label = "--define=TAG=<REDACTED>";
-  const detail = invocation({}, options({ cmdLine: [label] }));
-  const different = invocation({}, options({ cmdLine: ["--define=TAG=release"] }));
-  assert.equal(row(comparisonRows(detail, detail), "Effective command options").status, "same");
-  assert.equal(
-    row(comparisonRows(detail, different), "Effective command options").status,
-    "changed",
-  );
+test("Compare cannot establish equality from a marker on an unfamiliar option", () => {
+  const detail = invocation({}, options({ cmdLine: ["--other_option=TAG=<REDACTED>"] }));
+  assert.equal(row(comparisonRows(detail, detail), "Effective command options").status, "unknown");
 });
 
 test("visible option differences still count as changes alongside redactions", () => {

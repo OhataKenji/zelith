@@ -40,6 +40,7 @@ test("rerunPrompt distinguishes missing options from an empty list or an invocat
   assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: "missing" });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: [] }), { flags: "" });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id=abc-123"] }), { flags: "" });
+  assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id", "abc-123"] }), { flags: "" });
 });
 
 test("rerunPrompt keeps unredacted flags except --invocation_id", () => {
@@ -116,19 +117,24 @@ test("Re-run lists masked pairs without passing any part of them to Bazel", () =
   );
 });
 
-test("Re-run preserves literal markers in unrelated options and leaves clear pairs alone", () => {
+test("Re-run never submits recorded markers, even on unfamiliar options", () => {
   assert.deepEqual(
     rerunPrompt({
       explicitCmdLine: [
+        "--keep_going",
         "--define=TAG=<REDACTED>",
         "--test_env",
         "MODE=release",
-        "--build_metadata=LABEL=<REDACTED>",
+        "--other_option",
+        "name=<REDACTED>",
+        "--invocation_id",
+        "abc-123",
+        "--jobs=4",
       ],
     }),
     {
-      flags:
-        "--define='TAG=<REDACTED>' --test_env MODE=release --build_metadata='LABEL=<REDACTED>'",
+      flags: "--keep_going --test_env MODE=release --jobs=4",
+      notice: { omitted: ["--define=TAG=<REDACTED>", "--other_option=name=<REDACTED>"] },
     },
   );
 });
@@ -145,18 +151,18 @@ test("Re-run omits a split cache URL without consuming the next option", () => {
   );
 });
 
-test("Re-run distinguishes protected keys from other metadata and properties", () => {
+test("Re-run lists masked metadata and properties without parsing their keys again", () => {
   const omitted = [
     "--registry=https://registry.example?<REDACTED>",
-    "--build_metadata=volatile_repo_url=https://<REDACTED>@git.example",
+    "--build_metadata=\u0085volatile_repo_url=https://<REDACTED>@git.example",
     "--build_metadata=stable_explicit_command_line=<REDACTED>",
     "--remote_default_exec_properties=container-registry-password=<REDACTED>",
     "--remote_default_platform_properties=<REDACTED>",
   ];
   assert.deepEqual(
     rerunPrompt({
-      explicitCmdLine: [...omitted, "--remote_default_exec_properties=Arch=<REDACTED>"],
+      explicitCmdLine: [...omitted, "--remote_default_exec_properties=Arch=arm64"],
     }),
-    { flags: "--remote_default_exec_properties='Arch=<REDACTED>'", notice: { omitted } },
+    { flags: "--remote_default_exec_properties=Arch=arm64", notice: { omitted } },
   );
 });
