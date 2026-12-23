@@ -1,6 +1,6 @@
 ------------------------------ MODULE Receipt ------------------------------
 EXTENDS Naturals
-CONSTANT Streams, Limit, Payloads
+CONSTANT Streams, Limit, Reports
 VARIABLES stream, current, complete, superseded
 vars == <<stream, current, complete, superseded>>
 Empty == [phase |-> "unused", replay |-> FALSE, first |-> 0, last |-> 0,
@@ -16,23 +16,30 @@ Begin(s) == /\ stream[s].phase = "unused"
                              ELSE superseded \cup {current}
             /\ UNCHANGED complete
 
-\* Re-encode designated events after redaction, even if no value changed.
-\* Malformed protected URLs in options or metadata never fall back to raw bytes.
-\* "original" means forwarding the input bytes, including unknown fields.
-Frame(replay, p) ==
-    IF replay \/ p = "wrapper" THEN "none"
-    ELSE IF p \in {"env", "execRequestEnv", "opaqueCommandLine", "toolCommandLine",
-                   "credentialHeader", "endpointUrl", "gitUrl", "registryAuthorization",
-                   "malformedEndpointUrl", "malformedGitUrl", "plainOptions", "plainMetadata"}
-         THEN "redacted" ELSE "original"
+\* Model all copies in a frame together. A malformed unset carries a value
+\* both in the options and in the exec request's list of names to clear.
+Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
+           "optionValue", "combinedForm", "rawLine", "toolLine",
+           "credentialHeader", "endpointUrl", "gitUrl", "registryAuthorization",
+           "jvmPassword", "opaquePlatform", "fetchUrl", "childFetchUrl",
+           "malformedEndpointUrl", "malformedGitUrl"}
+\* A fetch and its parent's child reference retain the same per-attempt key.
+Visible == {"name", "inherit", "unset", "residual", "plainOptions", "other",
+            "host", "plainMetadata", "fetchKey"}
+Frame(replay, fields) ==
+    IF replay \/ fields = {"wrapper"} THEN {}
+    ELSE IF fields \cap (Masked \cup {"plainOptions", "plainMetadata"}) # {}
+         THEN (fields \ Masked) \cup {"encoded"}
+         ELSE fields \cup {"original"}
 
 \* Payload classes do not affect ordering. Check all of them at append and
 \* keep only mismatches so the ACK states need no frame history.
 FrameErrors(r, kind) ==
-    LET inputs == IF kind = "wrapper" THEN {"wrapper"} ELSE Payloads
-        Expected(p) == IF r.replay \/ kind = "wrapper" THEN "none"
-                       ELSE IF p = "other" THEN "original" ELSE "redacted"
-    IN {p \in inputs : Frame(r.replay, p) # Expected(p)}
+    LET inputs == IF kind = "wrapper" THEN {{"wrapper"}} ELSE Reports
+        Expected(fields) == IF r.replay \/ kind = "wrapper" THEN {}
+                            ELSE (fields \cap Visible) \cup
+                                 {IF fields = {"other"} THEN "original" ELSE "encoded"}
+    IN {fields \in inputs : Frame(r.replay, fields) # Expected(fields)}
 
 \* A last_message seals Bazel payloads but not outer stream wrappers.
 Append(s) == LET r == stream[s] IN
