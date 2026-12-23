@@ -80,9 +80,9 @@ Metadata keys match regardless of ASCII case, with or without a `STABLE_` or `VO
 
 ## Re-run and Compare
 
-Re-run lists omitted explicit command options above the editable field, for example `--test_env=TOKEN=<REDACTED>`.
-The command preview excludes the whole option. Re-enter the options you need before choosing **Run**.
-A literal `<REDACTED>` in an unrelated option such as `--define` is ordinary text.
+Re-run lists explicit command options containing `<REDACTED>` above the editable field, for example `--test_env=TOKEN=<REDACTED>`.
+It leaves the whole option out of the command. Re-enter the options you need before choosing **Run**.
+This also applies if you typed the literal text `<REDACTED>` yourself. The recording does not distinguish it from a hidden value.
 
 Compare reports a change when visible parts differ, such as a variable name or a cache host.
 If the visible parts match but a value is hidden, the result is unknown, not equal.

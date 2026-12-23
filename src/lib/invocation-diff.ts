@@ -3,7 +3,7 @@ import { summarizeRunners, testName } from "./invocation.ts";
 import type { InvocationDetail, InvocationRecord } from "./types.ts";
 import {
   isRedactedOption,
-  joinOptionPairs,
+  optionGroups,
   quoteShellArgument,
   REDACTION_MARKER,
 } from "./invocation/options.ts";
@@ -72,14 +72,20 @@ function visibleOptionPartsMatch(left: string, right: string): boolean {
 }
 
 function optionsStatus(left: string[], right: string[]): ComparisonRow["status"] {
-  const a = joinOptionPairs(left, "compare");
-  const b = joinOptionPairs(right, "compare");
+  const a = optionGroups(left);
+  const b = optionGroups(right);
   if (a.length !== b.length) return "changed";
-  if (a.some((value, index) => !visibleOptionPartsMatch(value, b[index]))) return "changed";
-  if (a.some(isRedactedOption) || b.some(isRedactedOption)) return "unknown";
-  return left.length === right.length && left.every((arg, i) => arg === right[i])
-    ? "same"
-    : "changed";
+  let status: ComparisonRow["status"] = "same";
+  for (const [index, group] of a.entries()) {
+    const other = b[index];
+    if (group.some(isRedactedOption) || other.some(isRedactedOption)) {
+      if (!visibleOptionPartsMatch(group.join("="), other.join("="))) return "changed";
+      status = "unknown";
+    } else if (group[0] !== other[0] || group[1] !== other[1]) {
+      return "changed";
+    }
+  }
+  return status;
 }
 
 function comparisonStatus(left: Cell, right: Cell): ComparisonRow["status"] {
