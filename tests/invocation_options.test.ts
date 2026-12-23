@@ -40,6 +40,7 @@ test("rerunPrompt distinguishes missing options from an empty list or an invocat
   assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: "missing" });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: [] }), { flags: "" });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id=abc-123"] }), { flags: "" });
+  assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id", "abc-123"] }), { flags: "" });
 });
 
 test("rerunPrompt keeps unredacted flags except --invocation_id", () => {
@@ -109,19 +110,24 @@ test("Re-run lists masked pairs without passing any part of them to Bazel", () =
   );
 });
 
-test("Re-run preserves literal markers in unrelated options and leaves clear pairs alone", () => {
+test("Re-run never submits recorded markers, even on unfamiliar options", () => {
   assert.deepEqual(
     rerunPrompt({
       explicitCmdLine: [
+        "--keep_going",
         "--define=TAG=<REDACTED>",
         "--test_env",
         "MODE=release",
-        "--build_metadata=LABEL=<REDACTED>",
+        "--other_option",
+        "name=<REDACTED>",
+        "--invocation_id",
+        "abc-123",
+        "--jobs=4",
       ],
     }),
     {
-      flags:
-        "--define='TAG=<REDACTED>' --test_env MODE=release --build_metadata='LABEL=<REDACTED>'",
+      flags: "--keep_going --test_env MODE=release --jobs=4",
+      notice: { omitted: ["--define=TAG=<REDACTED>", "--other_option=name=<REDACTED>"] },
     },
   );
 });

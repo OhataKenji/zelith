@@ -8,54 +8,25 @@ export interface RunPrompt {
   notice?: "missing" | { omitted: string[] };
 }
 
-const REDACTABLE_OPTIONS = new Set([
-  "--client_env",
-  "--action_env",
-  "--host_action_env",
-  "--repo_env",
-  "--test_env",
-  "--run_env",
-  "--default_override",
-  "--invocation_policy",
-  "--experimental_tool_command_line",
-]);
-
-function isProtected(flag: string, value: string): boolean {
-  return (
-    REDACTABLE_OPTIONS.has(flag) ||
-    (flag === "--build_metadata" && value.startsWith("EXPLICIT_COMMAND_LINE="))
-  );
-}
-
-/** A literal marker in an unrelated option (e.g. --define) is ordinary data. */
+/** The recording has no way to distinguish a literal marker from a hidden value. */
 export function isRedactedOption(option: string): boolean {
-  const split = option.indexOf("=");
-  return (
-    split > 0 &&
-    option.includes(REDACTION_MARKER, split) &&
-    isProtected(option.slice(0, split), option.slice(split + 1))
-  );
+  return option.includes(REDACTION_MARKER);
 }
 
-/** Compare may need to line up an old, clear pair with one recorded masked flag. */
-export function joinOptionPairs(args: readonly string[], mode: "rerun" | "compare"): string[] {
-  const options: string[] = [];
+/** Group a split value with its option without changing the arguments we keep. */
+export function optionGroups(args: readonly string[]): string[][] {
+  const groups: string[][] = [];
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
     const value = args[i + 1];
-    if (
-      value !== undefined &&
-      !value.startsWith("--") &&
-      isProtected(flag, value) &&
-      (mode === "compare" || value.includes(REDACTION_MARKER))
-    ) {
-      options.push(`${flag}=${value}`);
+    if (/^--[^\s=]+$/.test(flag) && value !== undefined && !value.startsWith("--")) {
+      groups.push([flag, value]);
       i++;
     } else {
-      options.push(flag);
+      groups.push([flag]);
     }
   }
-  return options;
+  return groups;
 }
 
 /** Default options for a freshly opened Run dialog and direct target or package invocations.
@@ -79,12 +50,10 @@ export function rerunPrompt(options?: { explicitCmdLine: readonly string[] }): R
 
   const kept: string[] = [];
   const omitted: string[] = [];
-  for (const flag of joinOptionPairs(options.explicitCmdLine, "rerun")) {
-    if (isRedactedOption(flag)) {
-      omitted.push(flag);
-    } else if (!flag.startsWith("--invocation_id=")) {
-      kept.push(flag);
-    }
+  for (const group of optionGroups(options.explicitCmdLine)) {
+    if (/^--invocation_id(?:[=\s]|$)/.test(group[0])) continue;
+    if (group.some(isRedactedOption)) omitted.push(group.join("="));
+    else kept.push(...group);
   }
   const flags = formatOptions(kept);
   return omitted.length ? { flags, notice: { omitted } } : { flags };

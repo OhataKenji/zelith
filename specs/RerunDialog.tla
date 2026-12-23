@@ -24,14 +24,16 @@ vars == <<invKind, detailLoading, optionsState, dialog, dialogFlags, dialogNotic
 
 InvKinds == {"none", "live", "diagnostic", "saved"}
 \* "mixed" and "pair" contain the same assignment and a reusable option.
-\* "pair" reports the flag and value separately. "literal" is unprotected.
-OptionsStates == {"none", "empty", "recorded", "literal", "mixed", "pair", "masked"}
+\* "pair" and "idPair" report the flag and value separately. A literal
+\* marker cannot be distinguished from a redaction in the recording.
+OptionsStates == {"none", "empty", "recorded", "literal", "mixed", "pair", "masked", "idPair"}
 DialogStates == {"closed", "open"}
-FlagValues == {"none", "empty", "recorded", "literal", "zelith", "edited"}
+FlagValues == {"none", "empty", "recorded", "zelith", "edited"}
 OpenFlagValues == FlagValues \ {"none"}
 RerunSources == {"header", "failed_test"}
 Assignment == "--test_env=NAME=<REDACTED>"
 Override == "--default_override=<REDACTED>"
+Literal == "--define=TAG=<REDACTED>"
 
 TypeOK ==
   /\ invKind \in InvKinds
@@ -39,7 +41,7 @@ TypeOK ==
   /\ optionsState \in OptionsStates
   /\ dialog \in DialogStates
   /\ dialogFlags \in FlagValues
-  /\ dialogNotice \in {"none", "missing", Assignment, Override}
+  /\ dialogNotice \in {"none", "missing", Assignment, Override, Literal}
   /\ executed \in FlagValues
 
 Init ==
@@ -78,10 +80,9 @@ ClickRerun(src) ==
      THEN (invKind = "diagnostic") \/ (invKind = "saved" /\ ~detailLoading)
      ELSE (invKind = "saved" /\ ~detailLoading)
   /\ dialog' = "open"
-  /\ dialogFlags' = CASE optionsState \in {"recorded", "mixed", "pair"} -> "recorded"
-                      [] optionsState = "literal" -> "literal"
-                      [] OTHER -> "empty"
+  /\ dialogFlags' = IF optionsState \in {"recorded", "mixed", "pair"} THEN "recorded" ELSE "empty"
   /\ dialogNotice' = CASE optionsState = "none" -> "missing"
+                       [] optionsState = "literal" -> Literal
                        [] optionsState \in {"mixed", "pair"} -> Assignment
                        [] optionsState = "masked" -> Override
                        [] OTHER -> "none"
@@ -175,7 +176,8 @@ RerunPrefill ==
           CASE optionsState = "none" -> <<"empty", "missing">>
             [] optionsState = "empty" -> <<"empty", "none">>
             [] optionsState = "recorded" -> <<"recorded", "none">>
-            [] optionsState = "literal" -> <<"literal", "none">>
+            [] optionsState = "idPair" -> <<"empty", "none">>
+            [] optionsState = "literal" -> <<"empty", Literal>>
             [] optionsState = "mixed" -> <<"recorded", Assignment>>
             [] optionsState = "pair" -> <<"recorded", Assignment>>
             [] optionsState = "masked" -> <<"empty", Override>>]_vars
