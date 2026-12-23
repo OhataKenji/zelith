@@ -1,7 +1,12 @@
 import DiffMatchPatch from "diff-match-patch";
 import { summarizeRunners, testName } from "./invocation.ts";
 import type { InvocationDetail, InvocationRecord } from "./types.ts";
-import { isRedactedOption, quoteShellArgument, REDACTION_MARKER } from "./invocation/options.ts";
+import {
+  isRedactedOption,
+  joinOptionPairs,
+  quoteShellArgument,
+  REDACTION_MARKER,
+} from "./invocation/options.ts";
 
 export type ComparisonInvocation = Pick<InvocationDetail, "record" | "bep">;
 
@@ -34,30 +39,53 @@ function duration(record: InvocationRecord | undefined): number | undefined {
   return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : undefined;
 }
 
-function visibleOptionPartsMatch(left: string, right: string): boolean {
-  const leftMasked = isRedactedOption(left);
-  if (leftMasked === isRedactedOption(right)) return left === right;
+function urlParts(option: string) {
+  const [beforeFragment] = option.split("#", 1);
+  const [endpoint] = beforeFragment.split("?", 1);
+  return { endpoint, query: endpoint !== beforeFragment, fragment: beforeFragment !== option };
+}
 
-  const [masked, clear] = leftMasked ? [left, right] : [right, left];
-  const [prefix, ...parts] = masked.split(REDACTION_MARKER);
-  const suffix = parts.pop() ?? "";
-  if (!clear.startsWith(prefix) || !clear.endsWith(suffix)) return false;
-
-  let offset = prefix.length;
-  for (const part of parts) {
-    const start = clear.indexOf(part, offset);
-    if (start === -1) return false;
-    offset = start + part.length;
+function matchesMaskedOption(masked: string, other: string): boolean {
+  if (masked.endsWith(`=${REDACTION_MARKER}`)) {
+    return other.startsWith(masked.slice(0, -REDACTION_MARKER.length));
   }
-  return offset + suffix.length <= clear.length;
+
+  // Only URL credentials can be followed by visible text. Do not let a
+  // hidden login match a different host with an @ in its path or query.
+  const a = urlParts(masked);
+  const b = urlParts(other);
+  if (a.query !== b.query || a.fragment !== b.fragment) return false;
+  const at = a.endpoint.indexOf(`${REDACTION_MARKER}@`);
+  if (at === -1) return a.endpoint === b.endpoint;
+  const prefix = a.endpoint.slice(0, at);
+  const suffix = a.endpoint.slice(at + REDACTION_MARKER.length);
+  if (!b.endpoint.startsWith(prefix) || !b.endpoint.endsWith(suffix)) return false;
+  return !/[/\\]/.test(b.endpoint.slice(prefix.length, -suffix.length));
+}
+
+function visibleOptionPartsMatch(left: string, right: string): boolean {
+  return (
+    left === right ||
+    (isRedactedOption(left) && matchesMaskedOption(left, right)) ||
+    (isRedactedOption(right) && matchesMaskedOption(right, left))
+  );
+}
+
+function optionsStatus(left: string[], right: string[]): ComparisonRow["status"] {
+  const a = joinOptionPairs(left, "compare");
+  const b = joinOptionPairs(right, "compare");
+  if (a.length !== b.length) return "changed";
+  if (a.some((value, index) => !visibleOptionPartsMatch(value, b[index]))) return "changed";
+  if (a.some(isRedactedOption) || b.some(isRedactedOption)) return "unknown";
+  return left.length === right.length && left.every((arg, i) => arg === right[i])
+    ? "same"
+    : "changed";
 }
 
 function comparisonStatus(left: Cell, right: Cell): ComparisonRow["status"] {
   if (left == null || right == null) return "unknown";
-  if (!Array.isArray(left) || !Array.isArray(right)) return left === right ? "same" : "changed";
-  if (left.length !== right.length) return "changed";
-  if (left.some((value, index) => !visibleOptionPartsMatch(value, right[index]))) return "changed";
-  return left.some(isRedactedOption) || right.some(isRedactedOption) ? "unknown" : "same";
+  if (Array.isArray(left) && Array.isArray(right)) return optionsStatus(left, right);
+  return left === right ? "same" : "changed";
 }
 
 function bepOptions(invocation: ComparisonInvocation) {

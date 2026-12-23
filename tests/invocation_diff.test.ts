@@ -146,6 +146,50 @@ test("redaction on one side leaves matching options unknown in either direction"
   ];
   checkBoth(cache, ["--remote_cache=grpcs://user@cache.example:8443/project?q=1#part"], "unknown");
   checkBoth(cache, ["--remote_cache=grpcs://user@other.example:8443/project?q=1#part"], "changed");
+  checkBoth(cache, ["--remote_cache=grpcs://user@cache.example:8443/project?q=1"], "changed");
+  checkBoth(
+    cache,
+    ["--remote_cache=grpcs://user@cache.example:8443/project?q=1#extra#x"],
+    "unknown",
+  );
+
+  const split = ["--remote_cache", "grpcs://<REDACTED>@cache.example"];
+  checkBoth(split, ["--remote_cache=grpcs://user@cache.example"], "unknown");
+  checkBoth(split, ["--remote_cache=grpcs://other.example/v1/@cache.example"], "changed");
+  checkBoth(split, ["--remote_cache=grpcs://other.example?q=@cache.example"], "changed");
+  checkBoth(split, ["--remote_executor=grpcs://user@cache.example"], "changed");
+  checkBoth(split, ["--remote_cache=grpcs://<REDACTED>@another.example"], "changed");
+  checkBoth(
+    ["--build_metadata=REPO_URL=<REDACTED>@Host:org/repo.git"],
+    ["--build_metadata=REPO_URL=git@Host:org/repo.git"],
+    "unknown",
+  );
+  checkBoth(
+    ["--host_jvm_args=-Djavax.net.ssl.trustStorePassword=<REDACTED>"],
+    ["--host_jvm_args=-Djavax.net.ssl.trustStorePassword=demo"],
+    "unknown",
+  );
+});
+
+test("Compare keeps clear history visible and treats a masked pair as one option", () => {
+  const rows = comparisonRows(
+    invocation({}, options({ cmdLine: ["--test_env", "TOKEN=old", "--jobs=4"] })),
+    invocation({}, options({ cmdLine: ["--test_env=TOKEN=<REDACTED>", "--jobs=4"] })),
+  );
+  const optionsRow = row(rows, "Effective command options");
+  assert.equal(optionsRow.status, "unknown");
+  assert.equal(optionsRow.left, "--test_env\nTOKEN=old\n--jobs=4");
+});
+
+test("Compare treats a literal marker outside protected options as recorded data", () => {
+  const label = "--define=TAG=<REDACTED>";
+  const detail = invocation({}, options({ cmdLine: [label] }));
+  const different = invocation({}, options({ cmdLine: ["--define=TAG=release"] }));
+  assert.equal(row(comparisonRows(detail, detail), "Effective command options").status, "same");
+  assert.equal(
+    row(comparisonRows(detail, different), "Effective command options").status,
+    "changed",
+  );
 });
 
 test("visible option differences still count as changes alongside redactions", () => {

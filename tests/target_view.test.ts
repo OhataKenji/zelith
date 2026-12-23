@@ -2,6 +2,7 @@ import { previewActions as actionPage } from "../src/preview/actions.ts";
 import type { CapturedAction } from "../src/preview/actions.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { rerunPrompt, type RunPrompt } from "../src/lib/invocation/options.ts";
 import type { SessionView } from "../src/lib/session.ts";
 import type {
   ConfiguredTarget,
@@ -837,14 +838,17 @@ test("TargetView renders target details", async (t) => {
 test("Run dialog completes targets freely and explains only direct package wildcards", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: RunDialog } = await load("/src/lib/RunDialog.svelte");
-  function dialog(pattern: string, notice?: string, workspace = "/workspace/demo") {
+  function dialog(
+    pattern: string,
+    prompt: RunPrompt = { flags: "" },
+    workspace = "/workspace/demo",
+  ) {
     return render(RunDialog, {
       props: {
         workspace,
         cmd: "build",
         pattern,
-        flags: "",
-        notice,
+        ...prompt,
         targetIndex: null,
         canRun: () => true,
         onrun: () => {},
@@ -866,9 +870,18 @@ test("Run dialog completes targets freely and explains only direct package wildc
   assert.ok(escaped.includes('/workspace/&lt;script>&amp;"demo"'));
   assert.doesNotMatch(escaped, /<script>/);
 
-  const withNotice = dialog("//app/...", "Recorded flags are unavailable.");
+  const withNotice = dialog("//app/...", rerunPrompt(undefined));
   assert.match(withNotice, /class="notice notice--warning"/);
-  assert.ok(withNotice.includes("Recorded flags are unavailable."));
+  assert.ok(withNotice.includes("Recorded options are unavailable"));
+
+  const rerun = dialog(
+    "//app/...",
+    rerunPrompt({ explicitCmdLine: ["--test_env=TOKEN=<REDACTED>", "--jobs=4"] }),
+  );
+  assert.match(rerun, /--test_env=TOKEN=&lt;REDACTED>/);
+  assert.match(rerun, /aria-describedby="run-options-notice"/);
+  assert.match(rerun, /bazel build \/\/app\/\.\.\. --jobs=4<\/pre>/);
+  assert.equal(rerun.match(/--test_env/g)?.length, 1);
 
   for (const pattern of ["//:all", "//app:all", "//app:*", "//app:all-targets"]) {
     const html = dialog(pattern);

@@ -335,6 +335,10 @@ dialog {
 }
 
 /* Run Dialog */
+.run-omitted {
+  max-height: min(144px, 24vh);
+}
+
 .run-row {
   display: grid;
   grid-template-columns: 104px minmax(0, 1fr);
