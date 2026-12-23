@@ -77,6 +77,9 @@ Perfetto's internal UI require checks in the corresponding runtime.
 `model.ts`, `search.ts`, `palette.ts`, `log.ts`, `target.ts`,
 `invocation.ts`, `invocation-diff.ts` and `invocation/options.ts` transform
 inputs into row lists, commands, validation messages or section contents.
-Their algorithms use unit tests. `tabs.ts` maps the current DOM tab and key to
+Their algorithms use unit tests. [DiagnosticFlow](DiagnosticFlow.tla) checks
+the presentation of two option comparisons in one row: a visible change
+does not highlight an unknown value or hide the explanation for it.
+`tabs.ts` maps the current DOM tab and key to
 a focus/click request. `commands.ts`, `pages.ts`, `types.ts` and
 `terminal_style.ts` provide mappings, types and constants.

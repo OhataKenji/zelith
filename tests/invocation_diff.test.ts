@@ -113,6 +113,93 @@ test("incomplete BEP data leaves option rows unknown and plain", () => {
   assert.ok(full.rightParts.every((part) => !part.changed));
 });
 
+test("matching options with redacted values remain visible but compare as unknown", () => {
+  const detail = invocation(
+    {},
+    options({ explicitCmdLine: ["--jobs=8", "--action_env=FOO=<REDACTED>"] }),
+  );
+  const rows = comparisonRows(detail, structuredClone(detail));
+  const explicit = row(rows, "Explicit command options");
+  assert.equal(explicit.status, "unknown");
+  assert.ok(explicit.hasRedactions);
+  assert.equal(explicit.left, "--jobs=8\n--action_env='FOO=<REDACTED>'");
+  assert.equal(explicit.right, explicit.left);
+  assert.equal(changedText(explicit.leftParts), "");
+  assert.equal(changedText(explicit.rightParts), "");
+  assert.equal(row(rows, "Effective command options").status, "same");
+});
+
+test("redaction on one side leaves matching options unknown in either direction", () => {
+  const masked = invocation({}, options({ cmdLine: ["--action_env=MODE=<REDACTED>", "--jobs=8"] }));
+  for (const [env, jobs, expected] of [
+    ["--action_env=MODE=old", "--jobs=8", "unknown"],
+    ["--action_env=OTHER=old", "--jobs=8", "changed"],
+    ["--action_env=MODE=old", "--jobs=4", "changed"],
+  ]) {
+    const clear = invocation({}, options({ cmdLine: [env, jobs] }));
+    assert.equal(row(comparisonRows(clear, masked), "Effective command options").status, expected);
+    assert.equal(row(comparisonRows(masked, clear), "Effective command options").status, expected);
+  }
+});
+
+test("Compare keeps clear history visible and treats a masked pair as one option", () => {
+  const rows = comparisonRows(
+    invocation({}, options({ cmdLine: ["--test_env", "TOKEN=old", "--jobs=4"] })),
+    invocation({}, options({ cmdLine: ["--test_env=TOKEN=<REDACTED>", "--jobs=4"] })),
+  );
+  const optionsRow = row(rows, "Effective command options");
+  assert.equal(optionsRow.status, "unknown");
+  assert.equal(optionsRow.left, "--test_env\nTOKEN=old\n--jobs=4");
+});
+
+test("Compare cannot establish equality from a marker on an unfamiliar option", () => {
+  const detail = invocation({}, options({ cmdLine: ["--other_option=TAG=<REDACTED>"] }));
+  assert.equal(row(comparisonRows(detail, detail), "Effective command options").status, "unknown");
+});
+
+test("a change to jobs does not highlight an incomparable environment value", () => {
+  const rows = comparisonRows(
+    invocation({}, options({ cmdLine: ["--test_env=TOKEN=demo", "--jobs=4"] })),
+    invocation({}, options({ cmdLine: ["--test_env=TOKEN=<REDACTED>", "--jobs=8"] })),
+  );
+  const full = row(rows, "Effective command options");
+  assert.equal(full.status, "changed");
+  assert.ok(full.hasRedactions);
+  assert.equal(changedText(full.leftParts), "4");
+  assert.equal(changedText(full.rightParts), "8");
+  assert.equal(text(full.leftParts), "--test_env=TOKEN=demo\n--jobs=4");
+  assert.equal(text(full.rightParts), "--test_env='TOKEN=<REDACTED>'\n--jobs=8");
+});
+
+test("an added flag does not turn a split, redacted option into a change", () => {
+  const rows = comparisonRows(
+    invocation({}, options({ cmdLine: ["--jobs=4", "--test_env=TOKEN=<REDACTED>"] })),
+    invocation({}, options({ cmdLine: ["--jobs=4", "--keep_going", "--test_env", "TOKEN=demo"] })),
+  );
+  const full = row(rows, "Effective command options");
+  assert.equal(full.status, "changed");
+  assert.equal(changedText(full.leftParts), "");
+  assert.equal(changedText(full.rightParts).trim(), "--keep_going");
+  assert.equal(text(full.leftParts), full.left);
+  assert.equal(text(full.rightParts), "--jobs=4\n--keep_going\n--test_env\nTOKEN=demo");
+});
+
+test("visible option differences still count as changes alongside redactions", () => {
+  const masked = "--test_env=FOO=<REDACTED>";
+  const rows = comparisonRows(
+    invocation({}, options({ cmdLine: [masked, "--jobs=8"], explicitCmdLine: [masked] })),
+    invocation(
+      {},
+      options({ cmdLine: [masked, "--jobs=4"], explicitCmdLine: ["--test_env=BAR=<REDACTED>"] }),
+    ),
+  );
+  const full = row(rows, "Effective command options");
+  assert.equal(full.status, "changed");
+  assert.equal(changedText(full.leftParts), "8");
+  assert.equal(changedText(full.rightParts), "4");
+  assert.equal(row(rows, "Explicit command options").status, "changed");
+});
+
 test("option arrays preserve order and duplicates", () => {
   const rows = comparisonRows(
     invocation({ id: "x" }, options({ cmdLine: ["a", "b", "a"] })),
