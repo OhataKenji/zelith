@@ -1,76 +1,88 @@
-# 実行履歴に残る情報
+# What Zelith records in invocation history
 
-Zelith は Bazel の [Build Event Protocol（BEP）](https://bazel.build/remote/bep) で受け取った環境変数の値と、既知の認証用フィールドの値を保存前にマスクします。
-対象は BEP のフィールド、オプション名、メタデータのキーで決まります。
-たとえば、`--test_env` で渡した値をテストが標準出力に書くと、**ログには元の値が残ります**。
+Zelith redacts specific fields when it saves [Bazel Build Event Protocol (BEP)](https://bazel.build/remote/bep) events.
+It does not search for the same value elsewhere. **If a test prints a secret, the log can still contain it.**
 
-| 記録された場所   | 入力例                         | 保存内容                      |
-| ---------------- | ------------------------------ | ----------------------------- |
-| 環境変数の指定   | `--test_env=TOKEN=demo`        | `--test_env=TOKEN=<REDACTED>` |
-| 認証ヘッダー     | `--remote_header=X-Token=demo` | `--remote_header=<REDACTED>`  |
-| テストの標準出力 | `TOKEN=demo`                   | `TOKEN=demo`                  |
+| Source             | Bazel reports                  | Zelith saves                  |
+| ------------------ | ------------------------------ | ----------------------------- |
+| Environment option | `--test_env=TOKEN=demo`        | `--test_env=TOKEN=<REDACTED>` |
+| Request header     | `--remote_header=X-Token=demo` | `--remote_header=<REDACTED>`  |
+| Test output        | `TOKEN=demo`                   | `TOKEN=demo`                  |
 
-## 保存時の処理
+**Upgrading does not rewrite old recordings.** Opening, replaying a completed upload, or copying a recording does not add any protection.
+History, Compare and the Run dialog can still show original values from older recordings.
 
-Zelith は受信したイベントをマスクしてから、SQLite の履歴項目を取り出し、`bep.binpb.zst` にイベントを書き込みます。
-途中で切断された場合も、保存済みの部分には同じ規則が適用されます。
-この処理は Bazel に渡す値や、Bazel が別途出力するファイルを変更しません。
+## Before sharing a recording
 
-マスクの対象となるイベントは再エンコードするため、Zelith の protobuf 定義にないフィールドは残りません。
-それ以外のイベントは元のバイト列で保存します。
-ターゲット、実行結果、所要時間、キャッシュ統計などは引き続き分析に使えます。
+History shows only part of the data. Do not assume that a file is safe to share because you see `<REDACTED>` in the UI.
+Prefer a short, reviewed excerpt to an entire invocation directory.
 
-## Tier 0：環境変数とコマンドラインの複製
+Zelith stores `zelith.db` and `invocations/` in its app data directory:
 
-Bazel は、利用者がコマンドラインに書いていない環境変数も報告することがあります。
-Zelith は変数名で例外を設けず、次の値を `<REDACTED>` に置き換えます。
+- macOS: `~/Library/Application Support/io.github.ohatakenji.zelith/`
+- Linux: `$XDG_DATA_HOME/io.github.ohatakenji.zelith/` (normally `~/.local/share/io.github.ohatakenji.zelith/`)
 
-- **環境変数**：`--client_env`、`--action_env`、`--host_action_env`、`--repo_env`、`--test_env`、`--run_env` の代入値と `ExecRequestConstructed.environment_variable` の値。変数名は残します。
-- **コマンドラインの原文**：`BuildStarted.options_description`、`UnstructuredCommandLine.args`、ラッパーが渡す `tool` コマンドラインの内容。
-- **原文を含み得るオプション**：`--default_override`、`--invocation_policy`、`--experimental_tool_command_line` の値全体と、メタデータの `EXPLICIT_COMMAND_LINE` の値。
+Check **every attempt** under `invocations/<invocation_id>/attempt/<number>/`, including earlier, incomplete attempts.
 
-`--test_env=NAME`（継承）と `--test_env==NAME`（解除）はそのまま残します。
-`--test_env=NAME=` は空文字列の代入なのでマスクします。
+- `bep.binpb.zst` can contain usernames (`BuildStarted.user`), machine names (`BuildStarted.host`), local paths, artifact URLs (`File.uri`), arguments and output.
+- `profile.json.gz` and `test_logs/`, when present, are separate copies of Bazel artifacts. Zelith does not redact their contents.
+- `zelith.db` can contain workspace paths, target patterns, query expressions and other invocation details. It covers more than one invocation.
 
-## Tier 1：認証用のオプションと URL
+If you shared a credential, revoke or rotate it. Removing the local recording does not remove copies or backups.
 
-- **ヘッダー**：`--bes_header`、`--remote_header`、`--remote_cache_header`、`--remote_exec_header`、`--remote_downloader_header` は、ヘッダー名も含めてオプションの値全体をマスクします。
-- **レジストリ**：`--remote_default_exec_properties` のうち、`container-registry-username` と `container-registry-password` の値をマスクします。
-- **リモートキャッシュとリモート実行の URL**：`--remote_cache`、`--remote_http_cache`、`--remote_executor`、`--remote_downloader`、`--experimental_remote_downloader`、`--experimental_remote_output_service`、`--remote_proxy`、`--remote_cache_proxy` が対象です。
-- **Build Event Service（BES）の URL**：`--bes_backend`、`--bes_proxy`、`--bes_results_url` が対象です。
-- **Git リポジトリの URL**：メタデータの `REPO_URL`、`GIT_URL`、`GIT_REPOSITORY_URL`、`CI_REPOSITORY_URL`、`CIRCLE_REPOSITORY_URL`、`BUILDKITE_REPO`、`GITHUB_REPOSITORY`、`TRAVIS_REPO_SLUG` が対象です。
+## What changes on receipt
 
-対象の URL ではユーザー情報、クエリ、フラグメントをマスクし、接続先を比較できるようにホスト名、ポート、パスを残します。
-たとえば `https://user@cache.example/project?key=demo` は `https://<REDACTED>@cache.example/project?<REDACTED>` になります。
-Git の `user@host:path` 形式でもユーザー名をマスクします。
-URL の解析に失敗した場合は値全体をマスクしますが、パスに埋め込まれた秘密値や独自形式の文字列は保護の対象外です。
+Zelith applies the following rules **before** extracting history fields for SQLite and writing BEP events to disk, even if the upload stops partway through.
+It re-encodes the targeted events, dropping protobuf fields it does not know about in those events. It preserves the original bytes of unrelated events.
+This does not change what Bazel executes, what Bazel writes to its own files, or what other services receive.
 
-## 同じ値が複数のフィールドにある場合
+Zelith's local Build Event Service (BES) listens on loopback without authenticating senders. Use trusted workspaces and keep the listener local.
+These rules cover ordinary Bazel reports, not arbitrary data from a malicious sender.
 
-Tier 0 と Tier 1 の規則は、`OptionsParsed` の起動オプションとコマンドオプション（明示したものと有効なものの両方）、`invocation_policy` 内のフラグ値に適用します。
-構造化コマンドラインでは、オプションの値 `option_value` と表示用の `combined_form` の両方をマスクします。
-メタデータの規則は `--build_metadata`、`BuildMetadata`、`WorkspaceStatus` に適用し、`STABLE_` を付けたキーも対象にします。
+### Tier 0: Environment values and raw command lines
 
-## マスクの対象外
+Bazel can report environment variables that you never typed. Zelith masks all assignment values in these fields, regardless of the variable name:
 
-- **Tier 2（任意の設定と引数）**：`--define`、`--test_arg`、上記以外のメタデータや実行プロパティ、`bazel run` でプログラムに渡す引数、アクションのコマンドライン、成果物の URI などは、キー名や値から機密性を推測しません。
-- **Tier 3（ビルドやテストの出力）**：`Progress.stdout`、`Progress.stderr`、エラーメッセージ、ファイルの内容、テストログ、プロファイルから秘密値を探しません。
+- `--client_env`, `--action_env`, `--host_action_env`, `--repo_env`, `--test_env` and `--run_env`
+- `ExecRequestConstructed.environment_variable`, including non-text values
 
-たとえば `--announce_rc` で Bazel が再表示した設定値は、元のオプションがマスク対象でもログに残り得ます。
-ビルドやテストから認証情報を出力しないようにしてください。
+Names remain visible. `--test_env=NAME` inherits a value and `--test_env==NAME` unsets it; neither contains a value to hide.
+Zelith masks empty assignments (`--test_env=NAME=`) and malformed unsets (`--test_env==NAME=value`), including assignments in `environment_variable_to_clear`.
 
-## 再実行と共有
+Zelith replaces these raw copies with `<REDACTED>`:
 
-Re-run は、記録された明示的なコマンドオプションのうち `<REDACTED>` を含むものを丸ごと除き、Run ダイアログで通知します。
-必要な設定は実行前に確認してください。
-Compare は、変数名や他のオプションに差があれば変更と判定します。
-マスク後の表示が同じでも、元の値が等しいかどうかは判定できません。
+- `BuildStarted.options_description`, `UnstructuredCommandLine.args` and the contents of the wrapper's `tool` command line
+- The values of `--default_override`, `--invocation_policy`, `--experimental_tool_command_line` and the `EXPLICIT_COMMAND_LINE` metadata key
 
-**既存の履歴にはさかのぼって適用しません。**
-完了した実行の再送でも保存済みのファイルは書き換わりません。
-古い履歴では、表示や Re-run の初期値に元の値が現れる場合があります。
+### Tier 1: Known credentials and URLs
 
-保存済みの BEP をコピーしても追加のマスクは行われません。
-新旧を問わず、共有前にログや引数を含む実際の内容を確認してください。
-認証情報を共有してしまった場合は、まずその認証情報を失効させてください。
-手元の履歴を削除しても、コピーやバックアップに残る値は消えません。
+- **Headers:** Zelith hides the entire value, including the header name, for `--bes_header`, `--remote_header`, `--remote_cache_header`, `--remote_exec_header` and `--remote_downloader_header`.
+- **Registry logins:** In `--remote_default_exec_properties`, Zelith hides the values of `container-registry-username` and `container-registry-password`. It hides the entire legacy `--remote_default_platform_properties` message.
+- **JVM passwords:** In `--host_jvm_args`, Zelith hides `-D` values for `http.proxyPassword`, `https.proxyPassword`, `javax.net.ssl.keyStorePassword` and `javax.net.ssl.trustStorePassword`.
+
+For the URLs listed here, Zelith hides user information, query strings and fragments.
+For example, `https://user@cache.example/project?key=demo` becomes `https://<REDACTED>@cache.example/project?<REDACTED>`.
+It keeps hosts, ports and paths when it can identify them, hides the login in Git's `user@host:path` form, and hides the whole value for ambiguous addresses.
+**Secrets embedded in paths are not protected.**
+
+- **Downloads:** `--registry` and `FetchId.url` in both the event ID and its parent's `children`. Masked fetch URLs include an attempt-specific tag so that distinct signed downloads can still be matched to their parent.
+- **Remote services:** `--remote_cache`, `--remote_http_cache`, `--remote_rest_cache`, `--remote_executor`, `--remote_downloader`, `--experimental_remote_downloader`, `--experimental_remote_output_service`, `--remote_proxy`, `--remote_cache_proxy` and `--remote_bytestream_uri_prefix`.
+- **BES:** `--bes_backend`, `--bes_proxy` and `--bes_results_url`.
+- **Repository metadata:** `REPO_URL`, `GIT_URL`, `GIT_REPOSITORY_URL`, `CI_REPOSITORY_URL`, `CIRCLE_REPOSITORY_URL`, `BUILDKITE_REPO`, `GITHUB_REPOSITORY` and `TRAVIS_REPO_SLUG`.
+
+Both tiers cover the explicit and effective startup and command options in `OptionsParsed`, flag policy values, and the `option_value` and `combined_form` copies in structured command lines.
+Metadata keys match regardless of ASCII case, with or without a `STABLE_` or `VOLATILE_` prefix, in `--build_metadata`, `BuildMetadata` and `WorkspaceStatus`.
+
+## What stays visible
+
+- **Tier 2: Other settings and arguments.** Zelith does not infer secrets in `--define`, `--test_arg`, arguments passed to a program by `bazel run`, action command lines, other metadata, custom execution properties or artifact URIs.
+- **Tier 3: Output.** Zelith does not scan `Progress.stdout`, `Progress.stderr`, errors, files, test logs or profiles. Even Bazel itself can repeat settings in output, for example with `--announce_rc`.
+
+## Re-run and Compare
+
+Re-run lists omitted explicit command options above the editable field, for example `--test_env=TOKEN=<REDACTED>`.
+The command preview excludes the whole option. Re-enter the options you need before choosing **Run**.
+A literal `<REDACTED>` in an unrelated option such as `--define` is ordinary text.
+
+Compare reports a change when visible parts differ, such as a variable name or a cache host.
+If the visible parts match but a value is hidden, the result is unknown, not equal.

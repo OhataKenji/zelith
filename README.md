@@ -60,7 +60,7 @@ build --experimental_collect_system_network_usage
 
 If Settings shows a temporary port, pass the displayed `--bes_backend` option on each command for that session. Keep the temporary port out of `.bazelrc`.
 
-Logs and arguments can still contain secrets. Check [what Zelith redacts](docs/security.md) before sharing a recording.
+Logs and arguments can still contain secrets. Upgrading does not redact older recordings. [Check what a recording contains before sharing it](docs/security.md).
 
 ## Features
 
