@@ -21,7 +21,7 @@ Any local process that can reach the port can submit events, including processes
 For example:
 
 - History records cannot prove that you ran a command or chose its options.
-- An event can cause Zelith to copy any regular local file you own into history, even if Bazel did not create it.
+- Build events reference profiles and test logs by local file path, so a forged event can make Zelith copy any regular file you own into history.
 
 ## 3. Storage and redaction
 
@@ -57,8 +57,8 @@ SSH usernames and private repository names can remain.
 
 ### Redaction
 
-Redaction is a safety net applied to specific [Build Event Protocol (BEP)](https://bazel.build/remote/bep) fields before saving events or extracting fields for `zelith.db`.
-It runs even if an upload stops early, and it does not catch every occurrence of a secret.
+Redaction applies only to specific structured [Build Event Protocol (BEP)](https://bazel.build/remote/bep) fields before saving events or extracting fields for `zelith.db`.
+It runs even if an upload stops early, and it does not scan stdout, stderr, test logs, or profiles.
 
 | Source             | Bazel reports                  | Zelith saves                  |
 | ------------------ | ------------------------------ | ----------------------------- |
@@ -69,17 +69,19 @@ It runs even if an upload stops early, and it does not catch every occurrence of
 
 **What Zelith redacts**
 
-- **Environment variables:** Assigned values in recognized environment options and execution requests (keeping variable names), including values Bazel reports automatically and raw copies of the Bazel command line that can repeat them.
-- **Credentials:** Selected request headers, registry credentials, and JVM passwords.
-- **URLs:** User information, query strings, and fragments in recognized fields for remote services, repositories, and downloads. `https://user@cache.example/project?key=demo` becomes `https://<REDACTED>@cache.example/project?<REDACTED>`. Hosts, ports, and paths can remain visible, including secrets in paths.
+- **Recognized Bazel options:** Assigned values in recognized environment options (keeping variable names), along with selected request headers, registry credentials, and JVM passwords.
+- **Execution requests:** Assigned environment variable values (keeping variable names), including values Bazel reports automatically.
+- **Raw command-line copies:** Command-line fields that can repeat environment variables or other options.
+- **Recognized URL fields and selected metadata keys:** User information, query strings, and fragments in recognized fields for remote services, repositories, and downloads. `https://user@cache.example/project?key=demo` becomes `https://<REDACTED>@cache.example/project?<REDACTED>`. Hosts, ports, and paths can remain visible, including secrets in paths.
 
 **Where secrets can remain**
 
 - `--define`, `--jvmopt`, `--test_arg`, Starlark settings such as `--//pkg:api_key=demo`, and arguments after `--` in `bazel run`.
 - Action command lines, other metadata, custom execution properties, and artifact URLs.
-- Unredacted output and errors, including settings printed by `--announce_rc`.
+- Output and errors (stdout, stderr, and settings printed by `--announce_rc`).
 - Bazel's own files, and the test logs and profiles Zelith copies without redaction.
 
+Redaction runs only when a recording is saved.
 Upgrading Zelith, or opening and copying an existing recording, does not apply new redaction rules to old data.
 
 For exact coverage in the version of Zelith that created a recording, check the [redaction rules and tests](../src-tauri/src/store/redact.rs) and [event storage code and tests](../src-tauri/src/store/events.rs).
