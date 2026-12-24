@@ -52,8 +52,9 @@ Files shared across invocations in the app data directory:
 - `workspace.json`: Last workspace path and target patterns selected for discovery.
 
 Zelith reads `origin` directly from Git, independently of build events.
-It skips URLs with passwords, query strings, or fragments, and non-SSH URLs with usernames.
-SSH usernames and private repository names can remain.
+It skips URLs with passwords, query strings, or fragments.
+Usernames can remain only in `ssh://` URLs and `user@host:path` remotes.
+Private repository names can remain.
 
 ### Redaction
 
