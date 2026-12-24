@@ -188,6 +188,9 @@ fn masked_value(name: &str, value: &str) -> Option<String> {
         | "experimental_tool_command_line"
         // The legacy platform flag is one opaque textproto, not key=value.
         | "remote_default_platform_properties"
+        | "google_credentials"
+        | "auth_credentials"
+        | "tls_client_key"
         | "remote_header"
         | "remote_cache_header"
         | "remote_exec_header"
@@ -383,6 +386,12 @@ mod tests {
                                 combined_form: "--invocation_policy=raw-policy".into(),
                                 ..Default::default()
                             },
+                            Flag {
+                                option_name: "google_credentials".into(),
+                                combined_form: "--auth_credentials=/tmp/account.json".into(),
+                                option_value: "/tmp/account.json".into(),
+                                ..Default::default()
+                            },
                         ],
                     })),
                 },
@@ -405,6 +414,11 @@ mod tests {
         assert_eq!(
             list.option[1].combined_form,
             "--invocation_policy=<REDACTED>"
+        );
+        assert_eq!(list.option[2].option_value, REDACTED);
+        assert_eq!(
+            list.option[2].combined_form,
+            "--google_credentials=<REDACTED>"
         );
         assert_eq!(line.sections[1], residual);
     }
@@ -468,7 +482,11 @@ mod tests {
         };
         let mut options = OptionsParsed {
             invocation_policy: Some(InvocationPolicy {
-                flag_policies: vec![set("test_env", "MODE=local"), set("jobs", "8")],
+                flag_policies: vec![
+                    set("test_env", "MODE=local"),
+                    set("auth_credentials", "/tmp/account.json"),
+                    set("jobs", "8"),
+                ],
                 ..Default::default()
             }),
             ..Default::default()
@@ -476,7 +494,11 @@ mod tests {
         parsed(&mut options);
         assert_eq!(
             options.invocation_policy.unwrap().flag_policies,
-            [set("test_env", "MODE=<REDACTED>"), set("jobs", "8")]
+            [
+                set("test_env", "MODE=<REDACTED>"),
+                set("auth_credentials", REDACTED),
+                set("jobs", "8"),
+            ]
         );
     }
 
