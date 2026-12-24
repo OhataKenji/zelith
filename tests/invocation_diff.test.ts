@@ -152,6 +152,32 @@ test("Compare keeps clear history visible and treats a masked pair as one option
   assert.equal(optionsRow.left, "--test_env\nTOKEN=old\n--jobs=4");
 });
 
+test("a space or tab can separate a flag from its masked assignment", () => {
+  const masked = invocation({}, options({ cmdLine: ["--test_env=TOKEN=<REDACTED>"] }));
+  for (const flag of ["--test_env TOKEN=demo", "--test_env \t TOKEN=demo"]) {
+    const clear = invocation({}, options({ cmdLine: [flag] }));
+    const full = row(comparisonRows(clear, masked), "Effective command options");
+    assert.equal(full.status, "unknown");
+    assert.equal(full.left, `'${flag}'`);
+    assert.equal(changedText(full.leftParts), "");
+  }
+  const other = invocation({}, options({ cmdLine: ["--test_env OTHER=demo"] }));
+  assert.equal(row(comparisonRows(masked, other), "Effective command options").status, "changed");
+});
+
+test("moving a masked option marks the row, not the values", () => {
+  const env = "--action_env=MODE=<REDACTED>";
+  const rows = comparisonRows(
+    invocation({}, options({ cmdLine: [env, "--jobs=4"] })),
+    invocation({}, options({ cmdLine: ["--jobs=4", env] })),
+  );
+  const full = row(rows, "Effective command options");
+  assert.equal(full.status, "changed");
+  assert.ok(full.orderOnly);
+  assert.equal(changedText(full.leftParts), "");
+  assert.equal(changedText(full.rightParts), "");
+});
+
 test("Compare cannot establish equality from a marker on an unfamiliar option", () => {
   const detail = invocation({}, options({ cmdLine: ["--other_option=TAG=<REDACTED>"] }));
   assert.equal(row(comparisonRows(detail, detail), "Effective command options").status, "unknown");
@@ -178,6 +204,7 @@ test("an added flag does not turn a split, redacted option into a change", () =>
   );
   const full = row(rows, "Effective command options");
   assert.equal(full.status, "changed");
+  assert.ok(!full.orderOnly);
   assert.equal(changedText(full.leftParts), "");
   assert.equal(changedText(full.rightParts).trim(), "--keep_going");
   assert.equal(text(full.leftParts), full.left);

@@ -187,27 +187,31 @@ ReadyBaseline == compare = "ready" => baseline = compareTarget
 \* A row can contain both an incomparable value and a visible change.
 \* Unit tests cover how the option text is split and matched.
 OptionKeys == {"env", "jobs"}
-OptionRow(parts) ==
+OptionRow(parts, moved) ==
   LET ready == compare = "ready" /\ compareTarget \notin running
       changes == {k \in OptionKeys : parts[k] = "changed"}
       hidden == \E k \in OptionKeys : parts[k] = "unknown"
   IN [status |-> CASE ~ready -> "unknown"
-                   [] ready /\ changes # {} -> "changed"
+                   [] ready /\ (moved \/ changes # {}) -> "changed"
                    [] OTHER -> IF hidden THEN "unknown" ELSE "same",
       highlight |-> IF ready THEN changes ELSE {},
+      orderOnly |-> ready /\ moved /\ changes = {},
       explain |-> ready /\ hidden]
 
 OptionHighlights ==
   \A parts \in [OptionKeys -> {"same", "changed", "unknown"}] :
-    LET row == OptionRow(parts)
-    IN /\ (row.status = "changed" <=> row.highlight # {})
+    \* Only rows with redactions match by name instead of diffing all text.
+    \A moved \in (IF \E k \in OptionKeys : parts[k] = "unknown" THEN BOOLEAN ELSE {FALSE}) :
+    LET row == OptionRow(parts, moved)
+    IN /\ (row.status = "changed" <=> row.highlight # {} \/ row.orderOnly)
        /\ \A k \in OptionKeys :
             /\ (k \in row.highlight => parts[k] = "changed")
             /\ (parts[k] = "unknown" => row.status # "same")
        /\ IF compare = "ready" /\ compareTarget \notin running
           THEN /\ \A k \in OptionKeys : parts[k] = "changed" => k \in row.highlight
+               /\ (row.orderOnly <=> moved /\ \A k \in OptionKeys : parts[k] # "changed")
                /\ (row.explain <=> \E k \in OptionKeys : parts[k] = "unknown")
-          ELSE row.highlight = {} /\ ~row.explain
+          ELSE row.highlight = {} /\ ~row.orderOnly /\ ~row.explain
 
 RestoreSavedBaseline ==
   [][compare = "idle" /\ baseline # None /\ compare' = "loading" =>
