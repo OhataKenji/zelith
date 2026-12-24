@@ -1,7 +1,7 @@
 # Security
 
 Zelith runs Bazel locally and records build history on your machine.
-This guide explains what Zelith handles and what requires your judgment across execution, incoming build events, and storage.
+This guide describes what Zelith protects and what it does not.
 
 ## 1. Execution
 
@@ -55,7 +55,7 @@ Zelith reads `origin` directly from Git, independently of build events.
 It skips URLs with passwords, query strings, or fragments, and non-SSH URLs with usernames.
 SSH usernames and private repository names can remain.
 
-### What Zelith redacts
+### Redaction
 
 Redaction is a safety net applied to specific [Build Event Protocol (BEP)](https://bazel.build/remote/bep) fields before saving events or extracting fields for `zelith.db`.
 It runs even if an upload stops early, and it does not catch every occurrence of a secret.
@@ -67,13 +67,13 @@ It runs even if an upload stops early, and it does not catch every occurrence of
 | Test argument      | `--test_arg=TOKEN=demo`        | `--test_arg=TOKEN=demo`       |
 | Test output        | `TOKEN=demo`                   | `TOKEN=demo`                  |
 
-What Zelith redacts:
+**What Zelith redacts**
 
 - **Environment variables:** Assigned values in recognized environment options and execution requests (keeping variable names), including values Bazel reports automatically and raw copies of the Bazel command line that can repeat them.
 - **Credentials:** Selected request headers, registry credentials, and JVM passwords.
 - **URLs:** User information, query strings, and fragments in recognized fields for remote services, repositories, and downloads. `https://user@cache.example/project?key=demo` becomes `https://<REDACTED>@cache.example/project?<REDACTED>`. Hosts, ports, and paths can remain visible, including secrets in paths.
 
-Where secrets can remain (not exhaustive):
+**Where secrets can remain**
 
 - `--define`, `--jvmopt`, `--test_arg`, Starlark settings such as `--//pkg:api_key=demo`, and arguments after `--` in `bazel run`.
 - Action command lines, other metadata, custom execution properties, and artifact URLs.
