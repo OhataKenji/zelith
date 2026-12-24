@@ -159,26 +159,6 @@ test("redaction on one side leaves matching options unknown in either direction"
   checkBoth(split, ["--remote_cache=grpcs://other.example/v1/@cache.example"], "changed");
   checkBoth(split, ["--remote_cache=grpcs://other.example?q=@cache.example"], "changed");
   checkBoth(["--x=@<REDACTED>@"], ["--x=@"], "changed");
-  const mirrors = [
-    "--module_mirrors=https://registry.example=https://one.example?<REDACTED>,https://two.example",
-  ];
-  checkBoth(
-    mirrors,
-    ["--module_mirrors=https://registry.example=https://one.example?key=demo,https://two.example"],
-    "unknown",
-  );
-  checkBoth(
-    mirrors,
-    [
-      "--module_mirrors=https://registry.example=https://one.example?key=demo,https://other.example",
-    ],
-    "changed",
-  );
-  checkBoth(
-    ["--module_mirrors=https://<REDACTED>@one.example,https://<REDACTED>@two.example"],
-    ["--module_mirrors=https://alice@one.example,https://bob@two.example"],
-    "unknown",
-  );
   checkBoth(split, ["--remote_executor=grpcs://user@cache.example"], "changed");
   checkBoth(split, ["--remote_cache=grpcs://<REDACTED>@another.example"], "changed");
   checkBoth(
@@ -189,6 +169,24 @@ test("redaction on one side leaves matching options unknown in either direction"
   checkBoth(
     ["--host_jvm_args=-Djavax.net.ssl.trustStorePassword=<REDACTED>"],
     ["--host_jvm_args=-Djavax.net.ssl.trustStorePassword=demo"],
+    "unknown",
+  );
+
+  const registry = "--module_mirrors=https://registry.example=";
+  const mirrors = [`${registry}https://one.example?<REDACTED>,https://two.example`];
+  const first = `${registry}https://one.example?key=demo`;
+  checkBoth(mirrors, [`${first},https://two.example`], "unknown");
+  checkBoth(mirrors, [`${first},https://other.example`], "changed");
+  checkBoth(mirrors, [first], "changed");
+  checkBoth(mirrors, ["--module_mirrors=<REDACTED>"], "unknown");
+  checkBoth(
+    ["--module_mirrors=https://<REDACTED>@one.example,https://<REDACTED>@two.example"],
+    ["--module_mirrors=https://alice@one.example,https://bob@two.example"],
+    "unknown",
+  );
+  checkBoth(
+    ["--module_mirrors=https://<REDACTED>@one.example,https://bob@two.example"],
+    ["--module_mirrors=https://alice@one.example,https://<REDACTED>@two.example"],
     "unknown",
   );
 });
