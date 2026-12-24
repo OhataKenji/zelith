@@ -22,11 +22,11 @@ pub(super) fn for_storage(event: &mut BuildEvent, fetch_ids: &RandomState) -> bo
             continue;
         };
         has_fetch = true;
-        if let Some(masked) = masked_url(&fetch.url, UrlKind::Endpoint) {
-            // Match the parent's reference without merging distinct signed
-            // downloads. Never store a reusable fingerprint across attempts.
-            let tag = format!("<REDACTED:{:016x}>", fetch_ids.hash_one(&fetch.url));
-            fetch.url = masked.replacen(REDACTED, &tag, 1);
+        // Match the parent's reference without merging distinct signed downloads.
+        // Insert the tag at the redaction site, never into a literal path component.
+        let tag = format!("<REDACTED:{:016x}>", fetch_ids.hash_one(&fetch.url));
+        if let Some(masked) = masked_url(&fetch.url, UrlKind::Endpoint, &tag) {
+            fetch.url = masked;
         }
     }
     match &mut event.payload {
@@ -221,7 +221,7 @@ fn masked_value(name: &str, value: &str) -> Option<String> {
         | "remote_cache_proxy"
         | "bes_backend"
         | "bes_proxy"
-        | "bes_results_url" => masked_url(value, UrlKind::Endpoint),
+        | "bes_results_url" => masked_url(value, UrlKind::Endpoint, REDACTED),
         "remote_default_exec_properties" => {
             let (key, _) = value.split_once('=')?;
             // BuildBuddy matches platform property names case-insensitively.
@@ -236,6 +236,7 @@ fn masked_value(name: &str, value: &str) -> Option<String> {
                 key,
                 "-Dhttp.proxyPassword"
                     | "-Dhttps.proxyPassword"
+                    | "-Djava.net.socks.password"
                     | "-Djavax.net.ssl.keyStorePassword"
                     | "-Djavax.net.ssl.trustStorePassword"
             )
@@ -270,7 +271,7 @@ fn metadata_value(key: &str, value: &str) -> Option<String> {
         | "CIRCLE_REPOSITORY_URL"
         | "BUILDKITE_REPO"
         | "GITHUB_REPOSITORY"
-        | "TRAVIS_REPO_SLUG" => masked_url(value, UrlKind::Repository),
+        | "TRAVIS_REPO_SLUG" => masked_url(value, UrlKind::Repository, REDACTED),
         _ => None,
     }
 }
@@ -280,25 +281,28 @@ enum UrlKind {
     Repository,
 }
 
-fn masked_url(value: &str, kind: UrlKind) -> Option<String> {
+fn masked_url(value: &str, kind: UrlKind, marker: &str) -> Option<String> {
     if value.is_empty() {
         return None;
     }
     let (endpoint, suffix) = value.split_at(value.find(['?', '#']).unwrap_or(value.len()));
     // An unescaped '?' or '#' in a login makes the apparent host ambiguous.
     if suffix.contains('@') {
-        return Some(REDACTED.into());
+        return Some(marker.into());
     }
-    let Some(mut masked) = endpoint_without_credentials(endpoint, kind) else {
-        return Some(REDACTED.into());
+    let Some(mut masked) = endpoint_without_credentials(endpoint, kind, marker) else {
+        return Some(marker.into());
     };
+    // A fetch ID needs only one tag, even if several components are hidden.
+    let mut next = if masked == endpoint { marker } else { REDACTED };
     if suffix.starts_with('?') {
         masked.push('?');
-        masked.push_str(REDACTED);
+        masked.push_str(next);
+        next = REDACTED;
     }
     if suffix.contains('#') {
         masked.push('#');
-        masked.push_str(REDACTED);
+        masked.push_str(next);
     }
     // Even an already masked two-token option needs to be stored as one unit.
     (masked != value || value.contains(REDACTED)).then_some(masked)
@@ -329,7 +333,7 @@ fn bare_authority(endpoint: &str, kind: UrlKind) -> Option<&str> {
 
 // Validate URLs with a scheme, but slice the original so explicit default
 // ports, host spelling and escaped paths don't change in Compare.
-fn endpoint_without_credentials(endpoint: &str, kind: UrlKind) -> Option<String> {
+fn endpoint_without_credentials(endpoint: &str, kind: UrlKind, marker: &str) -> Option<String> {
     if endpoint.contains('\\') || endpoint.contains(char::is_control) {
         return None;
     }
@@ -365,7 +369,7 @@ fn endpoint_without_credentials(endpoint: &str, kind: UrlKind) -> Option<String>
     }
     let start = endpoint.len() - address.len();
     let mut masked = endpoint.to_owned();
-    masked.replace_range(start..start + userinfo.len(), REDACTED);
+    masked.replace_range(start..start + userinfo.len(), marker);
     Some(masked)
 }
 
@@ -660,6 +664,7 @@ mod tests {
             startup_options: vec![
                 "--host_jvm_args=-Dhttp.proxyPassword=demo".into(),
                 "--host_jvm_args=-Dhttps.proxyPassword=demo".into(),
+                "--host_jvm_args=-Djava.net.socks.password=demo".into(),
                 "--host_jvm_args=-Djavax.net.ssl.keyStorePassword=a=b".into(),
                 "--host_jvm_args=-Djavax.net.ssl.trustStorePassword=demo".into(),
                 "--host_jvm_args=-Duser.language=en".into(),
@@ -676,6 +681,7 @@ mod tests {
             [
                 "--host_jvm_args=-Dhttp.proxyPassword=<REDACTED>",
                 "--host_jvm_args=-Dhttps.proxyPassword=<REDACTED>",
+                "--host_jvm_args=-Djava.net.socks.password=<REDACTED>",
                 "--host_jvm_args=-Djavax.net.ssl.keyStorePassword=<REDACTED>",
                 "--host_jvm_args=-Djavax.net.ssl.trustStorePassword=<REDACTED>",
                 "--host_jvm_args=-Duser.language=en",
@@ -688,6 +694,35 @@ mod tests {
                 "--remote_default_exec_properties=container-registry-password=<REDACTED>",
             ]
         );
+    }
+
+    #[test]
+    fn fetch_tags_do_not_replace_literal_markers_in_paths() {
+        let fetch = |url: &str| bep::BuildEventId {
+            id: Some(Id::Fetch(bep::build_event_id::FetchId {
+                url: url.into(),
+                ..Default::default()
+            })),
+        };
+        let plain = fetch("https://host.example/<REDACTED>/plain");
+        let signed = fetch("https://host.example/<REDACTED>/file?sig=demo#fragment");
+        let mut event = BuildEvent {
+            id: Some(signed),
+            children: vec![plain.clone()],
+            ..Default::default()
+        };
+        assert!(for_storage(&mut event, &RandomState::new()));
+        assert_eq!(event.children, [plain]);
+        let Some(Id::Fetch(saved)) = event.id.unwrap().id else {
+            unreachable!()
+        };
+        assert!(
+            saved
+                .url
+                .starts_with("https://host.example/<REDACTED>/file?<REDACTED:")
+        );
+        assert!(saved.url.ends_with(">#<REDACTED>"));
+        assert!(!saved.url.contains("demo"));
     }
 
     #[test]

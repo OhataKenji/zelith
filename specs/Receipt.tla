@@ -21,11 +21,12 @@ Begin(s) == /\ stream[s].phase = "unused"
 Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
            "optionValue", "combinedForm", "rawLine", "toolLine",
            "credentialHeader", "endpointUrl", "gitUrl", "registryAuthorization",
-           "mixedCaseRegistryLogin", "jvmPassword", "opaquePlatform", "fetchUrl", "childFetchUrl",
+           "mixedCaseRegistryLogin", "jvmPassword", "socksPassword", "opaquePlatform",
+           "fetchUrl", "childFetchUrl",
            "malformedEndpointUrl", "malformedGitUrl"}
 \* A fetch and its parent's child reference retain the same per-attempt key.
 Visible == {"name", "inherit", "unset", "residual", "plainOptions", "other",
-            "host", "plainMetadata", "fetchKey", "propertyName"}
+            "host", "plainMetadata", "fetchKey", "literalPath", "propertyName"}
 Frame(replay, fields) ==
     IF replay \/ fields = {"wrapper"} THEN {}
     ELSE IF fields \cap (Masked \cup {"plainOptions", "plainMetadata"}) # {}
