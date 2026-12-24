@@ -67,14 +67,14 @@ It runs even if an upload stops early, and it does not scan stdout, stderr, test
 | Test argument      | `--test_arg=TOKEN=demo`        | `--test_arg=TOKEN=demo`       |
 | Test output        | `TOKEN=demo`                   | `TOKEN=demo`                  |
 
-**What Zelith redacts**
+#### What Zelith redacts
 
 - **Recognized Bazel options:** Assigned values in recognized environment options (keeping variable names), along with selected request headers, registry credentials, and JVM passwords.
 - **Execution requests:** Assigned environment variable values (keeping variable names), including values Bazel reports automatically.
 - **Raw command-line copies:** Command-line fields that can repeat environment variables or other options.
 - **Recognized URL fields and selected metadata keys:** User information, query strings, and fragments in recognized fields for remote services, repositories, and downloads. `https://user@cache.example/project?key=demo` becomes `https://<REDACTED>@cache.example/project?<REDACTED>`. Hosts, ports, and paths can remain visible, including secrets in paths.
 
-**Where secrets can remain**
+#### Where secrets can remain
 
 - `--define`, `--jvmopt`, `--test_arg`, Starlark settings such as `--//pkg:api_key=demo`, and arguments after `--` in `bazel run`.
 - Action command lines, other metadata, custom execution properties, and artifact URLs.
