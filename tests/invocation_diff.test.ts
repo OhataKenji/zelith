@@ -158,6 +158,7 @@ test("redaction on one side leaves matching options unknown in either direction"
   checkBoth(split, ["--remote_cache=grpcs://user@cache.example"], "unknown");
   checkBoth(split, ["--remote_cache=grpcs://other.example/v1/@cache.example"], "changed");
   checkBoth(split, ["--remote_cache=grpcs://other.example?q=@cache.example"], "changed");
+  checkBoth(["--x=@<REDACTED>@"], ["--x=@"], "changed");
   checkBoth(split, ["--remote_executor=grpcs://user@cache.example"], "changed");
   checkBoth(split, ["--remote_cache=grpcs://<REDACTED>@another.example"], "changed");
   checkBoth(

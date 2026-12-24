@@ -62,6 +62,7 @@ function matchesMaskedOption(masked: string, other: string): boolean {
   if (at === -1) return a.endpoint === b.endpoint;
   const prefix = a.endpoint.slice(0, at);
   const suffix = a.endpoint.slice(at + REDACTION_MARKER.length);
+  if (b.endpoint.length < prefix.length + suffix.length) return false;
   if (!b.endpoint.startsWith(prefix) || !b.endpoint.endsWith(suffix)) return false;
   return !/[/\\]/.test(b.endpoint.slice(prefix.length, -suffix.length));
 }
