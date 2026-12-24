@@ -78,7 +78,7 @@ It runs even if an upload stops early, and it does not scan stdout, stderr, test
 
 Examples:
 
-- Hosts, ports, and paths of redacted URLs (including secrets in paths).
+- Secrets in URL paths, hosts, or ports (URL redaction hides only user info, query strings, and fragments).
 - `--define`, `--jvmopt`, `--test_arg`, Starlark settings such as `--//pkg:api_key=demo`, and arguments after `--` in `bazel run`.
 - Action command lines, other metadata, custom execution properties, and artifact URLs.
 - Output and errors (stdout, stderr, and settings printed by `--announce_rc`).
