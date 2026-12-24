@@ -45,6 +45,10 @@ Or [download a release](https://github.com/OhataKenji/zelith/releases) for macOS
 
 Package builds and tests can include targets outside the list.
 
+By default, Zelith records builds, tests, runs and queries you start in the app.
+Arguments and logs in both app and CLI recordings can contain secrets. Upgrading does not redact older recordings.
+[Read the security guide before sharing a recording](docs/security.md).
+
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 
 ### Record CLI invocations (optional)
@@ -59,8 +63,6 @@ build --experimental_collect_system_network_usage
 ```
 
 If Settings shows a temporary port, pass the displayed `--bes_backend` option on each command for that session. Keep the temporary port out of `.bazelrc`.
-
-Logs and arguments can still contain secrets. Upgrading does not redact older recordings. [Check what a recording contains before sharing it](docs/security.md).
 
 ## Features
 
