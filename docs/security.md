@@ -1,68 +1,77 @@
 # Security
 
-Zelith restricts who can read your local Bazel history.
-It also hides values in specific fields before it saves build events.
-It does not sandbox Bazel or remove every copy of a secret.
+Zelith runs Bazel under your account and keeps build history on your machine.
+It limits access to that history, but it does not isolate workspace code or remove every copy of a secret.
 
-| What you do                                     | How Zelith protects you                                                                                 | Where that protection ends                                                        |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| [Run Bazel](#running-bazel)                     | Zelith does not run text from the Run dialog as shell commands.                                         | Workspace code can run with your permissions and use the network.                 |
-| [Record a build](#access-to-invocation-history) | Only local processes can connect directly. Other ordinary user accounts cannot read your history files. | Local senders need no authentication. Programs running as you can read the files. |
-| [Pass a secret](#what-zelith-redacts)           | Zelith hides the value in `--test_env=TOKEN=demo`.                                                      | The same value can appear in a test argument or log.                              |
-| [Use saved history](#using-saved-history)       | Re-run and Compare cannot recover a value from `<REDACTED>`.                                            | Earlier recordings and other files can still contain the original value.          |
+| Boundary                        | How Zelith protects you                                                              | Where that protection ends                                                            |
+| ------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| [Execution](#execution)         | The Run dialog does not run your input as a shell script.                            | Workspace code can run with your permissions.                                         |
+| [Communication](#communication) | The build event service listens only on your machine.                                | It does not verify senders or stop Bazel from sending data elsewhere.                 |
+| [Storage](#storage)             | File permissions restrict access. Zelith hides selected values before saving events. | Programs running as you can read the files. Logs can still contain secrets.           |
+| [Presentation](#presentation)   | Zelith displays query results as text or images, not page code.                      | It does not verify that the results are true or that saved arguments are safe to run. |
 
-## Running Bazel
+## Execution
 
-### Workspace code
-
-Zelith splits the text in the Run dialog into arguments.
+Zelith splits the text in the Run dialog into arguments and passes them directly to Bazel.
 It does not ask a shell to expand variables or run commands in that text.
-This protects the launch step only. Zelith does not sandbox Bazel or the programs it runs.
-Open only workspaces you trust.
 
-### Network access
+**Open only workspaces you trust.** Zelith does not sandbox Bazel or the programs it starts.
+Workspace code can read or change files that your account can access.
+Even a query can use substantial CPU time and memory.
 
-Zelith reads and analyzes your history on your machine.
-The Timing view uses a bundled Perfetto viewer. It does not upload your profile to a website.
+## Communication
 
-Bazel can still send data to a remote cache, an execution service or a build event server.
-Your Bazel settings control those connections.
-Zelith redacts its own records, not the data Bazel sends or the files Bazel writes.
+### Incoming build events
+
+By default, builds, tests, runs and queries started in Zelith send events to its local Build Event Service (BES).
+You can [configure CLI invocations](../README.md#record-cli-invocations-optional) to use the same service.
+
+The BES listens on `127.0.0.1` (loopback). It does not authenticate senders.
+Any process that can reach the port can submit events, including references to [local files](#what-zelith-stores).
+The BES does not return the contents of those files to the sender.
+Do not forward the port to other machines.
+
+### Outgoing data
+
+Zelith analyzes history locally. Bazel can still send build data to a remote cache, an execution service or another build event server.
+Check your Bazel settings for those destinations. Zelith's redaction rules do not apply to that traffic.
 
 Debug builds can export [development traces](development.md#development-traces) only when you set `ZELITH_OTLP_ENDPOINT`.
 These traces report operations and timings, not Bazel inputs or artifacts.
 
-## Access to invocation history
+## Storage
 
-### Who can send events
+### What Zelith stores
 
-By default, builds, tests, runs and queries started in Zelith send events to its local Build Event Service (BES).
-You can [configure Bazel on the command line](../README.md#record-cli-invocations-optional) to use the same service.
+Zelith captures Console output in a temporary file.
+The same output can persist if Bazel also sends it in a build event.
 
-The BES listens on the loopback interface (`127.0.0.1`).
-It does not check who sent an event. A record in History is not proof that you started that invocation.
-Do not forward the BES port to other machines.
+Zelith stores history in its app data directory:
 
-An event can name a local file as a failed test log or a profile.
-Zelith checks that the file is a regular file you own, but not that Bazel created it.
-It may copy the contents into your local history. It does not send them back to the event sender.
+- macOS: `~/Library/Application Support/io.github.ohatakenji.zelith/`
+- Linux: `$XDG_DATA_HOME/io.github.ohatakenji.zelith/` (normally `~/.local/share/io.github.ohatakenji.zelith/`)
 
-### Who can read the files
+Each Bazel invocation can have several upload attempts.
+Zelith stores each attempt under `invocations/<invocation_id>/attempt/<number>/`.
 
-Zelith uses Unix permissions to keep other ordinary user accounts out of your history.
-It sets history directories to `0700` and creates the database and event files with mode `0600`.
-Zelith does not encrypt these files. Programs running under your account can read them.
+- `bep.binpb.zst` contains build events. These can include usernames (`BuildStarted.user`), machine names (`BuildStarted.host`), paths, artifact URLs (`File.uri`), arguments and output (`Progress.stdout` and `Progress.stderr`).
+- `profile.json.gz` and `test_logs/` hold copies of the profile and failed test logs when available.
 
-Workspaces do not have separate access permissions.
-History can show invocations from multiple workspaces with the same Git `origin` URL.
+For these copies, Zelith checks that the event points to a local, regular file you own.
+It does **not** check that Bazel created the file. An event can cause Zelith to copy an unrelated file into your history.
+Zelith accepts profiles up to 512 MiB and keeps up to 16 MiB per failed test log, with a total of 64 MiB of log text per attempt.
 
-## What Zelith redacts
+The app data directory also contains files shared across invocations:
 
-Zelith decides what to hide by **where a value appears**, not by whether it looks like a secret.
-For each [Build Event Protocol (BEP)](https://bazel.build/remote/bep) event, Zelith applies the rules before writing the event to disk or extracting history fields for SQLite.
-The same rules apply even if the upload stops partway through.
+- `zelith.db` stores workspace paths, target patterns and query expressions. Zelith reads Git `origin` separately from build events. It skips URLs with passwords, queries or fragments, but can store SSH usernames and private repository names.
+- `zelith.db-wal` can hold recent changes to the database. SQLite uses `zelith.db-shm` as an index for this log.
+- `workspace.json` records the last workspace path and the target patterns you selected for discovery.
 
-### The same value in different fields
+### What Zelith redacts
+
+Zelith hides values based on **where they appear**, not whether they look like secrets.
+It applies these rules to [Build Event Protocol (BEP)](https://bazel.build/remote/bep) events **before** writing them to disk or extracting fields for SQLite.
+The same rules apply if the upload stops partway through.
 
 | Source             | Bazel reports                  | Zelith saves                  |
 | ------------------ | ------------------------------ | ----------------------------- |
@@ -72,20 +81,20 @@ The same rules apply even if the upload stops partway through.
 | Test output        | `TOKEN=demo`                   | `TOKEN=demo`                  |
 
 **Environment variables and command lines.**
-Zelith keeps variable names but hides assigned values, even when Bazel reports variables you never typed.
+In environment options and execution requests, Zelith keeps variable names but hides assigned values, even for variables you never typed.
 It replaces raw copies of the command line because they can repeat those values.
 
 **Credentials and URLs.**
 Zelith hides specific headers, registry logins and JVM passwords.
-For the URLs listed below, it hides user information, query strings and fragments.
+For known service, download and repository URLs, it hides user information, query strings and fragments.
 For example, `https://user@cache.example/project?key=demo` becomes `https://<REDACTED>@cache.example/project?<REDACTED>`.
 The host, port and path can remain visible, including any secret in the path.
 
 **Other arguments and output.**
 Zelith does not search for secrets in `--define`, `--jvmopt`, `--test_arg`, Starlark settings such as `--//pkg:api_key=demo` or arguments after `--` in `bazel run`.
 Action command lines, other metadata, custom execution properties and artifact URLs can also contain secrets.
-Zelith does not redact output, error messages, test logs or profiles.
-Bazel itself can print settings with `--announce_rc`.
+Zelith does not redact output or error messages. Bazel itself can print settings with `--announce_rc`.
+The rules do not change Bazel's own files or the contents of the test logs and profiles Zelith copies.
 
 <details>
 <summary>Exact redaction rules for Bazel options and event fields</summary>
@@ -129,53 +138,58 @@ The tag distinguishes signed downloads within one upload attempt and changes bet
 
 </details>
 
-## Using saved history
+### Who can read or change history
 
-### What stays on disk
+Zelith uses Unix permissions to keep other ordinary user accounts out of your history.
+It sets history directories to `0700` and creates the database and event files with mode `0600`.
+Zelith does not encrypt these files. Programs running under your account can read or change them.
+History is not a tamper-proof audit log.
 
-Zelith does not automatically delete recordings or apply new redaction rules to old ones.
-Upgrading, opening a recording, copying it or replaying a completed upload does not hide old values.
-History, Compare and the Run dialog can still show them.
+### How long records last
 
-Zelith stores history in its app data directory:
+Zelith does not automatically delete old recordings, even for incomplete uploads.
+The limits on individual files do not cap the total disk space history can use.
+Upgrading, opening a recording, copying it or replaying a completed upload does not apply new redaction rules to old data.
 
-- macOS: `~/Library/Application Support/io.github.ohatakenji.zelith/`
-- Linux: `$XDG_DATA_HOME/io.github.ohatakenji.zelith/` (normally `~/.local/share/io.github.ohatakenji.zelith/`)
+## Presentation
 
-One Bazel invocation can have several upload attempts, including incomplete ones.
-Each attempt has its own directory under `invocations/<invocation_id>/attempt/<number>/`.
+### Query results and profiles
 
-- `bep.binpb.zst` can contain usernames (`BuildStarted.user`), machine names (`BuildStarted.host`), paths, artifact URLs (`File.uri`), arguments and output (`Progress.stdout` and `Progress.stderr`).
-- `profile.json.gz` and `test_logs/` can contain copies of Bazel profiles and failed test logs. Zelith does not redact these copies.
+The Query view displays raw output as text. It shows each SVG graph as an image instead of inserting the SVG into the page as markup.
+This keeps the graph from running scripts in the page. It does not tell you whether the output is accurate.
 
-Other files in the app data directory cover more than one invocation:
+The Timing view opens the selected profile in a bundled Perfetto viewer on a separate origin.
+Zelith gives the viewer a single-use link to read that profile, not access to the whole history directory.
 
-- `zelith.db` stores workspace paths, target patterns and query expressions. Zelith reads Git `origin` separately from BEP. The database can retain SSH usernames and private repository names even when the BEP record hides the login.
-- `zelith.db-wal` can hold recent changes to the database. SQLite uses `zelith.db-shm` as an index for this log.
-- `workspace.json` records the last workspace path and the target patterns you selected for discovery.
+### History and Compare
 
-### Re-run and Compare
-
-**Re-run** copies the saved options from `explicitCmdLine` into the Run dialog, except `--invocation_id`.
-It does not restore startup options.
-Arguments after `--` in `bazel run` can appear in the recording but not in that list.
-
-Replace each `<REDACTED>` marker or remove its option before running.
-If you leave `--test_env=TOKEN=<REDACTED>` unchanged, Bazel receives the literal string `<REDACTED>` as the value of `TOKEN`.
-
-In tests, Bazel 8.7.0 and 9.3.1 crashed on `--remote_cache=https://<REDACTED>@cache.example` (exit code 37).
-Both rejected `--remote_header=<REDACTED>` (exit code 2).
+Filtering by workspace changes what you see, not what you can access.
+History can show invocations from several workspaces with the same Git `origin` URL.
+History, Compare and the Run dialog can show values that older recordings saved in full.
 
 **Compare** can show that a variable name or a cache host changed.
 If the visible parts match but a value is hidden, the result is **unknown**, not equal.
 Compare marks the row but does not highlight the hidden value as a change.
 It cannot tell a literal `<REDACTED>` from a value Zelith hid.
 
-### Sharing a recording
+### Re-run
 
-History shows only part of what is on disk.
-Check the text or files you plan to share. Prefer a short excerpt to a whole directory.
-If you share an invocation directory, check every attempt, including incomplete ones.
+Re-run copies the saved command options from `explicitCmdLine` into the Run dialog, except `--invocation_id`.
+It does not restore startup options.
+Arguments after `--` in `bazel run` can appear elsewhere in the recording without appearing in that list.
 
-If you shared a credential, revoke or rotate it.
-Deleting the local recording does not remove shared copies or backups.
+**Replace each `<REDACTED>` marker or remove its option before running.**
+Zelith passes any markers you leave in the field to Bazel as literal text.
+For example, `--test_env=TOKEN=<REDACTED>` sets `TOKEN` to the string `<REDACTED>`.
+
+In tests, Bazel 8.7.0 and 9.3.1 crashed on `--remote_cache=https://<REDACTED>@cache.example` (exit code 37).
+Both rejected `--remote_header=<REDACTED>` (exit code 2).
+
+---
+
+> [!IMPORTANT]
+> **Sharing a recording**
+>
+> History shows only part of [what is on disk](#what-zelith-stores).
+> Share a short excerpt after checking it for secrets. If you share a directory, check every attempt, including incomplete ones.
+> If you shared a credential, revoke or rotate it. Deleting the local recording does not remove shared copies or backups.
