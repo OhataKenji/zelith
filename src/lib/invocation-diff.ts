@@ -30,6 +30,7 @@ const MISSING = "Not recorded";
 const NO_OPTIONS = "No options";
 const EMPTY = "—";
 const REDACTION_MARKER = "<REDACTED>";
+const MODULE_MIRRORS = "--module_mirrors=";
 
 // A recording cannot distinguish a literal marker from a hidden value.
 function isRedactedOption(option: string): boolean {
@@ -48,11 +49,7 @@ function urlParts(option: string) {
   return { endpoint, query: endpoint !== beforeFragment, fragment: beforeFragment !== option };
 }
 
-function matchesMaskedOption(masked: string, other: string): boolean {
-  if (masked.endsWith(`=${REDACTION_MARKER}`)) {
-    return other.startsWith(masked.slice(0, -REDACTION_MARKER.length));
-  }
-
+function matchesMaskedUrl(masked: string, other: string): boolean {
   // Only URL credentials can be followed by visible text. Do not let a
   // hidden login match a different host with an @ in its path or query.
   const a = urlParts(masked);
@@ -65,6 +62,30 @@ function matchesMaskedOption(masked: string, other: string): boolean {
   if (b.endpoint.length < prefix.length + suffix.length) return false;
   if (!b.endpoint.startsWith(prefix) || !b.endpoint.endsWith(suffix)) return false;
   return !/[/\\]/.test(b.endpoint.slice(prefix.length, -suffix.length));
+}
+
+function mirrorUrls(option: string): string[] {
+  const value = option.slice(MODULE_MIRRORS.length);
+  const split = value.indexOf("=");
+  if (split === -1) return ["", ...value.split(",")];
+  return [value.slice(0, split), ...value.slice(split + 1).split(",")];
+}
+
+function matchesMaskedOption(masked: string, other: string): boolean {
+  // A hidden query on one mirror must not hide changes to later URLs.
+  if (masked.startsWith(MODULE_MIRRORS) && masked !== MODULE_MIRRORS + REDACTION_MARKER) {
+    if (!other.startsWith(MODULE_MIRRORS)) return false;
+    const a = mirrorUrls(masked);
+    const b = mirrorUrls(other);
+    return (
+      a.length === b.length &&
+      a.every((url, i) => url === REDACTION_MARKER || matchesMaskedUrl(url, b[i]))
+    );
+  }
+  if (masked.endsWith(`=${REDACTION_MARKER}`)) {
+    return other.startsWith(masked.slice(0, -REDACTION_MARKER.length));
+  }
+  return matchesMaskedUrl(masked, other);
 }
 
 function visibleOptionPartsMatch(left: string, right: string): boolean {

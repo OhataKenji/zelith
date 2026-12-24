@@ -185,8 +185,9 @@ ComparisonMountedOnlyOnCompareTab ==
 ReadyBaseline == compare = "ready" => baseline = compareTarget
 
 \* A row can contain both an incomparable value and a visible change.
+\* Visible changes can be in another option or later in the same mirror list.
 \* Unit tests cover how the option text is split and matched.
-OptionKeys == {"env", "jobs"}
+OptionKeys == {"env", "jobs", "firstMirror", "secondMirror"}
 OptionRow(parts, moved) ==
   LET ready == compare = "ready" /\ compareTarget \notin running
       changes == {k \in OptionKeys : parts[k] = "changed"}

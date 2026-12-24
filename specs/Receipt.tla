@@ -21,6 +21,7 @@ Begin(s) == /\ stream[s].phase = "unused"
 Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
            "optionValue", "combinedForm", "rawLine", "toolLine",
            "credentialHeader", "endpointUrl", "gitUrl", "registryAuthorization",
+           "registryLogin", "firstMirrorQuery", "secondMirrorLogin", "ambiguousMirrorList",
            "mixedCaseRegistryLogin", "jvmPassword", "socksPassword", "opaquePlatform",
            "fetchUrl", "childFetchUrl",
            "malformedEndpointUrl", "malformedGitUrl"}

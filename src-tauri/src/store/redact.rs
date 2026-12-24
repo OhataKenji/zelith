@@ -222,6 +222,7 @@ fn masked_value(name: &str, value: &str) -> Option<String> {
         | "bes_backend"
         | "bes_proxy"
         | "bes_results_url" => masked_url(value, UrlKind::Endpoint, REDACTED),
+        "module_mirrors" => masked_mirrors(value),
         "remote_default_exec_properties" => {
             let (key, _) = value.split_once('=')?;
             // BuildBuddy matches platform property names case-insensitively.
@@ -279,6 +280,33 @@ fn metadata_value(key: &str, value: &str) -> Option<String> {
 enum UrlKind {
     Endpoint,
     Repository,
+}
+
+// Bazel splits [registry=]mirror[,mirror...] at the first '=' before
+// splitting the list. A delimiter inside credentials must not expose a piece.
+fn masked_mirrors(value: &str) -> Option<String> {
+    let mut masked = String::with_capacity(value.len());
+    let mut mirrors = value;
+    if let Some((registry, list)) = value.split_once('=') {
+        if registry.contains([',', '?', '#']) {
+            return Some(REDACTED.into());
+        }
+        let url = masked_url(registry, UrlKind::Endpoint, REDACTED);
+        masked.push_str(url.as_deref().unwrap_or(registry));
+        masked.push('=');
+        mirrors = list;
+    }
+    for (index, mirror) in mirrors.split(',').enumerate() {
+        if !mirror.contains("://") && !mirrors.is_empty() {
+            return Some(REDACTED.into());
+        }
+        if index > 0 {
+            masked.push(',');
+        }
+        let url = masked_url(mirror, UrlKind::Endpoint, REDACTED);
+        masked.push_str(url.as_deref().unwrap_or(mirror));
+    }
+    (masked != value || value.contains(REDACTED)).then_some(masked)
 }
 
 fn masked_url(value: &str, kind: UrlKind, marker: &str) -> Option<String> {
@@ -766,6 +794,44 @@ mod tests {
         assert_eq!(
             flag.combined_form,
             format!("--remote_cache={}", flag.option_value)
+        );
+    }
+
+    #[test]
+    fn masks_the_registry_and_each_mirror_in_both_structured_forms() {
+        let urls = "https://login@registry.example=https://one.example/a?key=demo,https://user:demo@two.example/b#part";
+        let mut flag = Flag {
+            option_name: "module_mirrors".into(),
+            option_value: urls.into(),
+            combined_form: format!("--module_mirrors={urls}"),
+            ..Default::default()
+        };
+        redact_flag(&mut flag);
+        let expected = "https://<REDACTED>@registry.example=https://one.example/a?<REDACTED>,https://<REDACTED>@two.example/b#<REDACTED>";
+        assert_eq!(flag.option_value, expected);
+        assert_eq!(flag.combined_form, format!("--module_mirrors={expected}"));
+    }
+
+    #[test]
+    fn masks_mirror_lists_without_exposing_ambiguous_url_parts() {
+        let mut args = vec![
+            "--module_mirrors=".into(),
+            "--module_mirrors=https://registry.example=".into(),
+            "--module_mirrors".into(),
+            "https://one.example,https://user:demo@two.example/path".into(),
+            "--module_mirrors=https://one.example/path?token=demo".into(),
+            "--module_mirrors=https://user:123,more@host.example".into(),
+        ];
+        arguments(&mut args);
+        assert_eq!(
+            args,
+            [
+                "--module_mirrors=",
+                "--module_mirrors=https://registry.example=",
+                "--module_mirrors=https://one.example,https://<REDACTED>@two.example/path",
+                "--module_mirrors=<REDACTED>",
+                "--module_mirrors=<REDACTED>",
+            ]
         );
     }
 
