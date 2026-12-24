@@ -180,7 +180,9 @@
         <th scope="row">
           {compareRow.label}
           {#if compareRow.hasRedactions}
-            <p class="label flush">Redacted values not compared</p>
+            <p class="label flush">
+              {#if compareRow.orderOnly}Option order changed. {/if}Redacted values not compared
+            </p>
           {:else if leftReady && rightReady && compareRow.status === "unknown"}
             <p class="label flush">Not comparable</p>
           {/if}
