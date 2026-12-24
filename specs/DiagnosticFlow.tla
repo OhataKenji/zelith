@@ -184,9 +184,8 @@ ComparisonMountedOnlyOnCompareTab ==
 
 ReadyBaseline == compare = "ready" => baseline = compareTarget
 
-\* A row can contain both an incomparable value and a visible change.
-\* Visible changes can be in another option or later in the same mirror list.
-\* Unit tests cover how the option text is split and matched.
+\* Compare each part independently, regardless of which side hid its value.
+\* Unit tests cover splitting the option text and matching it in both directions.
 OptionKeys == {"env", "jobs", "firstMirror", "secondMirror"}
 OptionRow(parts, moved) ==
   LET ready == compare = "ready" /\ compareTarget \notin running
@@ -205,13 +204,12 @@ OptionHighlights ==
     \A moved \in (IF \E k \in OptionKeys : parts[k] = "unknown" THEN BOOLEAN ELSE {FALSE}) :
     LET row == OptionRow(parts, moved)
     IN /\ (row.status = "changed" <=> row.highlight # {} \/ row.orderOnly)
-       /\ \A k \in OptionKeys :
-            /\ (k \in row.highlight => parts[k] = "changed")
-            /\ (parts[k] = "unknown" => row.status # "same")
+       /\ \A k \in OptionKeys : parts[k] = "unknown" => row.status # "same"
        /\ IF compare = "ready" /\ compareTarget \notin running
-          THEN /\ \A k \in OptionKeys : parts[k] = "changed" => k \in row.highlight
-               /\ (row.orderOnly <=> moved /\ \A k \in OptionKeys : parts[k] # "changed")
+          THEN /\ row.highlight = {k \in OptionKeys : parts[k] = "changed"}
+               /\ (row.orderOnly <=> moved /\ row.highlight = {})
                /\ (row.explain <=> \E k \in OptionKeys : parts[k] = "unknown")
+               /\ (row.status = "unknown" <=> row.explain /\ ~moved /\ row.highlight = {})
           ELSE row.highlight = {} /\ ~row.orderOnly /\ ~row.explain
 
 RestoreSavedBaseline ==

@@ -49,7 +49,12 @@ function urlParts(option: string) {
   return { endpoint, query: endpoint !== beforeFragment, fragment: beforeFragment !== option };
 }
 
-function matchesMaskedUrl(masked: string, other: string): boolean {
+function matchesMaskedPart(masked: string, other: string): boolean {
+  if (masked === REDACTION_MARKER) return true;
+  if (masked.endsWith(`=${REDACTION_MARKER}`)) {
+    return other.startsWith(masked.slice(0, -REDACTION_MARKER.length));
+  }
+
   // Only URL credentials can be followed by visible text. Do not let a
   // hidden login match a different host with an @ in its path or query.
   const a = urlParts(masked);
@@ -64,35 +69,11 @@ function matchesMaskedUrl(masked: string, other: string): boolean {
   return !/[/\\]/.test(b.endpoint.slice(prefix.length, -suffix.length));
 }
 
-function mirrorUrls(option: string): string[] {
-  const value = option.slice(MODULE_MIRRORS.length);
-  const split = value.indexOf("=");
-  if (split === -1) return ["", ...value.split(",")];
-  return [value.slice(0, split), ...value.slice(split + 1).split(",")];
-}
-
-function matchesMaskedOption(masked: string, other: string): boolean {
-  // A hidden query on one mirror must not hide changes to later URLs.
-  if (masked.startsWith(MODULE_MIRRORS) && masked !== MODULE_MIRRORS + REDACTION_MARKER) {
-    if (!other.startsWith(MODULE_MIRRORS)) return false;
-    const a = mirrorUrls(masked);
-    const b = mirrorUrls(other);
-    return (
-      a.length === b.length &&
-      a.every((url, i) => url === REDACTION_MARKER || matchesMaskedUrl(url, b[i]))
-    );
-  }
-  if (masked.endsWith(`=${REDACTION_MARKER}`)) {
-    return other.startsWith(masked.slice(0, -REDACTION_MARKER.length));
-  }
-  return matchesMaskedUrl(masked, other);
-}
-
-function visibleOptionPartsMatch(left: string, right: string): boolean {
+function visiblePartsMatch(left: string, right: string): boolean {
   return (
     left === right ||
-    (isRedactedOption(left) && matchesMaskedOption(left, right)) ||
-    (isRedactedOption(right) && matchesMaskedOption(right, left))
+    (isRedactedOption(left) && matchesMaskedPart(left, right)) ||
+    (isRedactedOption(right) && matchesMaskedPart(right, left))
   );
 }
 
@@ -175,18 +156,27 @@ function optionsByName(entries: ReturnType<typeof optionEntries>) {
   return byName;
 }
 
-// Match the forms rewritten by the recorder without changing the displayed arguments.
-function comparableOption(args: string[]): string {
-  return args.join("=").replace(/^(--[^= \t]+)[ \t]+/, "$1=");
+// Compare the registry and each mirror independently: a hidden query must
+// not swallow the next URL. A fully masked list has no known length.
+function comparableParts(args: string[]): string[] | null {
+  const option = args.join("=").replace(/^(--[^= \t]+)[ \t]+/, "$1=");
+  if (!option.startsWith(MODULE_MIRRORS)) return [option];
+  const value = option.slice(MODULE_MIRRORS.length);
+  if (value === REDACTION_MARKER) return null;
+  const split = value.indexOf("=");
+  if (split === -1) return ["", ...value.split(",")];
+  return [value.slice(0, split), ...value.slice(split + 1).split(",")];
 }
 
 function optionStatus(left: string[], right: string[]): ComparisonRow["status"] {
-  if (left.some(isRedactedOption) || right.some(isRedactedOption)) {
-    return visibleOptionPartsMatch(comparableOption(left), comparableOption(right))
-      ? "unknown"
-      : "changed";
-  }
-  return comparisonStatus(left, right);
+  if (!left.some(isRedactedOption) && !right.some(isRedactedOption))
+    return comparisonStatus(left, right);
+  const a = comparableParts(left);
+  const b = comparableParts(right);
+  if (!a || !b) return "unknown";
+  return a.length === b.length && a.every((part, i) => visiblePartsMatch(part, b[i]))
+    ? "unknown"
+    : "changed";
 }
 
 function redactedOptionsRow(label: string, left: string[], right: string[]): ComparisonRow {
