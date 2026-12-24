@@ -60,22 +60,24 @@ SSH usernames and private repository names can remain.
 Redaction applies only to specific structured [Build Event Protocol (BEP)](https://bazel.build/remote/bep) fields before saving events or extracting fields for `zelith.db`.
 It runs even if an upload stops early, and it does not scan stdout, stderr, test logs, or profiles.
 
-| Source             | Bazel reports                  | Zelith saves                  |
-| ------------------ | ------------------------------ | ----------------------------- |
-| Environment option | `--test_env=TOKEN=demo`        | `--test_env=TOKEN=<REDACTED>` |
-| Request header     | `--remote_header=X-Token=demo` | `--remote_header=<REDACTED>`  |
-| Test argument      | `--test_arg=TOKEN=demo`        | `--test_arg=TOKEN=demo`       |
-| Test output        | `TOKEN=demo`                   | `TOKEN=demo`                  |
+| Source             | Bazel reports                                 | Zelith saves                                          |
+| ------------------ | --------------------------------------------- | ----------------------------------------------------- |
+| Environment option | `--test_env=TOKEN=demo`                       | `--test_env=TOKEN=<REDACTED>`                         |
+| Request header     | `--remote_header=X-Token=demo`                | `--remote_header=<REDACTED>`                          |
+| URL field          | `https://user@cache.example/project?key=demo` | `https://<REDACTED>@cache.example/project?<REDACTED>` |
+| Test argument      | `--test_arg=TOKEN=demo`                       | `--test_arg=TOKEN=demo`                               |
+| Test output        | `TOKEN=demo`                                  | `TOKEN=demo`                                          |
 
 #### What Zelith redacts
 
-- **Recognized Bazel options:** Assigned values in recognized environment options (keeping variable names), along with selected request headers, registry credentials, and JVM passwords.
-- **Execution requests:** Assigned environment variable values (keeping variable names), including values Bazel reports automatically.
-- **Raw command-line copies:** Command-line fields that can repeat environment variables or other options.
-- **Recognized URL fields and selected metadata keys:** User information, query strings, and fragments in recognized fields for remote services, repositories, and downloads. `https://user@cache.example/project?key=demo` becomes `https://<REDACTED>@cache.example/project?<REDACTED>`. Hosts, ports, and paths can remain visible, including secrets in paths.
+- **Recognized Bazel options:** Environment variable values, selected request headers, registry credentials, and JVM passwords.
+- **Execution requests:** Environment variable values, including those Bazel reports automatically.
+- **Raw command-line copies:** Fields that can repeat options or environment variables.
+- **Recognized URL fields and metadata keys:** User info, query strings, and fragments.
 
 #### Where secrets can remain
 
+- Hosts, ports, and paths of redacted URLs (including secrets in paths).
 - `--define`, `--jvmopt`, `--test_arg`, Starlark settings such as `--//pkg:api_key=demo`, and arguments after `--` in `bazel run`.
 - Action command lines, other metadata, custom execution properties, and artifact URLs.
 - Output and errors (stdout, stderr, and settings printed by `--announce_rc`).
