@@ -21,7 +21,7 @@ Begin(s) == /\ stream[s].phase = "unused"
 Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
            "optionValue", "combinedForm", "rawLine", "toolLine",
            "credentialHeader", "registryAuthorization", "mixedCaseRegistryLogin",
-           "jvmPassword", "opaquePlatform"}
+           "jvmPassword", "socksPassword", "opaquePlatform"}
 Visible == {"name", "inherit", "unset", "residual", "plainOptions", "other", "propertyName"}
 Frame(replay, fields) ==
     IF replay \/ fields = {"wrapper"} THEN {}
