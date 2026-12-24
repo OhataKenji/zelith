@@ -19,6 +19,7 @@ Begin(s) == /\ stream[s].phase = "unused"
 \* Model all copies in a frame together. A malformed unset carries a value
 \* both in the options and in the exec request's list of names to clear.
 Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
+           "credentialFilePath", "tlsKeyPath",
            "optionValue", "combinedForm", "rawLine", "toolLine",
            "credentialHeader", "endpointUrl", "gitUrl", "registryAuthorization",
            "registryLogin", "firstMirrorQuery", "secondMirrorLogin", "ambiguousMirrorList",
