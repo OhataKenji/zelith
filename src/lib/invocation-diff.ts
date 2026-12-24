@@ -18,6 +18,7 @@ export interface ComparisonRow {
   rightParts: ComparisonPart[];
   status: "same" | "changed" | "unknown";
   hasRedactions: boolean;
+  orderOnly: boolean;
 }
 
 type Value = string | number | string[] | undefined;
@@ -128,7 +129,7 @@ function display(value: Cell, format?: Format): string {
 function optionEntries(options: string[]) {
   return optionGroups(options).map((args, index) => {
     const text = display(args);
-    const name = args[0].split("=", 1)[0];
+    const name = args[0].split(/[= \t]/, 1)[0];
     return { name, args, index, text, parts: [{ text, changed: true }] };
   });
 }
@@ -152,9 +153,16 @@ function optionsByName(entries: ReturnType<typeof optionEntries>) {
   return byName;
 }
 
+// Match the forms rewritten by the recorder without changing the displayed arguments.
+function comparableOption(args: string[]): string {
+  return args.join("=").replace(/^(--[^= \t]+)[ \t]+/, "$1=");
+}
+
 function optionStatus(left: string[], right: string[]): ComparisonRow["status"] {
   if (left.some(isRedactedOption) || right.some(isRedactedOption)) {
-    return visibleOptionPartsMatch(left.join("="), right.join("=")) ? "unknown" : "changed";
+    return visibleOptionPartsMatch(comparableOption(left), comparableOption(right))
+      ? "unknown"
+      : "changed";
   }
   return comparisonStatus(left, right);
 }
@@ -163,15 +171,17 @@ function redactedOptionsRow(label: string, left: string[], right: string[]): Com
   const a = optionEntries(left);
   const b = optionEntries(right);
   const byName = optionsByName(b);
-  let changed = a.length !== b.length;
+  let optionsChanged = a.length !== b.length;
+  let moved = false;
   for (const entry of a) {
     const other = byName.get(entry.name)?.pop();
     if (!other) {
-      changed = true;
+      optionsChanged = true;
       continue;
     }
     const status = optionStatus(entry.args, other.args);
-    if (entry.index !== other.index || status === "changed") changed = true;
+    moved ||= entry.index !== other.index;
+    optionsChanged ||= status === "changed";
     const { leftParts, rightParts } = diffParts(entry.text, other.text, status);
     entry.parts = leftParts;
     other.parts = rightParts;
@@ -182,8 +192,9 @@ function redactedOptionsRow(label: string, left: string[], right: string[]): Com
     right: display(right),
     leftParts: optionParts(a),
     rightParts: optionParts(b),
-    status: changed ? "changed" : "unknown",
+    status: optionsChanged || moved ? "changed" : "unknown",
     hasRedactions: true,
+    orderOnly: moved && !optionsChanged,
   };
 }
 
@@ -227,6 +238,7 @@ function row(
     rightParts,
     status,
     hasRedactions: false,
+    orderOnly: false,
   };
 }
 

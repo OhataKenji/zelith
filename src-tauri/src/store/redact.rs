@@ -236,6 +236,7 @@ fn masked_value(name: &str, value: &str) -> Option<String> {
                 key,
                 "-Dhttp.proxyPassword"
                     | "-Dhttps.proxyPassword"
+                    | "-Djava.net.socks.password"
                     | "-Djavax.net.ssl.keyStorePassword"
                     | "-Djavax.net.ssl.trustStorePassword"
             )
@@ -660,6 +661,7 @@ mod tests {
             startup_options: vec![
                 "--host_jvm_args=-Dhttp.proxyPassword=demo".into(),
                 "--host_jvm_args=-Dhttps.proxyPassword=demo".into(),
+                "--host_jvm_args=-Djava.net.socks.password=demo".into(),
                 "--host_jvm_args=-Djavax.net.ssl.keyStorePassword=a=b".into(),
                 "--host_jvm_args=-Djavax.net.ssl.trustStorePassword=demo".into(),
                 "--host_jvm_args=-Duser.language=en".into(),
@@ -676,6 +678,7 @@ mod tests {
             [
                 "--host_jvm_args=-Dhttp.proxyPassword=<REDACTED>",
                 "--host_jvm_args=-Dhttps.proxyPassword=<REDACTED>",
+                "--host_jvm_args=-Djava.net.socks.password=<REDACTED>",
                 "--host_jvm_args=-Djavax.net.ssl.keyStorePassword=<REDACTED>",
                 "--host_jvm_args=-Djavax.net.ssl.trustStorePassword=<REDACTED>",
                 "--host_jvm_args=-Duser.language=en",
