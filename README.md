@@ -47,7 +47,7 @@ Package builds and tests can include targets outside the list.
 
 By default, Zelith records builds, tests, runs and queries you start in the app.
 Arguments and logs in both app and CLI recordings can contain secrets. Upgrading does not redact older recordings.
-[Read the security guide before sharing a recording](docs/security.md).
+[See what Zelith protects and what it does not](docs/security.md).
 
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 
