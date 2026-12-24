@@ -82,7 +82,8 @@ Examples:
 - Secrets in URL paths, hosts, or ports (URL redaction hides only user info, query strings, and fragments).
 - `--define`, `--jvmopt`, `--test_arg`, Starlark settings such as `--//pkg:api_key=demo`, and arguments after `--` in `bazel run`.
 - Action command lines, other metadata, custom execution properties, and artifact URLs.
-- Output and errors (stdout, stderr, and settings printed by `--announce_rc`).
+- Output on stdout and stderr, including settings printed by `--announce_rc`.
+  Bazel may repeat a URL with credentials in a download warning even when Zelith redacts it in the recorded options.
 - Bazel's own files, and the test logs and profiles Zelith copies without redaction.
 
 Redaction runs only when a recording is saved.
