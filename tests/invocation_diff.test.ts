@@ -159,6 +159,26 @@ test("redaction on one side leaves matching options unknown in either direction"
   checkBoth(split, ["--remote_cache=grpcs://other.example/v1/@cache.example"], "changed");
   checkBoth(split, ["--remote_cache=grpcs://other.example?q=@cache.example"], "changed");
   checkBoth(["--x=@<REDACTED>@"], ["--x=@"], "changed");
+  const mirrors = [
+    "--module_mirrors=https://registry.example=https://one.example?<REDACTED>,https://two.example",
+  ];
+  checkBoth(
+    mirrors,
+    ["--module_mirrors=https://registry.example=https://one.example?key=demo,https://two.example"],
+    "unknown",
+  );
+  checkBoth(
+    mirrors,
+    [
+      "--module_mirrors=https://registry.example=https://one.example?key=demo,https://other.example",
+    ],
+    "changed",
+  );
+  checkBoth(
+    ["--module_mirrors=https://<REDACTED>@one.example,https://<REDACTED>@two.example"],
+    ["--module_mirrors=https://alice@one.example,https://bob@two.example"],
+    "unknown",
+  );
   checkBoth(split, ["--remote_executor=grpcs://user@cache.example"], "changed");
   checkBoth(split, ["--remote_cache=grpcs://<REDACTED>@another.example"], "changed");
   checkBoth(
