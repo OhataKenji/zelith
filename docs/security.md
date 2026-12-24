@@ -68,14 +68,15 @@ It runs even if an upload stops early, and it does not scan stdout, stderr, test
 | Test argument      | `--test_arg=TOKEN=demo`                       | `--test_arg=TOKEN=demo`                               |
 | Test output        | `TOKEN=demo`                                  | `TOKEN=demo`                                          |
 
-#### What Zelith redacts
+#### Examples of redacted `BuildEvent` fields
 
-- **Recognized Bazel options:** Environment variable values, selected request headers, registry credentials, and JVM passwords.
-- **Execution requests:** Environment variable values, including those Bazel reports automatically.
-- **Raw command-line copies:** Fields that can repeat options or environment variables.
-- **Recognized URL fields and metadata keys:** User info, query strings, and fragments.
+- Selected flags such as `--test_env`, `--remote_header`, and `--remote_cache` in `options_parsed.cmd_line`
+- `exec_request.environment_variable[].value`
+- User info, query strings, and fragments in `id.fetch.url` and `children[].fetch.url`
 
 #### Where secrets can remain
+
+Examples:
 
 - Hosts, ports, and paths of redacted URLs (including secrets in paths).
 - `--define`, `--jvmopt`, `--test_arg`, Starlark settings such as `--//pkg:api_key=demo`, and arguments after `--` in `bazel run`.
