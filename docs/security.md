@@ -1,7 +1,7 @@
 # Security
 
-Zelith runs Bazel under your account and stores history locally.
-It restricts access to history files but does not verify who sent each event or remove every secret.
+Zelith stores build history locally and restricts access to the files.
+It does not verify who sent each event or remove every secret.
 
 | Boundary                        | Protection                                           | Limit                                                                 |
 | ------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------- |
@@ -28,7 +28,7 @@ By default, builds, tests, runs and queries started in Zelith send events to its
 [CLI invocations](../README.md#record-cli-invocations-optional) can use it too.
 
 The BES listens on `127.0.0.1` (loopback) without authentication.
-Any process with access to the port can submit events, even under another account.
+Any process that can reach the port can submit events, including those run by other users.
 History cannot prove you ran a command or chose its options.
 
 The BES accepts references to [local files](#what-zelith-stores) but does not return their contents.
