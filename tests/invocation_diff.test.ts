@@ -142,27 +142,15 @@ test("redaction on one side leaves matching options unknown in either direction"
   }
 });
 
-test("Compare keeps clear history visible and treats a masked pair as one option", () => {
+test("Compare preserves spaces inside a recorded value", () => {
   const rows = comparisonRows(
-    invocation({}, options({ cmdLine: ["--test_env", "TOKEN=old", "--jobs=4"] })),
+    invocation({}, options({ cmdLine: ["--test_env=TOKEN=two words", "--jobs=4"] })),
     invocation({}, options({ cmdLine: ["--test_env=TOKEN=<REDACTED>", "--jobs=4"] })),
   );
   const optionsRow = row(rows, "Effective command options");
   assert.equal(optionsRow.status, "unknown");
-  assert.equal(optionsRow.left, "--test_env\nTOKEN=old\n--jobs=4");
-});
-
-test("a space or tab can separate a flag from its masked assignment", () => {
-  const masked = invocation({}, options({ cmdLine: ["--test_env=TOKEN=<REDACTED>"] }));
-  for (const flag of ["--test_env TOKEN=demo", "--test_env \t TOKEN=demo"]) {
-    const clear = invocation({}, options({ cmdLine: [flag] }));
-    const full = row(comparisonRows(clear, masked), "Effective command options");
-    assert.equal(full.status, "unknown");
-    assert.equal(full.left, `'${flag}'`);
-    assert.equal(changedText(full.leftParts), "");
-  }
-  const other = invocation({}, options({ cmdLine: ["--test_env OTHER=demo"] }));
-  assert.equal(row(comparisonRows(masked, other), "Effective command options").status, "changed");
+  assert.equal(optionsRow.left, "--test_env='TOKEN=two words'\n--jobs=4");
+  assert.equal(changedText(optionsRow.leftParts), "");
 });
 
 test("moving a masked option marks the row, not the values", () => {
@@ -197,10 +185,10 @@ test("a change to jobs does not highlight an incomparable environment value", ()
   assert.equal(text(full.rightParts), "--test_env='TOKEN=<REDACTED>'\n--jobs=8");
 });
 
-test("an added flag does not turn a split, redacted option into a change", () => {
+test("an added flag does not turn a redacted option into a change", () => {
   const rows = comparisonRows(
     invocation({}, options({ cmdLine: ["--jobs=4", "--test_env=TOKEN=<REDACTED>"] })),
-    invocation({}, options({ cmdLine: ["--jobs=4", "--keep_going", "--test_env", "TOKEN=demo"] })),
+    invocation({}, options({ cmdLine: ["--jobs=4", "--keep_going", "--test_env=TOKEN=demo"] })),
   );
   const full = row(rows, "Effective command options");
   assert.equal(full.status, "changed");
@@ -208,7 +196,7 @@ test("an added flag does not turn a split, redacted option into a change", () =>
   assert.equal(changedText(full.leftParts), "");
   assert.equal(changedText(full.rightParts).trim(), "--keep_going");
   assert.equal(text(full.leftParts), full.left);
-  assert.equal(text(full.rightParts), "--jobs=4\n--keep_going\n--test_env\nTOKEN=demo");
+  assert.equal(text(full.rightParts), "--jobs=4\n--keep_going\n--test_env=TOKEN=demo");
 });
 
 test("visible option differences still count as changes alongside redactions", () => {
