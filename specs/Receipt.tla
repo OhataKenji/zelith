@@ -22,8 +22,11 @@ Begin(s) == /\ stream[s].phase = "unused"
 \* A malformed unset carries a value in both the options and the exec
 \* request's list of names to clear.
 Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
-           "optionValue", "combinedForm", "rawLine", "toolLine"}
-Visible == {"name", "inherit", "unset", "residual", "plainOptions", "plainMetadata", "other"}
+           "credentialFilePath", "tlsKeyPath",
+           "optionValue", "combinedForm", "rawLine", "toolLine",
+           "credentialHeader", "registryAuthorization", "mixedCaseRegistryLogin",
+           "jvmPassword", "socksPassword", "opaquePlatform"}
+Visible == {"name", "inherit", "unset", "residual", "plainOptions", "plainMetadata", "other", "propertyName"}
 
 \* A frame with no visible input values ({{}}) still counts as a write.
 Frame(replay, fields) ==

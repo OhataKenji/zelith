@@ -90,12 +90,14 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 - `StructuredCommandLine` のラベルまたはイベント ID のラベルが `tool` の場合、全セクション
 - `BuildMetadata` と `WorkspaceStatus` の `EXPLICIT_COMMAND_LINE` の値
 - `OptionsParsed` と構造化コマンドラインの環境変数オプションの値、`ExecRequest` の環境変数の値
+- 認証ヘッダーや秘密鍵のパスなど、既知の認証オプションの値
 
 部分保存でも、保存するすべてのイベントをマスク処理後に再エンコードする。
 そのため、Zelith が同梱する Bazel の BEP 定義にないフィールドは残らない。
 
-Re-run は前回の `--invocation_id` を除き、保存した明示的なオプションを Run ダイアログの入力欄に入れる。
+Re-run は `explicitCmdLine` から前回の `--invocation_id` を除いて Run ダイアログの入力欄に入れる。起動オプションは復元しない。
 `--test_env=NAME=<REDACTED>` を編集せずに実行すると、Bazel には `<REDACTED>` という文字列が渡る。
+マスク済みのヘッダーは、実行前に値を入れ直すかオプションを削除する必要がある。
 
 BuildEvent を length-delimited protobuf で順に書き、Progress の stdout/stderr もそのまま残す。
 ログはevent内に一度だけ保存し、`log.txt` や `bep.json` は作らない。
