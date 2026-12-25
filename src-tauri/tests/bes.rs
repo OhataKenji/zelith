@@ -71,8 +71,7 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
                     "--test_env==FOO=sample-value".into(),
                     "--test_env==UNSET".into(),
                     "--google_credentials=/tmp/sample-value.json".into(),
-                    "--tls_client_key".into(),
-                    "/tmp/sample-value.key".into(),
+                    "--tls_client_key=/tmp/sample-value.key".into(),
                     "--bes_header=x-demo=sample-value".into(),
                     "--remote_default_exec_properties=Container-Registry-Password=sample-value"
                         .into(),
@@ -126,7 +125,7 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
             "--remote_default_exec_properties=Container-Registry-Password=<REDACTED>",
             "--remote_cache=grpcs://<REDACTED>@cache.example?region=east#cache",
             "--remote_executor=<REDACTED>",
-            "--module_mirrors=https://<REDACTED>@mirror.example/root",
+            "--module_mirrors=<REDACTED>",
             "--jobs=4",
         ]
     );

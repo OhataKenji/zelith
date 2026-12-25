@@ -76,6 +76,12 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 ### event fileと受信
 
 保存先は `<app data dir>/invocations/<invocation_id>/attempt/<number>/bep.binpb.zst` とする。
+
+マスク処理は Bazel が生成する BEP を対象とする。他のクライアントが独自の形式で送る値のマスクは保証しない。
+`OptionsParsed` では、値付きオプションを `--name=value` の 1 要素として扱う。
+構造化オプションは `option_name` と `option_value` で判定する。
+`original` の起動オプションは `combined_form` しかない場合にも対応する。
+
 受信側はイベントごとに、次の項目のうち存在するものをすべて `<REDACTED>` に置き換える。
 処理後の同じイベントから SQLite に記録する項目を取り出し、BEP ファイルに保存する。
 
@@ -86,7 +92,10 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 - `OptionsParsed` と構造化コマンドラインの環境変数オプションの値、`ExecRequest` の環境変数の値
 - 認証ヘッダーや秘密鍵のパスなど、既知の認証オプションの値
 
-既知の接続先や Git リポジトリの URL はユーザー情報をマスクする。認証情報の範囲が曖昧な場合は値全体を隠す。
+既知の接続先や Git リポジトリの URL はユーザー情報をマスクする。
+マスクした URL は `url` クレートの正規化でホスト名の大文字や既定のポート番号などの表記が変わる。
+Git の `user@host:path` 形式ではユーザー名だけを隠す。
+認証情報の範囲が曖昧な値と、`@` を含む `--module_mirrors` は値全体を隠す。
 URL のクエリとフラグメント、取得イベントの `id.fetch.url` と親の `children[].fetch.url` はマスク対象に含めない。
 
 部分保存でも、保存するすべてのイベントをマスク処理後に再エンコードする。
