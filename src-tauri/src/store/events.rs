@@ -1,6 +1,5 @@
 //! Connection-local event writer. SQL holds only invocation facts and the
 //! current receiving attempt; acknowledgements follow EOF, flush and SQL.
-use super::frame::{FRAME_LIMIT, Frame};
 use super::redact::Redactor;
 use super::securefs::Dir;
 use super::{ErrorKind, Store, StoreError, TestKey, database, fail, id};
@@ -21,6 +20,7 @@ use std::path::{Path, PathBuf};
 use url::Url;
 use zstd::stream::write::Encoder;
 
+const FRAME_LIMIT: usize = 16 * 1024 * 1024;
 const PROFILE_STORAGE_LIMIT: usize = 512 * 1024 * 1024;
 pub const TEST_LOG_LIMIT: usize = 16 * 1024 * 1024;
 const TEST_LOGS_TOTAL_LIMIT: usize = 64 * 1024 * 1024;
@@ -171,7 +171,7 @@ impl Receipt {
             sink,
             range: None,
             last_message: false,
-            redactor: Redactor::new(),
+            redactor: Redactor::default(),
             facts: Facts::default(),
         })
     }
@@ -212,11 +212,14 @@ impl Receipt {
         if self.stream.component != 3 || !any.type_url.ends_with("/build_event_stream.BuildEvent") {
             return Err(fail(ErrorKind::Invalid));
         }
-        let frame = Frame::decode(&any.value)?;
-        let frame = self.redactor.redact(frame)?;
-        let event = frame.message();
+        let event =
+            bep::BuildEvent::decode(any.value.as_slice()).map_err(|_| fail(ErrorKind::Invalid))?;
+        let event = self.redactor.redact(event);
+        if event.encoded_len() > FRAME_LIMIT {
+            return Err(fail(ErrorKind::Invalid));
+        }
         let had_workspace = self.facts.workspace.is_some();
-        self.observe(event)?;
+        self.observe(&event)?;
         let profile_uri = match &event.payload {
             Some(Payload::BuildToolLogs(logs)) => logs.log.iter().find_map(|log| match &log.file {
                 Some(bep::file::File::Uri(uri)) if log.name == "command.profile.gz" => Some(uri),
@@ -232,12 +235,12 @@ impl Receipt {
         } = &mut self.sink
         {
             let writer = writer.as_mut().expect("only finalization takes the writer");
-            frame.write_delimited(writer)?;
+            writer.write_all(&event.encode_length_delimited_to_vec())?;
             // An unavailable profile must not fail the build receipt.
             profile_uri
                 .map_or(Ok(()), |uri| copy_profile(uri, dir))
                 .unwrap_or_else(|e| log::warn!("Could not copy invocation profile: {e}"));
-            save_test_log(test_summary_log(event), dir, test_logs_bytes);
+            save_test_log(test_summary_log(&event), dir, test_logs_bytes);
         }
         let save_facts = matches!(event.payload, Some(Payload::Started(_)))
             || (!had_workspace && self.facts.workspace.is_some());
@@ -926,49 +929,14 @@ mod tests {
     }
 
     #[test]
-    fn zstd_preserves_finished_bytes_including_unknown_fields() {
+    fn complete_recording_keeps_events_in_order() {
         let f = Fixture::new();
-        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
-        receipt.append(&f.ordered(1, f.started())).unwrap();
-        let mut finished = f.ordered(2, f.finished());
-        let wrapper = finished.event.as_mut().unwrap();
-        let value = &mut wrapper.bazel_event.as_mut().unwrap().value;
-        value.extend_from_slice(&[0xa0, 0x06, 0x01]); // Unknown field 100, varint 1.
-        let mut expected = Vec::new();
-        prost::encode_length_delimiter(value.len(), &mut expected).unwrap();
-        expected.extend_from_slice(value);
-        receipt.append(&finished).unwrap();
-        receipt.finish().unwrap();
-
+        f.complete();
         let bytes = recorded_bep(&f);
         let mut frames = bytes.as_slice();
-        next_event(&mut frames);
-        assert_eq!(frames, expected.as_slice());
-    }
-
-    #[test]
-    fn build_metadata_without_a_command_line_still_drops_unknown_fields() {
-        let f = Fixture::new();
-        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
-        receipt.append(&f.ordered(1, f.started())).unwrap();
-        let metadata = bep::BuildEvent {
-            payload: Some(Payload::BuildMetadata(bep::BuildMetadata {
-                metadata: [("BRANCH_NAME".into(), "main".into())].into(),
-            })),
-            ..Default::default()
-        };
-        let expected = metadata.encode_length_delimited_to_vec();
-        let mut ordered = f.ordered(2, metadata);
-        let wrapper = ordered.event.as_mut().unwrap();
-        let value = &mut wrapper.bazel_event.as_mut().unwrap().value;
-        value.extend_from_slice(&[0xa0, 0x06, 0x01]); // Unknown field 100, varint 1.
-        receipt.append(&ordered).unwrap();
-        receipt.partial().unwrap();
-
-        let bytes = recorded_bep(&f);
-        let mut frames = bytes.as_slice();
-        next_event(&mut frames);
-        assert_eq!(frames, expected.as_slice());
+        assert_eq!(next_event(&mut frames), f.started());
+        assert_eq!(next_event(&mut frames), f.finished());
+        assert!(frames.is_empty());
     }
 
     #[test]

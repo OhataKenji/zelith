@@ -90,9 +90,8 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 `FetchId.url` は親の `children` と取得イベントの `id` で同じ表記にする。
 署名だけが違う取得を区別するため、マスクした URL には受信の試行ごとに異なる鍵で計算した識別子を付ける。
 
-対象のイベントは置換する値がなくても再エンコードする。
+部分保存でも、保存するすべてのイベントをマスク処理後に再エンコードする。
 そのため、Zelith が同梱する Bazel の BEP 定義にないフィールドは残らない。
-対象外のイベントは元のバイト列を使い、部分保存でも同じ処理を通す。
 
 Re-run は `explicitCmdLine` から前回の `--invocation_id` を除いて Run ダイアログの入力欄に入れる。起動オプションは復元しない。
 `--test_env=NAME=<REDACTED>` を編集せずに実行すると、Bazel には `<REDACTED>` という文字列が渡る。
