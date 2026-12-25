@@ -48,25 +48,18 @@ jobs:
               - '!LICENSE'
               - '!renovate.json'
 
-  tauri-test-ubuntu:
-    name: tauri test (ubuntu-latest)
+  tauri-test-macos:
+    name: tauri test (macos-latest)
     needs: changes
-    if: &run-tauri github.event_name != 'pull_request' || needs.changes.outputs.build != 'false'
-    runs-on: ubuntu-latest
-    steps: &test-steps
+    if: github.event_name != 'pull_request' || needs.changes.outputs.build != 'false'
+    runs-on: macos-latest
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-tauri
 
       - name: cargo test
         run: cargo test --locked
         working-directory: src-tauri
-
-  tauri-test-macos:
-    name: tauri test (macos-latest)
-    needs: changes
-    if: *run-tauri
-    runs-on: macos-latest
-    steps: *test-steps
 
   tauri-build-ubuntu:
     name: tauri build (ubuntu-latest)

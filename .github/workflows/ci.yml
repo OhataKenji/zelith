@@ -24,6 +24,7 @@ jobs:
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
       rust: ${{ steps.filter.outputs.rust }}
+      ubuntu_test: ${{ steps.filter.outputs.ubuntu_test }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -62,6 +63,18 @@ jobs:
               - '!.vscode/**'
               - '!.github/pull_request_template.md'
               - '!.github/workflows/build.yml'
+              - '!**/*.md'
+              - '!LICENSE'
+              - '!renovate.json'
+            ubuntu_test:
+              - '**'
+              - '!docs/**'
+              - '!tests/**'
+              - '!tsconfig.tests.json'
+              - '!.oxfmtrc.json'
+              - '!.oxlintrc.json'
+              - '!.vscode/**'
+              - '!.github/pull_request_template.md'
               - '!**/*.md'
               - '!LICENSE'
               - '!renovate.json'
@@ -126,25 +139,29 @@ jobs:
           git diff --exit-code --no-renames --diff-filter=MDT "refs/tags/$release" HEAD -- 'src-tauri/src/store/migrations/*.sql'
 
   rust:
-    name: rust (fmt / clippy / test)
+    name: rust (fmt / clippy)
     needs: changes
     if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    env:
+    env: &rust-env
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # https://v2.tauri.app/start/prerequisites/#linux
-      - name: Install Tauri system dependencies
+      - &install-tauri-system-dependencies
+        name: Install Tauri system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - &mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
 
       # After the toolchain install: the cache key includes the rustc version.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - &rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
 
@@ -152,15 +169,21 @@ jobs:
         run: cargo fmt --all -- --check
         working-directory: src-tauri
 
-      # frontendDist must exist for tauri::generate_context!
-      - name: Build frontend
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
-
       - name: cargo clippy
         run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: src-tauri
+
+  tauri-test-ubuntu:
+    name: tauri test (ubuntu-latest)
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.ubuntu_test == 'true'
+    runs-on: ubuntu-latest
+    env: *rust-env
+    steps:
+      - *checkout
+      - *install-tauri-system-dependencies
+      - *mise
+      - *rust-cache
 
       - name: cargo test
         run: cargo test --locked
@@ -183,7 +206,7 @@ jobs:
   # This always-run gate aggregates every job under one required check.
   ci:
     name: ci
-    needs: [changes, frontend, gitleaks, reject-migration-deletions-and-edits, rust, actions-lint]
+    needs: [changes, frontend, gitleaks, reject-migration-deletions-and-edits, rust, tauri-test-ubuntu, actions-lint]
     if: always()
     runs-on: ubuntu-latest
     steps:
