@@ -43,6 +43,7 @@
   import WorkspaceSwitcher from "./lib/WorkspaceSwitcher.svelte";
   import InvocationStatus from "./lib/InvocationStatus.svelte";
   import Notice from "./lib/Notice.svelte";
+  import NoticeDetails from "./lib/NoticeDetails.svelte";
   import InvocationView from "./lib/InvocationView.svelte";
   import InvocationFilters from "./lib/InvocationFilters.svelte";
   import AnalyticsView from "./lib/AnalyticsView.svelte";
@@ -603,10 +604,7 @@
                 <button type="button" class="button button-primary" onclick={() => selectPage("settings")}>Edit target patterns</button>
                 <button type="button" class="button" onclick={session.refresh}>Retry</button>
               </div>
-              <details>
-                <summary>Show details</summary>
-                <pre class="code-block">{view.snapshotError}</pre>
-              </details>
+              <NoticeDetails text={view.snapshotError} preClass="code-block" />
             </div>
           {/if}
         {:else if view.page === "history"}

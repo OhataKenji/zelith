@@ -36,9 +36,14 @@ RefreshKeepsDestination == [][pending \ pending' # {} =>
 \* the tree available and offers recovery in the main pane.
 Notice == IF ~error THEN None
           ELSE IF snapshot = {None} THEN "alert" ELSE "warning"
+\* AppView mounts NoticeDetails only on the recovery screen. The browser
+\* owns the open state. Starting a retry removes the previous diagnostics.
+ShowsDetails == error /\ snapshot = {None}
+RetryClearsDetails == [][\A t \in Tokens : Begin(t) => ~ShowsDetails']_vars
 Recovery == [][\A t \in pending :
     t = owner /\ Reply(t,{None},TRUE) =>
         /\ UNCHANGED snapshot
+        /\ (ShowsDetails' <=> snapshot = {None})
         /\ Notice' = (IF snapshot = {None} THEN "alert" ELSE "warning")]_vars
 OnePublisher == pending \ retired = IF owner = None THEN {} ELSE {owner}
 RetiredCannotPublish == [][retired \ retired' # {} => UNCHANGED <<snapshot,selected,error,owner>>]_vars

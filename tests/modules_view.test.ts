@@ -62,8 +62,11 @@ test("module page and browser preview", async (t) => {
     assert.match(output(), />\s*Load modules\s*<\/button>/);
     assert.doesNotMatch(output(), /<aside/);
     assert.match(output({}, false), /<button[^>]*disabled[^>]*>\s*Load modules/);
-    const error = output({ loadError: "graph failed" });
-    assert.match(error, /Could not load the module graph.*Show details/s);
+    const error = output({ loadError: "graph failed: <root>" });
+    assert.match(
+      error,
+      /Could not load the module graph.*<details>.*Show details.*graph failed: &lt;root>.*<\/details>/s,
+    );
     const stale = output({ snapshot, loadError: "refresh failed" });
     assert.match(stale, /Showing the previous module graph.*Show details.*refresh failed/s);
     assert.match(error, /role="alert"[^>]*>[\s\S]*graph failed[\s\S]*Retry/);

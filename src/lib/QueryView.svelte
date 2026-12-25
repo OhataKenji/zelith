@@ -2,6 +2,7 @@
   import VizWorker from "./viz-worker?worker";
   import { createGraphRenderer } from "./graph-renderer";
   import Notice from "./Notice.svelte";
+  import NoticeDetails from "./NoticeDetails.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { Bookmarks, CaretDown } from "phosphor-svelte";
   import { onDestroy, untrack } from "svelte";
@@ -497,10 +498,7 @@
       <Notice tone="error">
         <p>{failedOutput.summary}</p>
         {#if failedOutput.tail}
-          <details>
-            <summary>Show Bazel output</summary>
-            <pre>{failedOutput.tail}</pre>
-          </details>
+          <NoticeDetails text={failedOutput.tail} summary="Show Bazel output" />
         {/if}
       </Notice>
     {/if}
