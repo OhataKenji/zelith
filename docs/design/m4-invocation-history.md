@@ -76,9 +76,20 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 ### event fileと受信
 
 保存先は `<app data dir>/invocations/<invocation_id>/attempt/<number>/bep.binpb.zst` とする。
-受信側は DB の項目を取り出す前に、Bazel が報告した環境変数の値、既知の認証情報、コマンドラインの原文を含むフィールドを `<REDACTED>` に置き換える。
-対象のイベントは再エンコードするため、Zelith の proto 定義にないフィールドは残らない。
+受信側はイベントごとに、次の項目のうち存在するものをすべて `<REDACTED>` に置き換える。
+処理後の同じイベントから SQLite に記録する項目を取り出し、BEP ファイルに保存する。
+
+- `Started.options_description` の原文
+- `UnstructuredCommandLine.args` の引数全体
+- `StructuredCommandLine` のラベルまたはイベント ID のラベルが `tool` の場合、全セクション
+- `BuildMetadata` と `WorkspaceStatus` の `EXPLICIT_COMMAND_LINE` の値
+- `OptionsParsed` と構造化コマンドラインの環境変数オプションの値、`ExecRequest` の環境変数の値
+- 認証ヘッダーや秘密鍵のパスなど、既知の認証オプションの値
+
+対象のイベントは置換する値がなくても再エンコードする。
+そのため、Zelith が同梱する Bazel の BEP 定義にないフィールドは残らない。
 対象外のイベントは元のバイト列を使い、部分保存でも同じ処理を通す。
+
 Re-run は `explicitCmdLine` から前回の `--invocation_id` を除いて Run ダイアログの入力欄に入れる。起動オプションは復元しない。
 `--test_env=NAME=<REDACTED>` を編集せずに実行すると、Bazel には `<REDACTED>` という文字列が渡る。
 マスク済みのヘッダーは、実行前に値を入れ直すかオプションを削除する必要がある。
