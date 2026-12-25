@@ -16,8 +16,11 @@ Begin(s) == /\ stream[s].phase = "unused"
                              ELSE superseded \cup {current}
             /\ UNCHANGED complete
 
-\* Model all copies in a frame together. A malformed unset carries a value
-\* both in the options and in the exec request's list of names to clear.
+\* In OptionsParsed, envValue comes from one canonical --name=value argument.
+\* Named structured options carry both optionValue and combinedForm.
+\* Original startup options can carry combinedForm alone.
+\* A malformed unset carries a value in both the options and the exec
+\* request's list of names to clear.
 Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
            "credentialFilePath", "tlsKeyPath",
            "optionValue", "combinedForm", "rawLine", "toolLine",

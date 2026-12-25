@@ -73,8 +73,7 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
                     "--test_env==FOO=sample-value".into(),
                     "--test_env==UNSET".into(),
                     "--google_credentials=/tmp/sample-value.json".into(),
-                    "--tls_client_key".into(),
-                    "/tmp/sample-value.key".into(),
+                    "--tls_client_key=/tmp/sample-value.key".into(),
                     "--bes_header=x-demo=sample-value".into(),
                     "--remote_default_exec_properties=Container-Registry-Password=sample-value"
                         .into(),

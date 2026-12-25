@@ -89,31 +89,24 @@ fn command_line(line: &mut CommandLine, id: Option<&Id>) {
     }
 }
 
-fn split_flag(arg: &str) -> Option<(&str, Option<&str>)> {
-    let flag = arg.strip_prefix("--")?;
-    let Some(end) = flag.find(['=', ' ', '\t']) else {
-        return Some((flag, None));
-    };
-    let (name, rest) = flag.split_at(end);
-    let value = rest
-        .strip_prefix('=')
-        .unwrap_or_else(|| rest.trim_start_matches([' ', '\t']));
-    Some((name, Some(value)))
+// Bazel emits each valued OptionsParsed entry as one --name=value string.
+fn assignment(arg: &str) -> Option<(&str, &str)> {
+    arg.strip_prefix("--")?.split_once('=')
 }
 
 fn redact_flag(flag: &mut Flag) {
-    // Bazel may use an alias or supply only combined_form for startup options.
-    let (spelling, inline) = split_flag(&flag.combined_form).unwrap_or_default();
-    let masked = [flag.option_name.as_str(), spelling]
-        .into_iter()
-        .find_map(|name| {
-            let value = masked_value(name, &flag.option_value)
-                .or_else(|| inline.and_then(|value| masked_value(name, value)))?;
-            Some((name, value))
-        });
-    if let Some((name, value)) = masked {
-        flag.combined_form = format!("--{name}={value}");
-        flag.option_value = value;
+    // Original startup options can contain only combined_form.
+    let (name, value) = if flag.option_name.is_empty() {
+        let Some(pair) = assignment(&flag.combined_form) else {
+            return;
+        };
+        pair
+    } else {
+        (flag.option_name.as_str(), flag.option_value.as_str())
+    };
+    if let Some(masked) = masked_value(name, value) {
+        flag.combined_form = format!("--{name}={masked}");
+        flag.option_value = masked;
     }
 }
 
@@ -127,24 +120,13 @@ fn parsed(options: &mut OptionsParsed) {
     }
 }
 
-fn arguments(args: &mut Vec<String>) {
-    let mut tokens = std::mem::take(args).into_iter().peekable();
-    args.reserve(tokens.len());
-    while let Some(arg) = tokens.next() {
-        let Some((name, inline)) = split_flag(&arg) else {
-            args.push(arg);
-            continue;
-        };
-        let value = inline.or_else(|| tokens.peek().map(String::as_str));
-        let Some(masked) = value.and_then(|value| masked_value(name, value)) else {
-            args.push(arg);
-            continue;
-        };
-        // Store both spellings as --name=value.
-        if inline.is_none() {
-            tokens.next();
+fn arguments(args: &mut [String]) {
+    for arg in args {
+        if let Some((name, value)) = assignment(arg)
+            && let Some(masked) = masked_value(name, value)
+        {
+            *arg = format!("--{name}={masked}");
         }
-        args.push(format!("--{name}={masked}"));
     }
 }
 
@@ -258,23 +240,23 @@ mod tests {
     #[test]
     fn masks_assignments_in_all_four_option_lists_but_keeps_inherited_names() {
         let mut options = OptionsParsed {
-            startup_options: vec!["--client_env=EMPTY=".into()],
+            startup_options: vec!["--invocation_policy=opaque".into()],
             explicit_startup_options: vec!["--invocation_policy=opaque".into()],
             cmd_line: vec![
                 "--incompatible_strict_action_env".into(),
+                "--client_env=EMPTY=".into(),
                 "--repo_env=BOOL=true".into(),
                 "--host_action_env=NUMBER=0".into(),
                 "--default_override=1:build=--define=OS=mac".into(),
             ],
             explicit_cmd_line: vec![
-                "--action_env".into(),
-                "TEXT='a=b c'\nnext line".into(),
+                "--action_env=TEXT='a=b c'\nnext line".into(),
+                "--action_env= LEADING=demo".into(),
                 "--action_env=INHERIT".into(),
                 "--test_env==UNSET".into(),
-                "--test_env TEST=1".into(),
+                "--test_env=TEST=1".into(),
                 "--run_env=MODE=demo".into(),
-                "--experimental_tool_command_line".into(),
-                "wrapper --run_env=MODE=demo".into(),
+                "--experimental_tool_command_line=wrapper --run_env=MODE=demo".into(),
                 "--define=OS=mac".into(),
                 "--test_arg=--password=demo".into(),
                 "--build_metadata=EXPLICIT_COMMAND_LINE=raw=command".into(),
@@ -282,7 +264,7 @@ mod tests {
             ..Default::default()
         };
         parsed(&mut options);
-        assert_eq!(options.startup_options, ["--client_env=EMPTY=<REDACTED>"]);
+        assert_eq!(options.startup_options, ["--invocation_policy=<REDACTED>"]);
         assert_eq!(
             options.explicit_startup_options,
             ["--invocation_policy=<REDACTED>"]
@@ -291,6 +273,7 @@ mod tests {
             options.cmd_line,
             [
                 "--incompatible_strict_action_env",
+                "--client_env=EMPTY=<REDACTED>",
                 "--repo_env=BOOL=<REDACTED>",
                 "--host_action_env=NUMBER=<REDACTED>",
                 "--default_override=<REDACTED>",
@@ -300,6 +283,7 @@ mod tests {
             options.explicit_cmd_line,
             [
                 "--action_env=TEXT=<REDACTED>",
+                "--action_env= LEADING=<REDACTED>",
                 "--action_env=INHERIT",
                 "--test_env==UNSET",
                 "--test_env=TEST=<REDACTED>",
@@ -317,8 +301,7 @@ mod tests {
         let mut args = vec![
             "--test_env==KEEP_UNSET".into(),
             "--test_env==TOKEN=demo".into(),
-            "--run_env".into(),
-            "=TOKEN=demo".into(),
+            "--run_env==TOKEN=demo".into(),
         ];
         arguments(&mut args);
         assert_eq!(
@@ -344,31 +327,13 @@ mod tests {
     }
 
     #[test]
-    fn separates_flags_from_values_without_trimming_after_equals() {
-        let mut args = vec![
-            "--build_metadata \t EXPLICIT_COMMAND_LINE=demo".into(),
-            "--action_env= LEADING=demo".into(),
-        ];
-        arguments(&mut args);
-        assert_eq!(
-            args,
-            [
-                "--build_metadata=EXPLICIT_COMMAND_LINE=<REDACTED>",
-                "--action_env= LEADING=<REDACTED>"
-            ]
-        );
-    }
-
-    #[test]
-    fn masks_an_alias_with_a_value_only_in_combined_form() {
+    fn masks_original_startup_options_with_only_combined_form() {
         let mut flag = Flag {
-            option_name: "action_env".into(),
-            combined_form: "--alias  KEY=demo".into(),
+            combined_form: "--invocation_policy=raw-policy".into(),
             ..Default::default()
         };
         redact_flag(&mut flag);
-        assert_eq!(flag.option_value, "KEY=<REDACTED>");
-        assert_eq!(flag.combined_form, "--action_env=KEY=<REDACTED>");
+        assert_eq!(flag.combined_form, "--invocation_policy=<REDACTED>");
     }
 
     #[test]
@@ -379,25 +344,13 @@ mod tests {
                 CommandLineSection {
                     section_label: "command options".into(),
                     section_type: Some(SectionType::OptionList(OptionList {
-                        option: vec![
-                            Flag {
-                                option_name: "action_env".into(),
-                                option_value: "MODE=demo".into(),
-                                combined_form: "--action_env MODE=demo".into(),
-                                source: "sample.rc".into(),
-                                ..Default::default()
-                            },
-                            Flag {
-                                combined_form: "--invocation_policy=raw-policy".into(),
-                                ..Default::default()
-                            },
-                            Flag {
-                                option_name: "google_credentials".into(),
-                                combined_form: "--auth_credentials=/tmp/account.json".into(),
-                                option_value: "/tmp/account.json".into(),
-                                ..Default::default()
-                            },
-                        ],
+                        option: vec![Flag {
+                            option_name: "action_env".into(),
+                            option_value: "MODE=demo".into(),
+                            combined_form: "--action_env MODE=demo".into(),
+                            source: "command line options".into(),
+                            ..Default::default()
+                        }],
                     })),
                 },
                 CommandLineSection {
@@ -415,16 +368,7 @@ mod tests {
         };
         assert_eq!(list.option[0].option_value, "MODE=<REDACTED>");
         assert_eq!(list.option[0].combined_form, "--action_env=MODE=<REDACTED>");
-        assert_eq!(list.option[0].source, "sample.rc");
-        assert_eq!(
-            list.option[1].combined_form,
-            "--invocation_policy=<REDACTED>"
-        );
-        assert_eq!(list.option[2].option_value, REDACTED);
-        assert_eq!(
-            list.option[2].combined_form,
-            "--google_credentials=<REDACTED>"
-        );
+        assert_eq!(list.option[0].source, "command line options");
         assert_eq!(line.sections[1], residual);
     }
 
@@ -508,15 +452,27 @@ mod tests {
     }
 
     #[test]
+    fn masks_a_structured_credential_option_using_its_canonical_name() {
+        let mut flag = Flag {
+            option_name: "google_credentials".into(),
+            option_value: "/tmp/account.json".into(),
+            combined_form: "--auth_credentials=/tmp/account.json".into(),
+            ..Default::default()
+        };
+        redact_flag(&mut flag);
+        assert_eq!(flag.option_value, REDACTED);
+        assert_eq!(flag.combined_form, "--google_credentials=<REDACTED>");
+    }
+
+    #[test]
     fn hides_entire_headers_and_only_registry_login_properties() {
         let mut options = OptionsParsed {
             cmd_line: vec![
                 "--remote_header=Authorization=Bearer demo".into(),
                 "--remote_cache_header=X-Custom=a=b".into(),
-                "--remote_exec_header".into(),
-                "X-Other=demo".into(),
+                "--remote_exec_header=X-Other=demo".into(),
                 "--remote_downloader_header=X-Download=demo".into(),
-                "--bes_header X-Build=demo".into(),
+                "--bes_header=X-Build=demo".into(),
                 "--remote_default_exec_properties=container-registry-username=alice".into(),
                 "--remote_default_exec_properties=container-registry-password=a=b".into(),
                 "--remote_default_exec_properties=Container-Registry-Username=demo".into(),
@@ -556,7 +512,7 @@ mod tests {
             ],
             cmd_line: vec![
                 "--remote_default_platform_properties=properties:{name:'x' value:'demo'}".into(),
-                "--remote_default_exec_properties \t container-registry-password=demo".into(),
+                "--remote_default_exec_properties=container-registry-password=demo".into(),
             ],
             ..Default::default()
         };

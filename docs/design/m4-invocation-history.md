@@ -76,6 +76,12 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 ### event fileと受信
 
 保存先は `<app data dir>/invocations/<invocation_id>/attempt/<number>/bep.binpb.zst` とする。
+
+マスク処理は Bazel が生成する BEP を対象とする。他のクライアントが独自の形式で送る値のマスクは保証しない。
+`OptionsParsed` では、値付きオプションを `--name=value` の 1 要素として扱う。
+構造化オプションは `option_name` と `option_value` で判定する。
+`original` の起動オプションは `combined_form` しかない場合にも対応する。
+
 受信側はイベントごとに、次の項目のうち存在するものをすべて `<REDACTED>` に置き換える。
 処理後の同じイベントから SQLite に記録する項目を取り出し、BEP ファイルに保存する。
 
