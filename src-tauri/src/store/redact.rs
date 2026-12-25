@@ -8,7 +8,7 @@ use crate::protocol::generated::blaze::invocation_policy::{
 use crate::protocol::generated::command_line::{
     ChunkList, CommandLine, CommandLineSection, Option as Flag, command_line_section::SectionType,
 };
-use url::Url;
+use url::{Position, Url};
 
 const REDACTED: &str = "<REDACTED>";
 
@@ -198,8 +198,8 @@ fn masked_value(name: &str, value: &str) -> Option<String> {
         | "remote_cache_proxy"
         | "bes_backend"
         | "bes_proxy"
-        | "bes_results_url" => masked_url(value, UrlKind::Endpoint),
-        "module_mirrors" => masked_mirrors(value),
+        | "bes_results_url" => masked_url(value),
+        "module_mirrors" => value.contains('@').then(|| REDACTED.into()),
         "remote_default_exec_properties" => {
             let (key, _) = value.split_once('=')?;
             // BuildBuddy matches platform property names case-insensitively.
@@ -249,118 +249,56 @@ fn metadata_value(key: &str, value: &str) -> Option<String> {
         | "CIRCLE_REPOSITORY_URL"
         | "BUILDKITE_REPO"
         | "GITHUB_REPOSITORY"
-        | "TRAVIS_REPO_SLUG" => masked_url(value, UrlKind::Repository),
+        | "TRAVIS_REPO_SLUG" => masked_repository(value),
         _ => None,
     }
 }
 
-enum UrlKind {
-    Endpoint,
-    Repository,
-}
-
-// Bazel splits [registry=]mirror[,mirror...] at the first '=' before
-// splitting the list. A delimiter inside credentials must not expose a piece.
-fn masked_mirrors(value: &str) -> Option<String> {
-    if !value.contains('@') {
-        return None;
-    }
-    let mut masked = String::with_capacity(value.len());
-    let mut mirrors = value;
-    if let Some((registry, list)) = value.split_once('=') {
-        if registry.contains([',', '?', '#']) {
-            return Some(REDACTED.into());
-        }
-        let url = masked_url(registry, UrlKind::Endpoint);
-        masked.push_str(url.as_deref().unwrap_or(registry));
-        masked.push('=');
-        mirrors = list;
-    }
-    for (index, mirror) in mirrors.split(',').enumerate() {
-        if !mirror.contains("://") && !mirrors.is_empty() {
-            return Some(REDACTED.into());
-        }
-        if index > 0 {
-            masked.push(',');
-        }
-        let url = masked_url(mirror, UrlKind::Endpoint);
-        masked.push_str(url.as_deref().unwrap_or(mirror));
-    }
-    (masked != value).then_some(masked)
-}
-
-// Replace only the login in the original text. Keep the host spelling, path,
-// query and fragment for Compare and Re-run.
-fn masked_url(value: &str, kind: UrlKind) -> Option<String> {
-    if !value.contains('@') {
-        return None;
-    }
-    let (endpoint, suffix) = value.split_at(value.find(['?', '#']).unwrap_or(value.len()));
-    let Some((address, authority)) = url_authority(endpoint, kind) else {
-        return Some(REDACTED.into());
-    };
-    let Some((userinfo, host)) = authority.rsplit_once('@') else {
-        // A '?' or '#' inside a login can make the host look like a suffix.
-        return (!address.contains('/') && suffix.contains('@')).then(|| REDACTED.into());
-    };
-    if host.is_empty() {
-        return Some(REDACTED.into());
-    }
-    let start = endpoint.len() - address.len();
-    let mut masked = value.to_owned();
-    masked.replace_range(start..start + userinfo.len(), REDACTED);
-    Some(masked)
-}
-
-fn bare_authority(endpoint: &str, kind: UrlKind) -> Option<&str> {
-    let address = endpoint.strip_prefix("//").unwrap_or(endpoint);
-    let (mut authority, path) = address.split_once('/').unwrap_or((address, ""));
-    // Only a bare Git address can be user@host:path. Never split a URL
-    // at the ':' inside userinfo, or accept two possible logins.
-    if matches!(kind, UrlKind::Repository)
-        && address == endpoint
-        && let Some((user, host_path)) = authority.split_once('@')
+fn masked_repository(value: &str) -> Option<String> {
+    // Git also accepts user@host:path. A second @ before the first slash
+    // could belong to a password, so only retain unambiguous remotes.
+    if let Some((user, remote)) = value.split_once('@')
+        && !user.contains([':', '/', '?', '#'])
+        && let Some((host, path)) = remote.split_once(':')
+        && url::Host::parse(host).is_ok()
+        && !path.is_empty()
+        && !path.split('/').next()?.contains('@')
     {
-        if user.contains(':') || host_path.contains('@') {
-            return None;
-        }
-        authority = authority
-            .split_once(':')
-            .map_or(authority, |(login, _)| login);
+        return Some(format!("{REDACTED}@{remote}"));
     }
-    if path.starts_with('/') {
-        return None;
-    }
-    Url::parse(&format!("https://{authority}")).ok()?;
-    Some(authority)
+    masked_url(value)
 }
 
-fn url_authority(endpoint: &str, kind: UrlKind) -> Option<(&str, &str)> {
-    if endpoint.contains('\\') || endpoint.contains(char::is_control) {
+fn masked_url(value: &str) -> Option<String> {
+    if !value.contains('@') {
         return None;
     }
-    let (address, authority) = if let Some((scheme, address)) = endpoint.split_once("://") {
-        let url = Url::parse(endpoint).ok()?;
-        if !url.scheme().eq_ignore_ascii_case(scheme) {
-            return None;
-        }
-        match url.scheme() {
-            "file" | "unix" => {}
-            "dns" if !address.contains('@') => {}
-            "http" | "https" | "grpc" | "grpcs" | "ssh" | "git" | "git+ssh" | "bytestream"
-                if url.has_host() && !address.starts_with('/') => {}
-            _ => return None,
-        }
-        (address, address.split('/').next()?)
-    } else if endpoint.starts_with("file:/") || endpoint.starts_with("unix:/") {
-        return Some((endpoint, ""));
-    } else {
-        (
-            endpoint.strip_prefix("//").unwrap_or(endpoint),
-            bare_authority(endpoint, kind)?,
-        )
+    let (Some((scheme, address)), Ok(url)) = (value.split_once("://"), Url::parse(value)) else {
+        return Some(REDACTED.into());
     };
-    (!authority.ends_with(':')).then_some((address, authority))
+    // URL parsing can repair malformed inputs. Don't retain a guessed host.
+    if !scheme.eq_ignore_ascii_case(url.scheme())
+        || value.contains('\\')
+        || value.contains(char::is_control)
+    {
+        return Some(REDACTED.into());
+    }
+    match url.scheme() {
+        "file" | "unix" if !url.has_host() => return None,
+        "http" | "https" | "grpc" | "grpcs" | "ssh" | "git" | "git+ssh" | "bytestream"
+            if url.has_host() && !address.starts_with('/') => {}
+        _ => return Some(REDACTED.into()),
+    }
+    if url.username().is_empty() && url.password().is_none() {
+        // A '?' or '#' inside a login can make the host look like a suffix.
+        return (!address.split(['?', '#']).next()?.contains('/')).then(|| REDACTED.into());
+    }
+    // set_username would percent-encode the marker.
+    Some(format!(
+        "{}://{REDACTED}@{}",
+        url.scheme(),
+        &url[Position::BeforeHost..]
+    ))
 }
 
 #[cfg(test)]
@@ -708,16 +646,16 @@ mod tests {
             args,
             [
                 "--registry=https://<REDACTED>@example.org/registry?token=demo",
-                "--remote_bytestream_uri_prefix=<REDACTED>@cache.example/instance",
-                "--remote_rest_cache=http://<REDACTED>@example.org",
-                "--remote_cache=https://<REDACTED>@cache.example",
+                "--remote_bytestream_uri_prefix=<REDACTED>",
+                "--remote_rest_cache=http://<REDACTED>@example.org/",
+                "--remote_cache=https://<REDACTED>@cache.example/",
                 "--jobs=4",
             ]
         );
     }
 
     #[test]
-    fn preserves_endpoint_spelling_without_leaving_a_second_copy_of_credentials() {
+    fn normalizes_the_masked_url_in_both_structured_fields() {
         let mut flag = Flag {
             option_name: "remote_cache".into(),
             option_value: "https://alice:p%40ss@Cache.example:443/a%2Fb?sig=1#part".into(),
@@ -728,7 +666,7 @@ mod tests {
         redact_flag(&mut flag);
         assert_eq!(
             flag.option_value,
-            "https://<REDACTED>@Cache.example:443/a%2Fb?sig=1#part"
+            "https://<REDACTED>@cache.example/a%2Fb?sig=1#part"
         );
         assert_eq!(
             flag.combined_form,
@@ -737,37 +675,21 @@ mod tests {
     }
 
     #[test]
-    fn masks_the_registry_and_each_mirror_in_both_structured_forms() {
-        let urls = "https://login@registry.example=https://one.example/a?key=demo,https://user:demo@two.example/b#part";
-        let mut flag = Flag {
-            option_name: "module_mirrors".into(),
-            option_value: urls.into(),
-            combined_form: format!("--module_mirrors={urls}"),
-            ..Default::default()
-        };
-        redact_flag(&mut flag);
-        let expected = "https://<REDACTED>@registry.example=https://one.example/a?key=demo,https://<REDACTED>@two.example/b#part";
-        assert_eq!(flag.option_value, expected);
-        assert_eq!(flag.combined_form, format!("--module_mirrors={expected}"));
-    }
-
-    #[test]
-    fn masks_mirror_lists_without_exposing_ambiguous_url_parts() {
+    fn masks_the_entire_mirror_list_only_when_it_contains_at() {
         let mut args = vec![
-            "--module_mirrors=".into(),
-            "--module_mirrors=https://registry.example=".into(),
-            "--module_mirrors=https://one.example,https://user:demo@two.example/path".into(),
-            "--module_mirrors=https://one.example/path?token=demo".into(),
+            "--module_mirrors=https://registry.example=https://one.example,https://two.example"
+                .into(),
+            "--module_mirrors=https://user@registry.example=https://one.example".into(),
+            "--module_mirrors=https://one.example,https://user:demo@two.example".into(),
             "--module_mirrors=https://user:123,more@host.example".into(),
         ];
         arguments(&mut args);
         assert_eq!(
             args,
             [
-                "--module_mirrors=",
-                "--module_mirrors=https://registry.example=",
-                "--module_mirrors=https://one.example,https://<REDACTED>@two.example/path",
-                "--module_mirrors=https://one.example/path?token=demo",
+                "--module_mirrors=https://registry.example=https://one.example,https://two.example",
+                "--module_mirrors=<REDACTED>",
+                "--module_mirrors=<REDACTED>",
                 "--module_mirrors=<REDACTED>",
             ]
         );
@@ -791,11 +713,11 @@ mod tests {
         assert_eq!(
             args,
             [
-                "--remote_executor=<REDACTED>@exec.example:443",
+                "--remote_executor=<REDACTED>",
                 "--bes_backend=grpcs://<REDACTED>@[::1]:4718",
                 "--experimental_remote_downloader=grpcs://proxy.example:443?token=demo",
                 "--remote_downloader=grpc://example/path#part",
-                "--remote_http_cache=http://<REDACTED>@cache.example:80",
+                "--remote_http_cache=http://<REDACTED>@cache.example/",
                 "--remote_executor=dns:///host.example:443",
                 "--remote_cache=grpc://cache.example/v1/@project?user=a@b#part",
                 "--bes_backend=grpc://127.0.0.1:4718",
@@ -847,7 +769,7 @@ mod tests {
     fn distinguishes_url_userinfo_from_git_and_local_paths() {
         assert_eq!(
             metadata_value("REPO_URL", "//user@org.example:demo@git.example/repo").as_deref(),
-            Some("//<REDACTED>@git.example/repo")
+            Some(REDACTED)
         );
         assert_eq!(
             metadata_value("REPO_URL", "https://user@org.example:demo@git.example/repo").as_deref(),

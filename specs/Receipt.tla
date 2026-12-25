@@ -21,14 +21,15 @@ Begin(s) == /\ stream[s].phase = "unused"
 \* Original startup options can carry combinedForm alone.
 \* A malformed unset carries a value in both the options and the exec
 \* request's list of names to clear.
+\* An '@' anywhere in --module_mirrors masks the entire option value.
 Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
            "credentialFilePath", "tlsKeyPath",
            "optionValue", "combinedForm", "rawLine", "toolLine",
            "credentialHeader", "registryAuthorization", "mixedCaseRegistryLogin",
            "jvmPassword", "socksPassword", "opaquePlatform",
-           "urlUserInfo", "ambiguousCredentialUrl"}
+           "urlUserInfo", "gitUserInfo", "ambiguousCredentialUrl", "moduleMirrorsWithAt"}
 Visible == {"name", "inherit", "unset", "residual", "plainOptions", "plainMetadata", "other", "propertyName",
-            "urlQuery", "urlFragment", "fetchId"}
+            "urlQuery", "urlFragment", "fetchId", "moduleMirrorsWithoutAt"}
 
 \* A frame with no visible input values ({{}}) still counts as a write.
 Frame(replay, fields) ==
