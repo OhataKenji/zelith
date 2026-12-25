@@ -23,6 +23,7 @@ jobs:
       pull-requests: read
     outputs:
       build: ${{ steps.filter.outputs.build }}
+      ci: ${{ steps.filter.outputs.ci }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -34,6 +35,8 @@ jobs:
         with:
           predicate-quantifier: "some-with-excludes"
           filters: |
+            ci:
+              - '.github/workflows/ci.yml'
             build:
               - '**'
               - '!docs/**'
@@ -48,18 +51,30 @@ jobs:
               - '!LICENSE'
               - '!renovate.json'
 
-  tauri-test-macos:
-    name: tauri test (macos-latest)
+  tauri-test-ubuntu:
+    name: tauri test (ubuntu-latest)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.build != 'false'
-    runs-on: macos-latest
-    steps:
+    if: >-
+      github.event_name != 'pull_request' ||
+      needs.changes.outputs.build != 'false' ||
+      needs.changes.outputs.ci == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps: &test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-tauri
 
       - name: cargo test
         run: cargo test --locked
         working-directory: src-tauri
+
+  tauri-test-macos:
+    name: tauri test (macos-latest)
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.build != 'false'
+    runs-on: macos-latest
+    steps: *test-steps
 
   tauri-build-ubuntu:
     name: tauri build (ubuntu-latest)
