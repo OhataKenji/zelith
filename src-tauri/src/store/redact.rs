@@ -1,4 +1,6 @@
 //! Redact raw command lines before observing or storing a Bazel event.
+use super::StoreError;
+use super::frame::Frame;
 use crate::protocol::bep::{BuildEvent, build_event::Payload, build_event_id::Id};
 use crate::protocol::generated::command_line::{
     ChunkList, CommandLine, CommandLineSection, command_line_section::SectionType,
@@ -6,9 +8,28 @@ use crate::protocol::generated::command_line::{
 
 const REDACTED: &str = "<REDACTED>";
 
-/// Returns true when storage must encode the edited event instead of forwarding its wire bytes.
-#[must_use]
-pub(super) fn for_storage(event: &mut BuildEvent) -> bool {
+pub(super) fn redact(frame: Frame<'_>) -> Result<Frame<'_>, StoreError> {
+    let event = frame.message();
+    let target = match &event.payload {
+        Some(Payload::StructuredCommandLine(line)) => {
+            is_tool(line, event.id.as_ref().and_then(|id| id.id.as_ref()))
+        }
+        Some(
+            Payload::Started(_)
+            | Payload::UnstructuredCommandLine(_)
+            | Payload::BuildMetadata(_)
+            | Payload::WorkspaceStatus(_),
+        ) => true,
+        _ => false,
+    };
+    if target {
+        frame.rewrite(mask_payload)
+    } else {
+        Ok(frame)
+    }
+}
+
+fn mask_payload(event: &mut BuildEvent) {
     match &mut event.payload {
         Some(Payload::Started(started)) => {
             if !started.options_description.is_empty() {
@@ -16,9 +37,7 @@ pub(super) fn for_storage(event: &mut BuildEvent) -> bool {
             }
         }
         Some(Payload::UnstructuredCommandLine(line)) => mask_raw_line(&mut line.args),
-        Some(Payload::StructuredCommandLine(line)) => {
-            return command_line(line, event.id.as_ref().and_then(|id| id.id.as_ref()));
-        }
+        Some(Payload::StructuredCommandLine(line)) => mask_tool(line),
         Some(Payload::BuildMetadata(metadata)) => {
             for (key, value) in &mut metadata.metadata {
                 redact_metadata(key, value);
@@ -29,9 +48,8 @@ pub(super) fn for_storage(event: &mut BuildEvent) -> bool {
                 redact_metadata(&item.key, &mut item.value);
             }
         }
-        _ => return false,
+        _ => {}
     }
-    true
 }
 
 fn mask_raw_line(args: &mut Vec<String>) {
@@ -40,24 +58,23 @@ fn mask_raw_line(args: &mut Vec<String>) {
     }
 }
 
-fn command_line(line: &mut CommandLine, id: Option<&Id>) -> bool {
+fn is_tool(line: &CommandLine, id: Option<&Id>) -> bool {
     // Bazel uses the "tool" event ID even when a wrapper supplies its own
     // label and sections in a base64-encoded --experimental_tool_command_line.
-    if line.command_line_label == "tool"
+    line.command_line_label == "tool"
         || matches!(id, Some(Id::StructuredCommandLine(id)) if id.command_line_label == "tool")
-    {
-        line.command_line_label = "tool".into();
-        if !line.sections.is_empty() {
-            line.sections = vec![CommandLineSection {
-                section_type: Some(SectionType::ChunkList(ChunkList {
-                    chunk: vec![REDACTED.into()],
-                })),
-                ..Default::default()
-            }];
-        }
-        return true;
+}
+
+fn mask_tool(line: &mut CommandLine) {
+    line.command_line_label = "tool".into();
+    if !line.sections.is_empty() {
+        line.sections = vec![CommandLineSection {
+            section_type: Some(SectionType::ChunkList(ChunkList {
+                chunk: vec![REDACTED.into()],
+            })),
+            ..Default::default()
+        }];
     }
-    false
 }
 
 fn redact_metadata(key: &str, value: &mut String) {
@@ -71,19 +88,25 @@ mod tests {
     use super::*;
     use crate::protocol::bep;
     use crate::protocol::generated::command_line::{Option as Flag, OptionList};
+    use prost::Message;
+
+    fn redact_event(event: BuildEvent) -> BuildEvent {
+        let bytes = event.encode_to_vec();
+        let frame = Frame::decode(&bytes).unwrap();
+        redact(frame).unwrap().message().clone()
+    }
 
     fn redacted(payload: Payload) -> Payload {
-        let mut event = BuildEvent {
+        let event = BuildEvent {
             payload: Some(payload),
             ..Default::default()
         };
-        assert!(for_storage(&mut event));
-        event.payload.unwrap()
+        redact_event(event).payload.unwrap()
     }
 
     #[test]
     fn tool_event_id_covers_custom_labels_chunks_and_options() {
-        let mut event = BuildEvent {
+        let event = BuildEvent {
             id: Some(bep::BuildEventId {
                 id: Some(Id::StructuredCommandLine(
                     bep::build_event_id::StructuredCommandLineId {
@@ -114,7 +137,7 @@ mod tests {
             })),
             ..Default::default()
         };
-        assert!(for_storage(&mut event));
+        let event = redact_event(event);
         let Some(Payload::StructuredCommandLine(line)) = event.payload else {
             unreachable!()
         };

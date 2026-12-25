@@ -17,12 +17,21 @@ Begin(s) == /\ stream[s].phase = "unused"
             /\ UNCHANGED complete
 
 Masked == {"rawLine", "toolLine"}
-Visible == {"other"}
+Visible == {"plainMetadata", "other"}
+
+\* Rewriting consumes the original bytes even if no value needs masking.
+Decode(fields) == [message |-> fields, original |-> fields \cup {"original"}]
+Rewrite(frame) == [message |-> frame.message \ Masked, original |-> {}]
+Redact(frame) ==
+    IF frame.message \cap (Masked \cup {"plainMetadata"}) # {}
+    THEN Rewrite(frame)
+    ELSE frame
+
 Frame(replay, fields) ==
     IF replay \/ fields = {"wrapper"} THEN {}
-    ELSE IF fields \cap Masked # {}
-         THEN (fields \ Masked) \cup {"encoded"}
-         ELSE fields \cup {"original"}
+    ELSE LET frame == Redact(Decode(fields))
+         IN IF frame.original = {} THEN frame.message \cup {"encoded"}
+            ELSE frame.original
 
 \* Payload classes do not affect ordering. Check all of them at append and
 \* keep only mismatches so the ACK states need no frame history.

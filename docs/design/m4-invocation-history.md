@@ -76,8 +76,16 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 ### event fileと受信
 
 保存先は `<app data dir>/invocations/<invocation_id>/attempt/<number>/bep.binpb.zst` とする。
-受信側は DB の項目を取り出す前に、起動イベント、非構造化コマンドライン、ラッパーの `tool` イベント、`EXPLICIT_COMMAND_LINE` メタデータに含まれるコマンドラインの原文を `<REDACTED>` に置き換える。
-対象のイベントは再エンコードするため、Zelith の proto 定義にないフィールドは残らない。
+受信側はイベントごとに、次の項目のうち存在するものをすべて `<REDACTED>` に置き換える。
+処理後の同じイベントから SQLite に記録する項目を取り出し、BEP ファイルに保存する。
+
+- `Started.options_description` の原文
+- `UnstructuredCommandLine.args` の引数全体
+- `StructuredCommandLine` のラベルまたはイベント ID のラベルが `tool` の場合、全セクション
+- `BuildMetadata` と `WorkspaceStatus` の `EXPLICIT_COMMAND_LINE` の値
+
+対象のイベントは置換する値がなくても再エンコードする。
+そのため、Zelith が同梱する Bazel の BEP 定義にないフィールドは残らない。
 対象外のイベントは元のバイト列を使い、部分保存でも同じ処理を通す。
 
 BuildEvent を length-delimited protobuf で順に書き、Progress の stdout/stderr もそのまま残す。
