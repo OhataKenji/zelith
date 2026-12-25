@@ -1,6 +1,4 @@
 //! Redact Bazel reports before observing or storing an event.
-use super::StoreError;
-use super::frame::Frame;
 use crate::protocol::bep::{
     BuildEvent, ExecRequestConstructed, OptionsParsed, build_event::Payload, build_event_id::Id,
 };
@@ -16,25 +14,17 @@ use url::Url;
 const REDACTED: &str = "<REDACTED>";
 
 /// One per receipt so parent and child fetch IDs use the same key.
+#[derive(Default)]
 pub(super) struct Redactor {
     fetch_ids: RandomState,
 }
 
 impl Redactor {
-    pub(super) fn new() -> Self {
-        Self {
-            fetch_ids: RandomState::new(),
-        }
-    }
-
-    pub(super) fn redact<'a>(&self, frame: Frame<'a>) -> Result<Frame<'a>, StoreError> {
-        if !is_target(frame.message()) {
-            return Ok(frame);
-        }
-        frame.rewrite(|event| {
-            mask_fetch_ids(event, &self.fetch_ids);
-            mask_payload(event);
-        })
+    #[must_use]
+    pub(super) fn redact(&self, mut event: BuildEvent) -> BuildEvent {
+        mask_fetch_ids(&mut event, &self.fetch_ids);
+        mask_payload(&mut event);
+        event
     }
 }
 
@@ -50,25 +40,6 @@ fn mask_fetch_ids(event: &mut BuildEvent, fetch_ids: &RandomState) {
             fetch.url = masked;
         }
     }
-}
-
-fn is_target(event: &BuildEvent) -> bool {
-    matches!(
-        event.payload,
-        Some(
-            Payload::Started(_)
-                | Payload::UnstructuredCommandLine(_)
-                | Payload::StructuredCommandLine(_)
-                | Payload::OptionsParsed(_)
-                | Payload::ExecRequest(_)
-                | Payload::BuildMetadata(_)
-                | Payload::WorkspaceStatus(_)
-        )
-    ) || event
-        .id
-        .iter()
-        .chain(&event.children)
-        .any(|id| matches!(id.id, Some(Id::Fetch(_))))
 }
 
 fn mask_payload(event: &mut BuildEvent) {
@@ -459,20 +430,13 @@ mod tests {
     use crate::protocol::bep;
     use crate::protocol::generated::blaze::invocation_policy::{InvocationPolicy, SetValue};
     use crate::protocol::generated::command_line::OptionList;
-    use prost::Message;
-
-    fn redact_event(event: BuildEvent) -> BuildEvent {
-        let bytes = event.encode_to_vec();
-        let frame = Frame::decode(&bytes).unwrap();
-        Redactor::new().redact(frame).unwrap().message().clone()
-    }
 
     fn redacted(payload: Payload) -> Payload {
         let event = BuildEvent {
             payload: Some(payload),
             ..Default::default()
         };
-        redact_event(event).payload.unwrap()
+        Redactor::default().redact(event).payload.unwrap()
     }
 
     #[test]
@@ -681,7 +645,7 @@ mod tests {
             })),
             ..Default::default()
         };
-        let event = redact_event(event);
+        let event = Redactor::default().redact(event);
         let Some(Payload::StructuredCommandLine(line)) = event.payload else {
             unreachable!()
         };
@@ -803,7 +767,7 @@ mod tests {
 
     #[test]
     fn masks_both_the_payload_and_child_fetch_urls_in_one_frame() {
-        let event = redact_event(BuildEvent {
+        let event = Redactor::default().redact(BuildEvent {
             children: vec![bep::BuildEventId {
                 id: Some(Id::Fetch(bep::build_event_id::FetchId {
                     url: "https://host.example/file?sig=demo".into(),
@@ -846,7 +810,7 @@ mod tests {
             children: vec![plain.clone()],
             ..Default::default()
         };
-        let event = redact_event(event);
+        let event = Redactor::default().redact(event);
         assert_eq!(event.children, [plain]);
         let Some(Id::Fetch(saved)) = event.id.unwrap().id else {
             unreachable!()
