@@ -76,7 +76,7 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
                     "--bes_header=x-demo=sample-value".into(),
                     "--remote_default_exec_properties=Container-Registry-Password=sample-value"
                         .into(),
-                    "--remote_cache=grpcs://sample-value@cache.example".into(),
+                    "--remote_cache=grpcs://sample-value@cache.example?region=east#cache".into(),
                     "--remote_executor=https:/alice:sample-value@host/mirror://bucket".into(),
                     "--module_mirrors=https://user:sample-value@mirror.example/root".into(),
                     "--jobs=4".into(),
@@ -124,7 +124,7 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
             "--tls_client_key=<REDACTED>",
             "--bes_header=<REDACTED>",
             "--remote_default_exec_properties=Container-Registry-Password=<REDACTED>",
-            "--remote_cache=grpcs://<REDACTED>@cache.example",
+            "--remote_cache=grpcs://<REDACTED>@cache.example?region=east#cache",
             "--remote_executor=<REDACTED>",
             "--module_mirrors=https://<REDACTED>@mirror.example/root",
             "--jobs=4",

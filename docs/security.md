@@ -63,25 +63,26 @@ It runs even if an upload stops early, and it does not scan stdout, stderr, test
 
 Zelith re-encodes every event it saves. Fields unknown to the [bundled Bazel BEP definitions](../src-tauri/proto/bazel/README.md) are lost, even when the event needs no redaction.
 
-| Source             | Bazel reports                                 | Zelith saves                                          |
-| ------------------ | --------------------------------------------- | ----------------------------------------------------- |
-| Environment option | `--test_env=TOKEN=demo`                       | `--test_env=TOKEN=<REDACTED>`                         |
-| Request header     | `--remote_header=X-Token=demo`                | `--remote_header=<REDACTED>`                          |
-| URL field          | `https://user@cache.example/project?key=demo` | `https://<REDACTED>@cache.example/project?<REDACTED>` |
-| Test argument      | `--test_arg=TOKEN=demo`                       | `--test_arg=TOKEN=demo`                               |
-| Test output        | `TOKEN=demo`                                  | `TOKEN=demo`                                          |
+| Source             | Bazel reports                                  | Zelith saves                                         |
+| ------------------ | ---------------------------------------------- | ---------------------------------------------------- |
+| Environment option | `--test_env=TOKEN=demo`                        | `--test_env=TOKEN=<REDACTED>`                        |
+| Request header     | `--remote_header=X-Token=demo`                 | `--remote_header=<REDACTED>`                         |
+| Remote cache URL   | `grpcs://user@cache.example?region=east#cache` | `grpcs://<REDACTED>@cache.example?region=east#cache` |
+| Test argument      | `--test_arg=TOKEN=demo`                        | `--test_arg=TOKEN=demo`                              |
+| Test output        | `TOKEN=demo`                                   | `TOKEN=demo`                                         |
 
 #### Examples of redacted `BuildEvent` fields
 
 - Selected flags such as `--test_env`, `--remote_header`, and `--remote_cache` in `options_parsed.cmd_line`
 - `exec_request.environment_variable[].value`
-- User info, query strings, and fragments in `id.fetch.url` and `children[].fetch.url`
+- User information in known service, mirror, and Git URLs. Zelith hides the whole value if it cannot tell where the login ends.
 
 #### Where secrets can remain
 
 Examples:
 
-- Secrets in URL paths, hosts, or ports (URL redaction hides only user info, query strings, and fragments).
+- URL query strings and fragments, including signatures and access tokens. Hosts, ports, and paths can also contain secrets.
+- Full download URLs in Fetch IDs (`id.fetch.url`) and parent references (`children[].fetch.url`), including any embedded credentials.
 - `--define`, `--jvmopt`, `--test_arg`, Starlark settings such as `--//pkg:api_key=demo`, and arguments after `--` in `bazel run`.
 - Action command lines, other metadata, custom execution properties, and artifact URLs.
 - Output on stdout and stderr, including settings printed by `--announce_rc`.
