@@ -6,9 +6,11 @@ import { perfettoPreview } from "./scripts/vite-perfetto-preview.ts";
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [svelte(), sveltePhosphorOptimize(), perfettoPreview()],
-  // Pre-bundle lazy Console dependencies so its first open does not reload the app.
   optimizeDeps: {
+    // Pre-bundle lazy Console dependencies so its first open does not reload the app.
     include: ["@xterm/addon-fit", "@xterm/xterm"],
+    // Exclude phosphor-svelte so Vite dev does not pre-bundle the full icon index
+    // before sveltePhosphorOptimize rewrites imports.
     exclude: ["phosphor-svelte"],
   },
 
