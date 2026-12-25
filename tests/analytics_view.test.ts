@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { sveltePhosphorOptimize } from "phosphor-svelte/vite";
 
 test("AnalyticsView offers a workspace selector defaulting to all workspaces", async (t) => {
   const cacheDir = await mkdtemp(join(tmpdir(), "zelith-analytics-view-"));
@@ -16,7 +17,7 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
       root: fileURLToPath(new URL("..", import.meta.url)),
       configFile: false,
       cacheDir,
-      plugins: [svelte()],
+      plugins: [svelte(), sveltePhosphorOptimize()],
       appType: "custom",
       logLevel: "silent",
       server: { middlewareMode: true, watch: null, ws: false },

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { sveltePhosphorOptimize } from "phosphor-svelte/vite";
 import type { Section } from "../src/lib/types.ts";
 import { LOG_LINE_HEIGHT } from "../src/lib/terminal_style.ts";
 
@@ -17,7 +18,7 @@ test("LogPanel displays the available log and its section status", async (t) => 
       root: fileURLToPath(new URL("..", import.meta.url)),
       configFile: false,
       cacheDir,
-      plugins: [svelte()],
+      plugins: [svelte(), sveltePhosphorOptimize()],
       appType: "custom",
       logLevel: "silent",
       server: { middlewareMode: true, watch: null, ws: false },
