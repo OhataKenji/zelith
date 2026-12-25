@@ -10,9 +10,9 @@ Tool versions are pinned with [mise](https://mise.jdx.dev/).
 
 ```sh
 mise install   # installs the pinned tools (trusts mise.toml on first run)
-pnpm install
-pnpm tauri dev    # run the app in dev mode
-pnpm tauri build -- --locked  # build a release bundle
+mise exec -- pnpm install
+mise exec -- pnpm tauri dev    # run the app in dev mode
+mise exec -- pnpm tauri build -- --locked  # build a release bundle
 ```
 
 The first dev run or build needs internet access to download Perfetto. The bundled Timing viewer works offline.
@@ -46,7 +46,7 @@ modules entirely (verified on Bazel 7, 8 and 9).
 Start [Jaeger](https://www.jaegertracing.io/docs/2.22/getting-started/) with OTLP/HTTP on port 4318, then run:
 
 ```sh
-ZELITH_OTLP_ENDPOINT=http://127.0.0.1:4318 pnpm tauri dev
+ZELITH_OTLP_ENDPOINT=http://127.0.0.1:4318 mise exec -- pnpm tauri dev
 ```
 
 View native timings under `zelith-dev` in [Jaeger](http://localhost:16686).
