@@ -53,8 +53,7 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
   await t.test("renders the table without a separate horizontal scroll container", () => {
     const html = output();
     assert.match(html, /^\s*<table\b/);
-    assert.match(html, /<th scope="row"[^>]*>Duration\s*<\/th>/);
-    assert.doesNotMatch(html, /Not comparable/);
+    assert.match(html, /<th scope="row"[^>]*>Duration<\/th>/);
   });
 
   await t.test("disables the input while the left detail is loading", () => {

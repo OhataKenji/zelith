@@ -177,16 +177,7 @@
   <tbody>
     {#each rows as compareRow (compareRow.label)}
       <tr class:compare-changed={compareRow.status === "changed"}>
-        <th scope="row">
-          {compareRow.label}
-          {#if compareRow.hasRedactions}
-            <p class="label flush">
-              {#if compareRow.orderOnly}Option order changed. {/if}Redacted values not compared
-            </p>
-          {:else if leftReady && rightReady && compareRow.status === "unknown"}
-            <p class="label flush">Not comparable</p>
-          {/if}
-        </th>
+        <th scope="row">{compareRow.label}</th>
         <td
           ><code
             >{#each compareRow.leftParts as part}{#if part.changed}<del class="negative">{part.text}</del
