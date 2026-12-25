@@ -29,11 +29,20 @@ Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
 \* A fetch and its parent's child reference retain the same per-attempt key.
 Visible == {"name", "inherit", "unset", "residual", "plainOptions", "other",
             "host", "plainMetadata", "fetchKey", "literalPath", "propertyName"}
+
+\* Rewriting consumes the original bytes even if no value needs masking.
+Decode(fields) == [message |-> fields, original |-> fields \cup {"original"}]
+Rewrite(frame) == [message |-> frame.message \ Masked, original |-> {}]
+Redact(frame) ==
+    IF frame.message \cap (Masked \cup {"plainOptions", "plainMetadata"}) # {}
+    THEN Rewrite(frame)
+    ELSE frame
+
 Frame(replay, fields) ==
     IF replay \/ fields = {"wrapper"} THEN {}
-    ELSE IF fields \cap (Masked \cup {"plainOptions", "plainMetadata"}) # {}
-         THEN (fields \ Masked) \cup {"encoded"}
-         ELSE fields \cup {"original"}
+    ELSE LET frame == Redact(Decode(fields))
+         IN IF frame.original = {} THEN frame.message \cup {"encoded"}
+            ELSE frame.original
 
 \* Payload classes do not affect ordering. Check all of them at append and
 \* keep only mismatches so the ACK states need no frame history.

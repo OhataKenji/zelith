@@ -1,4 +1,6 @@
 //! Redact Bazel reports before observing or storing an event.
+use super::StoreError;
+use super::frame::Frame;
 use crate::protocol::bep::{
     BuildEvent, ExecRequestConstructed, OptionsParsed, build_event::Payload, build_event_id::Id,
 };
@@ -13,15 +15,34 @@ use url::Url;
 
 const REDACTED: &str = "<REDACTED>";
 
-/// Returns true when storage must encode the edited event instead of forwarding its wire bytes.
-#[must_use]
-pub(super) fn for_storage(event: &mut BuildEvent, fetch_ids: &RandomState) -> bool {
-    let mut has_fetch = false;
+/// One per receipt so parent and child fetch IDs use the same key.
+pub(super) struct Redactor {
+    fetch_ids: RandomState,
+}
+
+impl Redactor {
+    pub(super) fn new() -> Self {
+        Self {
+            fetch_ids: RandomState::new(),
+        }
+    }
+
+    pub(super) fn redact<'a>(&self, frame: Frame<'a>) -> Result<Frame<'a>, StoreError> {
+        if !is_target(frame.message()) {
+            return Ok(frame);
+        }
+        frame.rewrite(|event| {
+            mask_fetch_ids(event, &self.fetch_ids);
+            mask_payload(event);
+        })
+    }
+}
+
+fn mask_fetch_ids(event: &mut BuildEvent, fetch_ids: &RandomState) {
     for id in event.id.iter_mut().chain(&mut event.children) {
         let Some(Id::Fetch(fetch)) = &mut id.id else {
             continue;
         };
-        has_fetch = true;
         // Match the parent's reference without merging distinct signed downloads.
         // Insert the tag at the redaction site, never into a literal path component.
         let tag = format!("<REDACTED:{:016x}>", fetch_ids.hash_one(&fetch.url));
@@ -29,6 +50,28 @@ pub(super) fn for_storage(event: &mut BuildEvent, fetch_ids: &RandomState) -> bo
             fetch.url = masked;
         }
     }
+}
+
+fn is_target(event: &BuildEvent) -> bool {
+    matches!(
+        event.payload,
+        Some(
+            Payload::Started(_)
+                | Payload::UnstructuredCommandLine(_)
+                | Payload::StructuredCommandLine(_)
+                | Payload::OptionsParsed(_)
+                | Payload::ExecRequest(_)
+                | Payload::BuildMetadata(_)
+                | Payload::WorkspaceStatus(_)
+        )
+    ) || event
+        .id
+        .iter()
+        .chain(&event.children)
+        .any(|id| matches!(id.id, Some(Id::Fetch(_))))
+}
+
+fn mask_payload(event: &mut BuildEvent) {
     match &mut event.payload {
         Some(Payload::Started(started)) => {
             if !started.options_description.is_empty() {
@@ -51,9 +94,8 @@ pub(super) fn for_storage(event: &mut BuildEvent, fetch_ids: &RandomState) -> bo
                 redact_metadata(&item.key, &mut item.value);
             }
         }
-        _ => return has_fetch,
+        _ => {}
     }
-    true
 }
 
 fn exec_request(request: &mut ExecRequestConstructed) {
@@ -74,21 +116,28 @@ fn mask_raw_line(args: &mut Vec<String>) {
     }
 }
 
-fn command_line(line: &mut CommandLine, id: Option<&Id>) {
+fn is_tool(line: &CommandLine, id: Option<&Id>) -> bool {
     // Bazel uses the "tool" event ID even when a wrapper supplies its own
     // label and sections in a base64-encoded --experimental_tool_command_line.
-    if line.command_line_label == "tool"
+    line.command_line_label == "tool"
         || matches!(id, Some(Id::StructuredCommandLine(id)) if id.command_line_label == "tool")
-    {
-        line.command_line_label = "tool".into();
-        if !line.sections.is_empty() {
-            line.sections = vec![CommandLineSection {
-                section_type: Some(SectionType::ChunkList(ChunkList {
-                    chunk: vec![REDACTED.into()],
-                })),
-                ..Default::default()
-            }];
-        }
+}
+
+fn mask_tool(line: &mut CommandLine) {
+    line.command_line_label = "tool".into();
+    if !line.sections.is_empty() {
+        line.sections = vec![CommandLineSection {
+            section_type: Some(SectionType::ChunkList(ChunkList {
+                chunk: vec![REDACTED.into()],
+            })),
+            ..Default::default()
+        }];
+    }
+}
+
+fn command_line(line: &mut CommandLine, id: Option<&Id>) {
+    if is_tool(line, id) {
+        mask_tool(line);
         return;
     }
     for section in &mut line.sections {
@@ -410,14 +459,20 @@ mod tests {
     use crate::protocol::bep;
     use crate::protocol::generated::blaze::invocation_policy::{InvocationPolicy, SetValue};
     use crate::protocol::generated::command_line::OptionList;
+    use prost::Message;
+
+    fn redact_event(event: BuildEvent) -> BuildEvent {
+        let bytes = event.encode_to_vec();
+        let frame = Frame::decode(&bytes).unwrap();
+        Redactor::new().redact(frame).unwrap().message().clone()
+    }
 
     fn redacted(payload: Payload) -> Payload {
-        let mut event = BuildEvent {
+        let event = BuildEvent {
             payload: Some(payload),
             ..Default::default()
         };
-        assert!(for_storage(&mut event, &RandomState::new()));
-        event.payload.unwrap()
+        redact_event(event).payload.unwrap()
     }
 
     #[test]
@@ -595,7 +650,7 @@ mod tests {
 
     #[test]
     fn tool_event_id_covers_custom_labels_chunks_and_options() {
-        let mut event = BuildEvent {
+        let event = BuildEvent {
             id: Some(bep::BuildEventId {
                 id: Some(Id::StructuredCommandLine(
                     bep::build_event_id::StructuredCommandLineId {
@@ -626,7 +681,7 @@ mod tests {
             })),
             ..Default::default()
         };
-        assert!(for_storage(&mut event, &RandomState::new()));
+        let event = redact_event(event);
         let Some(Payload::StructuredCommandLine(line)) = event.payload else {
             unreachable!()
         };
@@ -747,6 +802,36 @@ mod tests {
     }
 
     #[test]
+    fn masks_both_the_payload_and_child_fetch_urls_in_one_frame() {
+        let event = redact_event(BuildEvent {
+            children: vec![bep::BuildEventId {
+                id: Some(Id::Fetch(bep::build_event_id::FetchId {
+                    url: "https://host.example/file?sig=demo".into(),
+                    ..Default::default()
+                })),
+            }],
+            payload: Some(Payload::Started(bep::BuildStarted {
+                options_description: "--test_env=MODE=demo".into(),
+                ..Default::default()
+            })),
+            ..Default::default()
+        });
+        let Some(Payload::Started(started)) = event.payload else {
+            unreachable!()
+        };
+        assert_eq!(started.options_description, REDACTED);
+        let Some(Id::Fetch(fetch)) = &event.children[0].id else {
+            unreachable!()
+        };
+        assert!(
+            fetch
+                .url
+                .starts_with("https://host.example/file?<REDACTED:")
+        );
+        assert!(!fetch.url.contains("demo"));
+    }
+
+    #[test]
     fn fetch_tags_do_not_replace_literal_markers_in_paths() {
         let fetch = |url: &str| bep::BuildEventId {
             id: Some(Id::Fetch(bep::build_event_id::FetchId {
@@ -756,12 +841,12 @@ mod tests {
         };
         let plain = fetch("https://host.example/<REDACTED>/plain");
         let signed = fetch("https://host.example/<REDACTED>/file?sig=demo#fragment");
-        let mut event = BuildEvent {
+        let event = BuildEvent {
             id: Some(signed),
             children: vec![plain.clone()],
             ..Default::default()
         };
-        assert!(for_storage(&mut event, &RandomState::new()));
+        let event = redact_event(event);
         assert_eq!(event.children, [plain]);
         let Some(Id::Fetch(saved)) = event.id.unwrap().id else {
             unreachable!()
