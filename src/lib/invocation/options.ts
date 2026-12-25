@@ -4,22 +4,6 @@ const FLAG_ASSIGNMENT = /^--[A-Za-z0-9_:\-,.%@/]+=/;
 export const MISSING_FLAGS_NOTICE =
   "Recorded options are unavailable for this invocation. Review or enter options before running.";
 
-/** Group a split value with its option without changing the arguments we keep. */
-export function optionGroups(args: readonly string[]): string[][] {
-  const groups: string[][] = [];
-  for (let i = 0; i < args.length; i++) {
-    const flag = args[i];
-    const value = args[i + 1];
-    if (/^--[^\s=]+$/.test(flag) && value !== undefined && !value.startsWith("--")) {
-      groups.push([flag, value]);
-      i++;
-    } else {
-      groups.push([flag]);
-    }
-  }
-  return groups;
-}
-
 /** Default options for a freshly opened Run dialog and direct target or package invocations.
  * Re-run takes its options from rerunPrompt instead. */
 export function zelithRunFlags(besEndpoint: string | null): string {
@@ -35,16 +19,19 @@ export function zelithRunFlags(besEndpoint: string | null): string {
   return formatOptions(flags);
 }
 
-/** Prefill recorded options as saved. Only the invocation ID is assigned afresh. */
+/** Builds RunDialog initial options and warning notice from recorded BEP options.
+ * Drops only `--invocation_id=` because the runner assigns a fresh id per invocation. */
 export function rerunPrompt(options?: { explicitCmdLine: readonly string[] }): {
   flags: string;
   notice?: string;
 } {
-  if (!options) return { flags: "", notice: MISSING_FLAGS_NOTICE };
-  const flags = optionGroups(options.explicitCmdLine)
-    .filter(([flag]) => !/^--invocation_id(?:[=\s]|$)/.test(flag))
-    .flat();
-  return { flags: formatOptions(flags) };
+  return options
+    ? {
+        flags: formatOptions(
+          options.explicitCmdLine.filter((flag) => !flag.startsWith("--invocation_id=")),
+        ),
+      }
+    : { flags: "", notice: MISSING_FLAGS_NOTICE };
 }
 
 /** Quotes one argument for a shell display without changing its value. */
