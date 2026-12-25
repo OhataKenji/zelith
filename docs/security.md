@@ -61,28 +61,24 @@ Private repository names can remain.
 Redaction applies only to specific structured [Build Event Protocol (BEP)](https://bazel.build/remote/bep) fields before saving events or extracting fields for `zelith.db`.
 It runs even if an upload stops early, and it does not scan stdout, stderr, test logs, or profiles.
 
-Zelith re-encodes every event it saves. Fields unknown to the [bundled Bazel BEP definitions](../src-tauri/proto/bazel/README.md) are lost, even when the event needs no redaction.
-
-| Source             | Bazel reports                                  | Zelith saves                                         |
-| ------------------ | ---------------------------------------------- | ---------------------------------------------------- |
-| Environment option | `--test_env=TOKEN=demo`                        | `--test_env=TOKEN=<REDACTED>`                        |
-| Request header     | `--remote_header=X-Token=demo`                 | `--remote_header=<REDACTED>`                         |
-| Remote cache URL   | `grpcs://user@cache.example?region=east#cache` | `grpcs://<REDACTED>@cache.example?region=east#cache` |
-| Test argument      | `--test_arg=TOKEN=demo`                        | `--test_arg=TOKEN=demo`                              |
-| Test output        | `TOKEN=demo`                                   | `TOKEN=demo`                                         |
+| Source             | Bazel reports                                 | Zelith saves                                          |
+| ------------------ | --------------------------------------------- | ----------------------------------------------------- |
+| Environment option | `--test_env=TOKEN=demo`                       | `--test_env=TOKEN=<REDACTED>`                         |
+| Request header     | `--remote_header=X-Token=demo`                | `--remote_header=<REDACTED>`                          |
+| URL field          | `https://ci@cache.example/project-1?key=demo` | `https://<REDACTED>@cache.example/project-1?key=demo` |
+| Test argument      | `--test_arg=TOKEN=demo`                       | `--test_arg=TOKEN=demo`                               |
+| Test output        | `TOKEN=demo`                                  | `TOKEN=demo`                                          |
 
 #### Examples of redacted `BuildEvent` fields
 
 - Selected flags such as `--test_env`, `--remote_header`, and `--remote_cache` in `options_parsed.cmd_line`
 - `exec_request.environment_variable[].value`
-- User information in known service, mirror, and Git URLs. Zelith hides the whole value if it cannot tell where the login ends.
 
 #### Where secrets can remain
 
 Examples:
 
-- URL query strings and fragments, including signatures and access tokens. Hosts, ports, and paths can also contain secrets.
-- Full download URLs in Fetch IDs (`id.fetch.url`) and parent references (`children[].fetch.url`), including any embedded credentials.
+- Secrets in URL paths, hosts, or ports.
 - `--define`, `--jvmopt`, `--test_arg`, Starlark settings such as `--//pkg:api_key=demo`, and arguments after `--` in `bazel run`.
 - Action command lines, other metadata, custom execution properties, and artifact URLs.
 - Output on stdout and stderr, including settings printed by `--announce_rc`.
@@ -92,7 +88,7 @@ Examples:
 Redaction runs only when a recording is saved.
 Upgrading Zelith, or opening and copying an existing recording, does not apply new redaction rules to old data.
 
-For exact coverage, check the [redaction rules](../src-tauri/src/store/redact.rs) and [event storage](../src-tauri/src/store/events.rs) in the version of Zelith that created the recording.
+For exact coverage in the version of Zelith that created a recording, check the [redaction rules and tests](../src-tauri/src/store/redact.rs) and [event storage code and tests](../src-tauri/src/store/events.rs).
 
 ### External services and sharing
 
