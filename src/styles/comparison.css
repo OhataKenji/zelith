@@ -44,13 +44,3 @@
 .compare-table th > :is(.notice, .label) {
   margin-top: 8px;
 }
-
-@media (max-width: 520px) {
-  .compare-table :is(th, td) {
-    padding-inline: 4px;
-  }
-
-  .compare-table tbody th {
-    font-size: 12px;
-  }
-}

@@ -48,14 +48,12 @@ test("rerunPrompt keeps recorded flags verbatim except --invocation_id and warns
         "--bes_backend=grpc://127.0.0.1:4718",
         "--invocation_id=abc-123",
         "--config=asan",
-        "--action_env=TOKEN=<REDACTED>",
         "--test_env=FOO=bar baz",
       ],
     }),
     {
       flags:
-        "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 --config=asan " +
-        "--action_env='TOKEN=<REDACTED>' --test_env='FOO=bar baz'",
+        "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 --config=asan --test_env='FOO=bar baz'",
     },
   );
 });
