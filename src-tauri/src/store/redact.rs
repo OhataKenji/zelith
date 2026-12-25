@@ -1,6 +1,4 @@
 //! Redact raw command lines before observing or storing a Bazel event.
-use super::StoreError;
-use super::frame::Frame;
 use crate::protocol::bep::{BuildEvent, build_event::Payload, build_event_id::Id};
 use crate::protocol::generated::command_line::{
     ChunkList, CommandLine, CommandLineSection, command_line_section::SectionType,
@@ -8,28 +6,8 @@ use crate::protocol::generated::command_line::{
 
 const REDACTED: &str = "<REDACTED>";
 
-pub(super) fn redact(frame: Frame<'_>) -> Result<Frame<'_>, StoreError> {
-    let event = frame.message();
-    let target = match &event.payload {
-        Some(Payload::StructuredCommandLine(line)) => {
-            is_tool(line, event.id.as_ref().and_then(|id| id.id.as_ref()))
-        }
-        Some(
-            Payload::Started(_)
-            | Payload::UnstructuredCommandLine(_)
-            | Payload::BuildMetadata(_)
-            | Payload::WorkspaceStatus(_),
-        ) => true,
-        _ => false,
-    };
-    if target {
-        frame.rewrite(mask_payload)
-    } else {
-        Ok(frame)
-    }
-}
-
-fn mask_payload(event: &mut BuildEvent) {
+#[must_use]
+pub(super) fn redact(mut event: BuildEvent) -> BuildEvent {
     match &mut event.payload {
         Some(Payload::Started(started)) => {
             if !started.options_description.is_empty() {
@@ -37,7 +15,11 @@ fn mask_payload(event: &mut BuildEvent) {
             }
         }
         Some(Payload::UnstructuredCommandLine(line)) => mask_raw_line(&mut line.args),
-        Some(Payload::StructuredCommandLine(line)) => mask_tool(line),
+        Some(Payload::StructuredCommandLine(line))
+            if is_tool(line, event.id.as_ref().and_then(|id| id.id.as_ref())) =>
+        {
+            mask_tool(line);
+        }
         Some(Payload::BuildMetadata(metadata)) => {
             for (key, value) in &mut metadata.metadata {
                 redact_metadata(key, value);
@@ -50,6 +32,7 @@ fn mask_payload(event: &mut BuildEvent) {
         }
         _ => {}
     }
+    event
 }
 
 fn mask_raw_line(args: &mut Vec<String>) {
@@ -88,20 +71,13 @@ mod tests {
     use super::*;
     use crate::protocol::bep;
     use crate::protocol::generated::command_line::{Option as Flag, OptionList};
-    use prost::Message;
-
-    fn redact_event(event: BuildEvent) -> BuildEvent {
-        let bytes = event.encode_to_vec();
-        let frame = Frame::decode(&bytes).unwrap();
-        redact(frame).unwrap().message().clone()
-    }
 
     fn redacted(payload: Payload) -> Payload {
         let event = BuildEvent {
             payload: Some(payload),
             ..Default::default()
         };
-        redact_event(event).payload.unwrap()
+        redact(event).payload.unwrap()
     }
 
     #[test]
@@ -137,7 +113,7 @@ mod tests {
             })),
             ..Default::default()
         };
-        let event = redact_event(event);
+        let event = redact(event);
         let Some(Payload::StructuredCommandLine(line)) = event.payload else {
             unreachable!()
         };

@@ -19,27 +19,17 @@ Begin(s) == /\ stream[s].phase = "unused"
 Masked == {"rawLine", "toolLine"}
 Visible == {"plainMetadata", "other"}
 
-\* Rewriting consumes the original bytes even if no value needs masking.
-Decode(fields) == [message |-> fields, original |-> fields \cup {"original"}]
-Rewrite(frame) == [message |-> frame.message \ Masked, original |-> {}]
-Redact(frame) ==
-    IF frame.message \cap (Masked \cup {"plainMetadata"}) # {}
-    THEN Rewrite(frame)
-    ELSE frame
-
+\* A frame with no visible input values ({{}}) still counts as a write.
 Frame(replay, fields) ==
     IF replay \/ fields = {"wrapper"} THEN {}
-    ELSE LET frame == Redact(Decode(fields))
-         IN IF frame.original = {} THEN frame.message \cup {"encoded"}
-            ELSE frame.original
+    ELSE {fields \ Masked}
 
 \* Payload classes do not affect ordering. Check all of them at append and
 \* keep only mismatches so the ACK states need no frame history.
 FrameErrors(r, kind) ==
     LET inputs == IF kind = "wrapper" THEN {{"wrapper"}} ELSE Reports
         Expected(fields) == IF r.replay \/ kind = "wrapper" THEN {}
-                            ELSE (fields \cap Visible) \cup
-                                 {IF fields = {"other"} THEN "original" ELSE "encoded"}
+                            ELSE {fields \cap Visible}
     IN {fields \in inputs : Frame(r.replay, fields) # Expected(fields)}
 
 \* A last_message seals Bazel payloads but not outer stream wrappers.

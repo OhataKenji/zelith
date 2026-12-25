@@ -84,9 +84,8 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 - `StructuredCommandLine` のラベルまたはイベント ID のラベルが `tool` の場合、全セクション
 - `BuildMetadata` と `WorkspaceStatus` の `EXPLICIT_COMMAND_LINE` の値
 
-対象のイベントは置換する値がなくても再エンコードする。
+部分保存でも、保存するすべてのイベントをマスク処理後に再エンコードする。
 そのため、Zelith が同梱する Bazel の BEP 定義にないフィールドは残らない。
-対象外のイベントは元のバイト列を使い、部分保存でも同じ処理を通す。
 
 BuildEvent を length-delimited protobuf で順に書き、Progress の stdout/stderr もそのまま残す。
 ログはevent内に一度だけ保存し、`log.txt` や `bep.json` は作らない。
