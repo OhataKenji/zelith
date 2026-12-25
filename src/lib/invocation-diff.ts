@@ -17,8 +17,6 @@ export interface ComparisonRow {
   leftParts: ComparisonPart[];
   rightParts: ComparisonPart[];
   status: "same" | "changed" | "unknown";
-  hasRedactions: boolean;
-  orderOnly: boolean;
 }
 
 type Value = string | number | string[] | undefined;
@@ -29,13 +27,6 @@ type Format = (value: number) => string;
 const MISSING = "Not recorded";
 const NO_OPTIONS = "No options";
 const EMPTY = "—";
-const REDACTION_MARKER = "<REDACTED>";
-const MODULE_MIRRORS = "--module_mirrors=";
-
-// A recording cannot distinguish a literal marker from a hidden value.
-function isRedactedOption(option: string): boolean {
-  return option.includes(REDACTION_MARKER);
-}
 
 function duration(record: InvocationRecord | undefined): number | undefined {
   if (record?.startedAt === undefined || record.finishedAt === undefined) return undefined;
@@ -43,38 +34,11 @@ function duration(record: InvocationRecord | undefined): number | undefined {
   return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : undefined;
 }
 
-function urlParts(option: string) {
-  const [beforeFragment] = option.split("#", 1);
-  const [endpoint] = beforeFragment.split("?", 1);
-  return { endpoint, query: endpoint !== beforeFragment, fragment: beforeFragment !== option };
-}
-
-function matchesMaskedPart(masked: string, other: string): boolean {
-  if (masked === REDACTION_MARKER) return true;
-  if (masked.endsWith(`=${REDACTION_MARKER}`)) {
-    return other.startsWith(masked.slice(0, -REDACTION_MARKER.length));
+function sameValue(left: Value, right: Value): boolean {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((value, index) => value === right[index]);
   }
-
-  // Only URL credentials can be followed by visible text. Do not let a
-  // hidden login match a different host with an @ in its path or query.
-  const a = urlParts(masked);
-  const b = urlParts(other);
-  if (a.query !== b.query || a.fragment !== b.fragment) return false;
-  const at = a.endpoint.indexOf(`${REDACTION_MARKER}@`);
-  if (at === -1) return a.endpoint === b.endpoint;
-  const prefix = a.endpoint.slice(0, at);
-  const suffix = a.endpoint.slice(at + REDACTION_MARKER.length);
-  if (b.endpoint.length < prefix.length + suffix.length) return false;
-  if (!b.endpoint.startsWith(prefix) || !b.endpoint.endsWith(suffix)) return false;
-  return !/[/\\]/.test(b.endpoint.slice(prefix.length, -suffix.length));
-}
-
-function visiblePartsMatch(left: string, right: string): boolean {
-  return (
-    left === right ||
-    (isRedactedOption(left) && matchesMaskedPart(left, right)) ||
-    (isRedactedOption(right) && matchesMaskedPart(right, left))
-  );
+  return left === right;
 }
 
 function bepOptions(invocation: ComparisonInvocation) {
@@ -91,8 +55,8 @@ function diffParts(
   left: string,
   right: string,
   status: ComparisonRow["status"],
-  leftEmpty = false,
-  rightEmpty = false,
+  leftEmpty: boolean,
+  rightEmpty: boolean,
 ): { leftParts: ComparisonPart[]; rightParts: ComparisonPart[] } {
   const plain = { leftParts: plainParts(left), rightParts: plainParts(right) };
   if (status !== "changed" || left === right) return plain;
@@ -129,95 +93,6 @@ function display(value: Cell, format?: Format): string {
   return value;
 }
 
-function optionEntries(options: string[]) {
-  return options.map((option, index) => {
-    const text = quoteShellArgument(option);
-    const name = option.split("=", 1)[0];
-    return { name, option, index, text, parts: [{ text, changed: true }] };
-  });
-}
-
-function optionParts(entries: ReturnType<typeof optionEntries>): ComparisonPart[] {
-  if (!entries.length) return plainParts(NO_OPTIONS);
-  return entries.flatMap(({ parts }, i) =>
-    i ? [{ text: "\n", changed: false }, ...parts] : parts,
-  );
-}
-
-// Pop repeated flags in their recorded order. Inserting a different flag
-// must not turn a hidden value into a replacement for an unrelated option.
-function optionsByName(entries: ReturnType<typeof optionEntries>) {
-  const byName = new Map<string, typeof entries>();
-  for (const entry of entries.toReversed()) {
-    const matches = byName.get(entry.name) ?? [];
-    matches.push(entry);
-    byName.set(entry.name, matches);
-  }
-  return byName;
-}
-
-// Compare the registry and each mirror independently: a hidden query must
-// not swallow the next URL. A fully masked list has no known length.
-function comparableParts(option: string): string[] | null {
-  if (!option.startsWith(MODULE_MIRRORS)) return [option];
-  const value = option.slice(MODULE_MIRRORS.length);
-  if (value === REDACTION_MARKER) return null;
-  const split = value.indexOf("=");
-  if (split === -1) return ["", ...value.split(",")];
-  return [value.slice(0, split), ...value.slice(split + 1).split(",")];
-}
-
-function optionStatus(left: string, right: string): ComparisonRow["status"] {
-  if (!isRedactedOption(left) && !isRedactedOption(right)) return comparisonStatus(left, right);
-  const a = comparableParts(left);
-  const b = comparableParts(right);
-  if (!a || !b) return "unknown";
-  return a.length === b.length && a.every((part, i) => visiblePartsMatch(part, b[i]))
-    ? "unknown"
-    : "changed";
-}
-
-function redactedOptionsRow(label: string, left: string[], right: string[]): ComparisonRow {
-  const a = optionEntries(left);
-  const b = optionEntries(right);
-  const byName = optionsByName(b);
-  let optionsChanged = a.length !== b.length;
-  let moved = false;
-  for (const entry of a) {
-    const other = byName.get(entry.name)?.pop();
-    if (!other) {
-      optionsChanged = true;
-      continue;
-    }
-    const status = optionStatus(entry.option, other.option);
-    moved ||= entry.index !== other.index;
-    optionsChanged ||= status === "changed";
-    const { leftParts, rightParts } = diffParts(entry.text, other.text, status);
-    entry.parts = leftParts;
-    other.parts = rightParts;
-  }
-  return {
-    label,
-    left: display(left),
-    right: display(right),
-    leftParts: optionParts(a),
-    rightParts: optionParts(b),
-    status: optionsChanged || moved ? "changed" : "unknown",
-    hasRedactions: true,
-    orderOnly: moved && !optionsChanged,
-  };
-}
-
-function comparisonStatus(left: Cell, right: Cell): ComparisonRow["status"] {
-  if (left == null || right == null) return "unknown";
-  if (Array.isArray(left) && Array.isArray(right)) {
-    return left.length === right.length && left.every((arg, i) => arg === right[i])
-      ? "same"
-      : "changed";
-  }
-  return left === right ? "same" : "changed";
-}
-
 function row(
   label: string,
   facet: Facet,
@@ -227,29 +102,18 @@ function row(
 ): ComparisonRow {
   const leftValue: Cell = left === null ? null : facet(left);
   const rightValue: Cell = right === null ? null : facet(right);
-  if (
-    Array.isArray(leftValue) &&
-    Array.isArray(rightValue) &&
-    (leftValue.some(isRedactedOption) || rightValue.some(isRedactedOption))
-  ) {
-    return redactedOptionsRow(label, leftValue, rightValue);
-  }
   const leftText = display(leftValue, format);
   const rightText = display(rightValue, format);
-  const status = comparisonStatus(leftValue, rightValue);
+  const status: ComparisonRow["status"] =
+    leftValue !== null && rightValue !== null && leftValue !== undefined && rightValue !== undefined
+      ? sameValue(leftValue, rightValue)
+        ? "same"
+        : "changed"
+      : "unknown";
   const leftEmpty = leftValue === "" || (Array.isArray(leftValue) && leftValue.length === 0);
   const rightEmpty = rightValue === "" || (Array.isArray(rightValue) && rightValue.length === 0);
   const { leftParts, rightParts } = diffParts(leftText, rightText, status, leftEmpty, rightEmpty);
-  return {
-    label,
-    left: leftText,
-    right: rightText,
-    leftParts,
-    rightParts,
-    status,
-    hasRedactions: false,
-    orderOnly: false,
-  };
+  return { label, left: leftText, right: rightText, leftParts, rightParts, status };
 }
 
 const formatDate = (value: number) => new Date(value).toLocaleString();
