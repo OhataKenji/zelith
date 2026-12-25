@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use url::Url;
 use zstd::stream::write::Encoder;
 
-const FRAME_LIMIT: usize = 16 * 1024 * 1024;
+pub(super) const FRAME_LIMIT: usize = 16 * 1024 * 1024;
 const PROFILE_STORAGE_LIMIT: usize = 512 * 1024 * 1024;
 pub const TEST_LOG_LIMIT: usize = 16 * 1024 * 1024;
 const TEST_LOGS_TOTAL_LIMIT: usize = 64 * 1024 * 1024;

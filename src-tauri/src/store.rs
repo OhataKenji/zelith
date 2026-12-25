@@ -5,11 +5,13 @@ mod database;
 pub mod events;
 mod migration;
 mod redact;
+mod redact_recording;
 #[path = "securefs.rs"]
 mod securefs;
 
 pub use database::*;
 use database::{Store, fail, id};
+pub use redact_recording::redact_recording;
 
 #[derive(Clone, Copy)]
 pub(crate) struct TestKey<'a> {

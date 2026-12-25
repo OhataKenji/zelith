@@ -28,7 +28,7 @@ pub use bes::serve as serve_build_events;
 pub use protocol::{bep as build_event_protocol, bes as build_event_service_protocol};
 pub use store::{
     ErrorKind, InvocationRecord, StoreError, artifact as open_invocation_artifact,
-    list as list_invocation_records, read_record as read_invocation_record,
+    list as list_invocation_records, read_record as read_invocation_record, redact_recording,
 };
 
 use detail::InvocationDetail;

@@ -458,7 +458,7 @@ pub fn parse<R: Read>(input: R) -> Bep {
 }
 
 /// Read a protobuf uint64 delimiter. `None` means incomplete or malformed.
-fn frame_length<R: Read>(input: &mut R, first: u8) -> Option<u64> {
+pub(crate) fn frame_length<R: Read>(input: &mut R, first: u8) -> Option<u64> {
     let mut value = u64::from(first & 0x7f);
     if first & 0x80 == 0 {
         return Some(value);
