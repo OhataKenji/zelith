@@ -86,9 +86,8 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 - `OptionsParsed` と構造化コマンドラインの環境変数オプションの値、`ExecRequest` の環境変数の値
 - 認証ヘッダーや秘密鍵のパスなど、既知の認証オプションの値
 
-対象のイベントは置換する値がなくても再エンコードする。
+部分保存でも、保存するすべてのイベントをマスク処理後に再エンコードする。
 そのため、Zelith が同梱する Bazel の BEP 定義にないフィールドは残らない。
-対象外のイベントは元のバイト列を使い、部分保存でも同じ処理を通す。
 
 Re-run は `explicitCmdLine` から前回の `--invocation_id` を除いて Run ダイアログの入力欄に入れる。起動オプションは復元しない。
 `--test_env=NAME=<REDACTED>` を編集せずに実行すると、Bazel には `<REDACTED>` という文字列が渡る。

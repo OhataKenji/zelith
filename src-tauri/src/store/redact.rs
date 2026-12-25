@@ -1,6 +1,4 @@
 //! Redact the Bazel option reports before observing or storing an event.
-use super::StoreError;
-use super::frame::Frame;
 use crate::protocol::bep::{
     BuildEvent, ExecRequestConstructed, OptionsParsed, build_event::Payload, build_event_id::Id,
 };
@@ -13,26 +11,8 @@ use crate::protocol::generated::command_line::{
 
 const REDACTED: &str = "<REDACTED>";
 
-pub(super) fn redact(frame: Frame<'_>) -> Result<Frame<'_>, StoreError> {
-    if matches!(
-        frame.message().payload,
-        Some(
-            Payload::Started(_)
-                | Payload::UnstructuredCommandLine(_)
-                | Payload::StructuredCommandLine(_)
-                | Payload::OptionsParsed(_)
-                | Payload::ExecRequest(_)
-                | Payload::BuildMetadata(_)
-                | Payload::WorkspaceStatus(_)
-        )
-    ) {
-        frame.rewrite(mask_payload)
-    } else {
-        Ok(frame)
-    }
-}
-
-fn mask_payload(event: &mut BuildEvent) {
+#[must_use]
+pub(super) fn redact(mut event: BuildEvent) -> BuildEvent {
     match &mut event.payload {
         Some(Payload::Started(started)) => {
             if !started.options_description.is_empty() {
@@ -57,6 +37,7 @@ fn mask_payload(event: &mut BuildEvent) {
         }
         _ => {}
     }
+    event
 }
 
 fn exec_request(request: &mut ExecRequestConstructed) {
@@ -265,20 +246,13 @@ mod tests {
     use crate::protocol::bep;
     use crate::protocol::generated::blaze::invocation_policy::{InvocationPolicy, SetValue};
     use crate::protocol::generated::command_line::OptionList;
-    use prost::Message;
-
-    fn redact_event(event: BuildEvent) -> BuildEvent {
-        let bytes = event.encode_to_vec();
-        let frame = Frame::decode(&bytes).unwrap();
-        redact(frame).unwrap().message().clone()
-    }
 
     fn redacted(payload: Payload) -> Payload {
         let event = BuildEvent {
             payload: Some(payload),
             ..Default::default()
         };
-        redact_event(event).payload.unwrap()
+        redact(event).payload.unwrap()
     }
 
     #[test]
@@ -487,7 +461,7 @@ mod tests {
             })),
             ..Default::default()
         };
-        let event = redact_event(event);
+        let event = redact(event);
         let Some(Payload::StructuredCommandLine(line)) = event.payload else {
             unreachable!()
         };
