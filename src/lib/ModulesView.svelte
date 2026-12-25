@@ -2,6 +2,7 @@
   import { ArrowClockwise } from "phosphor-svelte";
   import { rowKeydown } from "./focus";
   import Notice from "./Notice.svelte";
+  import NoticeDetails from "./NoticeDetails.svelte";
   import { filterModules, type ModuleDepth, type ModulesState } from "./modules";
 
   let {
@@ -30,10 +31,7 @@
 {#snippet bazelWarning(subject: "module graph" | "explanation", output: string)}
   <Notice tone="warning">
     Bazel returned a partial {subject}. Some module extensions failed.
-    <details>
-      <summary>Show Bazel output</summary>
-      <pre class="code-block code-box">{output}</pre>
-    </details>
+    <NoticeDetails text={output} summary="Show Bazel output" preClass="code-block code-box" />
   </Notice>
 {/snippet}
 
@@ -82,10 +80,7 @@
     {#if view.loadError !== null}
       <Notice tone={snapshot ? "warning" : "error"} onaction={disabled ? undefined : onload}>
         {snapshot ? "Refresh failed. Showing the previous module graph." : "Could not load the module graph."}
-        <details>
-          <summary>Show details</summary>
-          <pre>{view.loadError}</pre>
-        </details>
+        <NoticeDetails text={view.loadError} />
       </Notice>
     {/if}
     {#if missingKey}
@@ -178,10 +173,7 @@
       {#if view.explanation && "error" in view.explanation}
         <Notice tone="error" onaction={disabled ? undefined : onexplain}>
           Could not explain the selected module.
-          <details>
-            <summary>Show details</summary>
-            <pre>{view.explanation.error}</pre>
-          </details>
+          <NoticeDetails text={view.explanation.error} />
         </Notice>
       {:else if view.explanation !== null}
         {#if view.explanation.warning}
