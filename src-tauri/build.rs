@@ -1,5 +1,7 @@
 fn main() {
     let mut config = tonic_prost_build::Config::new();
+    // Keep the offline redaction check deterministic across preview and apply.
+    config.btree_map([".build_event_stream.BuildMetadata.metadata"]);
     config.protoc_executable(protoc_bin_vendored::protoc_bin_path().expect("bundled protoc"));
     let bazel_proto_root = "proto/bazel";
     let bazel_bep = format!(

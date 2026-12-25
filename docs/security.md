@@ -85,33 +85,10 @@ Examples:
   Bazel may repeat a URL with credentials in a download warning even when Zelith redacts it in the recorded options.
 - Bazel's own files, and the test logs and profiles Zelith copies without redaction.
 
+Redaction runs only when a recording is saved.
+Upgrading Zelith, or opening and copying an existing recording, does not apply new redaction rules to old data.
+
 For exact coverage in the version of Zelith that created a recording, check the [redaction rules and tests](../src-tauri/src/store/redact.rs) and [event storage code and tests](../src-tauri/src/store/events.rs).
-
-#### Redact existing recordings
-
-Upgrading Zelith, opening a recording, or copying it leaves old data unchanged.
-To apply the current rules, quit Zelith and run the [offline tool](../src-tauri/examples/redact-history.rs) from the repository root with the [development tools](development.md#getting-started) installed.
-Use your app data directory. The example below uses macOS.
-
-```sh
-data="$HOME/Library/Application Support/io.github.ohatakenji.zelith"
-cargo run --locked --manifest-path src-tauri/Cargo.toml --example redact-history -- "$data"
-```
-
-The preview reports counts only. It checks every attempt, including both `bep.binpb.zst` and older `bep.binpb.gz` files.
-It leaves the database, test logs and profiles alone.
-
-**Applying the changes permanently replaces each changed file without a backup.**
-Keep Zelith closed until the command finishes.
-
-```sh
-cargo run --locked --manifest-path src-tauri/Cargo.toml --example redact-history -- --apply "$data"
-```
-
-The tool reads the whole recording and finishes writing a temporary file before replacing the original.
-If the command fails, earlier replacements remain in place.
-Run the preview again to check for remaining changes and failures.
-Repeat for any other copies of the history you keep.
 
 ### External services and sharing
 

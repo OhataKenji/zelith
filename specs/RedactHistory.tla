@@ -1,11 +1,15 @@
 ---- MODULE RedactHistory ----
-\* One offline BEP file, with two events. A bit denotes a field that
-\* needs masking. Unrelated fields and compression are abstracted away.
+\* Two BEP frames. Each needs masking or can be copied verbatim.
+\* The original can differ from its re-encoding in order or length.
 EXTENDS Naturals
 VARIABLES file, apply, phase, temp
 vars == <<file, apply, phase, temp>>
-Files == [1..2 -> BOOLEAN]
-Masked == [i \in 1..2 |-> FALSE]
+Reencoded == <<1, 2>>
+Frame == [dirty : BOOLEAN, bytes : {Reencoded, <<2, 1>>, <<1, 2, 3>>}]
+Files == [1..2 -> Frame]
+Clean == \A i \in 1..2 : ~file[i].dirty
+Accept(f) == ~f.dirty \/ f.bytes = Reencoded
+Mask(f) == IF f.dirty THEN [dirty |-> FALSE, bytes |-> Reencoded] ELSE f
 
 Init == /\ file \in Files
         /\ apply \in BOOLEAN
@@ -13,12 +17,14 @@ Init == /\ file \in Files
         /\ temp = <<>>
 
 Read == /\ phase = "read"
-        /\ temp' = <<FALSE>>
+        /\ Accept(file[1])
+        /\ temp' = <<Mask(file[1])>>
         /\ phase' = "partial"
         /\ UNCHANGED <<file, apply>>
 
 Finish == /\ phase = "partial"
-          /\ temp' = <<temp[1], FALSE>>
+          /\ Accept(file[2])
+          /\ temp' = <<temp[1], Mask(file[2])>>
           /\ phase' = IF apply /\ file # temp' THEN "ready" ELSE "done"
           /\ UNCHANGED <<file, apply>>
 
@@ -28,6 +34,7 @@ Replace == /\ phase = "ready"
            /\ phase' = "done"
            /\ UNCHANGED <<apply, temp>>
 
+\* Includes a failed byte comparison on either frame.
 Fail == /\ phase \in {"read", "partial", "ready"}
         /\ phase' = "failed"
         /\ UNCHANGED <<file, apply, temp>>
@@ -42,8 +49,13 @@ Next == Read \/ Finish \/ Replace \/ Fail \/ Retry
 Spec == Init /\ [][Next]_vars
 
 CompleteFiles == file \in Files
-ApplyMasksBoth == (apply /\ phase = "done") => file = Masked
-OnlyPublishComplete == [][file' # file => (apply /\ phase = "ready" /\ file' = Masked)]_vars
+ApplyMasksBoth == (apply /\ phase = "done") => Clean
+OnlyPublishComplete == [][file' # file => (apply /\ phase = "ready" /\ Clean')]_vars
 NoChangeOnFailure == [][phase' = "failed" => UNCHANGED file]_vars
-SkipClean == file = Masked => phase # "ready"
+SkipClean == Clean => phase # "ready"
+RejectLossy ==
+    (phase \in {"ready", "done"}) =>
+        \A i \in 1..2 : file[i].dirty => file[i].bytes = Reencoded
+PreserveUnchanged ==
+    [][\A i \in 1..2 : ~file[i].dirty => file'[i] = file[i]]_vars
 ====

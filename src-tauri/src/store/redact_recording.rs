@@ -33,9 +33,9 @@ fn redact_frame(bytes: &mut Vec<u8>) -> io::Result<bool> {
     if event == masked {
         return Ok(false);
     }
-    // Prost drops unknown fields. A size mismatch before masking can signal
-    // that re-encoding an older event would lose data.
-    if event.encoded_len() != bytes.len() || masked.encoded_len() > FRAME_LIMIT {
+    // Prost can drop unknown fields and expand other fields by the same
+    // number of bytes. Only rewrite events we can reproduce byte for byte.
+    if masked.encoded_len() > FRAME_LIMIT || event.encode_to_vec() != *bytes {
         return Err(io::ErrorKind::InvalidData.into());
     }
     bytes.clear();
@@ -46,7 +46,7 @@ fn redact_frame(bytes: &mut Vec<u8>) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::bep::{OptionsParsed, build_event::Payload};
+    use crate::protocol::bep::{BuildMetadata, OptionsParsed, build_event::Payload};
 
     fn options(value: &str) -> BuildEvent {
         BuildEvent {
@@ -85,6 +85,37 @@ mod tests {
         event.encode(&mut input).unwrap();
         input.extend([0xa0, 0x06, 1]);
         assert!(redact_recording(&input[..], io::sink()).is_err());
+    }
+
+    #[test]
+    fn accepts_only_reproducible_metadata_order_when_masking() {
+        fn entry(key: &str, value: &str) -> Vec<u8> {
+            BuildMetadata {
+                metadata: [(key.into(), value.into())].into(),
+            }
+            .encode_to_vec()
+        }
+
+        fn frame(entries: Vec<u8>) -> Vec<u8> {
+            let mut event = Vec::new();
+            prost::encoding::bytes::encode(26, &entries, &mut event);
+            let mut frame = Vec::new();
+            prost::encode_length_delimiter(event.len(), &mut frame).unwrap();
+            frame.extend(event);
+            frame
+        }
+
+        let branch = entry("BRANCH", "main");
+        let command = entry("EXPLICIT_COMMAND_LINE", "demo");
+        let sorted = frame([branch.clone(), command.clone()].concat());
+        let unsorted = frame([command, branch.clone()].concat());
+        let mut output = Vec::new();
+        assert_eq!(redact_recording(&sorted[..], &mut output).unwrap(), 1);
+        assert_eq!(
+            output,
+            frame([branch, entry("EXPLICIT_COMMAND_LINE", "<REDACTED>")].concat())
+        );
+        assert!(redact_recording(&unsorted[..], io::sink()).is_err());
     }
 
     #[test]

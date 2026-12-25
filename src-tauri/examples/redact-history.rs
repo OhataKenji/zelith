@@ -281,6 +281,40 @@ mod tests {
     }
 
     #[test]
+    fn refuses_lossy_reencoding_even_when_the_event_length_matches() -> io::Result<()> {
+        fn field(tag: u32, value: Vec<u8>) -> Vec<u8> {
+            let mut bytes = Vec::new();
+            prost::encoding::bytes::encode(tag, &value, &mut bytes);
+            bytes
+        }
+
+        let mut option = field(2, b"test_env".to_vec());
+        option.extend(field(3, b"TOKEN=demo".to_vec()));
+        // Packing the single values of fields 4 and 5 adds two bytes,
+        // exactly offsetting the loss of unknown field 15 (value 73).
+        option.extend([0x20, 1, 0x28, 1, 0x78, 73]);
+        let section = field(3, field(1, option));
+        let event = field(22, field(2, section));
+        let reencoded = BuildEvent::decode(&event[..])?.encode_to_vec();
+        assert_eq!(event.len(), reencoded.len());
+        assert_ne!(event, reencoded);
+
+        let mut frame = Vec::new();
+        prost::encode_length_delimiter(event.len(), &mut frame)?;
+        frame.extend(event);
+        let original = zstd::encode_all(&frame[..], 0)?;
+        let data = history()?;
+        let path = attempt(data.path(), 1)?.join("bep.binpb.zst");
+        write_private(&path, &original)?;
+        let preview = run(data.path(), Mode::DryRun)?;
+        assert_eq!(fs::read(&path)?, original);
+        let apply = run(data.path(), Mode::Apply)?;
+        assert_eq!(fs::read(path)?, original);
+        assert_eq!((preview.failed, apply.failed), (1, 1));
+        Ok(())
+    }
+
+    #[test]
     fn preserves_original_if_stream_ends_after_a_partial_frame() -> io::Result<()> {
         let data = history()?;
         let dir = attempt(data.path(), 1)?;
