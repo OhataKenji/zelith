@@ -1,13 +1,15 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { sveltePhosphorOptimize } from "phosphor-svelte/vite";
 import { defineConfig } from "vite";
 import { perfettoPreview } from "./scripts/vite-perfetto-preview.ts";
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [svelte(), perfettoPreview()],
+  plugins: [svelte(), sveltePhosphorOptimize(), perfettoPreview()],
   // Pre-bundle lazy Console dependencies so its first open does not reload the app.
   optimizeDeps: {
     include: ["@xterm/addon-fit", "@xterm/xterm"],
+    exclude: ["phosphor-svelte"],
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
