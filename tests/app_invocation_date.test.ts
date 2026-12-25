@@ -254,7 +254,8 @@ test("AppView renders the target tree and snapshot errors", async (t) => {
 
   await t.test("a refresh error keeps the previous tree visible", () => {
     const html = output(CACHED, "refresh test failure");
-    assert.ok(html.includes("refresh test failure"));
+    assert.equal(html.match(/refresh test failure/g)?.length, 1);
+    assert.equal(html.match(/>Retry</g)?.length, 1);
     assert.ok(html.includes("//:cached"));
   });
 
@@ -264,14 +265,20 @@ test("AppView renders the target tree and snapshot errors", async (t) => {
       "refresh test failure",
     );
     assert.ok(html.includes("Partial target list"));
-    assert.ok(html.includes("refresh test failure"));
+    assert.equal(html.match(/refresh test failure/g)?.length, 1);
+    assert.equal(html.match(/>Retry</g)?.length, 1);
   });
 
   await t.test("an error without a snapshot uses an alert", () => {
     const html = output(null, "refresh test failure");
     assert.ok(html.includes('role="alert"'));
-    assert.ok(html.includes("refresh test failure"));
+    assert.equal(html.match(/refresh test failure/g)?.length, 1);
+    assert.equal(html.match(/>Retry</g)?.length, 1);
     assert.ok(!html.includes("//:cached"));
+    assert.match(html, /Could not load targets/);
+    assert.ok(html.includes("//app/..."));
+    assert.match(html, /Edit target patterns/);
+    assert.match(html, /<details[^>]*>.*refresh test failure.*<\/details>/s);
   });
 });
 

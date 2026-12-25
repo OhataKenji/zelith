@@ -468,17 +468,10 @@
               </button>
             </div>
             <div class="sidebar-body">
-              {#if view.snapshotError}
-                <Notice tone={snap ? "warning" : "error"} onaction={session.refresh}>
-                  {view.snapshotError}
-                </Notice>
-              {/if}
               {#if snap && tree}
                 <Tree root={tree.root} {selection} onselect={session.select} />
               {:else if view.snapshotLoading}
                 <p class="dim">Loading targets…</p>
-              {:else}
-                <p class="dim">—</p>
               {/if}
             </div>
           {:else}
@@ -606,7 +599,20 @@
           {:else if view.snapshotLoading}
             <p class="dim">Loading targets…</p>
           {:else if view.snapshotError}
-            <Notice tone="error" onaction={session.refresh}>{view.snapshotError}</Notice>
+            <div class="target-recovery stack-spaced">
+              <Folders size={32} aria-hidden="true" />
+              <div role="alert"><h1 class="view-title">Could not load targets</h1></div>
+              <p class="flush">Check that these patterns match packages in this workspace.</p>
+              <pre class="mono">{st.scope.include.join("\n")}</pre>
+              <div class="row wrap">
+                <button type="button" class="button button-primary" onclick={() => selectPage("settings")}>Edit target patterns</button>
+                <button type="button" class="button" onclick={session.refresh}>Retry</button>
+              </div>
+              <details>
+                <summary>Show details</summary>
+                <pre class="code-block">{view.snapshotError}</pre>
+              </details>
+            </div>
           {/if}
         {:else if view.page === "history"}
           {#if !showHistorySelection}

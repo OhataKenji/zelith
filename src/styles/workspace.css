@@ -59,3 +59,25 @@
   line-height: 1.6;
   max-width: 75ch;
 }
+
+.target-recovery {
+  align-items: center;
+  margin: 12vh auto 0;
+  text-align: center;
+  max-width: 60ch;
+}
+
+.target-recovery :is(pre, details) {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.target-recovery summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+
+.target-recovery details pre {
+  text-align: left;
+}
