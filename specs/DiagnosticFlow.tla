@@ -184,8 +184,8 @@ ComparisonMountedOnlyOnCompareTab ==
 
 ReadyBaseline == compare = "ready" => baseline = compareTarget
 
-\* Compare each part independently, regardless of which side hid its value.
-\* Unit tests cover splitting the option text and matching it in both directions.
+\* Each entry in OptionsParsed represents one option, including its value.
+\* A mirror list can contain both an incomparable URL and a visible change.
 OptionKeys == {"env", "jobs", "firstMirror", "secondMirror"}
 OptionRow(parts, moved) ==
   LET ready == compare = "ready" /\ compareTarget \notin running
