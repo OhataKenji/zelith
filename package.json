@@ -26,6 +26,7 @@
     "phosphor-svelte": "^3.1.1"
   },
   "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
     "@tauri-apps/cli": "^2.12.2",
     "@tsconfig/svelte": "^5.0.8",
