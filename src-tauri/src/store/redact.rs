@@ -1,4 +1,4 @@
-//! Redact Bazel reports before observing or storing an event.
+//! Redact the Bazel option reports before observing or storing an event.
 use crate::protocol::bep::{
     BuildEvent, ExecRequestConstructed, OptionsParsed, build_event::Payload, build_event_id::Id,
 };
@@ -8,41 +8,12 @@ use crate::protocol::generated::blaze::invocation_policy::{
 use crate::protocol::generated::command_line::{
     ChunkList, CommandLine, CommandLineSection, Option as Flag, command_line_section::SectionType,
 };
-use std::hash::{BuildHasher, RandomState};
 use url::Url;
 
 const REDACTED: &str = "<REDACTED>";
 
-/// One per receipt so parent and child fetch IDs use the same key.
-#[derive(Default)]
-pub(super) struct Redactor {
-    fetch_ids: RandomState,
-}
-
-impl Redactor {
-    #[must_use]
-    pub(super) fn redact(&self, mut event: BuildEvent) -> BuildEvent {
-        mask_fetch_ids(&mut event, &self.fetch_ids);
-        mask_payload(&mut event);
-        event
-    }
-}
-
-fn mask_fetch_ids(event: &mut BuildEvent, fetch_ids: &RandomState) {
-    for id in event.id.iter_mut().chain(&mut event.children) {
-        let Some(Id::Fetch(fetch)) = &mut id.id else {
-            continue;
-        };
-        // Match the parent's reference without merging distinct signed downloads.
-        // Insert the tag at the redaction site, never into a literal path component.
-        let tag = format!("<REDACTED:{:016x}>", fetch_ids.hash_one(&fetch.url));
-        if let Some(masked) = masked_url(&fetch.url, UrlKind::Endpoint, &tag) {
-            fetch.url = masked;
-        }
-    }
-}
-
-fn mask_payload(event: &mut BuildEvent) {
+#[must_use]
+pub(super) fn redact(mut event: BuildEvent) -> BuildEvent {
     match &mut event.payload {
         Some(Payload::Started(started)) => {
             if !started.options_description.is_empty() {
@@ -67,6 +38,7 @@ fn mask_payload(event: &mut BuildEvent) {
         }
         _ => {}
     }
+    event
 }
 
 fn exec_request(request: &mut ExecRequestConstructed) {
@@ -244,7 +216,7 @@ fn masked_value(name: &str, value: &str) -> Option<String> {
         | "remote_cache_proxy"
         | "bes_backend"
         | "bes_proxy"
-        | "bes_results_url" => masked_url(value, UrlKind::Endpoint, REDACTED),
+        | "bes_results_url" => masked_url(value, UrlKind::Endpoint),
         "module_mirrors" => masked_mirrors(value),
         "remote_default_exec_properties" => {
             let (key, _) = value.split_once('=')?;
@@ -295,7 +267,7 @@ fn metadata_value(key: &str, value: &str) -> Option<String> {
         | "CIRCLE_REPOSITORY_URL"
         | "BUILDKITE_REPO"
         | "GITHUB_REPOSITORY"
-        | "TRAVIS_REPO_SLUG" => masked_url(value, UrlKind::Repository, REDACTED),
+        | "TRAVIS_REPO_SLUG" => masked_url(value, UrlKind::Repository),
         _ => None,
     }
 }
@@ -308,13 +280,16 @@ enum UrlKind {
 // Bazel splits [registry=]mirror[,mirror...] at the first '=' before
 // splitting the list. A delimiter inside credentials must not expose a piece.
 fn masked_mirrors(value: &str) -> Option<String> {
+    if !value.contains('@') {
+        return None;
+    }
     let mut masked = String::with_capacity(value.len());
     let mut mirrors = value;
     if let Some((registry, list)) = value.split_once('=') {
         if registry.contains([',', '?', '#']) {
             return Some(REDACTED.into());
         }
-        let url = masked_url(registry, UrlKind::Endpoint, REDACTED);
+        let url = masked_url(registry, UrlKind::Endpoint);
         masked.push_str(url.as_deref().unwrap_or(registry));
         masked.push('=');
         mirrors = list;
@@ -326,37 +301,33 @@ fn masked_mirrors(value: &str) -> Option<String> {
         if index > 0 {
             masked.push(',');
         }
-        let url = masked_url(mirror, UrlKind::Endpoint, REDACTED);
+        let url = masked_url(mirror, UrlKind::Endpoint);
         masked.push_str(url.as_deref().unwrap_or(mirror));
     }
     (masked != value || value.contains(REDACTED)).then_some(masked)
 }
 
-fn masked_url(value: &str, kind: UrlKind, marker: &str) -> Option<String> {
-    if value.is_empty() {
+// Replace only the login in the original text. Keep the host spelling, path,
+// query and fragment for Compare and Re-run.
+fn masked_url(value: &str, kind: UrlKind) -> Option<String> {
+    if !value.contains('@') {
         return None;
     }
     let (endpoint, suffix) = value.split_at(value.find(['?', '#']).unwrap_or(value.len()));
-    // An unescaped '?' or '#' in a login makes the apparent host ambiguous.
-    if suffix.contains('@') {
-        return Some(marker.into());
-    }
-    let Some(mut masked) = endpoint_without_credentials(endpoint, kind, marker) else {
-        return Some(marker.into());
+    let Some((address, authority)) = url_authority(endpoint, kind) else {
+        return Some(REDACTED.into());
     };
-    // A fetch ID needs only one tag, even if several components are hidden.
-    let mut next = if masked == endpoint { marker } else { REDACTED };
-    if suffix.starts_with('?') {
-        masked.push('?');
-        masked.push_str(next);
-        next = REDACTED;
+    let Some((userinfo, host)) = authority.rsplit_once('@') else {
+        // A '?' or '#' inside a login can make the host look like a suffix.
+        return (!address.contains('/') && suffix.contains('@')).then(|| REDACTED.into());
+    };
+    if host.is_empty() {
+        return Some(REDACTED.into());
     }
-    if suffix.contains('#') {
-        masked.push('#');
-        masked.push_str(next);
-    }
-    // Even an already masked two-token option needs to be stored as one unit.
-    (masked != value || value.contains(REDACTED)).then_some(masked)
+    let start = endpoint.len() - address.len();
+    let mut masked = value.to_owned();
+    masked.replace_range(start..start + userinfo.len(), REDACTED);
+    Some(masked)
 }
 
 fn bare_authority(endpoint: &str, kind: UrlKind) -> Option<&str> {
@@ -382,9 +353,7 @@ fn bare_authority(endpoint: &str, kind: UrlKind) -> Option<&str> {
     Some(authority)
 }
 
-// Validate URLs with a scheme, but slice the original so explicit default
-// ports, host spelling and escaped paths don't change in Compare.
-fn endpoint_without_credentials(endpoint: &str, kind: UrlKind, marker: &str) -> Option<String> {
+fn url_authority(endpoint: &str, kind: UrlKind) -> Option<(&str, &str)> {
     if endpoint.contains('\\') || endpoint.contains(char::is_control) {
         return None;
     }
@@ -402,26 +371,14 @@ fn endpoint_without_credentials(endpoint: &str, kind: UrlKind, marker: &str) -> 
         }
         (address, address.split('/').next()?)
     } else if endpoint.starts_with("file:/") || endpoint.starts_with("unix:/") {
-        return Some(endpoint.into());
+        return Some((endpoint, ""));
     } else {
         (
             endpoint.strip_prefix("//").unwrap_or(endpoint),
             bare_authority(endpoint, kind)?,
         )
     };
-    if authority.ends_with(':') {
-        return None;
-    }
-    let Some((userinfo, host)) = authority.rsplit_once('@') else {
-        return Some(endpoint.into());
-    };
-    if host.is_empty() {
-        return None;
-    }
-    let start = endpoint.len() - address.len();
-    let mut masked = endpoint.to_owned();
-    masked.replace_range(start..start + userinfo.len(), marker);
-    Some(masked)
+    (!authority.ends_with(':')).then_some((address, authority))
 }
 
 #[cfg(test)]
@@ -436,7 +393,7 @@ mod tests {
             payload: Some(payload),
             ..Default::default()
         };
-        Redactor::default().redact(event).payload.unwrap()
+        redact(event).payload.unwrap()
     }
 
     #[test]
@@ -645,7 +602,7 @@ mod tests {
             })),
             ..Default::default()
         };
-        let event = Redactor::default().redact(event);
+        let event = redact(event);
         let Some(Payload::StructuredCommandLine(line)) = event.payload else {
             unreachable!()
         };
@@ -766,62 +723,19 @@ mod tests {
     }
 
     #[test]
-    fn masks_both_the_payload_and_child_fetch_urls_in_one_frame() {
-        let event = Redactor::default().redact(BuildEvent {
-            children: vec![bep::BuildEventId {
-                id: Some(Id::Fetch(bep::build_event_id::FetchId {
-                    url: "https://host.example/file?sig=demo".into(),
-                    ..Default::default()
-                })),
-            }],
-            payload: Some(Payload::Started(bep::BuildStarted {
-                options_description: "--test_env=MODE=demo".into(),
-                ..Default::default()
-            })),
-            ..Default::default()
-        });
-        let Some(Payload::Started(started)) = event.payload else {
-            unreachable!()
-        };
-        assert_eq!(started.options_description, REDACTED);
-        let Some(Id::Fetch(fetch)) = &event.children[0].id else {
-            unreachable!()
-        };
-        assert!(
-            fetch
-                .url
-                .starts_with("https://host.example/file?<REDACTED:")
-        );
-        assert!(!fetch.url.contains("demo"));
-    }
-
-    #[test]
-    fn fetch_tags_do_not_replace_literal_markers_in_paths() {
-        let fetch = |url: &str| bep::BuildEventId {
+    fn leaves_fetch_ids_and_their_references_unchanged() {
+        let fetch = |path: &str| bep::BuildEventId {
             id: Some(Id::Fetch(bep::build_event_id::FetchId {
-                url: url.into(),
+                url: format!("https://login@host.example/{path}?sig=demo#part"),
                 ..Default::default()
             })),
         };
-        let plain = fetch("https://host.example/<REDACTED>/plain");
-        let signed = fetch("https://host.example/<REDACTED>/file?sig=demo#fragment");
         let event = BuildEvent {
-            id: Some(signed),
-            children: vec![plain.clone()],
+            id: Some(fetch("parent")),
+            children: vec![fetch("child")],
             ..Default::default()
         };
-        let event = Redactor::default().redact(event);
-        assert_eq!(event.children, [plain]);
-        let Some(Id::Fetch(saved)) = event.id.unwrap().id else {
-            unreachable!()
-        };
-        assert!(
-            saved
-                .url
-                .starts_with("https://host.example/<REDACTED>/file?<REDACTED:")
-        );
-        assert!(saved.url.ends_with(">#<REDACTED>"));
-        assert!(!saved.url.contains("demo"));
+        assert_eq!(redact(event.clone()), event);
     }
 
     #[test]
@@ -839,7 +753,7 @@ mod tests {
         assert_eq!(
             args,
             [
-                "--registry=https://<REDACTED>@example.org/registry?<REDACTED>",
+                "--registry=https://<REDACTED>@example.org/registry?token=demo",
                 "--remote_bytestream_uri_prefix=<REDACTED>@cache.example/instance",
                 "--remote_rest_cache=http://<REDACTED>@example.org",
                 "--remote_cache=https://<REDACTED>@cache.example",
@@ -860,7 +774,7 @@ mod tests {
         redact_flag(&mut flag);
         assert_eq!(
             flag.option_value,
-            "https://<REDACTED>@Cache.example:443/a%2Fb?<REDACTED>#<REDACTED>"
+            "https://<REDACTED>@Cache.example:443/a%2Fb?sig=1#part"
         );
         assert_eq!(
             flag.combined_form,
@@ -878,7 +792,7 @@ mod tests {
             ..Default::default()
         };
         redact_flag(&mut flag);
-        let expected = "https://<REDACTED>@registry.example=https://one.example/a?<REDACTED>,https://<REDACTED>@two.example/b#<REDACTED>";
+        let expected = "https://<REDACTED>@registry.example=https://one.example/a?key=demo,https://<REDACTED>@two.example/b#part";
         assert_eq!(flag.option_value, expected);
         assert_eq!(flag.combined_form, format!("--module_mirrors={expected}"));
     }
@@ -900,14 +814,14 @@ mod tests {
                 "--module_mirrors=",
                 "--module_mirrors=https://registry.example=",
                 "--module_mirrors=https://one.example,https://<REDACTED>@two.example/path",
-                "--module_mirrors=<REDACTED>",
+                "--module_mirrors=https://one.example/path?token=demo",
                 "--module_mirrors=<REDACTED>",
             ]
         );
     }
 
     #[test]
-    fn masks_endpoint_userinfo_but_keeps_safe_options_verbatim() {
+    fn masks_endpoint_userinfo_but_keeps_paths_queries_and_fragments() {
         let mut args = vec![
             "--remote_executor=worker@exec.example:443".into(),
             "--bes_backend=grpcs://demo@[::1]:4718".into(),
@@ -915,7 +829,7 @@ mod tests {
             "--remote_downloader=grpc://example/path#part".into(),
             "--remote_http_cache=http://demo@cache.example:80".into(),
             "--remote_executor=dns:///host.example:443".into(),
-            "--remote_cache=grpc://cache.example/v1/@project".into(),
+            "--remote_cache=grpc://cache.example/v1/@project?user=a@b#part".into(),
             "--bes_backend=grpc://127.0.0.1:4718".into(),
             "--bes_proxy=unix:/tmp/demo.sock".into(),
             "--define=URL=https://demo@example.org".into(),
@@ -926,11 +840,11 @@ mod tests {
             [
                 "--remote_executor=<REDACTED>@exec.example:443",
                 "--bes_backend=grpcs://<REDACTED>@[::1]:4718",
-                "--experimental_remote_downloader=grpcs://proxy.example:443?<REDACTED>",
-                "--remote_downloader=grpc://example/path#<REDACTED>",
+                "--experimental_remote_downloader=grpcs://proxy.example:443?token=demo",
+                "--remote_downloader=grpc://example/path#part",
                 "--remote_http_cache=http://<REDACTED>@cache.example:80",
                 "--remote_executor=dns:///host.example:443",
-                "--remote_cache=grpc://cache.example/v1/@project",
+                "--remote_cache=grpc://cache.example/v1/@project?user=a@b#part",
                 "--bes_backend=grpc://127.0.0.1:4718",
                 "--bes_proxy=unix:/tmp/demo.sock",
                 "--define=URL=https://demo@example.org",
@@ -940,8 +854,8 @@ mod tests {
 
     #[test]
     fn removes_git_credentials_in_options_metadata_and_workspace_status() {
-        let url = "https://user:demo@git.example/org/repo.git";
-        let expected = "https://<REDACTED>@git.example/org/repo.git";
+        let url = "https://user:demo@git.example/org/repo.git?ref=main#head";
+        let expected = "https://<REDACTED>@git.example/org/repo.git?ref=main#head";
         let mut args = vec![format!("--build_metadata \t repo_url={url}")];
         arguments(&mut args);
         assert_eq!(args, [format!("--build_metadata=repo_url={expected}")]);
@@ -1011,7 +925,6 @@ mod tests {
             "--remote_cache=https:/alice:demo@cache.example/mirror://bucket".into(),
             "--remote_cache=https://demo?x@host/path".into(),
             "--remote_executor=alice:demo?part@host:443".into(),
-            "--remote_executor=host:invalid?key=demo".into(),
             "--remote_cache=dns://8.8.8.8/user:demo@host:443".into(),
             "--build_metadata=REPO_URL=https://alice:8080#demo@git.example/org".into(),
             "--build_metadata=REPO_URL=alice:demo@Git.example:repo@v1.git".into(),
@@ -1027,7 +940,6 @@ mod tests {
                 "--build_metadata=REPO_URL=<REDACTED>",
                 "--remote_cache=<REDACTED>",
                 "--remote_cache=<REDACTED>",
-                "--remote_executor=<REDACTED>",
                 "--remote_executor=<REDACTED>",
                 "--remote_cache=<REDACTED>",
                 "--build_metadata=REPO_URL=<REDACTED>",

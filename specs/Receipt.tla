@@ -21,14 +21,11 @@ Begin(s) == /\ stream[s].phase = "unused"
 Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
            "credentialFilePath", "tlsKeyPath",
            "optionValue", "combinedForm", "rawLine", "toolLine",
-           "credentialHeader", "endpointUrl", "gitUrl", "registryAuthorization",
-           "registryLogin", "firstMirrorQuery", "secondMirrorLogin", "ambiguousMirrorList",
-           "mixedCaseRegistryLogin", "jvmPassword", "socksPassword", "opaquePlatform",
-           "fetchUrl", "childFetchUrl",
-           "malformedEndpointUrl", "malformedGitUrl"}
-\* A fetch and its parent's child reference retain the same per-attempt key.
-Visible == {"name", "inherit", "unset", "residual", "plainOptions", "other",
-            "host", "plainMetadata", "fetchKey", "literalPath", "propertyName"}
+           "credentialHeader", "registryAuthorization", "mixedCaseRegistryLogin",
+           "jvmPassword", "socksPassword", "opaquePlatform",
+           "urlUserInfo", "ambiguousCredentialUrl"}
+Visible == {"name", "inherit", "unset", "residual", "plainOptions", "plainMetadata", "other", "propertyName",
+            "urlQuery", "urlFragment", "fetchId"}
 
 \* A frame with no visible input values ({{}}) still counts as a write.
 Frame(replay, fields) ==
