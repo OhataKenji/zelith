@@ -330,7 +330,8 @@ test("AppView shows lookup states without invocation tabs when the record is una
 
   await t.test("a failed history lookup surfaces the error", () => {
     const html = output({ invocationsError: "history unavailable" });
-    assert.match(html, /history unavailable/);
+    assert.equal(html.match(/history unavailable/g)?.length, 1);
+    assert.equal(html.match(/>Retry</g)?.length, 1);
     assert.doesNotMatch(html, /No invocation record found/);
     assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);
   });

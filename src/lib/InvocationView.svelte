@@ -268,8 +268,6 @@
   </div>
 {:else if view.historyLoading}
   <p class="panel-empty" role="status">Loading invocation…</p>
-{:else if view.invocationsError}
-  <Notice tone="error">{view.invocationsError}</Notice>
 {:else}
   <Notice tone="neutral">
     No invocation record found for <code>{view.selectedInvocationId}</code>. It may be older than
