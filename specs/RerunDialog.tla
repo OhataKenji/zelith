@@ -23,10 +23,11 @@ VARIABLES
 vars == <<invKind, detailLoading, optionsState, dialog, dialogFlags, dialogNotice, executed>>
 
 InvKinds == {"none", "live", "diagnostic", "saved"}
-\* Explicit options after excluding the previous invocation ID.
-Masked == "--test_env=NAME=<REDACTED> --jobs=4"
+\* Bazel records each valued option as one --name=value entry.
+IdOnly == "--invocation_id=previous"
+Masked == "--test_env=NAME=<REDACTED>"
 Recorded == {"empty", "recorded", Masked}
-OptionsStates == Recorded \cup {"none", "idOnly"}
+OptionsStates == Recorded \cup {"none", IdOnly}
 DialogStates == {"closed", "open"}
 FlagValues == Recorded \cup {"none", "zelith", "edited"}
 OpenFlagValues == FlagValues \ {"none"}
@@ -166,7 +167,7 @@ RerunPrefill ==
   [][(\E src \in RerunSources : ClickRerun(src)) =>
       /\ invKind \in {"diagnostic", "saved"} /\ ~detailLoading
       /\ dialogNotice' = (optionsState = "none")
-      /\ dialogFlags' = CASE optionsState \in {"none", "idOnly", "empty"} -> "empty"
+      /\ dialogFlags' = CASE optionsState \in {"none", IdOnly, "empty"} -> "empty"
                           [] optionsState = "recorded" -> "recorded"
                           [] optionsState = Masked -> Masked]_vars
 
