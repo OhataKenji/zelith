@@ -5,8 +5,8 @@
 \*
 \* Scope boundary: AppView surface arbitration (palette / workspace / shortcuts)
 \* is modeled in ViewSurface.tla. This spec focuses on selected invocation kind,
-\* saved detail loading, BEP options state (missing, known-empty, or recorded
-\* explicit options), option prefill (Zelith defaults when opening the Run dialog directly,
+\* saved detail loading, BEP options state (missing, known-empty, recorded
+\* or redacted), option prefill (Zelith defaults when opening the Run dialog directly,
 \* recorded options on Re-run), user edits (including removing BES options),
 \* and execution with no hidden BES/color option injection.
 \* WorkspaceChange models both workspace loss (A -> null) and switch (A -> B),
@@ -24,11 +24,16 @@ VARIABLES
 vars == <<invKind, detailLoading, optionsState, dialog, dialogFlags, dialogNotice, executed>>
 
 InvKinds == {"none", "live", "diagnostic", "saved"}
-OptionsStates == {"none", "empty", "recorded"}
+RecordedFlags == {"recorded", "redacted"}
+OptionsStates == {"none", "empty"} \cup RecordedFlags
 DialogStates == {"closed", "open"}
-FlagValues == {"none", "empty", "zelith", "recorded"}
-OpenFlagValues == {"empty", "zelith", "recorded"}
+OpenFlagValues == {"empty", "zelith"} \cup RecordedFlags
+FlagValues == {"none"} \cup OpenFlagValues
 RerunSources == {"header", "failed_test"}
+
+\* dialogNotice is the missing-options notice passed in when the dialog opens.
+\* The separate warning follows the current input, including pasted options.
+RedactionWarning == dialog = "open" /\ dialogFlags = "redacted"
 
 TypeOK ==
   /\ invKind \in InvKinds
@@ -75,7 +80,7 @@ ClickRerun(src) ==
      THEN (invKind = "diagnostic") \/ (invKind = "saved" /\ ~detailLoading)
      ELSE (invKind = "saved" /\ ~detailLoading)
   /\ dialog' = "open"
-  /\ dialogFlags' = IF optionsState = "recorded" THEN "recorded" ELSE "empty"
+  /\ dialogFlags' = IF optionsState \in RecordedFlags THEN optionsState ELSE "empty"
   /\ dialogNotice' = (optionsState = "none")
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
@@ -153,6 +158,9 @@ OpenDialogHasFlags ==
 OptionsOnlyWhenSavedSettled ==
   optionsState # "none" => (invKind = "saved" /\ ~detailLoading)
 
+RedactionAllowsSubmit ==
+  RedactionWarning => ENABLED SubmitDialog
+
 \* Cross-action transition invariants (checked across every step in Next)
 ExecuteMatchesSource ==
   [][executed' # "none" =>
@@ -164,8 +172,12 @@ OpenNoticeOnlyWhenMissingOptions ==
       (optionsState = "none" /\ dialogFlags' = "empty" /\ invKind \in {"diagnostic", "saved"} /\ ~detailLoading)]_vars
 
 OpenPrefilledRecordedFlagsOnlyWhenRecorded ==
-  [][(dialog = "closed" /\ dialog' = "open" /\ dialogFlags' = "recorded") =>
-      (optionsState = "recorded" /\ ~dialogNotice' /\ invKind = "saved" /\ ~detailLoading)]_vars
+  [][(dialog = "closed" /\ dialog' = "open" /\ dialogFlags' \in RecordedFlags) =>
+      (optionsState = dialogFlags' /\ ~dialogNotice' /\ invKind = "saved" /\ ~detailLoading)]_vars
+
+RedactionWarningTracksInput ==
+  [][ /\ \A s \in RerunSources : ClickRerun(s) => (RedactionWarning' = (optionsState = "redacted"))
+      /\ \A f \in OpenFlagValues : EditFlags(f) => (RedactionWarning' = (f = "redacted")) ]_vars
 
 OpenDirectPrefillsZelithFlagsWithoutNotice ==
   [][(dialog = "closed" /\ dialog' = "open" /\ dialogFlags' = "zelith") => ~dialogNotice']_vars
@@ -174,6 +186,6 @@ CloseClearsTransientState ==
   [][(dialog = "open" /\ dialog' = "closed") =>
       (dialogFlags' = "none" /\ ~dialogNotice')]_vars
 
-NoticeNeverAppearsAfterOpen ==
+MissingOptionsNoticeStaysOnEdit ==
   [][(dialog = "open" /\ dialog' = "open") => (dialogNotice' = dialogNotice)]_vars
 =============================================================================
