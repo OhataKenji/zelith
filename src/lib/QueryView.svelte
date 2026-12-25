@@ -496,7 +496,12 @@
     {#if failedOutput && !qstate.running}
       <Notice tone="error">
         <p>{failedOutput.summary}</p>
-        {#if failedOutput.tail}<pre>{failedOutput.tail}</pre>{/if}
+        {#if failedOutput.tail}
+          <details>
+            <summary>Show Bazel output</summary>
+            <pre>{failedOutput.tail}</pre>
+          </details>
+        {/if}
       </Notice>
     {/if}
     {#if graphWarn && !stored?.truncated}
@@ -643,11 +648,9 @@
         {:else}
           <p class="query-empty" role="status">Rendering graph…</p>
         {/if}
-      {:else if failedOutput}
-        <p class="query-empty">The last query failed — see the error above.</p>
-      {:else if busyReason}
+      {:else if busyReason && !failedOutput && !qstate.error}
         <p class="query-empty">Waiting — {busyReason}.</p>
-      {:else}
+      {:else if !failedOutput && !qstate.error}
         <p class="query-empty">Select Run to fetch results.</p>
       {/if}
     </div>

@@ -23,6 +23,8 @@ Dispose == /\ phase # "disposed" /\ phase' = "disposed" /\ eligible' = FALSE
 Quiet == /\ phase = "disposed" /\ ~flight /\ UNCHANGED vars
 Next == Run \/ Edit \/ Reply \/ Dispose \/ Quiet
 Spec == Init /\ [][Next]_vars /\ WF_vars(Reply)
+\* An edit dismisses the previous failure before the next Run.
+ClearFeedback == [][Edit \/ Run => publication' = "none"]_vars
 NoStaleResult == publication # "stale"
 SlotMatchesTransport == phase # "disposed" =>
                           (phase \in {"running", "draining"}) = flight
