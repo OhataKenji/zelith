@@ -81,7 +81,11 @@
     {/if}
     {#if view.loadError !== null}
       <Notice tone={snapshot ? "warning" : "error"} onaction={disabled ? undefined : onload}>
-        {view.loadError}
+        {snapshot ? "Refresh failed. Showing the previous module graph." : "Could not load the module graph."}
+        <details>
+          <summary>Show details</summary>
+          <pre>{view.loadError}</pre>
+        </details>
       </Notice>
     {/if}
     {#if missingKey}
@@ -173,7 +177,11 @@
       </div>
       {#if view.explanation && "error" in view.explanation}
         <Notice tone="error" onaction={disabled ? undefined : onexplain}>
-          {view.explanation.error}
+          Could not explain the selected module.
+          <details>
+            <summary>Show details</summary>
+            <pre>{view.explanation.error}</pre>
+          </details>
         </Notice>
       {:else if view.explanation !== null}
         {#if view.explanation.warning}
