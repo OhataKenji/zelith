@@ -76,7 +76,18 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 ### event fileと受信
 
 保存先は `<app data dir>/invocations/<invocation_id>/attempt/<number>/bep.binpb.zst` とする。
-BuildEventをlength-delimited protobufで順に書き、Progressのstdout/stderrもそのまま残す。
+受信側はイベントごとに、次の項目のうち存在するものをすべて `<REDACTED>` に置き換える。
+処理後の同じイベントから SQLite に記録する項目を取り出し、BEP ファイルに保存する。
+
+- `Started.options_description` の原文
+- `UnstructuredCommandLine.args` の引数全体
+- `StructuredCommandLine` のラベルまたはイベント ID のラベルが `tool` の場合、全セクション
+- `BuildMetadata` と `WorkspaceStatus` の `EXPLICIT_COMMAND_LINE` の値
+
+部分保存でも、保存するすべてのイベントをマスク処理後に再エンコードする。
+そのため、Zelith が同梱する Bazel の BEP 定義にないフィールドは残らない。
+
+BuildEvent を length-delimited protobuf で順に書き、Progress の stdout/stderr もそのまま残す。
 ログはevent内に一度だけ保存し、`log.txt` や `bep.json` は作らない。
 任意の `profile.json.gz` も同じattemptに保存し、DBが選ぶ現在のattemptの受信完了後だけ読む。
 完了済みの再送では成果物を書き換えない。取り込み条件は[M2](./m2-invocation-detail.md)に従う。
