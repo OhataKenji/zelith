@@ -102,6 +102,7 @@ URL のクエリとフラグメント、取得イベントの `id.fetch.url` と
 そのため、Zelith が同梱する Bazel の BEP 定義にないフィールドは残らない。
 
 Re-run は `explicitCmdLine` から前回の `--invocation_id` を除いて Run ダイアログの入力欄に入れる。起動オプションは復元しない。
+Run ダイアログは、オプションと引数の入力欄に `<REDACTED>` が残っている間だけ、欄の上に警告を表示する。警告が出ていても実行できる。
 `--test_env=NAME=<REDACTED>` を編集せずに実行すると、Bazel には `<REDACTED>` という文字列が渡る。
 マスク済みのヘッダーや URL は、実行前に値を入れ直すかオプションを削除する必要がある。
 たとえば `--remote_cache=https://<REDACTED>@cache.example` をそのまま渡すと、Bazel 8.7.0 と 9.3.1 は異常終了する。

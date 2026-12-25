@@ -7,6 +7,8 @@
   import { packageScopeNote, targetError } from "./target";
   import type { BazelCommand } from "./types";
 
+  const REDACTED = "<REDACTED>";
+
   let {
     workspace,
     cmd,
@@ -33,6 +35,7 @@
   let flagsInput: HTMLInputElement;
   const error = $derived(pattern === "" ? null : targetError(pattern));
   const scopeNote = $derived(packageScopeNote(pattern));
+  const hasRedactedValue = $derived(flags.includes(REDACTED));
   const preview = $derived(
     `bazel ${cmd} ${pattern.trim() || "//..."}${flags.trim() ? ` ${flags.trim()}` : ""}`,
   );
@@ -102,11 +105,17 @@
     {#if notice}
       <Notice tone="warning">{notice}</Notice>
     {/if}
+    {#if hasRedactedValue}
+      <Notice id="redacted-options" tone="warning">
+        Bazel will receive {REDACTED} as a literal value. Replace it with the actual value or remove the option.
+      </Notice>
+    {/if}
     <input
       bind:this={flagsInput}
       class="input mono"
       type="text"
       aria-label="Options and arguments"
+      aria-describedby={hasRedactedValue ? "redacted-options" : undefined}
       placeholder="Options and arguments, e.g. --config=opt --test_output=errors"
       spellcheck={false}
       autocomplete="off"

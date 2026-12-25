@@ -834,17 +834,20 @@ test("TargetView renders target details", async (t) => {
   });
 });
 
-test("Run dialog completes targets freely and explains only direct package wildcards", async (t) => {
+test("Run dialog shows target scope and option warnings", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: RunDialog } = await load("/src/lib/RunDialog.svelte");
-  function dialog(pattern: string, notice?: string, workspace = "/workspace/demo") {
+  function dialog(
+    pattern: string,
+    overrides: { workspace?: string; flags?: string; notice?: string } = {},
+  ) {
     return render(RunDialog, {
       props: {
-        workspace,
+        workspace: "/workspace/demo",
         cmd: "build",
         pattern,
         flags: "",
-        notice,
+        ...overrides,
         targetIndex: null,
         canRun: () => true,
         onrun: () => {},
@@ -862,13 +865,22 @@ test("Run dialog completes targets freely and explains only direct package wildc
   assert.doesNotMatch(html, /class="button button-primary"[^>]*disabled/);
   assert.doesNotMatch(html, /notice--warning/);
 
-  const escaped = dialog("//app/...", undefined, '/workspace/<script>&"demo"');
+  const escaped = dialog("//app/...", { workspace: '/workspace/<script>&"demo"' });
   assert.ok(escaped.includes('/workspace/&lt;script>&amp;"demo"'));
   assert.doesNotMatch(escaped, /<script>/);
 
-  const withNotice = dialog("//app/...", "Recorded flags are unavailable.");
+  const withNotice = dialog("//app/...", { notice: "Recorded flags are unavailable." });
   assert.match(withNotice, /class="notice notice--warning"/);
   assert.ok(withNotice.includes("Recorded flags are unavailable."));
+
+  const redacted = dialog("//app/...", {
+    flags: "--remote_cache='https://<REDACTED>@cache.example/'",
+  });
+  assert.match(redacted, /notice--warning/);
+  assert.match(redacted, /Bazel will receive &lt;REDACTED> as a literal value/);
+  assert.match(redacted, /aria-describedby="redacted-options"/);
+  assert.match(redacted, /<button type="submit"(?![^>]*disabled)[^>]*>Run<\/button>/);
+  assert.doesNotMatch(dialog("//app/...", { flags: "--test_env=MODE=dev" }), /notice--warning/);
 
   for (const pattern of ["//:all", "//app:all", "//app:*", "//app:all-targets"]) {
     const html = dialog(pattern);
