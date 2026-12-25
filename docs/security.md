@@ -61,6 +61,10 @@ Private repository names can remain.
 Redaction applies only to specific structured [Build Event Protocol (BEP)](https://bazel.build/remote/bep) fields before saving events or extracting fields for `zelith.db`.
 It runs even if an upload stops early, and it does not scan stdout, stderr, test logs, or profiles.
 
+Zelith re-encodes events covered by a rule, even when no value needs masking.
+This drops fields unknown to the [Bazel BEP definitions bundled with Zelith](../src-tauri/proto/bazel/README.md).
+Other events keep their original bytes, including unknown fields that may contain secrets.
+
 | Source             | Bazel reports                                 | Zelith saves                                          |
 | ------------------ | --------------------------------------------- | ----------------------------------------------------- |
 | Environment option | `--test_env=TOKEN=demo`                       | `--test_env=TOKEN=<REDACTED>`                         |
@@ -89,7 +93,7 @@ Examples:
 Redaction runs only when a recording is saved.
 Upgrading Zelith, or opening and copying an existing recording, does not apply new redaction rules to old data.
 
-For exact coverage in the version of Zelith that created a recording, check the [redaction rules and tests](../src-tauri/src/store/redact.rs) and [event storage code and tests](../src-tauri/src/store/events.rs).
+For exact coverage, check the [redaction rules](../src-tauri/src/store/redact.rs), [frame encoding](../src-tauri/src/store/frame.rs), and [event storage](../src-tauri/src/store/events.rs) in the version of Zelith that created the recording.
 
 ### External services and sharing
 

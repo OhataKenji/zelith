@@ -3,6 +3,7 @@
 pub mod analytics;
 mod database;
 pub mod events;
+mod frame;
 mod migration;
 mod redact;
 #[path = "securefs.rs"]
