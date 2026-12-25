@@ -16,8 +16,14 @@ Begin(s) == /\ stream[s].phase = "unused"
                              ELSE superseded \cup {current}
             /\ UNCHANGED complete
 
-Masked == {"rawLine", "toolLine"}
-Visible == {"plainMetadata", "other"}
+\* In OptionsParsed, envValue comes from one canonical --name=value argument.
+\* Named structured options carry both optionValue and combinedForm.
+\* Original startup options can carry combinedForm alone.
+\* A malformed unset carries a value in both the options and the exec
+\* request's list of names to clear.
+Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
+           "optionValue", "combinedForm", "rawLine", "toolLine"}
+Visible == {"name", "inherit", "unset", "residual", "plainOptions", "plainMetadata", "other"}
 
 \* A frame with no visible input values ({{}}) still counts as a write.
 Frame(replay, fields) ==

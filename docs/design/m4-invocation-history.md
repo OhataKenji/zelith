@@ -76,6 +76,12 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 ### event fileと受信
 
 保存先は `<app data dir>/invocations/<invocation_id>/attempt/<number>/bep.binpb.zst` とする。
+
+マスク処理は Bazel が生成する BEP を対象とする。他のクライアントが独自の形式で送る値のマスクは保証しない。
+`OptionsParsed` では、値付きオプションを `--name=value` の 1 要素として扱う。
+構造化オプションは `option_name` と `option_value` で判定する。
+`original` の起動オプションは `combined_form` しかない場合にも対応する。
+
 受信側はイベントごとに、次の項目のうち存在するものをすべて `<REDACTED>` に置き換える。
 処理後の同じイベントから SQLite に記録する項目を取り出し、BEP ファイルに保存する。
 
@@ -83,9 +89,13 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 - `UnstructuredCommandLine.args` の引数全体
 - `StructuredCommandLine` のラベルまたはイベント ID のラベルが `tool` の場合、全セクション
 - `BuildMetadata` と `WorkspaceStatus` の `EXPLICIT_COMMAND_LINE` の値
+- `OptionsParsed` と構造化コマンドラインの環境変数オプションの値、`ExecRequest` の環境変数の値
 
 部分保存でも、保存するすべてのイベントをマスク処理後に再エンコードする。
 そのため、Zelith が同梱する Bazel の BEP 定義にないフィールドは残らない。
+
+Re-run は前回の `--invocation_id` を除き、保存した明示的なオプションを Run ダイアログの入力欄に入れる。
+`--test_env=NAME=<REDACTED>` を編集せずに実行すると、Bazel には `<REDACTED>` という文字列が渡る。
 
 BuildEvent を length-delimited protobuf で順に書き、Progress の stdout/stderr もそのまま残す。
 ログはevent内に一度だけ保存し、`log.txt` や `bep.json` は作らない。
