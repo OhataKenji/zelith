@@ -37,7 +37,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let Ok(summary) = run(Path::new(data), mode) else {
+    let Ok(summary) = run(Path::new(data), mode, &mut io::stderr().lock()) else {
         eprintln!("Could not scan history. Check the app data directory and its permissions.");
         if mode == Mode::Apply {
             eprintln!("Earlier files may already have been replaced. It is safe to run again.");
@@ -84,55 +84,69 @@ fn directory(parent: impl std::os::fd::AsFd, path: &Path) -> io::Result<File> {
 fn children(
     parent: &File,
     accept: fn(&str) -> bool,
-    mut visit: impl FnMut(&File) -> io::Result<()>,
+    mut visit: impl FnMut(&str, &File) -> io::Result<()>,
 ) -> io::Result<()> {
     for entry in Dir::read_from(parent)? {
         let entry = entry?;
         if let Ok(name) = entry.file_name().to_str()
             && accept(name)
         {
-            visit(&directory(parent, Path::new(name))?)?;
+            visit(name, &directory(parent, Path::new(name))?)?;
         }
     }
     Ok(())
 }
 
-fn run(data: &Path, mode: Mode) -> io::Result<Summary> {
+fn run(data: &Path, mode: Mode, stderr: &mut impl Write) -> io::Result<Summary> {
     let data = directory(fs::CWD, data)?;
     let invocations = directory(&data, Path::new("invocations"))?;
     let mut summary = Summary::default();
     children(
         &invocations,
         |name| Uuid::parse_str(name).is_ok(),
-        |invocation| {
+        |id, invocation| {
             let attempts = directory(invocation, Path::new("attempt"))?;
             children(
                 &attempts,
                 |name| name.parse::<i64>().is_ok_and(|n| n > 0),
-                |attempt| process_attempt(attempt, mode, &mut summary),
+                |number, attempt| {
+                    process_attempt(attempt, id, number, mode, &mut summary, stderr);
+                    Ok(())
+                },
             )
         },
     )?;
     Ok(summary)
 }
 
-fn process_attempt(dir: &File, mode: Mode, summary: &mut Summary) -> io::Result<()> {
+fn process_attempt(
+    dir: &File,
+    id: &str,
+    number: &str,
+    mode: Mode,
+    summary: &mut Summary,
+    stderr: &mut impl Write,
+) {
     for name in ["bep.binpb.zst", "bep.binpb.gz"] {
-        let input = match fs::openat(dir, name, READ, Permissions::empty()) {
-            Ok(fd) => File::from(fd),
+        let result = match fs::openat(dir, name, READ, Permissions::empty()) {
+            Ok(fd) => process(dir, name, File::from(fd), mode),
             Err(Errno::NOENT) => continue,
-            Err(_) => {
-                summary.failed += 1;
-                continue;
-            }
+            Err(error) => Err(io::Error::from(error)),
         };
-        match process(dir, name, input, mode) {
+        match result {
             Ok(true) => summary.changed += 1,
             Ok(false) => summary.unchanged += 1,
-            Err(_) => summary.failed += 1,
+            Err(error) => {
+                summary.failed += 1;
+                // Keep scanning even if stderr is closed. Never print raw errors or the data root.
+                let _ = writeln!(
+                    stderr,
+                    "FAILED invocations/{id}/attempt/{number}/{name} ({:?})",
+                    error.kind()
+                );
+            }
         }
     }
-    Ok(())
 }
 
 fn process(dir: &File, name: &str, input: File, mode: Mode) -> io::Result<bool> {
@@ -248,6 +262,35 @@ mod tests {
     }
 
     #[test]
+    fn reports_only_the_failed_recording_in_mixed_history() -> io::Result<()> {
+        let data = history()?;
+        let root = data.path();
+        let dirty = attempt(root, 1)?.join("bep.binpb.zst");
+        let invalid = attempt(root, 2)?.join("bep.binpb.zst");
+        let clean = attempt(root, 3)?.join("bep.binpb.zst");
+        let mut broken = recording("private");
+        broken.push(0x80); // Unterminated frame length.
+        write_private(&dirty, &zstd::encode_all(&recording("demo")[..], 0)?)?;
+        write_private(&invalid, &zstd::encode_all(&broken[..], 0)?)?;
+        write_private(&clean, &zstd::encode_all(&recording("<REDACTED>")[..], 0)?)?;
+
+        let expected = b"FAILED invocations/03ebc067-f094-4e5f-bfe1-61d170869f5d/\
+                         attempt/2/bep.binpb.zst (InvalidData)\n";
+        let mut stderr = Vec::new();
+        let preview = run(root, Mode::DryRun, &mut stderr)?;
+        assert_eq!(
+            (preview.changed, preview.unchanged, preview.failed),
+            (1, 1, 1)
+        );
+        assert_eq!(stderr.as_slice(), expected);
+        stderr.clear();
+        let apply = run(root, Mode::Apply, &mut stderr)?;
+        assert_eq!((apply.changed, apply.unchanged, apply.failed), (1, 1, 1));
+        assert_eq!(stderr.as_slice(), expected);
+        Ok(())
+    }
+
+    #[test]
     fn previews_then_redacts_all_attempts_once() -> io::Result<()> {
         let data = history()?;
         let root = data.path();
@@ -260,11 +303,11 @@ mod tests {
         write_private(&gz, &gzip)?;
         write_private(&zst, &zstd)?;
 
-        assert_eq!(run(root, Mode::DryRun)?.changed, 2);
+        assert_eq!(run(root, Mode::DryRun, &mut io::sink())?.changed, 2);
         assert_eq!(fs::read(&gz)?, gzip);
         assert_eq!(fs::read(&zst)?, zstd);
 
-        let summary = run(root, Mode::Apply)?;
+        let summary = run(root, Mode::Apply, &mut io::sink())?;
         assert_eq!((summary.changed, summary.failed), (2, 0));
         let expected = recording("<REDACTED>");
         let mut decoded = Vec::new();
@@ -274,7 +317,7 @@ mod tests {
         let saved = zst.metadata()?;
         assert_eq!(saved.mode() & 0o777, 0o600);
 
-        let repeat = run(root, Mode::Apply)?;
+        let repeat = run(root, Mode::Apply, &mut io::sink())?;
         assert_eq!((repeat.changed, repeat.failed), (0, 0));
         assert_eq!(zst.metadata()?.ino(), saved.ino());
         Ok(())
@@ -306,9 +349,9 @@ mod tests {
         let data = history()?;
         let path = attempt(data.path(), 1)?.join("bep.binpb.zst");
         write_private(&path, &original)?;
-        let preview = run(data.path(), Mode::DryRun)?;
+        let preview = run(data.path(), Mode::DryRun, &mut io::sink())?;
         assert_eq!(fs::read(&path)?, original);
-        let apply = run(data.path(), Mode::Apply)?;
+        let apply = run(data.path(), Mode::Apply, &mut io::sink())?;
         assert_eq!(fs::read(path)?, original);
         assert_eq!((preview.failed, apply.failed), (1, 1));
         Ok(())
@@ -323,7 +366,7 @@ mod tests {
         bytes.extend([5, 1]);
         let original = zstd::encode_all(&bytes[..], 0)?;
         write_private(&path, &original)?;
-        assert_eq!(run(data.path(), Mode::Apply)?.failed, 1);
+        assert_eq!(run(data.path(), Mode::Apply, &mut io::sink())?.failed, 1);
         assert_eq!(fs::read(path)?, original);
         assert_eq!(fs::read_dir(dir)?.count(), 1);
         Ok(())
@@ -337,7 +380,7 @@ mod tests {
         let original = zstd::encode_all(&recording("demo")[..], 0)?;
         write_private(&target, &original)?;
         symlink(&target, &path)?;
-        assert_eq!(run(data.path(), Mode::Apply)?.failed, 1);
+        assert_eq!(run(data.path(), Mode::Apply, &mut io::sink())?.failed, 1);
         assert!(path.is_symlink());
         assert_eq!(fs::read(target)?, original);
         Ok(())
