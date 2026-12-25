@@ -45,11 +45,13 @@ Or [download a release](https://github.com/OhataKenji/zelith/releases) for macOS
 
 Package builds and tests can include targets outside the list.
 
+Zelith saves events sent to its local Build Event Service (BES). See [Zelith’s security boundaries](docs/security.md).
+
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 
 ### Record CLI invocations (optional)
 
-To record CLI invocations such as builds and tests, keep Zelith open and add these lines to your workspace’s `.bazelrc`.
+Invocations started in Zelith send events to the BES by default. To record CLI invocations too, keep Zelith open and add these lines to your workspace’s `.bazelrc`.
 
 ```bazelrc
 build --bes_backend=grpc://127.0.0.1:4718
