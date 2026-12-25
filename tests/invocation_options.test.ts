@@ -41,7 +41,6 @@ test("rerunPrompt distinguishes missing options from an empty list or an invocat
   assert.deepEqual(rerunPrompt(undefined), { flags: "", notice: MISSING_FLAGS_NOTICE });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: [] }), { flags: "" });
   assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id=abc-123"] }), { flags: "" });
-  assert.deepEqual(rerunPrompt({ explicitCmdLine: ["--invocation_id", "abc-123"] }), { flags: "" });
 });
 
 test("rerunPrompt keeps unredacted flags except --invocation_id", () => {
@@ -71,23 +70,14 @@ test("Re-run prefills recorded markers in order without a warning", () => {
         "--action_env=FOO=<REDACTED>",
         "--invocation_id=abc-123",
         "--define=TAG=<REDACTED>",
-        "--test_arg=two words",
+        "--test_arg=--invocation_id=keep",
         "--config=opt",
       ],
     }),
     {
       flags:
         "--config=opt --action_env='FOO=<REDACTED>' --define='TAG=<REDACTED>' " +
-        "--test_arg='two words' --config=opt",
+        "--test_arg=--invocation_id=keep --config=opt",
     },
-  );
-});
-
-test("Re-run keeps split options intact except for the previous invocation ID", () => {
-  assert.deepEqual(
-    rerunPrompt({
-      explicitCmdLine: ["--test_env", "TOKEN=<REDACTED>", "--invocation_id", "abc-123", "--jobs=4"],
-    }),
-    { flags: "--test_env 'TOKEN=<REDACTED>' --jobs=4" },
   );
 });

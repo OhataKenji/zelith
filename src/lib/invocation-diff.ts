@@ -1,7 +1,7 @@
 import DiffMatchPatch from "diff-match-patch";
 import { summarizeRunners, testName } from "./invocation.ts";
 import type { InvocationDetail, InvocationRecord } from "./types.ts";
-import { optionGroups, quoteShellArgument } from "./invocation/options.ts";
+import { quoteShellArgument } from "./invocation/options.ts";
 
 export type ComparisonInvocation = Pick<InvocationDetail, "record" | "bep">;
 
@@ -105,10 +105,10 @@ function display(value: Cell, format?: Format): string {
 }
 
 function optionEntries(options: string[]) {
-  return optionGroups(options).map((args, index) => {
-    const text = display(args);
-    const name = args[0].split(/[= \t]/, 1)[0];
-    return { name, args, index, text, parts: [{ text, changed: true }] };
+  return options.map((option, index) => {
+    const text = quoteShellArgument(option);
+    const name = option.split("=", 1)[0];
+    return { name, option, index, text, parts: [{ text, changed: true }] };
   });
 }
 
@@ -131,18 +131,9 @@ function optionsByName(entries: ReturnType<typeof optionEntries>) {
   return byName;
 }
 
-// Match the forms rewritten by the recorder without changing the displayed arguments.
-function comparableOption(args: string[]): string {
-  return args.join("=").replace(/^(--[^= \t]+)[ \t]+/, "$1=");
-}
-
-function optionStatus(left: string[], right: string[]): ComparisonRow["status"] {
-  if (left.some(isRedactedOption) || right.some(isRedactedOption)) {
-    return visibleOptionPartsMatch(comparableOption(left), comparableOption(right))
-      ? "unknown"
-      : "changed";
-  }
-  return comparisonStatus(left, right);
+function optionStatus(left: string, right: string): ComparisonRow["status"] {
+  if (!isRedactedOption(left) && !isRedactedOption(right)) return comparisonStatus(left, right);
+  return visibleOptionPartsMatch(left, right) ? "unknown" : "changed";
 }
 
 function redactedOptionsRow(label: string, left: string[], right: string[]): ComparisonRow {
@@ -157,7 +148,7 @@ function redactedOptionsRow(label: string, left: string[], right: string[]): Com
       optionsChanged = true;
       continue;
     }
-    const status = optionStatus(entry.args, other.args);
+    const status = optionStatus(entry.option, other.option);
     moved ||= entry.index !== other.index;
     optionsChanged ||= status === "changed";
     const { leftParts, rightParts } = diffParts(entry.text, other.text, status);
