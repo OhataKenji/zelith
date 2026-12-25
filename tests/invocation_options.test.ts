@@ -59,3 +59,12 @@ test("rerunPrompt keeps recorded flags verbatim except --invocation_id and warns
     },
   );
 });
+
+test("Re-run keeps the masked cache URL and the following option editable", () => {
+  assert.deepEqual(
+    rerunPrompt({
+      explicitCmdLine: ["--remote_cache=https://<REDACTED>@cache.example/", "--jobs=4"],
+    }),
+    { flags: "--remote_cache='https://<REDACTED>@cache.example/' --jobs=4" },
+  );
+});

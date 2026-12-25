@@ -92,12 +92,19 @@ indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC,
 - `OptionsParsed` と構造化コマンドラインの環境変数オプションの値、`ExecRequest` の環境変数の値
 - 認証ヘッダーや秘密鍵のパスなど、既知の認証オプションの値
 
+既知の接続先や Git リポジトリの URL はユーザー情報をマスクする。
+マスクした URL は `url` クレートの正規化でホスト名の大文字や既定のポート番号などの表記が変わる。
+Git の `user@host:path` 形式ではユーザー名だけを隠す。
+認証情報の範囲が曖昧な値と、`@` を含む `--module_mirrors` は値全体を隠す。
+URL のクエリとフラグメント、取得イベントの `id.fetch.url` と親の `children[].fetch.url` はマスク対象に含めない。
+
 部分保存でも、保存するすべてのイベントをマスク処理後に再エンコードする。
 そのため、Zelith が同梱する Bazel の BEP 定義にないフィールドは残らない。
 
 Re-run は `explicitCmdLine` から前回の `--invocation_id` を除いて Run ダイアログの入力欄に入れる。起動オプションは復元しない。
 `--test_env=NAME=<REDACTED>` を編集せずに実行すると、Bazel には `<REDACTED>` という文字列が渡る。
-マスク済みのヘッダーは、実行前に値を入れ直すかオプションを削除する必要がある。
+マスク済みのヘッダーや URL は、実行前に値を入れ直すかオプションを削除する必要がある。
+たとえば `--remote_cache=https://<REDACTED>@cache.example` をそのまま渡すと、Bazel 8.7.0 と 9.3.1 は異常終了する。
 
 BuildEvent を length-delimited protobuf で順に書き、Progress の stdout/stderr もそのまま残す。
 ログはevent内に一度だけ保存し、`log.txt` や `bep.json` は作らない。

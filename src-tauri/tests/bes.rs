@@ -43,11 +43,9 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(zelith_lib::serve_build_events(listener, data.clone()));
-    let mut client = wire::publish_build_event_client::PublishBuildEventClient::connect(format!(
-        "http://{address}"
-    ))
-    .await
-    .unwrap();
+    let mut client = EventClient::connect(format!("http://{address}"))
+        .await
+        .unwrap();
     let id = uuid::Uuid::new_v4().to_string();
     let (send, receive) = tokio::sync::mpsc::channel(1);
     send.send(wire::PublishBuildToolEventStreamRequest {
@@ -77,6 +75,9 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
                     "--bes_header=x-demo=sample-value".into(),
                     "--remote_default_exec_properties=Container-Registry-Password=sample-value"
                         .into(),
+                    "--remote_cache=grpcs://sample-value@cache.example?region=east#cache".into(),
+                    "--remote_executor=https:/alice:sample-value@host/mirror://bucket".into(),
+                    "--module_mirrors=https://user:sample-value@mirror.example/root".into(),
                     "--jobs=4".into(),
                 ],
                 ..Default::default()
@@ -122,16 +123,15 @@ async fn grpc_ack_waits_for_eof_and_saved_events() {
             "--tls_client_key=<REDACTED>",
             "--bes_header=<REDACTED>",
             "--remote_default_exec_properties=Container-Registry-Password=<REDACTED>",
+            "--remote_cache=grpcs://<REDACTED>@cache.example?region=east#cache",
+            "--remote_executor=<REDACTED>",
+            "--module_mirrors=<REDACTED>",
             "--jobs=4",
         ]
     );
     assert!(last.last_message && frames.is_empty());
-    assert_eq!(
-        zelith_lib::list_invocation_records(&data, &temp.0, &[])
-            .unwrap()
-            .len(),
-        1
-    );
+    let records = zelith_lib::list_invocation_records(&data, &temp.0, &[]).unwrap();
+    assert_eq!(records.len(), 1);
     assert!(!data.join("invocations").join(&id).join("log.txt").exists());
     server.abort();
 }
@@ -165,11 +165,9 @@ async fn grpc_stream_capacity_rejects_excess_and_readmits_after_close() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(zelith_lib::serve_build_events(listener, data.clone()));
-    let mut client = wire::publish_build_event_client::PublishBuildEventClient::connect(format!(
-        "http://{address}"
-    ))
-    .await
-    .unwrap();
+    let mut client = EventClient::connect(format!("http://{address}"))
+        .await
+        .unwrap();
     // The public helper always serves 32 streams; the env knob only affects
     // the internal configuration path, so this fixture stays hermetic.
     let capacity = 32;
