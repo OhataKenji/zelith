@@ -206,7 +206,16 @@ jobs:
   # This always-run gate aggregates every job under one required check.
   ci:
     name: ci
-    needs: [changes, frontend, gitleaks, reject-migration-deletions-and-edits, rust, tauri-test-ubuntu, actions-lint]
+    needs:
+      [
+        changes,
+        frontend,
+        gitleaks,
+        reject-migration-deletions-and-edits,
+        rust,
+        tauri-test-ubuntu,
+        actions-lint,
+      ]
     if: always()
     runs-on: ubuntu-latest
     steps:
