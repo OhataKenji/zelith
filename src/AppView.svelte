@@ -328,7 +328,7 @@
         }
         break;
       case "invocation":
-        session.selectInvocation(action.row);
+        session.openPaletteInvocation(action.row);
         await tick();
         if (!surface && detailId === action.row.record.id) focusContent();
         break;
