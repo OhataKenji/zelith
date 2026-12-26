@@ -111,7 +111,7 @@ export function openHistoryDetail(
   const history = nav.pages.history;
   const current = nav.page === "history" ? history.invocation : null;
   const same = current?.id === invocation.id && current.workspace === invocation.workspace;
-  if (same && preserveTab) return nav;
+  if (same && preserveTab) return replace(nav, { ...history, filter });
   const tab = current && preserveTab ? history.tab : "All";
   const destination = { ...history, ...DEFAULT_DETAIL, filter, invocation, tab };
   return same ? replace(nav, destination) : push(nav, destination);
