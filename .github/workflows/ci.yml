@@ -132,7 +132,7 @@ jobs:
   rust:
     name: rust (fmt / clippy)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
+    if: &run-rust github.event_name != 'pull_request' || needs.changes.outputs.rust != 'false'
     runs-on: ubuntu-latest
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -160,6 +160,30 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: src-tauri
 
+  tauri-test-ubuntu:
+    name: tauri test (ubuntu-latest)
+    needs: changes
+    if: *run-rust
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps: &test-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-tauri
+
+      - name: cargo test
+        run: cargo test --locked
+        working-directory: src-tauri
+
+  tauri-test-macos:
+    name: tauri test (macos-latest)
+    needs: changes
+    if: *run-rust
+    runs-on: macos-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps: *test-steps
+
   actions-lint:
     name: Lint GitHub Actions
     runs-on: ubuntu-latest
@@ -174,7 +198,10 @@ jobs:
 
   # Branch protection requires a stable check name, but a skipped job can
   # report a name that does not match (e.g. an unexpanded matrix name).
-  # This always-run gate aggregates every job under one required check.
+  # This always-run gate aggregates every job in needs under one required
+  # check. The Tauri test jobs are intentionally independent: require
+  # tauri test (ubuntu-latest) directly in branch protection, and treat
+  # tauri test (macos-latest) as optional.
   ci:
     name: ci
     needs: [changes, frontend, gitleaks, reject-migration-deletions-and-edits, rust, actions-lint]
