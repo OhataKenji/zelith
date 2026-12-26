@@ -225,7 +225,7 @@
     <div class="row wrap">
       <div class="grow search">
         <MagnifyingGlass size={15} />
-        <input type="search" class="input" aria-label="Search invocations" placeholder="Search invocations…"
+        <input type="search" class="input" aria-label="Search invocations" placeholder="Search loaded invocations…"
           value={value.search ?? ""} oninput={(e) => patch({ search: e.currentTarget.value })}/>
       </div>
       <button type="button" class="button" aria-expanded={expanded} aria-controls="invocation-filters" onclick={toggle}>

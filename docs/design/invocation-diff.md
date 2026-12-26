@@ -27,7 +27,7 @@ _Status: Draft_
 ## Overview
 
 History の Compare タブでは、選択中の invocation を左に表示する。
-右の比較相手は、[History の閲覧範囲](./workspace-model.md#overview) 全体から選ぶ。一覧の絞り込み条件は適用しない。
+右の比較相手は、[History の閲覧範囲](./workspace-model.md#overview) 全体から選ぶ。絞り込み条件や一覧の100件制限は適用しない。
 例えば二つの worktree の同じ Bazel ルートで同じテストを実行した場合、どちらで成功したかにかかわらず、直前の成功を使う。
 
 ## Detailed Design

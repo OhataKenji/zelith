@@ -139,11 +139,7 @@
   const anchor = $derived(detailId ? invocation?.record : lastInvocation);
   const position = $derived(anchor ? filteredInvocations.findIndex(({ record }) =>
     record.id === anchor.id && record.workspace === anchor.workspace) : -1);
-  // Keep the sidebar small even when the selected day contains thousands of runs.
-  const firstNeighbor = $derived(Math.max(0, Math.min(position - 20, filteredInvocations.length - 41)));
-  const neighbors = $derived(filteredInvocations.slice(firstNeighbor, firstNeighbor + 41));
   const workspaceNames = $derived(invocationWorkspaceNames(filteredInvocations));
-  let listRange = $state.raw<{ start: number; end: number } | null>(null);
   let pendingScroll: number | null = null;
   let timeline = $state<HTMLDivElement>();
   let sidebarList = $state<HTMLUListElement>();
@@ -153,7 +149,6 @@
     void invocationFilter;
     void workspacePath;
     lastInvocation = null;
-    listRange = null;
     pendingScroll = null;
   });
   $effect(() => {
@@ -537,7 +532,7 @@
           {:else}
             <div class="sidebar-body">
               <ul class="list" aria-label="Matching invocations" bind:this={sidebarList}>
-                {#each neighbors as row (row.record.id)}
+                {#each filteredInvocations as row (row.record.id)}
                   {@render invocationRow(row)}
                 {:else}
                   {#if !view.invocationsError}<li class="caption empty-row">{historyEmpty}</li>{/if}
@@ -670,7 +665,7 @@
                 <div class="page-center">
                   <InvocationFilters history workspace={st.workspace} value={invocationFilter}
                     onchange={session.setInvocationFilter} />
-                  <InvocationList rows={filteredInvocations} {workspaceNames} filter={invocationFilter} bind:range={listRange}
+                  <InvocationList rows={filteredInvocations} {workspaceNames} filter={invocationFilter}
                     loading={view.historyLoading} unavailable={!!view.invocationsError} selected={position}
                     onselect={openDetail} onkeydown={rowKeydown} />
                 </div>
