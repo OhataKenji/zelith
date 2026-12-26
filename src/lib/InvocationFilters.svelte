@@ -60,6 +60,13 @@
   }
 
   let expanded = $state(false);
+  let search = $derived(value.search ?? "");
+  $effect(() => {
+    if (search === (value.search ?? "")) return;
+    const timer = setTimeout(() => patch({ search }), 150);
+    return () => clearTimeout(timer);
+  });
+
   let candidates = $state.raw<DailyAnalytics["workspaces"]>([]);
   let loading = $state(false);
   let loadError = $state(false);
@@ -88,11 +95,12 @@
   function patch(fields: Partial<InvocationFilter>) {
     if ("start" in fields || "end" in fields) draft = null;
     if ("cmd" in fields) editingCommand = false;
-    onchange({ ...value, ...fields });
+    onchange({ ...value, ...(history && { search }), ...fields });
   }
 
   export function resetFilters(): void {
     discardDrafts();
+    search = "";
     onchange(history && value.sort ? { ...DEFAULT_FILTER, sort: value.sort } : DEFAULT_FILTER);
   }
 
@@ -140,7 +148,8 @@
         <select class="field" value={value.outcome ? "result-" + value.outcome : value.status}
           onchange={(e) => {
             const status = e.currentTarget.value;
-            if (status === "running" || status === "failed") patch({ status, outcome: null });
+            if (status === "running") patch({ status, outcome: null, minDurationMs: undefined });
+            else if (status === "failed") patch({ status, outcome: null });
             else patch({ status: "all", outcome: OUTCOMES.find(kind => "result-" + kind === status) ?? null });
           }}>
           <option value="all">All</option>
@@ -154,8 +163,8 @@
           </optgroup>
         </select>
       </label>
-      <label>Duration
-        <select class="field" value={value.minDurationMs ?? 0}
+      <label>Duration (completed runs)
+        <select class="field" disabled={value.status === "running"} value={value.minDurationMs ?? 0}
           onchange={(e) => patch({ minDurationMs: Number(e.currentTarget.value) || undefined })}>
           <option value={0}>Any duration</option>
           <option value={10000}>10s or longer</option>
@@ -225,8 +234,8 @@
     <div class="row wrap">
       <div class="grow search">
         <MagnifyingGlass size={15} />
-        <input type="search" class="input" aria-label="Search invocations" placeholder="Search loaded invocations…"
-          value={value.search ?? ""} oninput={(e) => patch({ search: e.currentTarget.value })}/>
+        <input type="search" class="input" aria-label="Search invocations" placeholder="Search invocations…"
+          bind:value={search}/>
       </div>
       <button type="button" class="button" aria-expanded={expanded} aria-controls="invocation-filters" onclick={toggle}>
         <SlidersHorizontal size={15}/> Filters{chips.length ? ` (${chips.length})` : ""}

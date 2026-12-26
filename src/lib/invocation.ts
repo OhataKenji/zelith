@@ -160,17 +160,17 @@ function matchesStatus(row: InvocationRow, status: HistoryStatus): boolean {
 
 function matchesSearch(record: InvocationRecord, search?: string): boolean {
   if (!search) return true;
-  const text = [record.cmd, record.commandArguments, record.workspace, record.id]
-    .join(" ")
-    .toLowerCase();
-  return search
-    .toLowerCase()
+  // SQLite lower() folds only ASCII letters.
+  const lower = (s: string) => s.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+  const text = lower([record.cmd, record.commandArguments, record.workspace, record.id].join(" "));
+  return lower(search)
     .split(/\s+/)
     .every((word) => text.includes(word));
 }
 
 /** Sort unmeasured durations last, including when sorting by shortest first. */
 export function rowDuration(row: InvocationRow, missing = -1): number {
+  if (row.zelithOwnedInvocation) return missing;
   const { startedAt, finishedAt } = row.record;
   return startedAt !== undefined && finishedAt !== undefined
     ? Math.max(0, finishedAt - startedAt)
@@ -179,6 +179,16 @@ export function rowDuration(row: InvocationRow, missing = -1): number {
 
 export function invocationSort(filter: InvocationFilter): NonNullable<InvocationFilter["sort"]> {
   return filter.sort ?? (filter.start && filter.start === filter.end ? "longest" : "newest");
+}
+
+export type HistoryQuery = Omit<InvocationFilter, "workspace"> & {
+  workspaceId: string | null;
+  sort: NonNullable<InvocationFilter["sort"]>;
+};
+
+export function historyQuery(filter: InvocationFilter): HistoryQuery {
+  const { workspace, ...fields } = filter;
+  return { ...fields, workspaceId: workspace?.id ?? null, sort: invocationSort(filter) };
 }
 
 /** Keep short workspace names unless two checkouts have the same directory name. */
@@ -235,6 +245,7 @@ export function nextHistorySelection(
 }
 
 export function historyEmptyMessage(filter: InvocationFilter): string {
+  if (filter.search?.trim() || filter.minDurationMs) return "No invocations match these filters.";
   const status = filter.status === "all" ? "" : `${filter.status} `;
   const scope = filter.cmd === "*" ? "" : `${filter.cmd ?? "build/test/run"} `;
   const day =

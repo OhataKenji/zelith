@@ -368,15 +368,15 @@ async fn list_invocations(
 }
 
 #[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "history.list", skip_all)]
 async fn list_history(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
     workspace: String,
-    filter: store::analytics::Filter,
+    filter: store::HistoryQuery,
     selected_id: Option<String>,
-    status: String,
 ) -> Result<InvocationHistory, String> {
-    invocation_history(app, core, workspace, selected_id, Some((filter, status))).await
+    invocation_history(app, core, workspace, selected_id, Some(filter)).await
 }
 
 async fn invocation_history(
@@ -384,7 +384,7 @@ async fn invocation_history(
     core: State<'_, Arc<Core>>,
     workspace: String,
     selected_id: Option<String>,
-    filter: Option<(store::analytics::Filter, String)>,
+    filter: Option<store::HistoryQuery>,
 ) -> Result<InvocationHistory, String> {
     let ws = registered_workspace(&core, &workspace)?;
     let core = core.inner().clone();
@@ -403,7 +403,7 @@ fn load_invocation_history(
     ws: &Path,
     selected_id: Option<String>,
     data: Result<PathBuf, String>,
-    filter: Option<(store::analytics::Filter, String)>,
+    filter: Option<store::HistoryQuery>,
 ) -> InvocationHistory {
     let (live, diagnostics) = {
         let state = core.state.lock().expect("application state lock poisoned");

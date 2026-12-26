@@ -104,7 +104,7 @@ History と Analytics は現在の workspace と、その Git `origin` を共有
 件数の制限や集計の前に、[Git-relative path と実行元の Workspace](./workspace-model.md#overview) で絞り込みます。
 片方を変えても、もう片方の候補と選択は変わりません。両方に一致する記録がなければ 0 件になります。
 All paths は相対パスが不明な記録も含みます。Unknown を選ぶと、不明な記録だけを表示します。
-History を開いたときとフィルターを確定したときに、条件に合う最新100件を取得します。初期表示は直近30日間の build、test、run です。
+History は条件に合う実行を指定順に最大100件取得します。初期表示は直近30日間の build、test、run を新しい順に並べます。
 実行中の記録と選択中の記録は、100件の範囲外でも取得します。
 コマンドパレットと Compare の入力候補は、History の絞り込みに関係なく直近の履歴を使います。
 [Compare の自動選択](./invocation-diff.md#比較相手の選択) は、閲覧できる全履歴から、左と Bazel ルートの相対パス、コマンド、引数が一致する直前の成功を探します。

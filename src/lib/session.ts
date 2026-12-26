@@ -15,7 +15,7 @@ import {
 import {
   DEFAULT_FILTER,
   localDay,
-  analyticsQuery,
+  historyQuery,
   nextHistorySelection,
   matchesInvocationFilter,
   matchesRoot,
@@ -228,14 +228,6 @@ function showsSavedDetail(row?: InvocationRow): boolean {
 
 function sameScope(left: WorkspaceState, right: WorkspaceState): boolean {
   return JSON.stringify(left.scope.include) === JSON.stringify(right.scope.include);
-}
-
-/** Text, duration and sort use the records already loaded for this query. */
-function sameHistoryQuery(before: InvocationFilter, after: InvocationFilter): boolean {
-  return (
-    before.status === after.status &&
-    JSON.stringify(analyticsQuery(before)) === JSON.stringify(analyticsQuery(after))
-  );
 }
 
 /** Live invocations in the current repository, even before BEP registration. */
@@ -775,7 +767,6 @@ export function createSession(
       keep ? { ...history, filter } : { ...history, filter, ...DEFAULT_DETAIL },
     );
     if (state.page === "history") state.startFeedback = null;
-    if (sameHistoryQuery(history.filter, filter)) return publish();
     reloadHistory(ws, false, keep ? ws.history.pin : undefined);
   }
 
@@ -810,8 +801,7 @@ export function createSession(
         if (!history) return await transport.invoke(COMMANDS.listInvocations, args);
         return await transport.invoke(COMMANDS.listHistory, {
           ...args,
-          filter: analyticsQuery(filter),
-          status: filter.status,
+          filter: historyQuery(filter),
         });
       } catch (error) {
         return { saved: { Err: String(error) }, diagnostics: list.diagnostics };
@@ -1083,7 +1073,7 @@ export function createSession(
     const { invocation, filter } = ws.nav.pages.history;
     const before = previous.pages.history;
     const id = invocation?.id ?? null;
-    const sameList = previous.page === "history" && sameHistoryQuery(before.filter, filter);
+    const sameList = previous.page === "history" && before.filter === filter;
     if (
       before.invocation?.id !== invocation?.id ||
       before.invocation?.workspace !== invocation?.workspace
