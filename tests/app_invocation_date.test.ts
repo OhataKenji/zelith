@@ -112,16 +112,9 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
         const { body } = render(AppView, { props: { view, session } });
         assert.match(body, boundConfig);
         assert.match(body, /Copy \.bazelrc settings/);
-        if (besEndpoint && view.state === WS) {
-          assert.ok(
-            body.includes(
-              'build "--execution_log_compact_file=/demo/App Data/execution_log.binpb.zst"',
-            ),
-          );
-          assert.match(body, /unmasked and unencrypted/);
-        } else {
-          assert.doesNotMatch(body, /--execution_log_compact_file/);
-        }
+        assert.match(body, /automatically saves a copy/);
+        assert.match(body, /saved unmasked/);
+        assert.doesNotMatch(body, /--execution_log_compact_file=/);
         if (besEndpoint === "grpc://127.0.0.1:12345") {
           assert.match(body, /<code>--bes_backend=grpc:\/\/127\.0\.0\.1:12345<\/code>/);
           assert.match(body, /Copy session option/);

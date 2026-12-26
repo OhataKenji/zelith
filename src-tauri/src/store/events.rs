@@ -227,7 +227,7 @@ impl Receipt {
             ..
         } = &mut self.sink
         {
-            save_tool_logs(&mut event, &self.data, dir);
+            save_tool_logs(&mut event, dir);
             let writer = writer.as_mut().expect("only finalization takes the writer");
             writer.write_all(&event.encode_length_delimited_to_vec())?;
             save_test_log(test_summary_log(&event), dir, test_logs_bytes);
@@ -529,16 +529,12 @@ fn write_test_log_file(
     sync(&logs_dir)
 }
 
-fn local_path(uri: &str) -> io::Result<PathBuf> {
-    Url::parse(uri)
+fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
+    let path = Url::parse(uri)
         .ok()
         .filter(|url| url.scheme() == "file")
         .and_then(|url| url.to_file_path().ok())
-        .ok_or_else(|| io::Error::other("artifact must reference a local file"))
-}
-
-fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
-    let path = local_path(uri)?;
+        .ok_or_else(|| io::Error::other("artifact must reference a local file"))?;
     // Allow symlinks, then check and read the same FD.
     // NONBLOCK prevents a FIFO source from hanging on open.
     let file = File::from(rustix::fs::open(
@@ -583,7 +579,7 @@ fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<(String, bool)
     Ok((text, truncated))
 }
 
-fn save_tool_logs(event: &mut bep::BuildEvent, data: &Path, dir: &Dir) {
+fn save_tool_logs(event: &mut bep::BuildEvent, dir: &Dir) {
     let Some(Payload::BuildToolLogs(logs)) = &mut event.payload else {
         return;
     };
@@ -599,7 +595,7 @@ fn save_tool_logs(event: &mut bep::BuildEvent, data: &Path, dir: &Dir) {
         log::warn!("Could not copy invocation profile: {e}");
     }
     if let Some(uri) = uri(EXECUTION_LOG)
-        && let Err(e) = copy_execution_log(uri, data, dir)
+        && let Err(e) = copy_execution_log(uri, dir)
     {
         log::warn!("Could not copy execution log: {:?}", e.kind());
     }
@@ -622,12 +618,9 @@ fn copy_profile(uri: &str, dir: &Dir) -> io::Result<()> {
     name = "bes.save.execution_log",
     skip_all
 )]
-fn copy_execution_log(uri: &str, data: &Path, dir: &Dir) -> io::Result<()> {
-    if local_path(uri)? != data.join(EXECUTION_LOG) {
-        return Ok(());
-    }
-    let source = Dir::existing_root(data)?.artifact(EXECUTION_LOG)?;
-    if source.metadata()?.len() > EXECUTION_LOG_LIMIT {
+fn copy_execution_log(uri: &str, dir: &Dir) -> io::Result<()> {
+    let (source, size) = open_local_artifact(uri)?;
+    if size > EXECUTION_LOG_LIMIT {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
     copy_bounded(source, dir.file(EXECUTION_LOG, true)?, EXECUTION_LOG_LIMIT)
@@ -933,7 +926,7 @@ mod tests {
         let f = Fixture::new();
         let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
         receipt.append(&f.ordered(1, f.started())).unwrap();
-        let source = f.data.join(EXECUTION_LOG);
+        let source = f.root.join("my build.log");
         std::fs::write(&source, b"original").unwrap();
         let open = || artifact(&f.data, &f.ws, &f.stream.invocation_id, EXECUTION_LOG);
         let mut event = tool_log_event(EXECUTION_LOG, &source);
@@ -949,20 +942,27 @@ mod tests {
     }
 
     #[test]
-    fn unrelated_and_inline_execution_logs_stay_out_of_history() {
+    fn remote_and_inline_execution_logs_stay_out_of_history() {
         let f = Fixture::new();
         let mut receipt = receipt_with_result(&f);
-        let other = f.root.join(EXECUTION_LOG);
-        std::fs::write(&other, b"private").unwrap();
-        let mut event = tool_log_event(EXECUTION_LOG, &other);
-        let Some(Payload::BuildToolLogs(logs)) = &mut event.payload else {
-            unreachable!()
+        let logs = bep::BuildToolLogs {
+            log: [
+                bep::file::File::Uri("bytestream://example/log".into()),
+                bep::file::File::Contents(b"inline".to_vec()),
+            ]
+            .into_iter()
+            .map(|file| bep::File {
+                name: EXECUTION_LOG.into(),
+                file: Some(file),
+                ..Default::default()
+            })
+            .collect(),
         };
-        logs.log.push(bep::File {
-            name: EXECUTION_LOG.into(),
-            file: Some(bep::file::File::Contents(b"inline".to_vec())),
+        let event = bep::BuildEvent {
+            payload: Some(Payload::BuildToolLogs(logs)),
+            last_message: true,
             ..Default::default()
-        });
+        };
         receipt.append(&f.ordered(3, event)).unwrap();
         receipt.finish().unwrap();
         assert!(artifact(&f.data, &f.ws, &f.stream.invocation_id, EXECUTION_LOG).is_err());

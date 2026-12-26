@@ -27,8 +27,7 @@ async fn real_bazel_records_invocation_and_accepts_standard_input() {
 async fn compact_execution_logs_survive_source_reuse() {
     let f = BazelFixture::new().await;
     let name = "execution_log.binpb.zst";
-    fs::create_dir_all(&f.data).unwrap();
-    let source = f.data.join(name);
+    let source = f.temp.0.join("custom output.zst");
     let mut snapshots = Vec::new();
     for mode in ["zelith-dev-one", "zelith-prod-two"] {
         let id = uuid::Uuid::new_v4().to_string();

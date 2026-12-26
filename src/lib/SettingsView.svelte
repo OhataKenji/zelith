@@ -71,5 +71,5 @@
   <div class="row section-head">
     <h2>Local BES Receiver</h2>
   </div>
-  <BesSetup endpoint={besEndpoint} showExecutionLog />
+  <BesSetup endpoint={besEndpoint} />
 </section>

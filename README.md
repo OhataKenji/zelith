@@ -45,7 +45,8 @@ Or [download a release](https://github.com/OhataKenji/zelith/releases) for macOS
 
 Package builds and tests can include targets outside the list.
 
-Zelith saves events sent to its local Build Event Service (BES). See [Zelith’s security boundaries](docs/security.md).
+Zelith saves events sent to its local Build Event Service (BES).
+If Bazel reports a local [compact execution log](docs/security.md#compact-execution-logs), Zelith also saves a copy with unmasked arguments and environment variables.
 
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 

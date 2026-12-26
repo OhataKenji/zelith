@@ -11,8 +11,8 @@ Log(l,n) == /\ phase = "record" /\ logs[l] = "absent" /\ used < Budget
             /\ n <= FileLimit /\ used+n <= Budget
             /\ logs' = [logs EXCEPT ![l] = "present"] /\ used' = used+n
             /\ UNCHANGED <<phase,profile>>
-\* Model one independent tool log (profile or execution log). Failure after
-\* exclusive creation can leave a partial file. Failure to open stutters.
+\* The profile models either tool log. Each local URI can create the fixed
+\* destination once. Remote and inline entries stutter, as do open failures.
 Copy(p) == /\ phase = "record" /\ profile = "absent"
            /\ profile' = p /\ UNCHANGED <<phase,logs,used>>
 Finish(p) == /\ phase = "record" /\ phase' = p /\ UNCHANGED <<logs,used,profile>>

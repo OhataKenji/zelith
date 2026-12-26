@@ -29,7 +29,7 @@ Masked == {"executionLogReference", "executionLogContents",
            "credentialHeader", "registryAuthorization", "mixedCaseRegistryLogin",
            "jvmPassword", "socksPassword", "opaquePlatform",
            "urlUserInfo", "gitUserInfo", "ambiguousCredentialUrl", "moduleMirrorsWithAt"}
-Visible == {"name", "inherit", "unset", "residual", "plainOptions", "plainMetadata", "other", "propertyName",
+Visible == {"profileReference", "name", "inherit", "unset", "residual", "plainOptions", "plainMetadata", "other", "propertyName",
             "urlQuery", "urlFragment", "fetchId", "moduleMirrorsWithoutAt"}
 
 \* A frame with no visible input values ({{}}) still counts as a write.
