@@ -4,6 +4,7 @@
   import { fmtMs } from "./analytics";
   import {
     historyEmptyMessage,
+    invocationSort,
     invocationSummary,
     localDay,
     rowDuration,
@@ -25,7 +26,8 @@
   } = $props();
 
   const summary = $derived(invocationSummary(rows));
-  const grouped = $derived(!filter.start || filter.start !== filter.end);
+  const sort = $derived(invocationSort(filter));
+  const grouped = $derived(sort === "newest" || sort === "oldest");
   const batch = 50;
   const selected = $derived(selectedId ? rows.findIndex(row => row.record.id === selectedId) : -1);
   const { start, end } = $derived.by(() => {

@@ -278,7 +278,10 @@
   function invocationKeydown(event: KeyboardEvent) {
     const target = event.target;
     if (!(target instanceof HTMLElement) || !plainKey(event)) return;
-    if (event.key === "Escape" && sidebarList?.contains(target)) {
+    if (event.key === "/" && timeline && !target.closest("input,textarea,select,[contenteditable]")) {
+      event.preventDefault();
+      timeline.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+    } else if (event.key === "Escape" && sidebarList?.contains(target)) {
       returnToList(event);
     } else if (detailId && target.matches("main")) {
       stepInvocation(event);
@@ -664,7 +667,7 @@
             {#key st.workspace}
               <div class="pane scroll invocation-list" bind:this={timeline}>
                 <div class="page-center">
-                  <InvocationFilters compact workspace={st.workspace} value={invocationFilter}
+                  <InvocationFilters history workspace={st.workspace} value={invocationFilter}
                     onchange={session.setInvocationFilter} />
                   <InvocationList rows={filteredInvocations} {workspaceNames} filter={invocationFilter} bind:range={listRange}
                     loading={view.historyLoading} unavailable={!!view.invocationsError} selectedId={lastInvocation}

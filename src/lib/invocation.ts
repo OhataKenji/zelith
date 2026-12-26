@@ -32,6 +32,9 @@ export type HistoryStatus = "all" | "failed" | "running";
 export interface InvocationFilter extends Omit<AnalyticsFilter, "workspaceId"> {
   workspace: DailyAnalytics["workspaces"][number] | null;
   status: HistoryStatus;
+  search?: string;
+  sort?: "newest" | "oldest" | "longest" | "shortest";
+  minDurationMs?: number;
 }
 
 export const DEFAULT_FILTER: InvocationFilter = {
@@ -46,8 +49,16 @@ export const DEFAULT_FILTER: InvocationFilter = {
 };
 
 export function analyticsQuery(filter: InvocationFilter): AnalyticsFilter {
-  const { workspace, status: _status, ...shared } = filter;
-  return { ...shared, workspaceId: workspace?.id ?? null };
+  const { workspace, start, end, cmd, rootRelpath, outcome, commandArguments } = filter;
+  return {
+    start,
+    end,
+    cmd,
+    rootRelpath,
+    outcome,
+    commandArguments,
+    workspaceId: workspace?.id ?? null,
+  };
 }
 
 export function matchesRoot(
@@ -137,18 +148,37 @@ export function matchesInvocationFilter(
   if (filter.workspace && filter.workspace.path !== record.workspace) return false;
   if (filter.outcome && (diagnostic || zelithOwnedInvocation === record)) return false;
   if (!matchesRecord(record, filter, range)) return false;
-  if (filter.status === "all") return true;
-  const { kind } = rowStatus(row);
-  return filter.status === "running"
-    ? kind === "running" || kind === "stopping"
-    : kind === "failed";
+  if (filter.minDurationMs && rowDuration(row) < filter.minDurationMs) return false;
+  return matchesStatus(row, filter.status) && matchesSearch(record, filter.search);
 }
 
-export function rowDuration(row: InvocationRow): number {
+function matchesStatus(row: InvocationRow, status: HistoryStatus): boolean {
+  if (status === "all") return true;
+  const { kind } = rowStatus(row);
+  return status === "running" ? kind === "running" || kind === "stopping" : kind === "failed";
+}
+
+function matchesSearch(record: InvocationRecord, search?: string): boolean {
+  if (!search) return true;
+  const text = [record.cmd, record.commandArguments, record.workspace, record.id]
+    .join(" ")
+    .toLowerCase();
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
+}
+
+/** Sort unmeasured durations last, including when sorting by shortest first. */
+export function rowDuration(row: InvocationRow, missing = -1): number {
   const { startedAt, finishedAt } = row.record;
   return startedAt !== undefined && finishedAt !== undefined
     ? Math.max(0, finishedAt - startedAt)
-    : -1;
+    : missing;
+}
+
+export function invocationSort(filter: InvocationFilter): NonNullable<InvocationFilter["sort"]> {
+  return filter.sort ?? (filter.start && filter.start === filter.end ? "longest" : "newest");
 }
 
 /** Keep short workspace names unless two checkouts have the same directory name. */
@@ -173,9 +203,18 @@ export function filterInvocations(
 ): InvocationRow[] {
   const range = dateRange(filter);
   const matching = rows.filter((row) => matchesInvocationFilter(row, filter, range));
-  return !filter.start || filter.start !== filter.end
-    ? matching
-    : matching.toSorted((a, b) => rowDuration(b) - rowDuration(a));
+  switch (invocationSort(filter)) {
+    case "newest":
+      return matching;
+    case "oldest":
+      return matching.sort(
+        (a, b) => (a.record.startedAt ?? Infinity) - (b.record.startedAt ?? Infinity),
+      );
+    case "longest":
+      return matching.sort((a, b) => rowDuration(b) - rowDuration(a));
+    case "shortest":
+      return matching.sort((a, b) => rowDuration(a, Infinity) - rowDuration(b, Infinity));
+  }
 }
 
 /** Use the same nearest-rank percentiles as Analytics, across the entire filtered list. */
