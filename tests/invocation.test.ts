@@ -111,6 +111,13 @@ test("History filters distinguish process failures, running owners and saved res
   );
 });
 
+test("History orders pinned live rows by date alongside saved runs", () => {
+  const live = owned({ startedAt: 1 });
+  const older = { record: live, zelithOwnedInvocation: live };
+  const newer = { record: { ...RECORD, id: "newer", startedAt: 86_400_001 } };
+  assert.deepEqual(filterInvocations([older, newer], DEFAULT_FILTER), [newer, older]);
+});
+
 test("History default filter keeps build/test/run, hides query commands, and sorts day views by duration", () => {
   assert.equal(isCoreCommand("build"), true);
   assert.equal(isCoreCommand("test"), true);

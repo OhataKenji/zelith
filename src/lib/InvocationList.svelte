@@ -1,5 +1,6 @@
 <script lang="ts">
   import { CaretRight, Folder, Timer } from "phosphor-svelte";
+  import ElapsedTime from "./ElapsedTime.svelte";
   import InvocationStatus from "./InvocationStatus.svelte";
   import { fmtMs } from "./analytics";
   import {
@@ -11,31 +12,20 @@
     type InvocationRow,
   } from "./invocation";
 
-  let { rows, workspaceNames, filter, onselect, loading, unavailable, selectedId, onkeydown }: {
+  let { rows, workspaceNames, filter, onselect, loading, unavailable, selected, onkeydown }: {
     rows: InvocationRow[];
     workspaceNames: ReadonlyMap<string, string>;
     filter: InvocationFilter;
     onselect: (id: string) => void;
     loading: boolean;
     unavailable: boolean;
-    selectedId: string | null;
+    selected: number;
     onkeydown: (event: KeyboardEvent & { currentTarget: HTMLButtonElement }) => void;
   } = $props();
 
   const grouped = $derived(!filter.start || filter.start !== filter.end);
   const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
   const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  const today = localDay(Date.now());
-  const yesterday = new Date(Date.now());
-  yesterday.setDate(yesterday.getDate() - 1);
-  const previousDay = localDay(yesterday.getTime());
-  let now = $state(Date.now());
-  $effect(() => {
-    if (!rows.some(row => row.zelithOwnedInvocation)) return;
-    now = Date.now();
-    const timer = setInterval(() => now = Date.now(), 1000);
-    return () => clearInterval(timer);
-  });
 </script>
 
 {#if loading}<p role="status">Loading invocations…</p>{/if}
@@ -50,20 +40,14 @@
     {@const workspace = record.workspace}
     <li class:first>
       {#if first}
-        <h2 class="row">
-          {#if day === today || day === previousDay}
-            {day === today ? "Today" : "Yesterday"} <small class="caption">{date.format(record.startedAt)}</small>
-          {:else}
-            {day ?? "Date not recorded"}
-          {/if}
-        </h2>
+        <h2>{day ?? "Date not recorded"}</h2>
       {/if}
       <button
         type="button"
         class="plain entry full"
-        class:current={record.id === selectedId}
+        class:current={row === rows[selected]}
         aria-label={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id}: ${status.label}${workspace ? ` — ${workspace}` : ""}`}
-        aria-current={record.id === selectedId ? "true" : undefined}
+        aria-current={row === rows[selected] ? "true" : undefined}
         data-list-row
         data-invocation-id={record.id}
         data-status={status.kind}
@@ -89,7 +73,7 @@
             </span>
           {/if}
           {#if zelithOwnedInvocation}
-            <span class="row dense"><Timer size={14} />{fmtMs(Math.max(0, now - zelithOwnedInvocation.startedAt))} elapsed</span>
+            <ElapsedTime startedAt={zelithOwnedInvocation.startedAt} />
           {:else if duration >= 0}
             <span class="row dense"><Timer size={14} />{fmtMs(duration)}</span>
           {/if}
@@ -107,9 +91,6 @@
   h2 {
     margin: 20px 0 3px;
     font-size: 14px;
-  }
-  small {
-    font-weight: normal;
   }
   .entry {
     position: relative;
