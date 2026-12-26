@@ -6,6 +6,7 @@ import {
   filterInvocations,
   historyEmptyMessage,
   analyticsQuery,
+  invocationWorkspaceNames,
   invocationStatus,
   isCoreCommand,
   localDay,
@@ -158,6 +159,16 @@ test("a shared date range includes both local endpoints and keeps History order"
   assert.deepEqual(
     selected.map((row) => row.record.id),
     ["30", "12", "1"],
+  );
+});
+
+test("workspace names distinguish checkouts with identical directory names", () => {
+  const rows = ["/main/app", "/main/tools", "/change/app", "/main/tools"].map((workspace) => ({
+    record: { ...RECORD, workspace },
+  }));
+  assert.deepEqual(
+    [...invocationWorkspaceNames(rows).values()],
+    ["/main/app", "tools", "/change/app"],
   );
 });
 

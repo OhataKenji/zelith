@@ -144,11 +144,27 @@ export function matchesInvocationFilter(
     : kind === "failed";
 }
 
-function rowDuration(row: InvocationRow): number {
+export function rowDuration(row: InvocationRow): number {
   const { startedAt, finishedAt } = row.record;
   return startedAt !== undefined && finishedAt !== undefined
     ? Math.max(0, finishedAt - startedAt)
     : -1;
+}
+
+/** Keep short workspace names unless two checkouts have the same directory name. */
+export function invocationWorkspaceNames(rows: readonly InvocationRow[]): Map<string, string> {
+  const names = new Map<string, string>();
+  const paths = new Map<string, string>();
+  for (const { record } of rows) {
+    const path = record.workspace;
+    if (!path || names.has(path)) continue;
+    const name = path.split("/").at(-1) || path;
+    const duplicate = paths.get(name);
+    if (duplicate) names.set(duplicate, duplicate);
+    names.set(path, duplicate ? path : name);
+    paths.set(name, path);
+  }
+  return names;
 }
 
 export function filterInvocations(

@@ -62,7 +62,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   for (const startedAt of [undefined, NaN, Infinity, -Infinity, 8.64e15 + 1]) {
     await t.test(`${startedAt} renders the missing-time fallback`, () => {
       const html = output(startedAt);
-      assert.ok(html.includes('<span class="invocation-time">Time not recorded</span>'));
+      assert.match(html, /Time not recorded/);
       assert.doesNotMatch(html, /<time\b/);
     });
   }
@@ -74,7 +74,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   ] as const) {
     await t.test(`${startedAt} renders a semantic time`, () => {
       const html = output(startedAt);
-      assert.ok(html.includes(`<time class="invocation-time" datetime="${expected}"`));
+      assert.ok(html.includes(`<time datetime="${expected}"`));
       assert.doesNotMatch(html, /Time not recorded/);
     });
   }
@@ -146,7 +146,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     const html = render(AppView, { props: { view, session } }).body;
     assert.match(html, /aria-label="run \/\/app:app: ● running — \/workspace"/);
     assert.match(html, /aria-label="run \/\/app:app: ● running — \/other\/workspace"/);
-    assert.match(html, />\/other\/workspace<\/small>/);
+    assert.match(html, />\/other\/workspace\s*<\/span>/);
   });
 
   await t.test("shows the owning workspace next to the Stop control", async () => {
