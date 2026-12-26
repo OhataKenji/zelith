@@ -1720,7 +1720,7 @@ test("returning to the list keeps search, duration and order without rereading H
   h.session.setInvocationFilter(filter);
   h.session.selectInvocation(COMPLETED_RECORD.id);
   h.session.setInvocationTab("Logs");
-  h.session.showInvocationList();
+  h.session.showPage("history");
   assert.deepEqual(h.view.invocationFilter, filter);
   assert.equal(h.view.selectedInvocationId, null);
   assert.equal(requestCount(h, "list_history"), 1);
@@ -1730,6 +1730,28 @@ test("returning to the list keeps search, duration and order without rereading H
   h.session.navigate("back");
   assert.equal(h.view.invocationTab, "Logs");
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
+});
+
+test("the Invocations menu opens the filtered list, while Back restores details", async () => {
+  const h = harness();
+  await initReady(h);
+  h.session.showPage("history");
+  await loadMatches(h, [COMPLETED_RECORD]);
+  const filter = { ...DEFAULT_FILTER, search: COMPLETED_RECORD.id };
+  h.session.setInvocationFilter(filter);
+  h.session.selectInvocation(COMPLETED_RECORD.id);
+  h.session.setInvocationTab("Logs");
+  h.session.showPage("analytics");
+
+  h.session.showPage("history");
+  assert.equal(h.view.selectedInvocationId, null);
+  assert.deepEqual(h.view.invocationFilter, filter);
+  assert.equal(requestCount(h, "get_invocation"), 1);
+  h.session.navigate("back");
+  assert.equal(h.view.page, "analytics");
+  h.session.navigate("back");
+  assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
+  assert.equal(h.view.invocationTab, "Logs");
 });
 
 test("History restores an unselected list even if the first row has changed", async () => {
@@ -3055,8 +3077,8 @@ test("returning to History recovers a missed save without a list change", async 
   await settle();
 
   h.session.showPage("analytics");
-  h.session.showPage("history");
-  h.session.showPage("history");
+  h.session.navigate("back");
+  h.session.selectInvocation(RECORD.id);
   assert.equal(requestCount(h, "get_invocation"), 2);
   assert.equal(h.view.detail?.log.status, "incomplete");
   lastPendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
@@ -3100,7 +3122,7 @@ test("returning to History refreshes cached detail invalidated while off-page", 
   await settle();
   assert.equal(requestCount(h, "get_invocation"), 1);
 
-  h.session.showPage("history");
+  h.session.navigate("back");
   await settle();
   assert.equal(requestCount(h, "get_invocation"), 2);
   assert.equal(h.view.detail?.log.status, "pending");
@@ -3136,7 +3158,7 @@ test("returning before a palette lookup finishes replaces the pin with its order
   const startedAt = new Date(2025, 0, 1, 12).getTime();
   const old = { ...offWindowRecord(), startedAt, finishedAt: startedAt + 100 };
   h.session.selectInvocation({ record: old });
-  h.session.showInvocationList();
+  h.session.showPage("history");
   assert.equal(h.view.historyLoading, true);
   assert.equal(h.view.invocationRows[0].record.id, old.id);
   const newer = { ...old, id: "newer", startedAt: startedAt + 1000, finishedAt: startedAt + 1500 };
@@ -3563,7 +3585,7 @@ test("Invocation active tab survives page navigation and resets on workspace swi
   assert.equal(h.view.invocationTab, "Timing");
 
   h.session.showPage("analytics");
-  h.session.showPage("history");
+  h.session.navigate("back");
   assert.equal(h.view.invocationTab, "Timing");
 
   h.session.selectInvocation("inv-2");

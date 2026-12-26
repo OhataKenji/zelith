@@ -97,21 +97,20 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     assert.match(body, /Show more/);
 
     const { default: InvocationList } = await load("/src/lib/InvocationList.svelte");
-    const { body: returned } = render(InvocationList, {
-      props: { rows: invocationRows, filter: DEFAULT_FILTER, selectedId: "50" },
-    });
+    const props = {
+      rows: invocationRows,
+      workspaceNames: new Map(),
+      filter: DEFAULT_FILTER,
+      selectedId: "50",
+    };
+    const { body: returned } = render(InvocationList, { props });
     assert.equal(returned.match(/data-list-row/g)?.length, 50);
     assert.match(returned, /Show previous/);
     assert.match(returned, /aria-current="true"[^>]*data-invocation-id="50"/);
     assert.doesNotMatch(returned, /Show more/);
 
     const { body: expanded } = render(InvocationList, {
-      props: {
-        rows: invocationRows,
-        filter: DEFAULT_FILTER,
-        selectedId: "50",
-        range: { start: 0, end: 100 },
-      },
+      props: { ...props, range: { start: 0, end: 100 } },
     });
     assert.equal(expanded.match(/data-list-row/g)?.length, 51);
     assert.doesNotMatch(expanded, /Show previous|Show more/);

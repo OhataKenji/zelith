@@ -25,7 +25,6 @@
     filterInvocations,
     historyEmptyMessage,
     invocationWorkspaceNames,
-    matchesInvocationFilter,
     rowStatus,
     type InvocationRow,
   } from "./lib/invocation";
@@ -80,6 +79,7 @@
   });
   const missingPackage = $derived(view.page === "targets" && selection?.kind === "package" && !pkg);
   const invocation = $derived(view.invocation);
+  const detailId = $derived(view.page === "history" ? view.selectedInvocationId : null);
 
   let opening = $state(false);
   let switchError = $state<string | null>(null);
@@ -106,8 +106,7 @@
     history: { width: 250, hidden: false },
   });
   const sidebar = $derived(
-    view.page === "targets" || (view.page === "history" && view.selectedInvocationId)
-      ? sidebars[view.page] : null,
+    view.page === "targets" ? sidebars.targets : detailId ? sidebars.history : null,
   );
 
   onMount(() => {
@@ -136,18 +135,17 @@
   } satisfies Record<Page, typeof Folders>;
 
   const filteredInvocations = $derived(filterInvocations(view.invocationRows, invocationFilter));
-  const position = $derived(filteredInvocations.findIndex(row => row.record.id === view.selectedInvocationId));
+  const position = $derived(filteredInvocations.findIndex(row => row.record.id === detailId));
   // Keep the sidebar small even when the selected day contains thousands of runs.
   const firstNeighbor = $derived(Math.max(0, Math.min(position - 20, filteredInvocations.length - 41)));
   const neighbors = $derived(filteredInvocations.slice(firstNeighbor, firstNeighbor + 41));
-  const workspaceNames = $derived(invocationWorkspaceNames(neighbors));
+  const workspaceNames = $derived(invocationWorkspaceNames(filteredInvocations));
   let lastInvocation = $state<string | null>(null);
   let listRange = $state.raw<{ start: number; end: number } | null>(null);
   let pendingScroll: number | null = null;
   let timeline = $state<HTMLDivElement>();
   let sidebarList = $state<HTMLUListElement>();
 
-  const detailId = $derived(view.page === "history" ? view.selectedInvocationId : null);
   // A chart day or filter edit starts a new list, even after Clear all.
   $effect.pre(() => {
     void invocationFilter;
@@ -174,18 +172,13 @@
     pendingScroll = null;
   });
 
-  function showList() {
-    session.showInvocationList();
-    void tick().then(focusList);
-  }
-
   function openDetail(id: string) {
     pendingScroll = timeline?.scrollTop ?? 0;
     session.selectInvocation(id);
     void tick().then(focusContent);
   }
   const historyEmpty = $derived(historyEmptyMessage(invocationFilter));
-  const showHistorySelection = $derived(!invocation || matchesInvocationFilter(invocation, invocationFilter));
+  const showHistorySelection = $derived(!invocation || position >= 0);
 
   function startWithZelithFlags(cmd: BazelCommand, pattern: string) {
     session.start(cmd, pattern, zelithRunFlags(core?.besEndpoint ?? null));
@@ -305,7 +298,7 @@
   function returnToList(event: KeyboardEvent) {
     if (!sidebar && view.page !== "modules") return;
     event.preventDefault();
-    if (detailId) return showList();
+    if (detailId) return selectPage("history");
     if (sidebar) sidebar.hidden = false;
     void tick().then(focusList);
   }
@@ -344,20 +337,13 @@
       case "invocation":
         session.selectInvocation(action.row);
         await tick();
-        if (
-          surface === null &&
-          view.page === "history" &&
-          view.selectedInvocationId === action.row.record.id
-        ) {
-          focusContent();
-        }
+        if (!surface && detailId === action.row.record.id) focusContent();
         break;
     }
   }
 
   function selectPage(page: Page) {
     surface = null;
-    if (page === "history") return showList();
     session.showPage(page);
     void tick().then(() => {
       if (view.page === page && !surface) focusList();
@@ -375,7 +361,7 @@
   {@const { record, zelithOwnedInvocation } = row}
   {@const startedAt = new Date(record.startedAt ?? NaN)}
   {@const status = rowStatus(row)}
-  {@const active = view.selectedInvocationId === record.id}
+  {@const active = detailId === record.id}
   {@const workspace = zelithOwnedInvocation?.workspace ?? record.workspace}
   <li>
     <button
@@ -677,13 +663,13 @@
               Could not load history: {view.invocationsError}
             </Notice>
           {/if}
-          {#if !view.selectedInvocationId}
+          {#if !detailId}
             {#key st.workspace}
               <div class="pane scroll invocation-list" bind:this={timeline}>
                 <div class="page-center">
                   <InvocationFilters history workspace={st.workspace} value={invocationFilter}
                     onchange={session.setInvocationFilter} />
-                  <InvocationList rows={filteredInvocations} filter={invocationFilter} bind:range={listRange}
+                  <InvocationList rows={filteredInvocations} {workspaceNames} filter={invocationFilter} bind:range={listRange}
                     loading={view.historyLoading} unavailable={!!view.invocationsError} selectedId={lastInvocation}
                     onselect={openDetail} onkeydown={rowKeydown} />
                 </div>
@@ -691,7 +677,7 @@
             {/key}
           {:else}
             <div class="row no-shrink invocation-nav">
-              <button type="button" class="button button-ghost" onclick={showList}>
+              <button type="button" class="button button-ghost" onclick={() => selectPage("history")}>
                 <ArrowLeft size={15} /> Invocations
               </button>
               <span class="push caption" aria-live="polite">
@@ -723,7 +709,7 @@
               </div>
             {/key}
           {:else if showHistorySelection && (invocation || !view.invocationsError)}
-            {#key `${st.workspace}:${view.selectedInvocationId}`}
+            {#key `${st.workspace}:${detailId}`}
               <InvocationView
                 {view}
                 reload={session.loadDetail}
@@ -779,7 +765,7 @@
         {/key}
       {/if}
       <main
-        data-focus-region={view.page === "history" && !view.selectedInvocationId ? "list" : "content"}
+        data-focus-region={view.page === "history" && !detailId ? "list" : "content"}
         class="content"
         class:invocation-content={view.page === "history"}
         tabindex="-1"

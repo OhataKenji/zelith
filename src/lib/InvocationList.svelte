@@ -6,7 +6,6 @@
     historyEmptyMessage,
     invocationSort,
     invocationSummary,
-    invocationWorkspaceNames,
     localDay,
     rowDuration,
     rowStatus,
@@ -14,8 +13,9 @@
     type InvocationRow,
   } from "./invocation";
 
-  let { rows, filter, onselect, loading, unavailable, selectedId, onkeydown, range = $bindable(null) }: {
+  let { rows, workspaceNames, filter, onselect, loading, unavailable, selectedId, onkeydown, range = $bindable(null) }: {
     rows: InvocationRow[];
+    workspaceNames: ReadonlyMap<string, string>;
     filter: InvocationFilter;
     onselect: (id: string) => void;
     loading: boolean;
@@ -38,7 +38,6 @@
     return { start, end: start + batch };
   });
   const visible = $derived(rows.slice(start, end));
-  const workspaceNames = $derived(invocationWorkspaceNames(rows));
   const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
   const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
   const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });

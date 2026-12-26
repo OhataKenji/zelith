@@ -48,8 +48,9 @@ PushAt(w, d) ==
 Push(d) == PushAt(path, d)
 Switch == \E w \in Paths \ {path} : PushAt(w, Defaults[page])
 
-Menu == \E p \in DOMAIN Defaults \ {"history"} : Push(pages[p])
-ShowList == Push(History(pages.history.filter, "list"))
+Menu ==
+  \E p \in DOMAIN Defaults :
+    Push(IF p = "history" THEN History(pages.history.filter, "list") ELSE pages[p])
 Edit ==
   CASE Current.page = "query" -> \E k \in {"query", "cquery"} : Replace(Query(k))
     [] Current.page = "analytics" ->
@@ -83,7 +84,7 @@ Travel ==
      /\ back' = Append(back, Visit)
      /\ forward' = Tail(forward)
 
-Next == Switch \/ Menu \/ ShowList \/ Edit \/ Pick \/ Day \/ Travel
+Next == Switch \/ Menu \/ Edit \/ Pick \/ Day \/ Travel
 Spec == Init /\ [][Next]_vars
 
 ValidHistory ==
@@ -93,15 +94,15 @@ ValidHistory ==
   /\ \A p \in DOMAIN pages : pages[p].page = p
 
 MenuRestoresView ==
-  [][Menu => /\ UNCHANGED pages
+  [][Menu /\ page' # "history" => /\ UNCHANGED pages
              /\ Current' = pages[Current'.page]
              /\ (Current' = Current \/ cursor' = Len(entries'))]_vars
 
 ListKeepsFilter ==
-  [][ShowList => Current' = History(pages.history.filter, "list")]_vars
+  [][Menu /\ page' = "history" => Current' = History(pages.history.filter, "list")]_vars
 
 PickUpdatesHistory ==
-  [][Pick \/ ShowList =>
+  [][Pick \/ Menu =>
        IF Current' = Current THEN UNCHANGED vars
             ELSE /\ cursor' = Len(entries')
                  /\ SubSeq(entries', 1, cursor'-1) =

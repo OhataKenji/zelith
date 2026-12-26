@@ -27,11 +27,9 @@ The rapid selection test in `tests/session.test.ts` switches A → B → A. The 
 
 The session test “stopping a sibling build while opening Compare keeps late saved data with its owner” exercises the public session API with controlled IPC delivery. The viewing worktree stops its sibling, releases the live row, selects Compare on a local build, then receives the sibling's saved row. Selecting the sibling on Compare retires the older detail request. Its late response and late baseline callback cannot populate the sibling's panel. The sibling's own response supplies its saved detail.
 
-A chart-day click opens the filtered list in descending duration order. No row is selected until the user opens details. Refreshes leave the list open. A successful launch carries a revisioned process snapshot. The session uses the newest snapshot from the reply or a push. Running immediately selects the launched row if it is still live. Otherwise the list remains open.
+The Invocations menu opens the list. Back and Forward restore the selected run and tab. A chart day opens the list sorted by duration. Running keeps a launched run selected only while the latest process snapshot shows it as live.
 
-The list restores the expanded window when it contains the last selection for the same filter. A new chart day starts at the top. A palette pin can move when the pending history reply arrives. The view waits until the list finishes loading and restores the row once. The rendering window has no effect on filter membership or summary metrics. The view tests exercise both ends of a 51-row result with a 50-row batch and a return to the expanded window.
-
-History models the row memory budget as a failed reply. A failed or pending read may leave cached rows visible. Only a complete result can supply the summary or an empty message.
+The summary covers all matches, including rows outside the rendered window. A pending or failed read can show cached rows, but cannot supply a summary or an empty result.
 
 ## Saved detail freshness
 

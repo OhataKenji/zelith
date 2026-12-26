@@ -447,7 +447,6 @@ export interface Session {
   explainModule: () => Promise<void> | undefined;
   paletteInvocations: (workspace: string, query: string | null) => Promise<InvocationRecord[]>;
   selectInvocation: (target: string | InvocationRow) => void;
-  showInvocationList: () => void;
   setInvocationFilter: (filter: InvocationFilter) => void;
   setQueryKind: (kind: QueryKind) => void;
   setBreakdown: (breakdown: Breakdown) => void;
@@ -763,14 +762,6 @@ export function createSession(
     visit(ws, { ...history, filter, ...DEFAULT_DETAIL });
   }
 
-  function showInvocationList() {
-    const ws = state.workspace;
-    if (disposed || !ws) return;
-    if (state.page !== "history" || state.selectedInvocationId) {
-      visit(ws, { ...ws.nav.pages.history, ...DEFAULT_DETAIL });
-    }
-  }
-
   function setInvocationFilter(filter: InvocationFilter) {
     const ws = state.workspace;
     if (disposed || !ws) return;
@@ -1024,6 +1015,9 @@ export function createSession(
   function showPage(page: Page) {
     const ws = state.workspace;
     if (disposed) return;
+    if (page === "history" && ws?.nav.pages.history.invocation) {
+      return visit(ws, { ...ws.nav.pages.history, ...DEFAULT_DETAIL });
+    }
     if (!ws || state.page === page) {
       if (!ws) state.pendingPage = page;
       state.startFeedback = null;
@@ -1403,7 +1397,6 @@ export function createSession(
     paletteInvocations: (workspace, query) =>
       transport.invoke<InvocationRecord[]>(COMMANDS.paletteInvocations, { workspace, query }),
     selectInvocation: openInvocation,
-    showInvocationList,
     setInvocationFilter,
     setAnalyticsFilter,
     setQueryKind,
