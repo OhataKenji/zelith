@@ -29,8 +29,8 @@ export interface InvocationRow {
 
 export type HistoryStatus = "all" | "failed" | "running";
 
-export interface InvocationFilter extends Omit<AnalyticsFilter, "scope"> {
-  workspace: "repository" | "all" | DailyAnalytics["workspaces"][number];
+export interface InvocationFilter extends Omit<AnalyticsFilter, "workspaceId"> {
+  workspace: DailyAnalytics["workspaces"][number] | "*" | null;
   status: HistoryStatus;
 }
 
@@ -40,18 +40,14 @@ export const DEFAULT_FILTER: InvocationFilter = {
   start: null,
   end: null,
   rootRelpath: null,
-  workspace: "repository",
+  workspace: null,
   outcome: null,
   commandArguments: null,
 };
 
-export function historyScope(workspace: InvocationFilter["workspace"]): AnalyticsFilter["scope"] {
-  return typeof workspace === "string" ? workspace : { workspace: workspace.id };
-}
-
 export function analyticsQuery(filter: InvocationFilter): AnalyticsFilter {
   const { workspace, status: _status, ...shared } = filter;
-  return { ...shared, scope: historyScope(workspace) };
+  return { ...shared, workspaceId: workspace === "*" ? "*" : (workspace?.id ?? null) };
 }
 
 export function matchesRoot(
@@ -65,21 +61,13 @@ export function matchesRoot(
 export function commandArgumentChoice(
   filter: InvocationFilter,
   row: Pick<DailyAnalytics["commandArgumentRanking"][number], "commandArguments" | "rootRelpath">,
-  owner?: DailyAnalytics["workspaces"][number],
 ): { active: boolean; next: InvocationFilter } {
   const rootRelpath = row.rootRelpath ?? "";
   const active =
-    (!owner || (typeof filter.workspace === "object" && filter.workspace.id === owner.id)) &&
-    filter.commandArguments === row.commandArguments &&
-    filter.rootRelpath === rootRelpath;
+    filter.commandArguments === row.commandArguments && filter.rootRelpath === rootRelpath;
   return {
     active,
-    next: {
-      ...filter,
-      workspace: owner ?? filter.workspace,
-      rootRelpath,
-      commandArguments: active ? null : row.commandArguments,
-    },
+    next: { ...filter, rootRelpath, commandArguments: active ? null : row.commandArguments },
   };
 }
 
@@ -146,7 +134,7 @@ export function matchesInvocationFilter(
   range = dateRange(filter),
 ): boolean {
   const { record, zelithOwnedInvocation, diagnostic } = row;
-  if (typeof filter.workspace === "object" && filter.workspace.path !== record.workspace)
+  if (filter.workspace && filter.workspace !== "*" && filter.workspace.path !== record.workspace)
     return false;
   if (filter.outcome && (diagnostic || zelithOwnedInvocation === record)) return false;
   if (!matchesRecord(record, filter, range)) return false;

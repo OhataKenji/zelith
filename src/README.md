@@ -21,8 +21,6 @@ keep their state in their views.
   and others with the same Git origin URL. Without an origin they default to
   the open workspace alone. All workspaces includes every workspace recorded
   in the local database. A single path selects just that workspace.
-  Global ranking rows also identify the workspace. Selecting one narrows the
-  chart to that workspace, Git-relative path and arguments.
 - Invocations applies the selected scope to saved and running commands.
   Quick Open stays in the current repository. Console and Stop use the workspace and
   ID of the matching `ZelithOwnedInvocation`.

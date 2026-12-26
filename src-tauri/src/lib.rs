@@ -477,12 +477,12 @@ async fn get_invocation(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
     workspace: String,
-    scope: store::analytics::Scope,
     id: String,
 ) -> Result<InvocationDetail, String> {
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        detail::invocation_detail(&data, &ws, &scope, &id).map_err(|e| e.to_string())
+        let ws = store::invocation_workspace(&data, &ws, &id).map_err(|e| e.to_string())?;
+        detail::invocation_detail(&data, &ws, &id).map_err(|e| e.to_string())
     })
     .await
     .map_err(|_| "invocation detail worker failed".to_string())?
@@ -494,7 +494,6 @@ async fn get_comparison(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
     workspace: String,
-    scope: store::analytics::Scope,
     left_id: String,
     right_id: Option<String>,
 ) -> Result<Option<detail::ComparisonInvocation>, String> {
@@ -504,7 +503,8 @@ async fn get_comparison(
         state.invocations.keys().cloned().collect()
     };
     tauri::async_runtime::spawn_blocking(move || {
-        store::comparison_invocation(&data, &ws, &scope, &left_id, right_id.as_deref(), &live)
+        let ws = store::invocation_workspace(&data, &ws, &left_id).map_err(|e| e.to_string())?;
+        store::comparison_invocation(&data, &ws, &left_id, right_id.as_deref(), &live)
             .map(|record| record.map(|r| detail::record_detail(r).into_comparison()))
             .map_err(|e| e.to_string())
     })
@@ -526,7 +526,6 @@ async fn prepare_invocation_timing(
     core: State<'_, Arc<Core>>,
     pending: State<'_, perfetto::PendingTrace>,
     workspace: String,
-    scope: store::analytics::Scope,
     id: String,
 ) -> Result<String, String> {
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
@@ -535,7 +534,8 @@ async fn prepare_invocation_timing(
     // supersede this one while the artifact is still opening.
     let token = pending.begin();
     let file = tauri::async_runtime::spawn_blocking(move || {
-        profile::open(&data, &ws, &scope, &id).map_err(|e| match e.kind() {
+        let ws = store::invocation_workspace(&data, &ws, &id).map_err(|e| e.to_string())?;
+        profile::open(&data, &ws, &id).map_err(|e| match e.kind() {
             io::ErrorKind::NotFound => {
                 "No saved timing profile is available for this invocation.".to_string()
             }
@@ -564,17 +564,16 @@ async fn get_test_log(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
     workspace: String,
-    scope: store::analytics::Scope,
     id: String,
     label: String,
     configuration: Option<String>,
 ) -> Result<detail::Section<String>, String> {
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let ws = store::invocation_workspace(&data, &ws, &id).map_err(|e| e.to_string())?;
         detail::invocation_test_log(
             &data,
             &ws,
-            &scope,
             &id,
             store::TestKey {
                 label: &label,

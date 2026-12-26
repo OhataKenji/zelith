@@ -4,7 +4,6 @@
   import {
     INVOCATION_SECTIONS,
     INVOCATION_TABS,
-    historyScope,
     invocationStatus,
     rerunArgs,
     sectionData,
@@ -33,8 +32,6 @@
     oncompare?: (owner: symbol | undefined, targetId: string) => void;
   } = $props();
   const selected = $derived(view.invocation);
-  const selection = $derived(view.invocationFilter.workspace);
-  const scope = $derived(historyScope(selection));
   const shown = $derived(selected ? (view.detail?.record ?? selected.record) : undefined);
   const zelithOwnedInvocation = $derived(selected?.zelithOwnedInvocation);
   const diagnostic = $derived(selected?.diagnostic ?? null);
@@ -47,6 +44,15 @@
   // Target links navigate only when the shown record belongs to the
   // workspace whose snapshot is loaded.
   const sameWorkspace = $derived(Boolean(shown?.workspace && shown.workspace === view.state?.workspace));
+  // Recent belongs to the open repository. For a different repository,
+  // suggest saved rows from the left workspace. ID lookup stays unrestricted by filters.
+  const comparisonHistory = $derived.by(() => {
+    if (!view.invocationFilter.workspace || sameWorkspace ||
+      view.invocations.some(r => r.workspace === shown?.workspace)) return view.invocations;
+    return view.invocationRows
+      .filter(row => !row.diagnostic && row.record.workspace === shown?.workspace)
+      .map(row => row.record);
+  });
   const targetIndex = $derived(sameWorkspace && view.core?.bazel ? view.snapshot : null);
   const rerunCandidate = $derived(rerunArgs(shown));
   const canRerun = $derived(
@@ -134,9 +140,8 @@
             leftLoading={view.detailLoading}
             leftError={view.detailError}
             workspace={view.state?.workspace ?? ""}
-            {scope}
             runningIds={view.core?.invocations.map((entry) => entry.id) ?? []}
-            history={view.invocationRows.filter(row => !row.diagnostic).map(row => row.record)}
+            history={comparisonHistory}
             targetId={view.compareTargetId}
             oncompare={oncompare?.bind(null, view.compareOwner)}
           />
@@ -154,7 +159,6 @@
                     section={view.detail?.bep}
                     index={targetIndex}
                     workspace={view.state?.workspace ?? ""}
-                    {scope}
                     invocationId={shown.id}
                     testLog={view.testLog}
                     {ontestlog}
@@ -253,7 +257,7 @@
                   </p>
                 {:else if active === "Timing" && view.state}
                   {#key `${view.state.workspace}:${shown.id}`}
-                    <PerfettoView workspace={view.state.workspace} {scope} id={shown.id} />
+                    <PerfettoView workspace={view.state.workspace} id={shown.id} />
                   {/key}
                 {:else}
                   <p class="panel-empty">

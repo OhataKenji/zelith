@@ -1,4 +1,3 @@
-use super::analytics::Scope;
 use super::securefs::Dir;
 use crate::workspace::GitMetadata;
 use rusqlite::{Connection, OpenFlags, params};
@@ -244,15 +243,7 @@ fn database_exists(root: &Dir) -> Result<bool, StoreError> {
 
 const RECORD_COLS: &str = "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path,w.root_relpath";
 const ATTEMPT_COLS: &str = "r.attempt,r.received_complete";
-// The same predicate covers charts, lists, pins and saved reads. Keep the
-// workspace IDs in a subquery so SQLite can use the invocation time index.
-pub(super) const HISTORY_SCOPE: &str = "FROM invocation r JOIN workspace w ON w.id=r.workspace_id
-    WHERE r.workspace_id IN (
-        SELECT candidate.id FROM workspace candidate
-        JOIN workspace current ON current.canonical_path=:anchor
-        WHERE (:repository=0 OR candidate.id=current.id OR candidate.repo_url=current.repo_url)
-          AND (:selected_workspace IS NULL OR candidate.id=:selected_workspace)
-    )";
+const WORKSPACE_SCOPE: &str = "FROM invocation r JOIN workspace w ON w.id=r.workspace_id JOIN workspace current ON current.canonical_path=?1 WHERE (w.id=current.id OR w.repo_url=current.repo_url)";
 /// Number of recent records returned by [`list`], before any pinned records.
 pub const LIST_LIMIT: usize = 100;
 fn row_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvocationRecord> {
@@ -277,22 +268,36 @@ fn row_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvocationRecord> {
         exit_code: row.get(5)?,
     })
 }
+
+/// Resolve a saved ID to its original workspace, even for a closed checkout.
+/// Saved reads and comparisons keep their existing repository checks there.
+pub(crate) fn invocation_workspace(
+    data: &Path,
+    ws: &Path,
+    id: &str,
+) -> Result<PathBuf, StoreError> {
+    let ws = workspace_path(ws)?;
+    let path: Vec<u8> = Store::read(data)?.conn.query_row(
+        "SELECT w.canonical_path FROM invocation r JOIN workspace w ON w.id=r.workspace_id
+         JOIN workspace current ON current.canonical_path=?1 WHERE r.id=?2",
+        params![ws.as_os_str().as_bytes(), id],
+        |r| r.get(0),
+    )?;
+    Ok(PathBuf::from(std::ffi::OsString::from_vec(path)))
+}
+
 pub fn read_record(
     data: &Path,
     ws: &Path,
     invocation_id: &str,
 ) -> Result<InvocationRecord, StoreError> {
-    scoped_record(data, ws, &Scope::Repository, invocation_id)
-}
-
-pub(crate) fn scoped_record(
-    data: &Path,
-    ws: &Path,
-    scope: &Scope,
-    invocation_id: &str,
-) -> Result<InvocationRecord, StoreError> {
     let ws = workspace_path(ws)?;
-    Store::read(data)?.invocation_row(&ws, scope, invocation_id, row_record)
+    let store = Store::read(data)?;
+    Ok(store.conn.query_row(
+        &format!("SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id=?2"),
+        params![ws.as_os_str().as_bytes(), id(invocation_id)?],
+        row_record,
+    )?)
 }
 
 /// The record and attempt come from one scoped row. Artifact errors stay
@@ -304,25 +309,6 @@ pub(crate) struct SavedInvocation {
 }
 
 impl Store {
-    fn invocation_row<T>(
-        &self,
-        ws: &Path,
-        scope: &Scope,
-        invocation_id: &str,
-        read: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
-    ) -> Result<T, StoreError> {
-        Ok(self.conn.query_row(
-            &format!("SELECT {RECORD_COLS},{ATTEMPT_COLS} {HISTORY_SCOPE} AND r.id=:id"),
-            rusqlite::named_params! {
-                ":anchor": ws.as_os_str().as_bytes(),
-                ":repository": *scope == Scope::Repository,
-                ":selected_workspace": scope.workspace_id(),
-                ":id": id(invocation_id)?,
-            },
-            read,
-        )?)
-    }
-
     fn saved_invocation(&self, row: &rusqlite::Row<'_>) -> rusqlite::Result<SavedInvocation> {
         let record = row_record(row)?;
         let events = self.open_events(&record.id, row).map_err(Into::into);
@@ -351,21 +337,23 @@ impl Store {
 pub(crate) fn read_invocation(
     data: &Path,
     ws: &Path,
-    scope: &Scope,
     invocation_id: &str,
 ) -> Result<SavedInvocation, StoreError> {
     let ws = workspace_path(ws)?;
     let store = Store::read(data)?;
-    store.invocation_row(&ws, scope, invocation_id, |row| store.saved_invocation(row))
+    Ok(store.conn.query_row(
+        &format!("SELECT {RECORD_COLS},{ATTEMPT_COLS} {WORKSPACE_SCOPE} AND r.id=?2"),
+        params![ws.as_os_str().as_bytes(), id(invocation_id)?],
+        |row| store.saved_invocation(row),
+    )?)
 }
 
 /// Recheck the left invocation even when the UI has cached its details.
 /// Both sides must be visible in History. Automatic choices must also
-/// match the left repository and Git-relative path, grouping unknown paths together.
+/// match the left Git-relative path, grouping unknown paths together.
 pub(crate) fn comparison_invocation(
     data: &Path,
     ws: &Path,
-    scope: &Scope,
     left_id: &str,
     right_id: Option<&str>,
     live: &[String],
@@ -377,17 +365,13 @@ pub(crate) fn comparison_invocation(
     let left_id = id(left_id)?;
     let store = Store::read(data)?;
     let pair = format!(
-        "WITH visible AS (SELECT {RECORD_COLS},{ATTEMPT_COLS},r.workspace_id,w.repo_url {HISTORY_SCOPE})
-         SELECT r.* FROM visible a JOIN visible r WHERE a.id=:left"
+        "WITH visible AS (SELECT {RECORD_COLS},{ATTEMPT_COLS} {WORKSPACE_SCOPE})
+         SELECT r.* FROM visible a JOIN visible r WHERE a.id=?2"
     );
     if let Some(right_id) = right_id {
         return Ok(Some(store.conn.query_row(
-            &format!("{pair} AND r.id=:right"),
-            rusqlite::named_params! {
-                ":anchor": path, ":repository": *scope == Scope::Repository,
-                ":selected_workspace": scope.workspace_id(),
-                ":left": left_id, ":right": id(right_id)?,
-            },
+            &format!("{pair} AND r.id=?3"),
+            params![path, left_id, id(right_id)?],
             |row| store.saved_invocation(row),
         )?));
     }
@@ -395,24 +379,17 @@ pub(crate) fn comparison_invocation(
     let live = serde_json::to_string(live).expect("serialize live invocation IDs");
     let sql = format!(
         "{pair} AND r.exit_code=0
-           AND (r.workspace_id=a.workspace_id OR r.repo_url=a.repo_url)
            AND r.root_relpath IS a.root_relpath
            AND r.started_at_ms<a.started_at_ms
            AND r.cmd=NULLIF(a.cmd,'') AND r.target_pattern=NULLIF(a.target_pattern,'')
-           AND r.id NOT IN (SELECT value FROM json_each(:live))
+           AND r.id NOT IN (SELECT value FROM json_each(?3))
          ORDER BY r.started_at_ms DESC,r.id LIMIT 1"
     );
     Ok(store
         .conn
-        .query_row(
-            &sql,
-            rusqlite::named_params! {
-                ":anchor": path, ":repository": *scope == Scope::Repository,
-                ":selected_workspace": scope.workspace_id(),
-                ":left": left_id, ":live": live,
-            },
-            |row| store.saved_invocation(row),
-        )
+        .query_row(&sql, params![path, left_id, live], |row| {
+            store.saved_invocation(row)
+        })
         .optional()?)
 }
 
@@ -428,25 +405,22 @@ pub fn palette_invocations(
     Ok(store
         .conn
         .prepare(&format!(
-            "SELECT {RECORD_COLS} {HISTORY_SCOPE} AND (:query IS NULL OR instr(r.id,lower(:query)) > 0)
-             ORDER BY r.started_at_ms DESC,r.id LIMIT :limit"
+            "SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND (?2 IS NULL OR instr(r.id,lower(?2)) > 0)
+             ORDER BY r.started_at_ms DESC,r.id LIMIT ?3"
         ))?
         .query_map(
-            rusqlite::named_params! {
-                ":anchor": ws.as_os_str().as_bytes(), ":repository": true,
-                ":selected_workspace": None::<&str>, ":query": id_fragment, ":limit": limit,
-            },
+            params![ws.as_os_str().as_bytes(), id_fragment, limit],
             row_record,
         )?
         .collect::<Result<_, _>>()?)
 }
 
-fn list_sql(conditions: &str) -> String {
+fn list_sql(scope: &str, conditions: &str) -> String {
     format!(
-        "WITH recent AS (SELECT {RECORD_COLS} {HISTORY_SCOPE} {conditions}
+        "WITH recent AS (SELECT {RECORD_COLS} {scope} {conditions}
          ORDER BY r.started_at_ms DESC,r.id LIMIT {LIST_LIMIT})
          SELECT * FROM recent
-         UNION SELECT {RECORD_COLS} {HISTORY_SCOPE} AND r.id IN (SELECT value FROM json_each(:pins))
+         UNION SELECT {RECORD_COLS} {scope} AND r.id IN (SELECT value FROM json_each(:pins))
          ORDER BY started_at_ms DESC,id"
     )
 }
@@ -491,13 +465,8 @@ pub(crate) fn list_history(
     let Some((filter, status)) = filter else {
         let records = store
             .conn
-            .prepare(&list_sql(""))?
-            .query_map(
-                rusqlite::named_params! {
-                    ":anchor": path, ":repository": true, ":selected_workspace": None::<&str>, ":pins": pins,
-                },
-                row_record,
-            )?
+            .prepare(&list_sql(WORKSPACE_SCOPE, ""))?
+            .query_map(params![path, pins], row_record)?
             .collect::<Result<_, _>>()?;
         return Ok((records, recorded));
     };
@@ -506,8 +475,10 @@ pub(crate) fn list_history(
     let (from, until) = analytics::bounds(&store.conn, &dates.start, &dates.end)?;
     // Keep the date predicate in WHEN so SQLite skips local-time conversion
     // for unrelated commands and records outside the timestamp bounds.
-    let sql = list_sql(&format!(
-        "AND :status <> 'running'
+    let sql = list_sql(
+        analytics::FILTERED_INVOCATIONS,
+        &format!(
+            "AND :status <> 'running'
          AND (:root IS NULL OR w.root_relpath IS NULLIF(:root,''))
          AND (:command_arguments IS NULL OR r.target_pattern=:command_arguments)
          AND (:live IS NULL OR r.id NOT IN (SELECT value FROM json_each(:live)))
@@ -515,14 +486,14 @@ pub(crate) fn list_history(
              WHEN r.started_at_ms IS NULL THEN :undated
              WHEN {DATE_RANGE} THEN 1
          END"
-    ));
+        ),
+    );
     let records = store
         .conn
         .prepare(&sql)?
         .query_map(
             rusqlite::named_params! {
-                ":anchor": path, ":repository": filter.scope == Scope::Repository,
-                ":selected_workspace": filter.scope.workspace_id(), ":root": filter.root_relpath, ":status": status,
+                ":workspace": path, ":selected_workspace": filter.workspace_id, ":root": filter.root_relpath, ":status": status,
                 ":cmd": filter.cmd, ":command_arguments": filter.command_arguments, ":start": from, ":end": until,
                 ":first_day": dates.start, ":last_day": dates.end,
                 ":undated": filter.start.is_none() && filter.end.is_none(),
@@ -559,22 +530,12 @@ pub fn frequent_workspaces(data: &Path) -> Result<Vec<PathBuf>, StoreError> {
 }
 
 pub fn artifact(data: &Path, ws: &Path, invocation_id: &str, name: &str) -> io::Result<File> {
-    scoped_artifact(data, ws, &Scope::Repository, invocation_id, name)
-}
-
-pub(crate) fn scoped_artifact(
-    data: &Path,
-    ws: &Path,
-    scope: &Scope,
-    invocation_id: &str,
-    name: &str,
-) -> io::Result<File> {
     let require_complete = match name {
         "bep.binpb.zst" => false,
         "profile.json.gz" | super::events::EXECUTION_LOG => true,
         _ => return Err(fail(ErrorKind::Invalid).into()),
     };
-    let dir = attempt_dir(data, ws, scope, invocation_id, require_complete)?;
+    let dir = attempt_dir(data, ws, invocation_id, require_complete)?;
     Ok(dir.artifact(name).map_err(StoreError::from)?)
 }
 
@@ -609,11 +570,10 @@ pub(super) fn save_workspace(
 pub fn test_log(
     data: &Path,
     ws: &Path,
-    scope: &Scope,
     invocation_id: &str,
     key: super::TestKey<'_>,
 ) -> io::Result<(File, bool)> {
-    let dir = attempt_dir(data, ws, scope, invocation_id, false)?;
+    let dir = attempt_dir(data, ws, invocation_id, false)?;
     let logs = dir.child("test_logs", false)?;
     match logs.artifact(&key.log_name(false)) {
         Ok(file) => Ok((file, false)),
@@ -627,16 +587,17 @@ pub fn test_log(
 fn attempt_dir(
     data: &Path,
     ws: &Path,
-    scope: &Scope,
     invocation_id: &str,
     require_complete: bool,
 ) -> Result<Dir, StoreError> {
     let ws = workspace_path(ws)?;
+    let invocation_id = id(invocation_id)?;
     let store = Store::read(data)?;
-    let (invocation_id, attempt, complete): (String, i64, bool) =
-        store.invocation_row(&ws, scope, invocation_id, |r| {
-            Ok((r.get("id")?, r.get("attempt")?, r.get("received_complete")?))
-        })?;
+    let (attempt, complete): (i64, bool) = store.conn.query_row(
+        &format!("SELECT {ATTEMPT_COLS} {WORKSPACE_SCOPE} AND r.id=?2"),
+        params![ws.as_os_str().as_bytes(), &invocation_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
     if require_complete && !complete {
         return Err(fail(ErrorKind::Missing));
     }
@@ -810,7 +771,7 @@ mod tests {
         assert_eq!(rows[0].root_relpath, None);
         assert_eq!(rows[0].exit_code, Some(1));
         assert!(
-            read_invocation(&f.data, &f.ws, &Scope::Repository, id)
+            read_invocation(&f.data, &f.ws, id)
                 .unwrap()
                 .events
                 .unwrap()
@@ -1103,7 +1064,6 @@ mod tests {
             ErrorKind::Missing
         );
         assert!(artifact(&f.data, &other, invocation_id, "bep.binpb.zst").is_err());
-        assert!(read_invocation(&f.data, &other, &Scope::All, invocation_id).is_err());
     }
     #[test]
     fn workspace_aliases_list_the_same_invocations() {
@@ -1230,46 +1190,6 @@ mod tests {
         assert!(ids(recent).eq((116..=215).rev()));
         assert!(ids(palette_invocations(&f.data, &ws, None).unwrap()).eq((16..=215).rev()));
         assert!(ids(history.saved.unwrap()).eq((21..=120).rev()));
-    }
-
-    #[test]
-    fn history_applies_workspace_scope_to_both_recent_and_pinned_rows() {
-        use crate::store::analytics::Filter;
-        let (f, other) = shared_repo_pair();
-        refresh_workspace(&f.data, &other.ws, &GitMetadata::default()).unwrap();
-        let store = Store::open(&f.data).unwrap();
-        let other_id = workspace_id(&store, &other.ws);
-        insert_recent_window(&store, std::slice::from_ref(&other_id));
-        drop(store);
-
-        let history = |scope| {
-            let filter = Filter {
-                start: Some("1969-12-31".into()),
-                end: Some("1970-01-02".into()),
-                cmd: Some("*".into()),
-                scope,
-                ..Filter::default()
-            };
-            list_history(
-                &f.data,
-                &f.ws,
-                std::slice::from_ref(&other.stream.invocation_id),
-                Some(f.stream.invocation_id.clone()),
-                Some(&(filter, "all".into())),
-                &[],
-            )
-            .unwrap()
-            .0
-        };
-        let repository = history(Scope::Repository);
-        assert_eq!(repository.len(), 1);
-        assert_eq!(repository[0].id, f.stream.invocation_id);
-        let all = history(Scope::All);
-        assert_eq!(all.len(), LIST_LIMIT + 2);
-        let selected = history(Scope::Workspace(other_id));
-        assert_eq!(selected.len(), LIST_LIMIT + 1);
-        assert!(selected.iter().all(|row| row.id != f.stream.invocation_id));
-        assert!(history(Scope::Workspace("absent".into())).is_empty());
     }
 
     #[test]
@@ -1494,15 +1414,8 @@ mod tests {
         drop(store);
 
         let previous = |id: &str| {
-            comparison_invocation(
-                &current.data,
-                &current.ws,
-                &Scope::Repository,
-                id,
-                None,
-                &["running".into()],
-            )
-            .unwrap()
+            comparison_invocation(&current.data, &current.ws, id, None, &["running".into()])
+                .unwrap()
         };
         assert_eq!(previous(left_id).unwrap().record.id, "previous");
         assert!(previous(&current.stream.invocation_id).is_none());
@@ -1532,40 +1445,25 @@ mod tests {
             .unwrap();
         drop(store);
 
-        let previous = |ws: &Path, scope: &Scope| {
-            comparison_invocation(&current.data, ws, scope, left_id, None, &[])
+        let previous = |ws: &Path| {
+            comparison_invocation(&current.data, ws, left_id, None, &[])
                 .unwrap()
                 .map(|r| r.record.id)
         };
-        assert_eq!(
-            previous(&current.ws, &Scope::Repository).as_ref(),
-            Some(sibling_id)
-        );
-        let selected =
-            Scope::Workspace(workspace_id(&Store::read(&current.data).unwrap(), &left.ws));
-        assert_eq!(previous(&current.ws, &selected).as_deref(), Some("older"));
+        assert_eq!(previous(&current.ws).as_ref(), Some(sibling_id));
+        assert_eq!(previous(&left.ws).as_ref(), Some(sibling_id));
 
         let mut git = GitMetadata::read(&left.ws);
         git.root_relpath = None;
         refresh_workspace(&current.data, &left.ws, &git).unwrap();
-        assert_eq!(
-            previous(&current.ws, &Scope::Repository).as_deref(),
-            Some("older")
-        );
+        assert_eq!(previous(&current.ws).as_deref(), Some("older"));
         refresh_workspace(&current.data, &current.ws, &git).unwrap();
-        assert_eq!(
-            previous(&current.ws, &Scope::Repository).as_ref(),
-            Some(sibling_id)
-        );
+        assert_eq!(previous(&current.ws).as_ref(), Some(sibling_id));
 
         git.repo_url = Some("https://example.com/other.git".into());
         refresh_workspace(&current.data, &current.ws, &git).unwrap();
-        assert_eq!(
-            previous(&left.ws, &Scope::Repository).as_deref(),
-            Some("older")
-        );
-        assert_eq!(previous(&current.ws, &Scope::Repository), None);
-        assert_eq!(previous(&current.ws, &Scope::All).as_deref(), Some("older"));
+        assert_eq!(previous(&left.ws).as_deref(), Some("older"));
+        assert_eq!(previous(&current.ws), None);
     }
 
     #[test]
@@ -1574,14 +1472,7 @@ mod tests {
         let left_id = &left.stream.invocation_id;
         let right_id = &current.stream.invocation_id;
         let compare = |ws: &Path, right: &str| {
-            comparison_invocation(
-                &current.data,
-                ws,
-                &Scope::Repository,
-                left_id,
-                Some(right),
-                &[],
-            )
+            comparison_invocation(&current.data, ws, left_id, Some(right), &[])
         };
         let mut git = GitMetadata::read(&left.ws);
         git.root_relpath = Some("tools".into());
@@ -1612,20 +1503,6 @@ mod tests {
             compare(&left.ws, left_id).unwrap().unwrap().record.id,
             *left_id
         );
-        let scoped = |scope: &Scope| {
-            comparison_invocation(
-                &current.data,
-                &current.ws,
-                scope,
-                left_id,
-                Some(right_id),
-                &[],
-            )
-        };
-        assert_eq!(scoped(&Scope::All).unwrap().unwrap().record.id, *right_id);
-        let selected =
-            Scope::Workspace(workspace_id(&Store::read(&current.data).unwrap(), &left.ws));
-        assert_eq!(scoped(&selected).unwrap_err().kind, ErrorKind::Missing);
     }
 
     #[test]
@@ -1680,14 +1557,25 @@ mod tests {
         assert_eq!(record.workspace.as_deref(), Some(sibling_path.as_str()));
         assert!(artifact(&f.data, &f.ws, &sibling_id, "bep.binpb.zst").is_ok());
 
-        let detail =
-            crate::detail::invocation_detail(&f.data, &f.ws, &Scope::Repository, &sibling_id)
-                .unwrap();
+        let detail = crate::detail::invocation_detail(&f.data, &f.ws, &sibling_id).unwrap();
         assert!(matches!(detail.bep, crate::detail::Section::Ok { .. }));
     }
 
     #[test]
-    fn repository_scope_excludes_other_repositories() {
+    fn selected_invocation_reads_use_its_own_repository() {
+        let (f, other) = shared_repo_pair();
+        refresh_workspace(&f.data, &other.ws, &GitMetadata::default()).unwrap();
+        let id = &other.stream.invocation_id;
+        let owner = invocation_workspace(&f.data, &f.ws, id).unwrap();
+        assert_eq!(owner, other.ws.canonicalize().unwrap());
+        assert!(read_invocation(&f.data, &owner, id).is_ok());
+        assert!(
+            comparison_invocation(&f.data, &owner, id, Some(&f.stream.invocation_id), &[]).is_err()
+        );
+    }
+
+    #[test]
+    fn repository_reads_exclude_other_repositories() {
         let (f, _sibling) = shared_repo_pair();
         let mut other = Fixture::new();
         other.data = f.data.clone();
@@ -1709,13 +1597,7 @@ mod tests {
                 .is_empty()
         );
         assert!(artifact(&f.data, &f.ws, &other_id, "bep.binpb.zst").is_err());
-        assert!(
-            crate::detail::invocation_detail(&f.data, &f.ws, &Scope::Repository, &other_id)
-                .is_err()
-        );
-        let selected = Scope::Workspace(workspace_id(&Store::read(&f.data).unwrap(), &other.ws));
-        assert!(read_invocation(&f.data, &f.ws, &Scope::All, &other_id).is_ok());
-        assert!(scoped_artifact(&f.data, &f.ws, &selected, &other_id, "bep.binpb.zst").is_ok());
+        assert!(crate::detail::invocation_detail(&f.data, &f.ws, &other_id).is_err());
     }
 
     #[test]
@@ -1749,8 +1631,7 @@ mod tests {
         assert!(reader.conn.is_readonly(rusqlite::MAIN_DB).unwrap());
         drop(reader);
         f.complete();
-        let saved =
-            read_invocation(&f.data, &f.ws, &Scope::Repository, &f.stream.invocation_id).unwrap();
+        let saved = read_invocation(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
         assert_eq!(saved.record.id, f.stream.invocation_id);
         assert!(saved.events.unwrap().1);
     }

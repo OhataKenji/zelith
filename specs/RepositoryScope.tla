@@ -5,26 +5,30 @@ CONSTANT Paths, Repos, None
 VARIABLES registry, observed, owner, complete, read
 vars == <<registry, observed, owner, complete, read>>
 SealedArtifacts == {"profile", "executionLog"}
-RepositoryOnly == {"recent", "palette", "executionLog"}
-Queries == {"record", "pinned", "analytics", "events", "testLog"} \cup SealedArtifacts \cup RepositoryOnly
-Scopes(q) == IF q \in RepositoryOnly THEN {"repository"} ELSE {"repository", "all"} \cup Paths
+Filtered == {"history", "pinned", "analytics"}
+ByInvocation == {"events", "testLog", "profile", "comparison"}
+Queries == {"record", "recent", "palette", "executionLog"} \cup Filtered \cup ByInvocation
+Scopes(q) == IF q \in Filtered THEN {None, "*"} \cup Paths ELSE {None}
 Init == /\ registry = [p \in Paths |-> None] /\ observed = {}
         /\ owner = None /\ complete = FALSE
-        /\ read = [path |-> None, scope |-> "repository", query |-> "idle", result |-> FALSE]
+        /\ read = [path |-> None, scope |-> None, query |-> "idle", result |-> FALSE]
 Register(p, repo) ==
     /\ observed' = observed \cup {p} /\ registry' = [registry EXCEPT ![p] = repo]
     /\ UNCHANGED <<owner, complete, read>>
 Attribute(p) == /\ owner = None /\ p \in observed /\ owner' = p
                 /\ UNCHANGED <<registry, observed, complete, read>>
 Seal == /\ ~complete /\ complete' = TRUE /\ UNCHANGED <<registry, observed, owner, read>>
-Visible(p, scope) ==
+Visible(p) ==
     IF p \notin observed \/ owner = None THEN FALSE
-    ELSE CASE scope = "repository" -> owner = p \/ (registry[p] # None /\ registry[p] = registry[owner])
-           [] scope = "all" -> TRUE
-           [] OTHER -> owner = scope
+    ELSE owner = p \/ (registry[p] # None /\ registry[p] = registry[owner])
+\* Saved reads use the owner of the invocation ID (the left ID for Compare).
+\* ComparisonScope checks the right ID within that owner's repository.
 Select(p, q, scope) ==
-    /\ read' = [path |-> p, query |-> q, scope |-> scope,
-                result |-> Visible(p, scope) /\ (q \notin SealedArtifacts \/ complete)]
+    /\ LET path == IF q \in ByInvocation THEN owner ELSE p
+           matches == IF scope = None THEN Visible(path) ELSE scope \in {owner, "*"}
+       IN read' = [path |-> path, query |-> q, scope |-> scope,
+                   result |-> p \in observed /\ owner \in observed /\ matches /\
+                              (q \notin SealedArtifacts \/ complete)]
     /\ UNCHANGED <<registry, observed, owner, complete>>
 Next == \/ \E p \in Paths, r \in Repos \cup {None} : Register(p, r)
         \/ \E p \in Paths : Attribute(p)
@@ -41,15 +45,17 @@ ReadContract ==
     [][\A p \in Paths, q \in Queries : \A s \in Scopes(q) : Select(p,q,s) =>
         /\ (read'.result => p \in observed /\ owner \in observed)
         /\ (read'.result /\ q \in SealedArtifacts => complete)
-        /\ (s = "repository" /\ owner \in Paths /\ p # owner /\ read'.result =>
+        /\ (q \in ByInvocation /\ read'.result => read'.path = owner)
+        /\ (s = None /\ q \notin ByInvocation /\ owner \in Paths /\ p # owner /\ read'.result =>
                 registry[p] \in Repos /\ registry[p] = registry[owner])
-        /\ (s = "repository" /\ owner = p /\ (q \notin SealedArtifacts \/ complete) => read'.result)]_vars
+        /\ (s = None /\ p \in observed /\ owner \in observed /\ (owner = p \/ q \in ByInvocation)
+            /\ (q \notin SealedArtifacts \/ complete) => read'.result)]_vars
 SharedRecordsVisible ==
-    [][\A p \in Paths, q \in Queries : Select(p,q,"repository") /\ p \in observed /\ owner \in observed
+    [][\A p \in Paths, q \in Queries : Select(p,q,None) /\ p \in observed /\ owner \in observed
          /\ registry[p] \in Repos /\ registry[p] = registry[owner]
          /\ (q \notin SealedArtifacts \/ complete) => read'.result]_vars
 ExplicitScope ==
-    [][\A p \in Paths, q \in Queries : \A s \in Scopes(q) \ {"repository"} :
-         Select(p,q,s) /\ p \in observed /\ owner \in observed /\ (q \notin SealedArtifacts \/ complete)
-         => read'.result = (s = "all" \/ s = owner)]_vars
+    [][\A p \in Paths, q \in Filtered, s \in Paths \cup {"*"} :
+         Select(p,q,s) /\ p \in observed /\ owner \in observed
+         => read'.result = (s = "*" \/ s = owner)]_vars
 ====

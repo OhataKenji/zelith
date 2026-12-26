@@ -83,15 +83,15 @@ Git-relative path と Workspace はどちらからでも選べる。片方を変
 両方の条件に一致する記録に絞ってから、件数制限や集計を行う。一致する記録がなければ 0 件になる。
 
 Analytics のランキングは、Bazel ルートの相対パスとコマンド引数（ターゲットパターンまたはクエリ式、`target_pattern`）の組で集計する。
-All workspaces ではさらに `workspace.id` ごとに分ける。異なるリポジトリの同名のターゲットが同じ行に入るのを防ぐ。
-行を選ぶと、そのルートと引数で絞る。All workspaces ではその行の Workspace も選ぶ。
+相対パスが不明な記録も、引数が同じなら実行元をまたいで 1 行にまとめる。
+行を選ぶと、Workspace の選択を保ったまま、そのルートと引数で絞る。
 
 ### Compare
 
-[比較画面](./invocation-diff.md) では、閲覧範囲のうち、左の Workspace または左と取得 URL が一致する Workspace から、Bazel ルートの相対パス、コマンド、引数が一致する直前の成功を自動選択する。
+[比較画面](./invocation-diff.md) では、左と Bazel ルートの相対パス、コマンド、引数が一致する直前の成功を自動選択する。
 実行元が異なっても同じ条件で探す。相対パスが不明な記録は不明なもの同士でのみ一致し、Git ルート直下（`.`）とは区別する。
-手動では [Invocations の閲覧範囲](#overview) にある記録を選べる。Bazel ルートが異なる場合や不明な場合も比較できる。
-[移動先](./navigation.md#destination) を復元するときも、左右の記録が現在の閲覧範囲にあることを確認する。
+自動・手動とも左の実行元と同じリポジトリから選ぶ。一覧の絞り込み条件は使わない。Bazel ルートが異なる場合や不明な場合も比較できる。
+[移動先](./navigation.md#destination) を復元するときも、左右の記録が同じリポジトリにあることを確認する。
 
 ## Alternatives Considered
 
@@ -102,7 +102,7 @@ All workspaces ではさらに `workspace.id` ごとに分ける。異なるリ�
 origin を変更すると、過去の実行も更新後の URL で分類される。
 一時的な Git エラーで `repo_url` が `NULL` になると、再取得まで他の Workspace の Current repository から外れる。All workspaces と個別のパスでは参照できる。
 
-Current repository では、相対パスが不明な記録は引数が同じなら同じ行にまとまる。実行元を区別するには個別のパスを選ぶ。
+All workspaces では、異なるリポジトリでも相対パスと引数が同じならランキングの同じ行にまとまる。
 
 ランキングと自動比較は引数をそのまま使う。同じ Workspace の `a/` と `b/` で実行した `bazel test :test` は[区別できない](https://github.com/OhataKenji/zelith/issues/540)。
 
@@ -110,7 +110,7 @@ Current repository では、相対パスが不明な記録は引数が同じな�
 
 ## Security Concerns
 
-実行詳細、テストログ、Timing、比較対象の閲覧範囲を Rust 側で検証する。すべての範囲で、開いている Workspace の登録を確認する。個別の指定には DB の ID を使い、`root_relpath` をファイルの読み込みに使わない。
+Rust 側で開いている Workspace の登録を確認する。詳細の読み込みには実行 ID から DB で特定した Workspace を使う。`root_relpath` をファイルの読み込みに使わない。
 
 ## Privacy Concerns
 
@@ -126,4 +126,4 @@ SSH のユーザー名は許容し、`git@github.com:org/repo.git` と `ssh://gi
 3. 同じ URL で相対パスが不明な 2 つの Workspace から `//:test` を 1 回ずつ実行すると、既定は 5 件、`app` は 2 件になる。ランキングの `—` の行を選ぶと Unknown の 2 件に絞られる。
 4. URL 不明の Workspace では既定で自身の 1 件だけが見える。
 5. ルート `tools` と実行元 `feature/app` はどちらから選んでも 0 件になる。片方を解除すると 1 件に戻る。
-6. 最初の 5 件だけの状態で All workspaces を選ぶ。日別は合計 5 件、ランキングは 5 行になる。日付を選ぶと同じ範囲の Invocations が開く。`other/app` の詳細を開いても実行先は変わらない。
+6. 最初の 5 件だけの状態で All workspaces を選ぶ。日別は合計 5 件になる。日付を選ぶと同じ範囲の Invocations が開く。`other/app` の詳細を開いても実行先は変わらない。

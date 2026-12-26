@@ -30,7 +30,7 @@ import type {
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
 import { dateRange, matchesRecord, recordedOutcome } from "./lib/invocation";
 import type { AnalyticsFilter } from "./lib/analytics";
-import { inScope, previewAnalytics, sampleActivity } from "./preview/analytics.ts";
+import { matchesWorkspace, previewAnalytics, sampleActivity } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
 import { capturedRecord, findReplay, type CapturedInvocation } from "./preview/history.ts";
@@ -145,8 +145,10 @@ function writeConsole(workspace: string, id: string, data: unknown) {
   return data.length;
 }
 
-function getInvocation(workspace: string, id: unknown, scope?: unknown) {
-  const record = records.find((inv) => inv.id === id && inScope(inv.workspace, scope, workspace));
+function getInvocation(id: unknown, workspace?: string) {
+  const record = records.find(
+    (inv) => inv.id === id && (workspace === undefined || inv.workspace === workspace),
+  );
   if (!record) throw new Error("Preview invocation not found");
   const item = captured.get(record.id);
   return {
@@ -499,8 +501,10 @@ export function installPreview(): void {
     list_history: (payload) => {
       const filter = payload?.filter as AnalyticsFilter;
       const range = dateRange(filter);
-      const { workspace: anchor } = wsEntry(payload?.workspace);
-      const scoped = records.filter((r) => inScope(r.workspace, filter.scope, anchor));
+      const { workspace } = wsEntry(payload?.workspace);
+      const scoped = records.filter((r) =>
+        matchesWorkspace(r.workspace, filter.workspaceId, workspace),
+      );
       const matches = scoped
         .filter(
           (r) =>
@@ -536,11 +540,10 @@ export function installPreview(): void {
     write_console: (payload) =>
       writeConsole(String(payload?.workspace ?? ""), String(payload?.id), payload?.data),
     get_comparison: (payload) => {
-      const { workspace } = wsEntry(payload?.workspace);
-      const scope = payload?.scope;
-      const { record: left } = getInvocation(workspace, payload?.leftId, scope);
+      wsEntry(payload?.workspace);
+      const { record: left } = getInvocation(payload?.leftId);
       const comparison = (id: unknown) => {
-        const { record, bep } = getInvocation(workspace, id, scope);
+        const { record, bep } = getInvocation(id, left.workspace);
         return { record, bep };
       };
       if (payload?.rightId != null) return comparison(payload.rightId);
@@ -560,18 +563,14 @@ export function installPreview(): void {
       return previous ? comparison(previous.id) : null;
     },
     get_invocation: (payload) => {
-      const workspace = String(payload?.workspace ?? "");
-      wsEntry(workspace);
-      return getInvocation(workspace, payload?.id, payload?.scope);
+      wsEntry(payload?.workspace);
+      return getInvocation(payload?.id);
     },
     // Same-origin stand-in for the native perfetto:// scheme; vite.config.ts
     // serves or bundles the fixture traces and verified Perfetto assets.
     prepare_invocation_timing: (payload) => {
-      const workspace = String(payload?.workspace ?? "");
-      wsEntry(workspace);
-      const record = records.find(
-        (inv) => inv.id === payload?.id && inScope(inv.workspace, payload?.scope, workspace),
-      );
+      wsEntry(payload?.workspace);
+      const record = records.find((inv) => inv.id === payload?.id);
       const item = record && captured.get(record.id);
       // Mirrors the native missing-profile error so the viewer words it the same.
       if (!item) throw new Error("No saved timing profile is available for this invocation.");
@@ -584,11 +583,8 @@ export function installPreview(): void {
       ).href;
     },
     get_test_log: (payload) => {
-      const workspace = String(payload?.workspace ?? "");
-      wsEntry(workspace);
-      const record = records.find(
-        (inv) => inv.id === payload?.id && inScope(inv.workspace, payload?.scope, workspace),
-      );
+      wsEntry(payload?.workspace);
+      const record = records.find((inv) => inv.id === payload?.id);
       if (!record) throw new Error("Preview invocation not found");
       const entry = captured
         .get(record.id)

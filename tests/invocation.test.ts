@@ -210,7 +210,7 @@ test("Analytics drilldown keeps the chart's command, recorded result, workspace 
     end: day,
   };
   assert.deepEqual(analyticsQuery(filter), {
-    scope: { workspace: "workspace-id" },
+    workspaceId: "workspace-id",
     rootRelpath: "app",
     commandArguments: record.commandArguments,
     outcome: "ok",
@@ -219,9 +219,6 @@ test("Analytics drilldown keeps the chart's command, recorded result, workspace 
     cmd: null,
   });
   const matching = (cmd: string | null) => filterInvocations(rows, { ...filter, cmd });
-  const all = { ...filter, workspace: "all" as const };
-  assert.equal(analyticsQuery(all).scope, "all");
-  assert.deepEqual(filterInvocations(rows, all), [rows[0], rows[2]]);
   assert.deepEqual(filterInvocations(rows, { ...filter, rootRelpath: "tools" }), []);
   assert.deepEqual(matching(null), [rows[0]]);
   assert.deepEqual(matching("*"), rows.slice(0, 2));

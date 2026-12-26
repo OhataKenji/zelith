@@ -1,16 +1,13 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { COMMANDS } from "./commands";
-  import type { AnalyticsFilter } from "./analytics";
   import Notice from "./Notice.svelte";
 
   let {
     workspace,
-    scope,
     id,
   }: {
     workspace: string;
-    scope: AnalyticsFilter["scope"];
     id: string;
   } = $props();
 
@@ -19,7 +16,7 @@
   let attempt = $state(0);
   const viewer = $derived.by(() => {
     void attempt;
-    return invoke<string>(COMMANDS.prepareInvocationTiming, { workspace, scope, id });
+    return invoke<string>(COMMANDS.prepareInvocationTiming, { workspace, id });
   });
 </script>
 

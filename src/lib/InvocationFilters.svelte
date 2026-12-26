@@ -67,17 +67,13 @@
   let loading = $state(false);
   let loadError = $state(false);
   const options = $derived(compact ? candidates : workspaces);
-  const selected = $derived(typeof value.workspace === "object" ? value.workspace : null);
-  // Without an origin, the default scope is exactly the open workspace.
-  const workspaceValue = $derived(!hasRepository && selected?.path === workspace
-    ? "repository"
-    : selected?.id ?? value.workspace);
+  const selected = $derived(value.workspace === "*" ? null : value.workspace);
   const defaultLabel = $derived(hasRepository ? "Current repository" : workspace);
-  const workspaceLabel = $derived(selected?.path ?? (value.workspace === "all" ? "All workspaces" : defaultLabel));
+  const workspaceLabel = $derived(value.workspace === "*" ? "All workspaces" : selected?.path ?? defaultLabel);
+  const workspaceValue = $derived(value.workspace === "*" ? "*" : selected?.id ?? "");
 
   function selectWorkspace(id: string) {
-    const choice = id === "all" || id === "repository" ? id : options.find(w => w.id === id);
-    if (choice) patch({ workspace: choice });
+    patch({ workspace: id === "*" ? "*" : options.find(w => w.id === id) ?? null });
   }
   // A Git-relative path can never be "/". The empty value means Unknown.
   const allRoots = "/";
@@ -92,7 +88,7 @@
   const changes = $derived([
     hasDates,
     value.rootRelpath !== null,
-    workspaceValue !== "repository",
+    value.workspace !== null,
     value.cmd !== null,
     value.outcome !== null,
     value.commandArguments !== null,
@@ -179,9 +175,9 @@
     {/if}
     <label class:wide={compact}>Workspace <select title={workspaceLabel} class="field" aria-label="Workspace path" value={workspaceValue}
       onchange={(e) => selectWorkspace(e.currentTarget.value)}>
-      <option value="all">All workspaces</option>
-      <option value="repository">{defaultLabel}</option>
-      {#if selected && workspaceValue !== "repository" && !options.some(w => w.id === selected?.id)}
+      <option value="*">All workspaces</option>
+      <option value="">{defaultLabel}</option>
+      {#if selected && !options.some(w => w.id === selected?.id)}
         <option value={selected.id}>{selected.path}</option>
       {/if}
       {#each options as option (option.id)}

@@ -170,11 +170,7 @@ test("timings clamp negative durations and use nearest-rank percentiles", () => 
 
 test("missing dates default to thirty local calendar days without adding optional filters", () => {
   const result = previewAnalytics([], {}, NOW);
-  assert.deepEqual(result.filter, {
-    start: "2026-03-01",
-    end: "2026-03-30",
-    scope: "repository",
-  });
+  assert.deepEqual(result.filter, { start: "2026-03-01", end: "2026-03-30" });
   assert.equal(result.today, "2026-03-30");
   assert.equal(result.days.length, 30);
 });
@@ -266,19 +262,24 @@ test("workspace selection limits records to the chosen workspace", () => {
   assert.deepEqual(rooted.days[0].workspaceCounts, { "/two": 1 });
   const conflict = previewAnalytics(
     records,
-    { ...PERIOD, rootRelpath: "app", scope: { workspace: "/one" } },
+    { ...PERIOD, rootRelpath: "app", workspaceId: "/one" },
     NOW,
   );
   assert.equal(conflict.days[0].count, 0);
   assert.deepEqual(conflict.commandArgumentRanking, []);
   assert.deepEqual(conflict.workspaces, all.workspaces);
-  const selected = previewAnalytics(records, { ...PERIOD, scope: { workspace: "/two" } }, NOW);
+  const selected = previewAnalytics(records, { ...PERIOD, workspaceId: "/two" }, NOW);
   assert.equal(selected.days[0].count, 1);
   assert.deepEqual(selected.days[0].workspaceCounts, { "/two": 1 });
   assert.deepEqual(
     selected.commandArgumentRanking.map((row) => row.commandArguments),
     ["//:b"],
   );
+  const everywhere = previewAnalytics(records, { ...PERIOD, workspaceId: "*" }, NOW, "/one");
+  assert.equal(everywhere.days[0].count, 2);
+  assert.deepEqual(everywhere.workspaces, all.workspaces);
+  const current = previewAnalytics(records, PERIOD, NOW, "/one");
+  assert.deepEqual(current.days[0].workspaceCounts, { "/one": 1 });
   const byArguments = previewAnalytics(records, { ...PERIOD, commandArguments: "//:a" }, NOW);
   assert.deepEqual(byArguments.days[0].workspaceCounts, { "/one": 1 });
   const mistyped = previewAnalytics(records, { ...PERIOD, cmd: "test" }, NOW);
@@ -286,24 +287,8 @@ test("workspace selection limits records to the chosen workspace", () => {
   const failed = previewAnalytics(records, { ...PERIOD, outcome: "failed" }, NOW);
   assert.deepEqual(failed.days[0].workspaceCounts, {});
   assert.throws(
-    () => previewAnalytics(records, { ...PERIOD, scope: { workspace: "/missing" } }, NOW),
+    () => previewAnalytics(records, { ...PERIOD, workspaceId: "/missing" }, NOW),
     /invalid analytics filter/,
-  );
-});
-
-test("All workspaces combines days and separates identical arguments by workspace", () => {
-  const run = { ...DEMO, rootRelpath: "app", cmd: "test", commandArguments: "//:a" };
-  const records = [
-    { ...run, finishedAt: NOW + 100 },
-    { ...run, workspace: "/other", finishedAt: NOW + 300 },
-  ];
-  const repo = previewAnalytics(records, PERIOD, NOW, "/demo");
-  const all = previewAnalytics(records, { ...PERIOD, scope: "all" }, NOW, "/demo");
-  assert.equal(repo.days[0].count, 1);
-  assert.equal(all.days[0].count, 2);
-  assert.deepEqual(
-    all.commandArgumentRanking.map((row) => row.workspaceId),
-    ["/other", "/demo"],
   );
 });
 
@@ -352,11 +337,7 @@ test("preview charts cover 30 days and keep the captured target filters", () => 
     ],
     NOW,
   );
-  const { days, commandArgumentRanking } = previewAnalytics(
-    samples,
-    { scope: { workspace: "/demo" } },
-    NOW,
-  );
+  const { days, commandArgumentRanking } = previewAnalytics(samples, { workspaceId: "/demo" }, NOW);
   assert.equal(days.length, 30);
   assert.ok(days.every((day) => day.count > 0 && day.p95Ms > day.p50Ms));
   assert.ok(days.every((day) => day.spawnTotal > day.spawnCacheHits && day.spawnCacheHits > 0));

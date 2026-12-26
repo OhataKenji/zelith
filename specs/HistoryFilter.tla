@@ -11,11 +11,12 @@ Statuses == {"all", "failed", "running"}
 CommandScopes == {"core", "all", "exact"}
 Results == {"all", "failed"}
 Roots == {"app", "tools", Unknown, None}
-Workspaces == {"repository", "all", "feature/app", "main/tools"}
+\* workspaceId is null for the current repository and "*" for all workspaces.
+Workspaces == {"feature/app", "main/tools", None, "*"}
 
 Filters == [root: Roots, workspace: Workspaces,
             commands: CommandScopes, result: Results, day: Days \cup {None}]
-Default == [root |-> None, workspace |-> "repository", commands |-> "core", result |-> "all", day |-> None]
+Default == [root |-> None, workspace |-> None, commands |-> "core", result |-> "all", day |-> None]
 
 TypeOK ==
   /\ status \in Statuses
@@ -101,11 +102,11 @@ DayCopiesConditions ==
 
 RevealInRepository ==
   [][RevealCommands => (status' = "all" /\ history'.commands = "all"
-                        /\ history'.root = None /\ history'.workspace = "repository"
+                        /\ history'.root = None /\ history'.workspace = None
                         /\ history'.day = None /\ history'.result = "all")]_vars
 
 ResetToRepository ==
-  [][ResetWorkspace => history'.workspace = "repository" /\ analytics'.workspace = "repository"]_vars
+  [][ResetWorkspace => history'.workspace = None /\ analytics'.workspace = None]_vars
 
 ClearDayPreservesOthers ==
   [][ClearDay => UNCHANGED <<status, history.commands, history.result, history.root, history.workspace>>]_vars

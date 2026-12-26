@@ -25,8 +25,7 @@ flowchart LR
 - Total durationは日別の合計実行時間、Durationは日別のp50/p95所要時間を表示する。
 - ランキングは[ルートと引数の組](./workspace-model.md#一覧と集計)ごとに所要時間を合計し、全体の上位 10 件を表示する。複数のパターンは結合した `target_pattern` 全体を使う。
 - 引数列の右に Git-relative path 列を常に表示する。Git ルート直下は `.`、配下は相対パス、相対パスが不明なら `—` を表示する。
-- All workspaces では、同じルートと引数でも実行元ごとに行を分け、Workspace 列にパスを表示する。
-- 行を選ぶと、引数と Git-relative path で絞り込む。All workspaces ではその行の Workspace を選び、ほかの範囲では選択を維持する。`—` の行では Git-relative path を Unknown にする。同じ行を再び選ぶと引数だけを解除する。
+- 行を選ぶと、引数と Git-relative path で絞り込む。選択済みの Workspace は維持する。`—` の行では Git-relative path を Unknown にする。同じ行を再び選ぶと引数だけを解除する。
 - SVGで日付と値の軸、期間を表示する。当日は「集計途中」と示す。
 - AnalyticsとInvocationsはそれぞれ最後に使った条件を保持する。Workspaceを切り替えると両方の条件を初期値に戻す。日付の解除で直近30日に戻る。InvocationsのStatusはプロセスの状態も扱い、集計には使わない。StatusとResultは、All以外を選ぶともう一方がAllに戻る。Invocationsでは期間とStatusもFiltersの変更件数に含める。
 - グラフの日付を選ぶと、AnalyticsのGit-relative path、実行元のWorkspace、cmd、Result（outcome）、引数をInvocationsにコピーする。Invocationsの期間は選択日、StatusはAllとし、Analyticsの条件は変えない。単日の履歴は所要時間の長い順に表示する。対象はInvocationsが読み込んだ直近の記録と実行中の処理に限る。
@@ -34,7 +33,7 @@ flowchart LR
 
 ## 集計ルール
 
-[Invocations と共通の Workspace 欄](./workspace-model.md#overview)で対象を選び、Git-relative path で絞り込んでから集計する。
+[Invocationsと同じ範囲](./workspace-model.md#overview)から、Git-relative path と実行元の workspace_id で絞り込んでから集計する。
 各条件の値は bound parameter で渡す。
 
 基準は `started_at_ms`、dayはSQLの `date(started_at_ms / 1000, 'unixepoch', 'localtime')` とする。

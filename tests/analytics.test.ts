@@ -45,7 +45,7 @@ const RESULT: DailyAnalytics = {
     cmd: null,
     outcome: null,
     commandArguments: null,
-    scope: "repository",
+    workspaceId: null,
     rootRelpath: null,
   },
   today: "2026-03-30",
@@ -214,7 +214,7 @@ test("workspace selection uses its ID and retains the available paths", async ()
   ];
   const filter = analyticsQuery({ ...DEFAULT_FILTER, workspace: workspaces[1] });
   const changed = h.model.load(filter);
-  assert.deepEqual(filter.scope, { workspace: "ws-2" });
+  assert.equal(filter.workspaceId, "ws-2");
   assert.deepEqual(h.calls[0].args, { workspace: "/workspace", filter });
   h.calls[0].resolve({ ...RESULT, filter, workspaces });
   await changed;
@@ -248,16 +248,4 @@ test("an unknown ranking row selects only unknown roots without choosing a works
   const repeat = commandArgumentChoice({ ...choice.next, workspace }, row);
   assert.equal(repeat.active, true);
   assert.deepEqual(repeat.next, { ...DEFAULT_FILTER, rootRelpath: "", workspace });
-});
-
-test("selecting a global ranking row narrows identical arguments to its workspace", () => {
-  const owner = { id: "2", path: "/other/app", rootRelpath: "app" };
-  const row = { rootRelpath: "app", commandArguments: "//:test" };
-  const filter = { ...DEFAULT_FILTER, ...row, workspace: "all" as const };
-  const choice = commandArgumentChoice(filter, row, owner);
-  assert.equal(choice.active, false);
-  assert.deepEqual(choice.next, { ...filter, workspace: owner });
-  const repeat = commandArgumentChoice(choice.next, row);
-  assert.equal(repeat.active, true);
-  assert.deepEqual(repeat.next, { ...filter, workspace: owner, commandArguments: null });
 });

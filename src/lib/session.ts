@@ -16,7 +16,6 @@ import {
   DEFAULT_FILTER,
   localDay,
   analyticsQuery,
-  historyScope,
   matchesInvocationFilter,
   matchesRoot,
   type InvocationFilter,
@@ -243,8 +242,8 @@ function pinnedInvocations(
   const path = ws.path;
   const group = wsEntry(core, path)?.repositoryGroup;
   function includes(owner: string) {
-    if (scope === "all") return true;
-    if (scope !== "repository") return owner === scope.path;
+    if (scope === "*") return true;
+    if (scope) return owner === scope.path;
     return (
       owner === path || (group !== undefined && wsEntry(core, owner)?.repositoryGroup === group)
     );
@@ -322,12 +321,12 @@ function invocationRows(
   const ws = state.workspace;
   if (!ws) return [];
   const { records, diagnostics, pin } = ws[source];
-  const scope = source === "history" ? ws.nav.pages.history.filter.workspace : "repository";
+  const scope = source === "history" ? ws.nav.pages.history.filter.workspace : null;
   // Overlay one explicit selection until its list arrives. Live state comes from core.
   const record = savedRecord(pin);
   const savedRows = record ? [...records, record] : records;
   const visibleDiagnostics = pin?.diagnostic ? [pin.diagnostic, ...diagnostics] : diagnostics;
-  const local = typeof scope === "object" && scope.path !== ws.path ? [] : visibleDiagnostics;
+  const local = scope && scope !== "*" && scope.path !== ws.path ? [] : visibleDiagnostics;
   const rows = new Map<string, InvocationRow>();
   for (const owner of pinnedInvocations(state, savedRows, local, scope)) {
     const zelithOwnedInvocation = withWorkspaceRoot(state.core, owner);
@@ -841,11 +840,10 @@ export function createSession(
     const saved = state.saved;
     const id = selectedInvocationId(state);
     if (disposed || !ws || !id || !saved || saved.state.phase === "loading") return;
-    void drainSavedDetail(ws, id, saved);
+    void drainSavedDetail(ws.path, id, saved);
   }
 
-  async function drainSavedDetail(ws: Workspace, id: string, saved: SavedReader) {
-    const scope = historyScope(ws.nav.pages.history.filter.workspace);
+  async function drainSavedDetail(workspace: string, id: string, saved: SavedReader) {
     const current = () => !disposed && state.saved === saved;
     const cached = saved.state.value;
     saved.state = { phase: "loading", value: cached };
@@ -857,8 +855,7 @@ export function createSession(
       next = await readResult(
         () =>
           transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
-            workspace: ws.path,
-            scope,
+            workspace,
             id,
           }),
         cached,
@@ -927,7 +924,7 @@ export function createSession(
         filter.rootRelpath,
         wsEntry(state.core, state.workspace?.path ?? null)?.rootRelpath,
       ) &&
-      typeof filter.workspace === "string" &&
+      (!filter.workspace || filter.workspace === "*") &&
       !filter.commandArguments &&
       !filter.outcome &&
       filter.status !== "failed" &&

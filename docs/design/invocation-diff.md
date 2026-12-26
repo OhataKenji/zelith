@@ -27,7 +27,7 @@ _Status: Draft_
 ## Overview
 
 Invocations の Compare タブでは、選択中の invocation を左に表示する。
-右の比較相手は、[Workspace 欄で選んだ範囲](./workspace-model.md#overview)から選ぶ。ID による指定と自動選択には、日付などほかの条件や一覧の100件制限を適用しない。
+右の比較相手は、[左の実行元と同じリポジトリ](./workspace-model.md#compare) から選ぶ。絞り込み条件や一覧の100件制限は適用しない。
 例えば二つの worktree の同じ Bazel ルートで同じテストを実行した場合、どちらで成功したかにかかわらず、直前の成功を使う。
 
 ## Detailed Design
@@ -35,12 +35,10 @@ Invocations の Compare タブでは、選択中の invocation を左に表示�
 ### 比較相手の選択
 
 - **自動選択**。右 ID が未指定なら、左と [Bazel ルートの相対パス](./workspace-model.md#compare)、コマンド、引数が完全に一致し、左より前に開始した成功記録（終了コード 0）を探す。実行中のものを除き、開始時刻が最も新しい一件を使う。相対パスが不明なら不明な記録だけを探す。左のコマンド、引数、開始時刻が不明な場合や候補がない場合は、右を空欄にする。
-- **手動選択**。直近の候補から選ぶか、ID を入力して Enter で確定する。Bazel ルートが異なっても不明でも選べる。左と同じ ID も指定できる。
+- **手動選択**。直近の候補から選ぶか、ID を入力して Enter で確定する。左の実行元が Recent に含まれない場合、別リポジトリの実行には一覧で同じ Workspace の候補を表示する。ID では Bazel ルートが異なっても不明でも選べる。左と同じ ID も指定できる。
 - **復元**。移動先に右 ID があれば手動選択と同じ条件で再確認する。読み込めない場合は右側にエラーを表示し、別の相手を自動選択しない。
 
-All workspaces でも自動選択の候補は、左と同じ Workspace か、左と既知の取得 URL が一致する Workspace に限る。
-
-`ComparisonPanel` は左の詳細を再利用し、`get_comparison({ workspace, scope, leftId, rightId })` で右の詳細を取得する。
+`ComparisonPanel` は左の詳細を再利用し、`get_comparison({ workspace, leftId, rightId })` で右の詳細を取得する。
 SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲にあることと、自動選択の場合は右が選択条件を満たすことを確認する。
 `rightId` が `null` なら自動選択し、該当なしの場合だけ `null` を返す。
 

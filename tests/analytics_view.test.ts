@@ -78,21 +78,6 @@ test("Analytics and Invocations offer shared workspace filters", async (t) => {
       assert.equal(select.match(/<option/g)?.length, 3);
     });
 
-    await t.test("the Invocations popover retains All workspaces during loading", async () => {
-      const { default: Filters } = await server!.ssrLoadModule("/src/lib/InvocationFilters.svelte");
-      const html = render(Filters, {
-        props: {
-          compact: true,
-          workspace: "/local",
-          hasRepository: true,
-          value: { ...DEFAULT_FILTER, workspace: "all" },
-          onchange: () => {},
-        },
-      }).body.replace(/<!--[\s\S]*?-->/g, "");
-      assert.match(html, /Filters\s*\(1\)/);
-      assert.match(html, /<option[^>]*selected=""[^>]*>All workspaces<\/option>/);
-    });
-
     await t.test("Git-relative path and Workspace keep all choices independently", async () => {
       const { default: Filters } = await server!.ssrLoadModule("/src/lib/InvocationFilters.svelte");
       const workspace = { id: "3", path: "/main", rootRelpath: "." };

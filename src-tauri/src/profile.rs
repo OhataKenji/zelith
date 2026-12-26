@@ -6,7 +6,6 @@ use std::io::{self, Read};
 use std::path::Path;
 
 use crate::store;
-use crate::store::analytics::Scope;
 
 /// Compressed artifact bound. The viewer ingests the gzip directly, so the
 /// expanded JSON has no Rust-side limit.
@@ -16,8 +15,8 @@ pub const COMPRESSED_LIMIT: u64 = 64 * 1024 * 1024;
 /// the compressed bound before the handle is issued. Metadata rejects
 /// oversized files before any allocation; holding the `File` keeps the read
 /// pinned to the validated inode.
-pub fn open(data: &Path, workspace: &Path, scope: &Scope, id: &str) -> io::Result<File> {
-    let file = store::scoped_artifact(data, workspace, scope, id, "profile.json.gz")?;
+pub fn open(data: &Path, workspace: &Path, id: &str) -> io::Result<File> {
+    let file = store::artifact(data, workspace, id, "profile.json.gz")?;
     if file.metadata()?.len() > COMPRESSED_LIMIT {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -64,7 +63,7 @@ mod tests {
     fn open_and_read_return_the_artifact_bytes_unchanged() {
         let expected = [0x1f, 0x8b, 0xff, 0x00];
         let (f, id) = fixture_with_profile(&expected);
-        let file = open(&f.data, &f.ws, &Scope::Repository, &id).unwrap();
+        let file = open(&f.data, &f.ws, &id).unwrap();
         assert_eq!(read(file).unwrap(), expected);
     }
 
@@ -75,7 +74,7 @@ mod tests {
         let path = f.dir().join("attempt/1/profile.json.gz");
         let file = std::fs::File::create(&path).unwrap();
         file.set_len(COMPRESSED_LIMIT + 1).unwrap();
-        assert!(open(&f.data, &f.ws, &Scope::Repository, &id).is_err());
+        assert!(open(&f.data, &f.ws, &id).is_err());
     }
 
     #[test]
@@ -84,9 +83,7 @@ mod tests {
         f.complete();
         let id = f.stream.invocation_id.clone();
         assert_eq!(
-            open(&f.data, &f.ws, &Scope::Repository, &id)
-                .unwrap_err()
-                .kind(),
+            open(&f.data, &f.ws, &id).unwrap_err().kind(),
             io::ErrorKind::NotFound
         );
     }
