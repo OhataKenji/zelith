@@ -22,8 +22,7 @@ use zstd::stream::write::Encoder;
 
 const FRAME_LIMIT: usize = 16 * 1024 * 1024;
 pub(super) const EXECUTION_LOG: &str = "execution_log.binpb.zst";
-const EXECUTION_LOG_LIMIT: u64 = 64 * 1024 * 1024;
-const PROFILE_STORAGE_LIMIT: usize = 512 * 1024 * 1024;
+const TOOL_LOG_STORAGE_LIMIT: u64 = 512 * 1024 * 1024;
 pub const TEST_LOG_LIMIT: usize = 16 * 1024 * 1024;
 const TEST_LOGS_TOTAL_LIMIT: usize = 64 * 1024 * 1024;
 
@@ -604,11 +603,7 @@ fn save_tool_logs(event: &bep::BuildEvent, dir: &Dir) {
 #[tracing::instrument(target = "zelith::operations", name = "bes.save.profile", skip_all)]
 fn copy_profile(uri: &str, dir: &Dir) -> io::Result<()> {
     let (source, _) = open_local_artifact(uri)?;
-    copy_bounded(
-        source,
-        dir.file("profile.json.gz", true)?,
-        PROFILE_STORAGE_LIMIT as u64,
-    )
+    copy_tool_log(source, dir.file("profile.json.gz", true)?)
 }
 
 #[tracing::instrument(
@@ -618,14 +613,15 @@ fn copy_profile(uri: &str, dir: &Dir) -> io::Result<()> {
 )]
 fn copy_execution_log(uri: &str, dir: &Dir) -> io::Result<()> {
     let (source, size) = open_local_artifact(uri)?;
-    if size > EXECUTION_LOG_LIMIT {
+    if size > TOOL_LOG_STORAGE_LIMIT {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
-    copy_bounded(source, dir.file(EXECUTION_LOG, true)?, EXECUTION_LOG_LIMIT)
+    copy_tool_log(source, dir.file(EXECUTION_LOG, true)?)
 }
 
-fn copy_bounded(source: File, mut dest: File, limit: u64) -> io::Result<()> {
-    if io::copy(&mut source.take(limit + 1), &mut dest)? > limit {
+fn copy_tool_log(source: File, mut dest: File) -> io::Result<()> {
+    let size = io::copy(&mut source.take(TOOL_LOG_STORAGE_LIMIT + 1), &mut dest)?;
+    if size > TOOL_LOG_STORAGE_LIMIT {
         return Err(io::Error::other("artifact exceeds byte limit"));
     }
     Ok(())
@@ -852,7 +848,7 @@ mod tests {
         let source = fixture.root.join("source");
         File::create(&source)
             .unwrap()
-            .set_len(PROFILE_STORAGE_LIMIT as u64 + 2)
+            .set_len(TOOL_LOG_STORAGE_LIMIT + 2)
             .unwrap();
         let dir = Dir::root(&fixture.root.join("attempt")).unwrap();
         assert!(copy_profile(Url::from_file_path(source).unwrap().as_str(), &dir).is_err());
@@ -862,7 +858,7 @@ mod tests {
                 .metadata()
                 .unwrap()
                 .len(),
-            PROFILE_STORAGE_LIMIT as u64 + 1
+            TOOL_LOG_STORAGE_LIMIT + 1
         );
     }
 

@@ -63,7 +63,7 @@ Private repository names can remain.
 **Zelith keeps compact execution logs without redacting arguments or environment variables.** These values can contain credentials.
 
 Saved build events (`bep.binpb.zst`) retain the original URI, which can reveal local paths, or the full log if the sender embedded it.
-When Bazel reports a local file, Zelith also copies it to `execution_log.binpb.zst`.
+Zelith also copies local logs up to 512 MiB to `execution_log.binpb.zst`.
 
 - **Keep concurrent builds separate.** Use distinct output paths so each log stays with the right build.
 - **Stop new copies.** Remove `--execution_log_compact_file` from your Bazel options. Existing copies remain.

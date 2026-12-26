@@ -2,7 +2,7 @@
 \* A single recording attempt, one log per label. Counts abstract the
 \* retained UTF-8 text bytes. Temp-file rename publishes a complete log.
 EXTENDS Naturals
-CONSTANT Labels, Budget, FileLimit
+CONSTANT Labels, Budget, FileLimit, ToolLogLimit
 VARIABLES phase, logs, used, profile
 vars == <<phase,logs,used,profile>>
 Init == /\ phase = "record" /\ logs = [l \in Labels |-> "absent"]
@@ -11,13 +11,14 @@ Log(l,n) == /\ phase = "record" /\ logs[l] = "absent" /\ used < Budget
             /\ n <= FileLimit /\ used+n <= Budget
             /\ logs' = [logs EXCEPT ![l] = "present"] /\ used' = used+n
             /\ UNCHANGED <<phase,profile>>
-\* The profile models either tool log. Each local URI can create the fixed
-\* destination once. Remote and inline entries stutter, as do open failures.
-Copy(p) == /\ phase = "record" /\ profile = "absent"
-           /\ profile' = p /\ UNCHANGED <<phase,logs,used>>
+\* Model either the profile or the execution log. Each has the same
+\* per-file limit, independent of the test log budget. Skipped copies stutter.
+Copy(n) == /\ phase = "record" /\ profile = "absent"
+           /\ profile' \in (IF n > ToolLogLimit THEN {"overCap"} ELSE {"present","partial"})
+           /\ UNCHANGED <<phase,logs,used>>
 Finish(p) == /\ phase = "record" /\ phase' = p /\ UNCHANGED <<logs,used,profile>>
 Next == \/ \E l \in Labels, n \in 0..FileLimit : Log(l,n)
-        \/ \E p \in {"present","partial","overCap"} : Copy(p)
+        \/ \E n \in 0..(ToolLogLimit + 1) : Copy(n)
         \/ \E p \in {"sealed","incomplete"} : Finish(p)
         \/ UNCHANGED vars
 Spec == Init /\ [][Next]_vars

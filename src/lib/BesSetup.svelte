@@ -26,8 +26,3 @@ build --experimental_collect_system_network_usage`;
   </p>
   {@render copyBlock(`--bes_backend=${endpoint}`, "Copy session option")}
 {/if}
-<p class="caption scope-help">
-  Zelith automatically saves a copy of each local compact execution log reported by Bazel.
-  <strong>Arguments and environment variables are saved unmasked and may contain credentials.</strong>
-  Use separate output paths for concurrent builds to avoid mixing up logs.
-</p>
