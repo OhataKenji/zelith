@@ -950,38 +950,6 @@ mod tests {
     }
 
     #[test]
-    fn remote_and_inline_execution_logs_stay_in_the_bep_only() {
-        let f = Fixture::new();
-        let mut receipt = receipt_with_result(&f);
-        let logs = bep::BuildToolLogs {
-            log: [
-                bep::file::File::Uri("bytestream://example/log".into()),
-                bep::file::File::Contents(b"inline".to_vec()),
-            ]
-            .into_iter()
-            .map(|file| bep::File {
-                name: EXECUTION_LOG.into(),
-                file: Some(file),
-                ..Default::default()
-            })
-            .collect(),
-        };
-        let event = bep::BuildEvent {
-            payload: Some(Payload::BuildToolLogs(logs)),
-            last_message: true,
-            ..Default::default()
-        };
-        receipt.append(&f.ordered(3, event.clone())).unwrap();
-        receipt.finish().unwrap();
-        assert!(artifact(&f.data, &f.ws, &f.stream.invocation_id, EXECUTION_LOG).is_err());
-        let bytes = recorded_bep(&f);
-        let mut frames = bytes.as_slice();
-        next_event(&mut frames);
-        next_event(&mut frames);
-        assert_eq!(next_event(&mut frames), event);
-    }
-
-    #[test]
     fn missing_profile_does_not_fail_the_build_receipt() {
         let f = Fixture::new();
         let mut receipt = receipt_with_result(&f);

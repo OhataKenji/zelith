@@ -28,7 +28,7 @@ Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
            "credentialHeader", "registryAuthorization", "mixedCaseRegistryLogin",
            "jvmPassword", "socksPassword", "opaquePlatform",
            "urlUserInfo", "gitUserInfo", "ambiguousCredentialUrl", "moduleMirrorsWithAt"}
-Visible == {"profileReference", "executionLogReference", "executionLogContents",
+Visible == {"profileReference", "executionLogReference",
             "name", "inherit", "unset", "residual", "plainOptions", "plainMetadata", "other", "propertyName",
             "urlQuery", "urlFragment", "fetchId", "moduleMirrorsWithoutAt"}
 
