@@ -22,7 +22,7 @@
     "@xterm/xterm": "^6.0.0",
     "anser": "^2.3.5",
     "diff-match-patch": "1.0.5",
-    "fuzzysort": "4.0.2",
+    "fuzzysort": "4.1.0",
     "phosphor-svelte": "^3.1.1"
   },
   "devDependencies": {
