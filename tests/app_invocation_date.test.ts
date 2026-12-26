@@ -62,7 +62,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   for (const startedAt of [undefined, NaN, Infinity, -Infinity, 8.64e15 + 1]) {
     await t.test(`${startedAt} renders the missing-time fallback`, () => {
       const html = output(startedAt);
-      assert.match(html, /Time not recorded/);
+      assert.ok(html.includes('<span class="invocation-time">Time not recorded</span>'));
       assert.doesNotMatch(html, /<time\b/);
     });
   }
@@ -74,62 +74,10 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   ] as const) {
     await t.test(`${startedAt} renders a semantic time`, () => {
       const html = output(startedAt);
-      assert.ok(html.includes(`<time datetime="${expected}"`));
+      assert.ok(html.includes(`<time class="invocation-time" datetime="${expected}"`));
       assert.doesNotMatch(html, /Time not recorded/);
     });
   }
-
-  await t.test("summarizes all matches but renders the first 50 rows", async () => {
-    const invocationRows = Array.from({ length: 51 }, (_, i) => ({
-      record: {
-        id: String(i),
-        cmd: "test",
-        startedAt: Date.now() - i,
-        exitCode: i === 50 ? 0 : 3,
-        failedTestCount: i === 0 ? 2 : undefined,
-      },
-    }));
-    const view = { ...emptyView("history"), core: CORE, state: WS, invocationRows };
-    const { body } = render(AppView, { props: { view, session } });
-    assert.equal(body.match(/data-list-row/g)?.length, 50);
-    assert.match(body, /<dd\b[^>]*>51<\/dd>/);
-    assert.match(body, /2 tests failed/);
-    assert.match(body, /Show more/);
-
-    const { default: InvocationList } = await load("/src/lib/InvocationList.svelte");
-    const props = {
-      rows: invocationRows,
-      workspaceNames: new Map(),
-      filter: DEFAULT_FILTER,
-      selectedId: "50",
-    };
-    const { body: returned } = render(InvocationList, { props });
-    assert.equal(returned.match(/data-list-row/g)?.length, 50);
-    assert.match(returned, /Show previous/);
-    assert.match(returned, /aria-current="true"[^>]*data-invocation-id="50"/);
-    assert.doesNotMatch(returned, /Show more/);
-
-    const { body: expanded } = render(InvocationList, {
-      props: { ...props, range: { start: 0, end: 100 } },
-    });
-    assert.equal(expanded.match(/data-list-row/g)?.length, 51);
-    assert.doesNotMatch(expanded, /Show previous|Show more/);
-  });
-
-  await t.test("an incomplete history never presents cached rows as a complete summary", () => {
-    const invocationRows = [{ record: { id: "cached", cmd: "build", exitCode: 1 } }];
-    const base = { ...emptyView("history"), core: CORE, state: WS };
-    for (const state of [{ historyLoading: true }, { invocationsError: "History too large" }]) {
-      const view = { ...base, ...state, invocationRows };
-      const { body } = render(AppView, { props: { view, session } });
-      assert.match(body, /data-invocation-id="cached"/);
-      assert.doesNotMatch(body, /aria-label="Filtered summary"/);
-    }
-    const view = { ...base, invocationsError: "History too large" };
-    const { body } = render(AppView, { props: { view, session } });
-    assert.match(body, /History too large/);
-    assert.doesNotMatch(body, /No build\/test\/run invocations/);
-  });
 
   await t.test("names workspace rail domains accessibly", () => {
     const html = output(1_700_000_000_000);
@@ -198,7 +146,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     const html = render(AppView, { props: { view, session } }).body;
     assert.match(html, /aria-label="run \/\/app:app: ● running — \/workspace"/);
     assert.match(html, /aria-label="run \/\/app:app: ● running — \/other\/workspace"/);
-    assert.match(html, />\/other\/workspace\s*<\/span>/);
+    assert.match(html, />\/other\/workspace<\/small>/);
   });
 
   await t.test("shows the owning workspace next to the Stop control", async () => {
@@ -232,16 +180,17 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
       commandArguments: "//:app",
     };
     const view = { ...emptyView("history"), core: CORE, state: WS, invocationFilter };
-    const html = render(AppView, { props: { view, session } }).body;
+    const html = render(AppView, { props: { view, session } }).body.split(
+      'class="sidebar-body"',
+    )[0];
     assert.match(html.replace(/<!--[\s\S]*?-->/g, ""), /Filters\s*\(3\)/);
-    assert.match(html, /aria-label="Search invocations"/);
-    assert.match(html, /aria-label="Filtered summary"/);
-    assert.match(html, /aria-label="Invocation timeline"/);
+    assert.match(html, /title="[^"]*build[^"]*app"/);
+    assert.doesNotMatch(html, /Clear Command|Clear Target/);
     assert.doesNotMatch(html, /id="workspace-sidebar"|aria-label="Invocation views"/);
     assert.match(html, /Workspace path/);
     assert.match(html, /Start date/);
     assert.match(html, /<option[^>]*selected=""[^>]*>Running<\/option>/);
-    assert.match(html, /Status: running/);
+    assert.doesNotMatch(html.split("<div popover")[0], /Status filter|>Running</);
   });
 });
 

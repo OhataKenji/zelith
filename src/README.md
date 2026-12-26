@@ -18,7 +18,7 @@ keep their state in their views.
   and resets Status to All. History alone applies
   process status. The Filters button counts changes including status and counts
   the date range once. Selecting a specific status clears the recorded result
-  and vice versa. Search, duration, and sort apply locally.
+  and vice versa. Reset filters restores all defaults.
 - History shows saved records and live invocations across workspaces with the
   same Git origin. Console and Stop use the workspace and
   ID of the matching `ZelithOwnedInvocation`.

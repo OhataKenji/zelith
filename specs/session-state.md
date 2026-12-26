@@ -29,8 +29,6 @@ The session test “stopping a sibling build while opening Compare keeps late sa
 
 The History menu opens the list. Back and Forward restore the selected run and tab. A chart day opens the list sorted by duration. Running keeps a launched run selected only while the latest process snapshot shows it as live.
 
-The summary covers all matches, including rows outside the rendered window. A pending or failed read can show cached rows, but cannot supply a summary or an empty result.
-
 ## Saved detail freshness
 
 [SavedSelection](SavedSelection.tla) follows one saved invocation.

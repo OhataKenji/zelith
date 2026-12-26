@@ -259,8 +259,6 @@ export interface InvocationRecord {
   startedAt?: number;
   finishedAt?: number;
   exitCode?: number;
-  /** Distinct configured test targets with a FAILED or TIMEOUT summary. */
-  failedTestCount?: number;
 }
 
 /** A section result that distinguishes missing, partial, and failed data. */

@@ -8,25 +8,6 @@ import workspace from "../src/preview/workspace.json" with { type: "json" };
 
 const captures: CapturedInvocation[] = history;
 
-test("failed test counts distinguish configurations and missing summaries", () => {
-  const item = captures[0];
-  const count = (tests: CapturedInvocation["bep"]["tests"], truncated = false) =>
-    capturedRecord({ ...item, bep: { ...item.bep, tests, truncated } }, "/demo", 0).failedTestCount;
-  const label = "//:rates";
-  assert.equal(count([]), undefined);
-  assert.equal(count([{ label, status: "FAILED" }], true), undefined);
-  assert.equal(count([{ label, status: "PASSED" }]), 0);
-  assert.equal(
-    count([
-      { label, configuration: "a", status: "FAILED" },
-      { label, configuration: "a", status: "FAILED" },
-      { label, configuration: "b", status: "TIMEOUT" },
-      { label, status: "FLAKY" },
-    ]),
-    2,
-  );
-});
-
 test("history records preserve captured results and measured durations", () => {
   const now = Date.UTC(2026, 5, 20, 12);
   const shift = now - Math.max(...captures.map((item) => item.record.finishedAt));

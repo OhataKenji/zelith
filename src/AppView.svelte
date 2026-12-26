@@ -24,7 +24,6 @@
   import {
     filterInvocations,
     historyEmptyMessage,
-    invocationWorkspaceNames,
     rowStatus,
     type InvocationRow,
   } from "./lib/invocation";
@@ -47,7 +46,6 @@
   import Notice from "./lib/Notice.svelte";
   import NoticeDetails from "./lib/NoticeDetails.svelte";
   import InvocationView from "./lib/InvocationView.svelte";
-  import InvocationList from "./lib/InvocationList.svelte";
   import InvocationFilters from "./lib/InvocationFilters.svelte";
   import AnalyticsView from "./lib/AnalyticsView.svelte";
   import QueryView from "./lib/QueryView.svelte";
@@ -103,7 +101,7 @@
   const isMac = isMacPlatform();
   const sidebars = $state({
     targets: { width: 210, hidden: false },
-    history: { width: 250, hidden: false },
+    history: { width: 210, hidden: false },
   });
   const sidebar = $derived(
     view.page === "targets" ? sidebars.targets : detailId ? sidebars.history : null,
@@ -136,12 +134,7 @@
 
   const filteredInvocations = $derived(filterInvocations(view.invocationRows, invocationFilter));
   const position = $derived(filteredInvocations.findIndex(row => row.record.id === detailId));
-  // Keep the sidebar small even when the selected day contains thousands of runs.
-  const firstNeighbor = $derived(Math.max(0, Math.min(position - 20, filteredInvocations.length - 41)));
-  const neighbors = $derived(filteredInvocations.slice(firstNeighbor, firstNeighbor + 41));
-  const workspaceNames = $derived(invocationWorkspaceNames(filteredInvocations));
   let lastInvocation = $state<string | null>(null);
-  let listRange = $state.raw<{ start: number; end: number } | null>(null);
   let pendingScroll: number | null = null;
   let timeline = $state<HTMLDivElement>();
   let sidebarList = $state<HTMLUListElement>();
@@ -151,7 +144,6 @@
     void invocationFilter;
     void workspacePath;
     lastInvocation = null;
-    listRange = null;
     pendingScroll = null;
   });
   $effect(() => {
@@ -278,10 +270,7 @@
   function invocationKeydown(event: KeyboardEvent) {
     const target = event.target;
     if (!(target instanceof HTMLElement) || !plainKey(event)) return;
-    if (event.key === "/" && timeline && !target.closest("input,textarea,select,[contenteditable]")) {
-      event.preventDefault();
-      timeline.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
-    } else if (event.key === "Escape" && sidebarList?.contains(target)) {
+    if (event.key === "Escape" && sidebarList?.contains(target)) {
       returnToList(event);
     } else if (detailId && target.matches("main")) {
       stepInvocation(event);
@@ -361,25 +350,23 @@
   {@const { record, zelithOwnedInvocation } = row}
   {@const startedAt = new Date(record.startedAt ?? NaN)}
   {@const status = rowStatus(row)}
-  {@const active = detailId === record.id}
-  {@const workspace = zelithOwnedInvocation?.workspace ?? record.workspace}
+  {@const active = (detailId ?? lastInvocation) === record.id}
+  {@const owner = zelithOwnedInvocation?.workspace}
+  {@const workspace = owner ?? record.workspace}
   <li>
     <button
       class="selectable invocation-row"
       data-list-row
       onkeydown={rowKeydown}
       title={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id} — ${status.label}${workspace ? ` — ${workspace}` : ""}`}
-      aria-label={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id}: ${status.label}${workspace ? ` — ${workspace}` : ""}`}
+      aria-label={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
       aria-current={active ? "true" : undefined}
-      onclick={() => session.selectInvocation(record.id)}
+      onclick={() => detailId ? session.selectInvocation(record.id) : openDetail(record.id)}
     >
       <span class="row invocation-label">
         <InvocationStatus {...status} compact />
-        <span class="invocation-arguments"><strong>{record.cmd ?? "?"}</strong> {record.commandArguments ?? record.id}</span>
-      </span>
-      <span class="row invocation-meta">
-        <span class="truncate" title={workspace}>{workspace && workspaceNames.get(workspace)}</span>
+        <span class="invocation-command">{record.cmd ?? "?"}</span>
         {#if Number.isFinite(startedAt.getTime())}
           <time class="invocation-time" datetime={startedAt.toISOString()}>
             {startedAt.toLocaleString([], {
@@ -387,13 +374,16 @@
               day: "2-digit",
               hour: "2-digit",
               minute: "2-digit",
-              second: "2-digit",
             })}
           </time>
         {:else}
           <span class="invocation-time">Time not recorded</span>
         {/if}
       </span>
+      <span class="invocation-arguments">{record.commandArguments ?? record.id}</span>
+      {#if owner && owner !== st?.workspace}
+        <small class="invocation-owner">{owner}</small>
+      {/if}
     </button>
   </li>
 {/snippet}
@@ -536,7 +526,7 @@
           {:else}
             <div class="sidebar-body">
               <ul class="list" aria-label="Matching invocations" bind:this={sidebarList}>
-                {#each neighbors as row (row.record.id)}
+                {#each filteredInvocations as row (row.record.id)}
                   {@render invocationRow(row)}
                 {:else}
                   {#if !view.invocationsError}<li class="caption empty-row">{historyEmpty}</li>{/if}
@@ -667,11 +657,16 @@
             {#key st.workspace}
               <div class="pane scroll invocation-list" bind:this={timeline}>
                 <div class="page-center">
-                  <InvocationFilters history workspace={st.workspace} value={invocationFilter}
+                  <InvocationFilters compact workspace={st.workspace} value={invocationFilter}
                     onchange={session.setInvocationFilter} />
-                  <InvocationList rows={filteredInvocations} {workspaceNames} filter={invocationFilter} bind:range={listRange}
-                    loading={view.historyLoading} unavailable={!!view.invocationsError} selectedId={lastInvocation}
-                    onselect={openDetail} onkeydown={rowKeydown} />
+                  {#if view.historyLoading}<p role="status">Loading invocations…</p>{/if}
+                  <ul class="list" aria-label="Invocation history">
+                    {#each filteredInvocations as row (row.record.id)}
+                      {@render invocationRow(row)}
+                    {:else}
+                      {#if !view.historyLoading && !view.invocationsError}<li class="panel-empty">{historyEmpty}</li>{/if}
+                    {/each}
+                  </ul>
                 </div>
               </div>
             {/key}

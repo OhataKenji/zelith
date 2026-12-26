@@ -13,10 +13,10 @@ vars == <<readers, walReady, target, phase, owner, disk, writes>>
 \* other processes and crashes are outside this model. "orphan" means an
 \* absent main file with a WAL, SHM or journal.
 \* Only user_version selects the upgrade path. DDL is not an input.
-\* "initial" creates v3. Each pending stage upgrades its named version.
-\* The v5 stage adds the nullable failed_test_count column for v6.
+\* "initial" creates the first schema. "multiple" and "last" represent
+\* several pending upgrades and one pending upgrade, regardless of version.
 RejectBeforeSync == {"orphan", "empty", "tooOld", "newer"}
-Pending == {"v3", "v4", "v5"}
+Pending == {"multiple", "last"}
 DiskKinds == RejectBeforeSync \cup Pending \cup {"absent", "current"}
 Stages == Pending \cup {"initial"}
 Holding == Stages \cup {"inspect", "read", "synchronous", "commit", "configure", "use"}
@@ -55,10 +55,9 @@ Prepare(c,d) ==
 \* Stages are private to the transaction. A failure discards them, leaving
 \* the original schema (or an empty file after exclusive creation).
 Advance(c) ==
-    /\ CASE phase[c] = "initial" -> SetPhase(c,"v3")
-         [] phase[c] = "v3" -> SetPhase(c,"v4")
-         [] phase[c] = "v4" -> SetPhase(c,"v5")
-         [] phase[c] = "v5" -> SetPhase(c,"commit")
+    /\ CASE phase[c] = "initial" -> SetPhase(c,"multiple")
+         [] phase[c] = "multiple" -> SetPhase(c,"last")
+         [] phase[c] = "last" -> SetPhase(c,"commit")
          [] phase[c] = "configure" -> SetPhase(c,"use")
          [] OTHER -> FALSE
     /\ UNCHANGED <<disk, owner, writes>>
@@ -109,10 +108,10 @@ UpgradeOrder == [][\A c \in Clients :
         q == phase'[c]
     IN q # "error" =>
         IF p = "synchronous" THEN <<disk[target[c]], q>> \in
-            {<<"empty","initial">>, <<"v3","v3">>, <<"v4","v4">>,
-             <<"v5","v5">>, <<"current","configure">>}
+            {<<"empty","initial">>, <<"multiple","multiple">>,
+             <<"last","last">>, <<"current","configure">>}
         ELSE (p \in Stages \/ q \in Stages) => <<p, q>> \in
-            {<<"initial","v3">>, <<"v3","v4">>, <<"v4","v5">>, <<"v5","commit">>}]_vars
+            {<<"initial","multiple">>, <<"multiple","last">>, <<"last","commit">>}]_vars
 AtomicSchemaChange == [][\A d \in Roots : disk'[d] # disk[d] =>
     \E c \in Clients : owner = c /\ target[c] = d /\
        (\/ phase[c] = "inspect" /\ disk[d] = "absent"

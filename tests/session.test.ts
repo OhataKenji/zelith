@@ -1707,38 +1707,13 @@ test("the list and each distinct invocation have separate navigation entries", a
   assert.equal(h.view.selectedInvocationId, OTHER_RECORD.id);
 });
 
-test("returning to the list keeps search, duration and order without rereading History", async () => {
-  const h = harness(undefined, "history");
-  await initReady(h);
-  await loadHistory(h, [COMPLETED_RECORD]);
-  const filter = {
-    ...DEFAULT_FILTER,
-    search: "//:app",
-    minDurationMs: 1,
-    sort: "longest",
-  } as const;
-  h.session.setInvocationFilter(filter);
-  h.session.selectInvocation(COMPLETED_RECORD.id);
-  h.session.setInvocationTab("Logs");
-  h.session.showPage("history");
-  assert.deepEqual(h.view.invocationFilter, filter);
-  assert.equal(h.view.selectedInvocationId, null);
-  assert.equal(requestCount(h, "list_history"), 1);
-  pendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
-  await settle();
-  assert.equal(h.view.detail, null);
-  h.session.navigate("back");
-  assert.equal(h.view.invocationTab, "Logs");
-  assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
-});
-
 test("the History menu opens the filtered list, while Back restores details", async () => {
   const h = harness();
   await initReady(h);
   h.session.showPage("history");
-  await loadMatches(h, [COMPLETED_RECORD]);
-  const filter = { ...DEFAULT_FILTER, search: COMPLETED_RECORD.id };
+  const filter = { ...DEFAULT_FILTER, cmd: "build" };
   h.session.setInvocationFilter(filter);
+  await loadMatches(h, [COMPLETED_RECORD]);
   h.session.selectInvocation(COMPLETED_RECORD.id);
   h.session.setInvocationTab("Logs");
   h.session.showPage("analytics");

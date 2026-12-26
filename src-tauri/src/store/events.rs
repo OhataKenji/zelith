@@ -12,7 +12,6 @@ use bep::build_event_id::Id;
 use prost::Message;
 use rusqlite::params;
 use rustix::fs::{Mode, OFlags};
-use std::collections::HashSet;
 use std::fs::File;
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -25,8 +24,6 @@ const FRAME_LIMIT: usize = 16 * 1024 * 1024;
 const PROFILE_STORAGE_LIMIT: usize = 512 * 1024 * 1024;
 pub const TEST_LOG_LIMIT: usize = 16 * 1024 * 1024;
 const TEST_LOGS_TOTAL_LIMIT: usize = 64 * 1024 * 1024;
-// Bound the distinct keys kept per stream. One extra key marks overflow.
-const FAILED_TEST_LIMIT: usize = 65_536;
 
 #[derive(Default)]
 struct Facts {
@@ -41,7 +38,6 @@ struct Facts {
     spawn_total: Option<i64>,
     analysis_ms: Option<i64>,
     execution_ms: Option<i64>,
-    failed_tests: Option<HashSet<u128>>,
 }
 
 fn query_expression(section: &CommandLineSection) -> Option<&str> {
@@ -242,8 +238,7 @@ impl Receipt {
             profile_uri
                 .map_or(Ok(()), |uri| copy_profile(uri, dir))
                 .unwrap_or_else(|e| log::warn!("Could not copy invocation profile: {e}"));
-            let log = observe_test_summary(&event, &mut self.facts.failed_tests);
-            save_test_log(log, dir, test_logs_bytes);
+            save_test_log(test_summary_log(&event), dir, test_logs_bytes);
         }
         let save_facts = matches!(event.payload, Some(Payload::Started(_)))
             || (!had_workspace && self.facts.workspace.is_some());
@@ -444,38 +439,11 @@ impl Receipt {
         let ws_id = path
             .map(|path| database::save_workspace(tx, path, &self.facts.git))
             .transpose()?;
-        // Only a complete attempt establishes a count. Earlier attempts
-        // can still supply the other facts missing from a retry.
-        let failed_test_count = self
-            .facts
-            .failed_tests
-            .as_ref()
-            .filter(|keys| complete && keys.len() <= FAILED_TEST_LIMIT)
-            .map(|keys| keys.len() as u32);
+        // Missing retry facts must not erase facts already reported for this
+        // invocation.
         let updated = tx.execute(
-            "UPDATE invocation SET workspace_id=coalesce(workspace_id,?3),
-                cmd=coalesce(cmd,?4),target_pattern=coalesce(target_pattern,?5),
-                started_at_ms=coalesce(started_at_ms,?6),finished_at_ms=coalesce(finished_at_ms,?7),
-                exit_code=coalesce(exit_code,?8),spawn_cache_hits=coalesce(spawn_cache_hits,?9),
-                spawn_total=coalesce(spawn_total,?10),analysis_ms=coalesce(analysis_ms,?11),
-                execution_ms=coalesce(execution_ms,?12),received_complete=?13,failed_test_count=?14
-             WHERE id=?1 AND attempt=?2 AND received_complete=0",
-            params![
-                invocation_id,
-                attempt,
-                ws_id,
-                self.facts.cmd,
-                self.facts.command_arguments,
-                self.facts.started,
-                self.facts.finished,
-                self.facts.exit,
-                self.facts.spawn_cache_hits,
-                self.facts.spawn_total,
-                self.facts.analysis_ms,
-                self.facts.execution_ms,
-                complete,
-                failed_test_count
-            ],
+            "UPDATE invocation SET workspace_id=coalesce(workspace_id,?3),cmd=coalesce(cmd,?4),target_pattern=coalesce(target_pattern,?5),started_at_ms=coalesce(started_at_ms,?6),finished_at_ms=coalesce(finished_at_ms,?7),exit_code=coalesce(exit_code,?8),spawn_cache_hits=coalesce(spawn_cache_hits,?9),spawn_total=coalesce(spawn_total,?10),analysis_ms=coalesce(analysis_ms,?11),execution_ms=coalesce(execution_ms,?12),received_complete=?13 WHERE id=?1 AND attempt=?2 AND received_complete=0",
+            params![invocation_id,attempt,ws_id,self.facts.cmd,self.facts.command_arguments,self.facts.started,self.facts.finished,self.facts.exit,self.facts.spawn_cache_hits,self.facts.spawn_total,self.facts.analysis_ms,self.facts.execution_ms,complete],
         )?;
         if updated != 1 {
             return Err(fail(ErrorKind::Conflict));
@@ -507,28 +475,13 @@ impl Receipt {
     }
 }
 
-fn observe_test_summary<'a>(
-    event: &'a bep::BuildEvent,
-    failed_tests: &mut Option<HashSet<u128>>,
-) -> Option<(TestKey<'a>, &'a str)> {
+fn test_summary_log(event: &bep::BuildEvent) -> Option<(TestKey<'_>, &str)> {
     let Id::TestSummary(id) = event.id.as_ref()?.id.as_ref()? else {
         return None;
     };
     let Payload::TestSummary(summary) = event.payload.as_ref()? else {
         return None;
     };
-    let key = TestKey {
-        label: &id.label,
-        configuration: id.configuration.as_ref().map(|c| c.id.as_str()),
-    };
-    let failed = failed_tests.get_or_insert_default();
-    if matches!(
-        summary.overall_status(),
-        bep::TestStatus::Failed | bep::TestStatus::Timeout
-    ) && failed.len() <= FAILED_TEST_LIMIT
-    {
-        failed.insert(key.fingerprint());
-    }
     if summary.overall_status == bep::TestStatus::Passed as i32 {
         return None;
     }
@@ -536,7 +489,16 @@ fn observe_test_summary<'a>(
         Some(bep::file::File::Uri(uri)) if uri.starts_with("file://") => Some(uri.as_str()),
         _ => None,
     })?;
-    Some((key, uri))
+    Some((
+        TestKey {
+            label: &id.label,
+            configuration: id
+                .configuration
+                .as_ref()
+                .map(|configuration| configuration.id.as_str()),
+        },
+        uri,
+    ))
 }
 
 fn save_test_log(entry: Option<(TestKey<'_>, &str)>, dir: &Dir, used: &mut usize) {
@@ -806,49 +768,6 @@ mod tests {
     use super::*;
     use crate::store::migration::CURRENT;
     use crate::store::{artifact, list, read_record};
-
-    #[test]
-    fn only_a_complete_attempt_reports_failed_and_timed_out_test_targets() {
-        use bep::TestStatus::{Failed, FailedToBuild, Flaky, Passed, Timeout};
-        let f = Fixture::new();
-        let count = || list(&f.data, &f.ws, &[]).unwrap()[0].failed_test_count;
-        let summary = |label: &str, status: bep::TestStatus| bep::BuildEvent {
-            id: Some(bep::BuildEventId {
-                id: Some(Id::TestSummary(bep::build_event_id::TestSummaryId {
-                    label: label.into(),
-                    configuration: None,
-                })),
-            }),
-            payload: Some(Payload::TestSummary(bep::TestSummary {
-                overall_status: status as i32,
-                total_run_count: 3,
-                ..Default::default()
-            })),
-            ..Default::default()
-        };
-
-        let mut partial = Receipt::begin(&f.data, &f.stream).unwrap();
-        partial.append(&f.ordered(1, f.started())).unwrap();
-        partial
-            .append(&f.ordered(2, summary("//:unfinished", Failed)))
-            .unwrap();
-        partial.partial().unwrap();
-        assert_eq!(count(), None);
-
-        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
-        receipt.append(&f.ordered(1, f.started())).unwrap();
-        for (i, status) in [Failed, Timeout, Passed, Flaky, FailedToBuild]
-            .into_iter()
-            .enumerate()
-        {
-            receipt
-                .append(&f.ordered(i as i64 + 2, summary(&format!("//:t{i}"), status)))
-                .unwrap();
-        }
-        receipt.append(&f.ordered(7, f.finished())).unwrap();
-        receipt.finish().unwrap();
-        assert_eq!(count(), Some(2));
-    }
 
     #[test]
     fn query_started_with_an_explicit_mismatched_uuid_is_rejected() {

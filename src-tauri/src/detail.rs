@@ -378,9 +378,7 @@ mod tests {
         fs::remove_file(source).unwrap();
 
         let id = &f.stream.invocation_id;
-        let detail = invocation_detail(&f.data, &f.ws, id).unwrap();
-        assert_eq!(detail.record.failed_test_count, Some(2));
-        let Section::Ok { data } = detail.bep else {
+        let Section::Ok { data } = invocation_detail(&f.data, &f.ws, id).unwrap().bep else {
             panic!("expected complete BEP")
         };
         assert_eq!(

@@ -15,7 +15,6 @@ pub enum ErrorKind {
     Permission,
     DiskFull,
     Capacity,
-    HistoryTooLarge,
     NewerSchema,
     UnsupportedSchema,
     MigrationFailed(i64),
@@ -40,9 +39,6 @@ impl fmt::Display for StoreError {
             ErrorKind::Permission => "storage permission or file safety error",
             ErrorKind::DiskFull => "storage is full",
             ErrorKind::Capacity => "invocation attempt limit reached",
-            ErrorKind::HistoryTooLarge => {
-                "Matching history is too large. Shorten the date range or filter by command."
-            }
             ErrorKind::NewerSchema => "zelith.db requires a newer version of Zelith",
             ErrorKind::Missing => "record or file is missing",
             ErrorKind::Conflict => "storage conflict",
@@ -123,8 +119,6 @@ pub struct InvocationRecord {
     pub finished_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub failed_test_count: Option<u32>,
 }
 
 pub(super) fn id(value: &str) -> Result<String, StoreError> {
@@ -247,14 +241,11 @@ fn database_exists(root: &Dir) -> Result<bool, StoreError> {
     Ok(exists)
 }
 
-const RECORD_COLS: &str = "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path,w.root_relpath,r.failed_test_count";
+const RECORD_COLS: &str = "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path,w.root_relpath";
 const ATTEMPT_COLS: &str = "r.attempt,r.received_complete";
 const WORKSPACE_SCOPE: &str = "FROM invocation r JOIN workspace w ON w.id=r.workspace_id JOIN workspace current ON current.canonical_path=?1 WHERE (w.id=current.id OR w.repo_url=current.repo_url)";
 /// Number of recent records returned by [`list`], before any pinned records.
 pub const LIST_LIMIT: usize = 100;
-// Match the BEP display budget, measured here as record storage before IPC encoding.
-const HISTORY_BYTES: usize = 8 * 1024 * 1024;
-
 fn row_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvocationRecord> {
     fn time(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<Option<u64>> {
         row.get::<_, Option<i64>>(column)?
@@ -275,7 +266,6 @@ fn row_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvocationRecord> {
         started_at: time(row, 3)?,
         finished_at: time(row, 4)?,
         exit_code: row.get(5)?,
-        failed_test_count: row.get(8)?,
     })
 }
 pub fn read_record(
@@ -407,8 +397,8 @@ pub fn palette_invocations(
         .collect::<Result<_, _>>()?)
 }
 
-fn recent_sql() -> String {
-    format!("WITH recent AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE}
+fn list_sql(conditions: &str) -> String {
+    format!("WITH recent AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE} {conditions}
          ORDER BY r.started_at_ms DESC,r.id LIMIT {LIST_LIMIT})
          SELECT * FROM recent
          UNION SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id IN (SELECT value FROM json_each(:pins))
@@ -424,9 +414,8 @@ pub fn list(
     Ok(list_history(data, ws, pinned_ids, None, None, &[])?.0)
 }
 
-/// History needs every match for its summary. Reject oversized results rather
-/// than returning a partial list. The session sorts saved and live rows together.
-/// A saved record outside either list can still retire a local diagnostic.
+/// Diagnostic IDs are lookup-only. A recorded invocation can retire a local
+/// diagnostic even when it does not match the filter or the 100-row window.
 pub(crate) fn list_history(
     data: &Path,
     ws: &Path,
@@ -456,7 +445,7 @@ pub(crate) fn list_history(
     let Some((filter, status)) = filter else {
         let records = store
             .conn
-            .prepare(&recent_sql())?
+            .prepare(&list_sql(""))?
             .query_map(params![path, pins], row_record)?
             .collect::<Result<_, _>>()?;
         return Ok((records, recorded));
@@ -466,51 +455,33 @@ pub(crate) fn list_history(
     let (from, until) = analytics::bounds(&store.conn, &dates.start, &dates.end)?;
     // Keep the date predicate in WHEN so SQLite skips local-time conversion
     // for unrelated commands and records outside the timestamp bounds.
-    let sql = format!(
-        "SELECT {RECORD_COLS} {WORKSPACE_SCOPE}
-         AND (r.id IN (SELECT value FROM json_each(:pins)) OR (
-             :status <> 'running'
-             AND (:workspace IS NULL OR w.id=:workspace)
-             AND (:root IS NULL OR w.root_relpath IS NULLIF(:root,''))
-             AND (:command_arguments IS NULL OR r.target_pattern=:command_arguments)
-             AND CASE WHEN ({COMMAND_RESULT}) IS NOT TRUE THEN 0
-                 WHEN r.started_at_ms IS NULL THEN :undated
-                 WHEN {DATE_RANGE} THEN 1
-             END))"
-    );
-    let mut statement = store.conn.prepare(&sql)?;
-    let rows = statement.query_map(
+    let sql = list_sql(&format!(
+        "AND :status <> 'running'
+         AND (:workspace IS NULL OR w.id=:workspace)
+         AND (:root IS NULL OR w.root_relpath IS NULLIF(:root,''))
+         AND (:command_arguments IS NULL OR r.target_pattern=:command_arguments)
+         AND (:live IS NULL OR r.id NOT IN (SELECT value FROM json_each(:live)))
+         AND CASE WHEN ({COMMAND_RESULT}) IS NOT TRUE THEN 0
+             WHEN r.started_at_ms IS NULL THEN :undated
+             WHEN {DATE_RANGE} THEN 1
+         END"
+    ));
+    let records = store
+        .conn
+        .prepare(&sql)?
+        .query_map(
             rusqlite::named_params! {
                 "?1": path, ":workspace": filter.workspace_id, ":root": filter.root_relpath, ":status": status,
                 ":cmd": filter.cmd, ":command_arguments": filter.command_arguments, ":start": from, ":end": until,
                 ":first_day": dates.start, ":last_day": dates.end,
                 ":undated": filter.start.is_none() && filter.end.is_none(),
                 ":outcome": failed.then_some("failed").or(filter.outcome.as_deref()),
+                ":live": failed.then(|| serde_json::to_string(live).expect("serialize live IDs")),
                 ":pins": pins,
             },
             row_record,
-        )?;
-    let mut records = Vec::new();
-    let mut remaining = HISTORY_BYTES;
-    for row in rows {
-        let record = row?;
-        let bytes = size_of::<InvocationRecord>()
-            + record.id.capacity()
-            + [
-                &record.workspace,
-                &record.root_relpath,
-                &record.cmd,
-                &record.command_arguments,
-            ]
-            .into_iter()
-            .flatten()
-            .map(String::capacity)
-            .sum::<usize>();
-        remaining = remaining
-            .checked_sub(bytes)
-            .ok_or_else(|| fail(ErrorKind::HistoryTooLarge))?;
-        records.push(record);
-    }
+        )?
+        .collect::<Result<_, _>>()?;
     Ok((records, recorded))
 }
 
@@ -777,7 +748,6 @@ mod tests {
         assert_eq!(rows[0].command_arguments.as_deref(), Some("//:old"));
         assert_eq!(rows[0].root_relpath, None);
         assert_eq!(rows[0].exit_code, Some(1));
-        assert_eq!(rows[0].failed_test_count, None);
         assert!(
             read_invocation(&f.data, &f.ws, id)
                 .unwrap()
@@ -1168,7 +1138,7 @@ mod tests {
     }
 
     #[test]
-    fn history_returns_all_matches_while_recent_and_palette_keep_their_limits() {
+    fn history_limits_matches_after_excluding_queries() {
         let f = Fixture::new();
         f.complete();
         let store = Store::open(&f.data).unwrap();
@@ -1197,48 +1167,11 @@ mod tests {
             |rows: Vec<InvocationRecord>| rows.into_iter().map(|r| r.id.parse::<i32>().unwrap());
         assert!(ids(recent).eq((116..=215).rev()));
         assert!(ids(palette_invocations(&f.data, &ws, None).unwrap()).eq((16..=215).rev()));
-        let mut matches: Vec<_> = ids(history.saved.unwrap()).collect();
-        matches.sort_unstable();
-        assert!(matches.into_iter().eq(1..=120));
+        assert!(ids(history.saved.unwrap()).eq((21..=120).rev()));
     }
 
     #[test]
-    fn oversized_history_requires_a_narrower_filter_instead_of_partial_results() {
-        use crate::store::analytics::Filter;
-        let f = Fixture::new();
-        f.complete();
-        let store = Store::open(&f.data).unwrap();
-        let ws = workspace_id(&store, &f.ws);
-        // Each command fits the 64 KiB argument limit. Together they exceed the budget.
-        store
-            .conn
-            .execute(
-                "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?2)
-             INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms)
-             SELECT i,?1,CASE WHEN i=1 THEN 'test' ELSE 'build' END,
-                    printf('%65536s','x'),unixepoch('now')*1000 FROM n",
-                params![ws, HISTORY_BYTES as i64 / (64 * 1024)],
-            )
-            .unwrap();
-        drop(store);
-        let history = |cmd| {
-            let filter = (
-                Filter {
-                    cmd,
-                    ..Default::default()
-                },
-                "all".into(),
-            );
-            list_history(&f.data, &f.ws, &[], None, Some(&filter), &[])
-        };
-        assert_eq!(history(None).unwrap_err().kind, ErrorKind::HistoryTooLarge);
-        let (rows, _) = history(Some("test".into())).unwrap();
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].id, "1");
-    }
-
-    #[test]
-    fn history_filters_by_root_across_workspaces() {
+    fn history_filters_by_root_before_limiting_recent_rows() {
         use crate::store::analytics::Filter;
         let (f, sibling) = shared_repo_pair();
         let store = Store::open(&f.data).unwrap();
@@ -1268,37 +1201,13 @@ mod tests {
                 .unwrap()
                 .0
         };
-        assert_eq!(history(None).len(), LIST_LIMIT + 2);
+        let recent = history(None);
+        assert_eq!(recent.len(), LIST_LIMIT);
+        assert!(recent.iter().all(|row| row.id.starts_with("recent-")));
         let rows = history(Some(".".into()));
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id, f.stream.invocation_id);
         assert_eq!(rows[0].root_relpath.as_deref(), Some("."));
-    }
-
-    #[test]
-    fn history_pins_bypass_filters_but_stay_in_repo_scope() {
-        let (f, sibling) = shared_repo_pair();
-        let mut outside = Fixture::new();
-        outside.data = f.data.clone();
-        outside.complete();
-        let filter = (Default::default(), "running".into());
-        let live = [
-            f.stream.invocation_id.clone(),
-            outside.stream.invocation_id.clone(),
-        ];
-        let selected = sibling.stream.invocation_id.clone();
-        let (rows, _) = list_history(
-            &f.data,
-            &f.ws,
-            &live,
-            Some(selected.clone()),
-            Some(&filter),
-            &[],
-        )
-        .unwrap();
-        assert_eq!(rows.len(), 2);
-        assert!(rows.iter().any(|r| r.id == live[0]));
-        assert!(rows.iter().any(|r| r.id == selected));
     }
 
     #[test]
