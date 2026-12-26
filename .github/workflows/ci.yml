@@ -37,6 +37,8 @@ jobs:
           filters: |
             frontend:
               - '**'
+              - '!specs/**'
+              - '!Casks/**'
               - '!docs/**'
               - '!src-tauri/**'
               - '!.vscode/**'
@@ -47,6 +49,8 @@ jobs:
               - '!renovate.json'
             rust:
               - '**'
+              - '!specs/**'
+              - '!Casks/**'
               - '!docs/**'
               - '!src/**'
               - '!tests/**'
