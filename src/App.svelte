@@ -10,6 +10,7 @@
     : new URLSearchParams(location.search).get("view");
   const initialPage =
     requestedPage === "targets" ||
+    requestedPage === "history" ||
     requestedPage === "analytics" ||
     requestedPage === "query" ||
     requestedPage === "modules" ||

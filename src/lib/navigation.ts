@@ -101,6 +101,22 @@ export function push(nav: Navigation, destination: Destination): Navigation {
   };
 }
 
+/** Sibling navigation preserves the tab, never another invocation's test or comparison. */
+export function openHistoryDetail(
+  nav: Navigation,
+  filter: InvocationFilter,
+  invocation: NonNullable<HistoryDestination["invocation"]>,
+  preserveTab: boolean,
+): Navigation {
+  const history = nav.pages.history;
+  const current = nav.page === "history" ? history.invocation : null;
+  const same = current?.id === invocation.id && current.workspace === invocation.workspace;
+  const tab = current && preserveTab ? history.tab : "All";
+  const detail = same && preserveTab ? history : DEFAULT_DETAIL;
+  const destination = { ...history, ...detail, filter, invocation, tab };
+  return same ? replace(nav, destination) : push(nav, destination);
+}
+
 export function move(nav: Navigation, direction: "back" | "forward"): Navigation {
   const back = direction === "back";
   const destination = back ? nav.back.at(-1) : nav.forward[0];

@@ -498,21 +498,16 @@ export function installPreview(): void {
     list_history: (payload) => {
       const filter = payload?.filter as AnalyticsFilter;
       const range = dateRange(filter);
-      const scoped = records.filter((r) => r.workspace === payload?.workspace);
-      const matches = scoped
-        .filter(
-          (r) =>
-            (!filter.workspaceId || filter.workspaceId === r.workspace) &&
-            matchesRecord(r, filter, range) &&
-            payload?.status !== "running" &&
-            (payload?.status !== "failed" ||
-              (!zelithOwnedInvocationFor(r.id) && recordedOutcome(r.exitCode) === "failed")),
-        )
-        .slice(0, 100);
-      const rows = scoped.filter(
-        (r) =>
-          matches.includes(r) || r.id === payload?.selectedId || zelithOwnedInvocationFor(r.id),
-      );
+      const rows = records.filter((r) => {
+        if (r.workspace !== payload?.workspace) return false;
+        if (r.id === payload?.selectedId || zelithOwnedInvocationFor(r.id)) return true;
+        return (
+          (!filter.workspaceId || filter.workspaceId === r.workspace) &&
+          matchesRecord(r, filter, range) &&
+          payload?.status !== "running" &&
+          (payload?.status !== "failed" || recordedOutcome(r.exitCode) === "failed")
+        );
+      });
       return { saved: { Ok: structuredClone(rows) }, diagnostics: [] };
     },
     list_invocations: (payload) => ({

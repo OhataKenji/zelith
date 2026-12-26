@@ -4,7 +4,7 @@ export const pages = [
   { id: "targets", label: "Targets" },
   { id: "modules", label: "Modules" },
   { id: "query", label: "Query" },
-  { id: "history", label: "History" },
+  { id: "history", label: "Invocations" },
   { id: "analytics", label: "Analytics" },
   { id: "settings", label: "Settings" },
 ] as const;

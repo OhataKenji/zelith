@@ -88,7 +88,7 @@ Write `query`, `cquery`, and `aquery` expressions visually or in code. Explore d
 
 ![The Query builder shows the generated Bazel command and a graph of targets and their shared dependencies](docs/screenshots/query-graph.png)
 
-### History
+### Invocations
 
 Follow Bazel invocations across worktrees. Check logs and test results, find slow steps, and compare options between invocations.
 
@@ -96,40 +96,43 @@ Follow Bazel invocations across worktrees. Check logs and test results, find slo
 
 ### Analytics
 
-Track daily results, build times, and cache hits. Select a day to investigate individual invocations in History.
+Track daily results, build times, and cache hits. Select a day to open its filtered list in Invocations.
 
 ![Daily build and test counts, grouped by result](docs/screenshots/analytics-invocations.png)
 
 ## Desktop keymap
 
-| Action                                                                          | macOS     | Linux             |
-| ------------------------------------------------------------------------------- | --------- | ----------------- |
-| Open a workspace                                                                | `⌘O`      | `Ctrl+O`          |
-| Switch pages (Workspace, Targets, Modules, Query, History, Analytics, Settings) | `⌘1`–`⌘7` | `Ctrl+1`–`Ctrl+7` |
-| Find a target or invocation                                                     | `⌘P`      | `Ctrl+P`          |
-| Open the Command Palette                                                        | `⌘⇧P`     | `Ctrl+Shift+P`    |
-| Open the run dialog                                                             | `⌘⇧R`     | `Ctrl+Shift+R`    |
-| Run a query                                                                     | `⌘Enter`  | `Ctrl+Enter`      |
-| Toggle the sidebar                                                              | `⌘B`      | `Ctrl+B`          |
+| Action                                                                              | macOS     | Linux             |
+| ----------------------------------------------------------------------------------- | --------- | ----------------- |
+| Open a workspace                                                                    | `⌘O`      | `Ctrl+O`          |
+| Switch pages (Workspace, Targets, Modules, Query, Invocations, Analytics, Settings) | `⌘1`–`⌘7` | `Ctrl+1`–`Ctrl+7` |
+| Find a target or invocation                                                         | `⌘P`      | `Ctrl+P`          |
+| Open the Command Palette                                                            | `⌘⇧P`     | `Ctrl+Shift+P`    |
+| Open the run dialog                                                                 | `⌘⇧R`     | `Ctrl+Shift+R`    |
+| Run a query                                                                         | `⌘Enter`  | `Ctrl+Enter`      |
+| Toggle the sidebar                                                                  | `⌘B`      | `Ctrl+B`          |
 
-| Focus                                  | Keys               | Action                            |
-| -------------------------------------- | ------------------ | --------------------------------- |
-| Panes                                  | `F6` / `Shift+F6`  | Next / previous pane              |
-| List                                   | `↑` / `↓`          | Previous / next row               |
-| List or tabs                           | `Home` / `End`     | First / last item                 |
-| List                                   | `Space`            | Select and stay in the list       |
-| List                                   | `Enter`            | Select and focus details          |
-| Details                                | `Esc`              | Return to the list                |
-| Target tree                            | `→`                | Expand or move to the first child |
-| Target tree                            | `←`                | Collapse or move to the parent    |
-| Tabs                                   | `←` / `→`          | Previous / next tab               |
-| Sidebar divider                        | `←` / `→`          | Narrow / widen the sidebar        |
-| Sidebar divider                        | `Home` / `End`     | Minimum / maximum width           |
-| Command Palette                        | `↑` / `↓`          | Previous / next result            |
-| Command Palette                        | `Enter` / `Esc`    | Select / dismiss                  |
-| Workspace switcher                     | `Esc`              | Close                             |
-| Build options or custom command filter | `Enter` / `Esc`    | Apply / cancel                    |
-| Analytics                              | `Enter` or `Space` | Open the selected day in History  |
+| Focus                                  | Keys               | Action                               |
+| -------------------------------------- | ------------------ | ------------------------------------ |
+| Panes                                  | `F6` / `Shift+F6`  | Next / previous pane                 |
+| List                                   | `↑` / `↓`          | Previous / next row                  |
+| List or tabs                           | `Home` / `End`     | First / last item                    |
+| Sidebar list                           | `Space`            | Select and stay in the list          |
+| Invocation timeline                    | `/`                | Focus search                         |
+| Invocation timeline                    | `Space`            | Open details                         |
+| Invocation details pane                | `↑` / `↓`          | Previous / next invocation           |
+| List                                   | `Enter`            | Select and focus details             |
+| Details                                | `Esc`              | Return to the list                   |
+| Target tree                            | `→`                | Expand or move to the first child    |
+| Target tree                            | `←`                | Collapse or move to the parent       |
+| Tabs                                   | `←` / `→`          | Previous / next tab                  |
+| Sidebar divider                        | `←` / `→`          | Narrow / widen the sidebar           |
+| Sidebar divider                        | `Home` / `End`     | Minimum / maximum width              |
+| Command Palette                        | `↑` / `↓`          | Previous / next result               |
+| Command Palette                        | `Enter` / `Esc`    | Select / dismiss                     |
+| Workspace switcher                     | `Esc`              | Close                                |
+| Build options or custom command filter | `Enter` / `Esc`    | Apply / cancel                       |
+| Analytics                              | `Enter` or `Space` | Open the selected day in Invocations |
 
 ## Development
 

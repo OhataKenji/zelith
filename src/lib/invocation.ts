@@ -2,6 +2,7 @@ import type { AnalyticsFilter, DailyAnalytics } from "./analytics.ts";
 import { targetError } from "./target.ts";
 import type {
   BazelCommand,
+  Bep,
   InvocationRecord,
   ZelithOwnedInvocation,
   ProcessDiagnostic,
@@ -12,6 +13,23 @@ import type {
 
 export function testName({ label, configuration }: TestKey): string {
   return configuration ? `${label} [${configuration}]` : label;
+}
+
+/** An empty configuration ID and an absent one refer to the same test. */
+export function testKey({ label, configuration }: TestKey): string {
+  return JSON.stringify([label, configuration || null]);
+}
+
+export function isTestFailure(status: string): boolean {
+  return status === "FAILED" || status === "TIMEOUT";
+}
+
+export function countFailedTests(tests: Bep["tests"]): number {
+  const failed = new Set<string>();
+  for (const test of tests) {
+    if (isTestFailure(test.status)) failed.add(testKey(test));
+  }
+  return failed.size;
 }
 
 /** Display status and label for one invocation record. */
@@ -32,6 +50,9 @@ export type HistoryStatus = "all" | "failed" | "running";
 export interface InvocationFilter extends Omit<AnalyticsFilter, "workspaceId"> {
   workspace: DailyAnalytics["workspaces"][number] | null;
   status: HistoryStatus;
+  search?: string;
+  sort?: "newest" | "oldest" | "longest" | "shortest";
+  minDurationMs?: number;
 }
 
 export const DEFAULT_FILTER: InvocationFilter = {
@@ -46,8 +67,16 @@ export const DEFAULT_FILTER: InvocationFilter = {
 };
 
 export function analyticsQuery(filter: InvocationFilter): AnalyticsFilter {
-  const { workspace, status: _status, ...shared } = filter;
-  return { ...shared, workspaceId: workspace?.id ?? null };
+  const { workspace, start, end, cmd, rootRelpath, outcome, commandArguments } = filter;
+  return {
+    start,
+    end,
+    cmd,
+    rootRelpath,
+    outcome,
+    commandArguments,
+    workspaceId: workspace?.id ?? null,
+  };
 }
 
 export function matchesRoot(
@@ -137,18 +166,53 @@ export function matchesInvocationFilter(
   if (filter.workspace && filter.workspace.path !== record.workspace) return false;
   if (filter.outcome && (diagnostic || zelithOwnedInvocation === record)) return false;
   if (!matchesRecord(record, filter, range)) return false;
-  if (filter.status === "all") return true;
-  const { kind } = rowStatus(row);
-  return filter.status === "running"
-    ? kind === "running" || kind === "stopping"
-    : kind === "failed";
+  if (filter.minDurationMs && rowDuration(row) < filter.minDurationMs) return false;
+  return matchesStatus(row, filter.status) && matchesSearch(record, filter.search);
 }
 
-function rowDuration(row: InvocationRow): number {
+function matchesStatus(row: InvocationRow, status: HistoryStatus): boolean {
+  if (status === "all") return true;
+  const { kind } = rowStatus(row);
+  return status === "running" ? kind === "running" || kind === "stopping" : kind === "failed";
+}
+
+function matchesSearch(record: InvocationRecord, search?: string): boolean {
+  if (!search) return true;
+  const text = [record.cmd, record.commandArguments, record.workspace, record.id]
+    .join(" ")
+    .toLowerCase();
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
+}
+
+/** Sort unmeasured durations last, including when sorting by shortest first. */
+export function rowDuration(row: InvocationRow, missing = -1): number {
   const { startedAt, finishedAt } = row.record;
   return startedAt !== undefined && finishedAt !== undefined
     ? Math.max(0, finishedAt - startedAt)
-    : -1;
+    : missing;
+}
+
+export function invocationSort(filter: InvocationFilter): NonNullable<InvocationFilter["sort"]> {
+  return filter.sort ?? (filter.start && filter.start === filter.end ? "longest" : "newest");
+}
+
+/** Keep short workspace names unless two checkouts have the same directory name. */
+export function invocationWorkspaceNames(rows: readonly InvocationRow[]): Map<string, string> {
+  const names = new Map<string, string>();
+  const paths = new Map<string, string>();
+  for (const { record } of rows) {
+    const path = record.workspace;
+    if (!path || names.has(path)) continue;
+    const name = path.split("/").at(-1) || path;
+    const duplicate = paths.get(name);
+    if (duplicate) names.set(duplicate, duplicate);
+    names.set(path, duplicate ? path : name);
+    paths.set(name, path);
+  }
+  return names;
 }
 
 export function filterInvocations(
@@ -157,9 +221,43 @@ export function filterInvocations(
 ): InvocationRow[] {
   const range = dateRange(filter);
   const matching = rows.filter((row) => matchesInvocationFilter(row, filter, range));
-  return !filter.start || filter.start !== filter.end
-    ? matching
-    : matching.toSorted((a, b) => rowDuration(b) - rowDuration(a));
+  switch (invocationSort(filter)) {
+    case "newest":
+      return matching;
+    case "oldest":
+      return matching.sort(
+        (a, b) => (a.record.startedAt ?? Infinity) - (b.record.startedAt ?? Infinity),
+      );
+    case "longest":
+      return matching.sort((a, b) => rowDuration(b) - rowDuration(a));
+    case "shortest":
+      return matching.sort((a, b) => rowDuration(a, Infinity) - rowDuration(b, Infinity));
+  }
+}
+
+/** Use the same nearest-rank percentiles as Analytics, across the entire filtered list. */
+export function invocationSummary(rows: readonly InvocationRow[]): {
+  successRate: number | null;
+  medianMs: number | null;
+  p95Ms: number | null;
+} {
+  let successes = 0;
+  let failures = 0;
+  const durations: number[] = [];
+  for (const row of rows) {
+    const outcome = recordedOutcome(row.record.exitCode);
+    if (outcome === "ok") successes++;
+    if (outcome === "failed") failures++;
+    const duration = rowDuration(row);
+    if (duration >= 0) durations.push(duration);
+  }
+  durations.sort((a, b) => a - b);
+  const percentile = (p: number) => durations[Math.ceil((durations.length * p) / 100) - 1] ?? null;
+  return {
+    successRate: successes + failures ? successes / (successes + failures) : null,
+    medianMs: percentile(50),
+    p95Ms: percentile(95),
+  };
 }
 
 /** Reconcile a filter edit or history update with the selected invocation.
@@ -171,10 +269,12 @@ export function nextHistorySelection(
   id: string | null,
   keepLookup: boolean,
 ): string | null {
+  if (id === null) return null;
   const selected = rows.find((row) => row.record.id === id);
-  if (selected && matchesInvocationFilter(selected, filter)) return id;
-  if (!selected && id !== null && keepLookup && filter.status !== "running") return id;
-  return filterInvocations(rows, filter)[0]?.record.id ?? null;
+  const keep = selected
+    ? matchesInvocationFilter(selected, filter)
+    : keepLookup && filter.status !== "running";
+  return keep ? id : null;
 }
 
 export function historyEmptyMessage(filter: InvocationFilter): string {

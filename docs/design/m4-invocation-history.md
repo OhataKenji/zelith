@@ -41,7 +41,7 @@ flowchart LR
 
 DBはアプリ全体で一つの `<app data dir>/zelith.db` とする。
 WAL、`synchronous=FULL`、foreign keyを有効にし、`PRAGMA user_version` で管理する。
-初回アクセス時に [v3・v4 から v5 へ自動移行](./database-migration.md)する。
+初回アクセス時に [v3〜v5 から v6 へ自動移行](./database-migration.md)する。
 表は次の2つだけとする。
 
 ```text
@@ -53,13 +53,15 @@ invocation(
   started_at_ms INTEGER, finished_at_ms INTEGER, exit_code INTEGER,
   attempt INTEGER NOT NULL DEFAULT 0 CHECK(attempt >= 0),
   received_complete INTEGER NOT NULL DEFAULT 0 CHECK(received_complete IN (0, 1)),
-  spawn_cache_hits INTEGER, spawn_total INTEGER, analysis_ms INTEGER, execution_ms INTEGER
+  spawn_cache_hits INTEGER, spawn_total INTEGER, analysis_ms INTEGER, execution_ms INTEGER,
+  failed_test_count INTEGER
 )
 ```
 
 workspaceは可能ならcanonicalizeしたpathで照合し、不可能ならBEPの絶対pathを使う。
 invocationの入力と時刻はBEPで観測するまでNULLとする。
 `attempt` は現在の受信回、`received_complete` は最後のイベントと正常EOFを確認し保存した事実である。
+`failed_test_count` は TestSummary が FAILED または TIMEOUT のテストをラベルと構成 ID の組ごとに数える。移行前の記録では NULL とする。
 
 成功表示や所要時間、画面へ返すデータ(**DTO**)、イベント本体はSQLへ保存しない。
 indexは `workspace(repo_url)` と `invocation(workspace_id, started_at_ms DESC, id)` とする。

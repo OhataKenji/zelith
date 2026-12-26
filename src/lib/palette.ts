@@ -55,7 +55,7 @@ const pageKeywords: Record<Page, string> = {
   targets: "explorer packages tree",
   modules: "bzlmod dependencies",
   query: "expr bazel",
-  history: "invocations logs runs",
+  history: "history logs runs",
   analytics: "stats metrics",
   settings: "scope target patterns bazelrc bes",
 };

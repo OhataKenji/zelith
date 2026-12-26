@@ -34,7 +34,6 @@ function row(id: string, kind: Kind): InvocationRow[] {
 }
 
 // Independent membership tables for the six fixtures in HistorySelection.tla.
-// A/B have equal durations, so A precedes B both in History and on day clicks.
 const statusKinds: Record<InvocationFilter["status"], readonly Kind[]> = {
   all: kinds.slice(1),
   failed: ["failure"],
@@ -81,7 +80,7 @@ function assertSelection(
   for (const [id, keepLookup] of pairs([null, "A", "B"], [true, false])) {
     const missing = id === "A" ? a === "missing" : b === "missing";
     const pinned = keepLookup && missing && filter.status !== "running";
-    const expected = id !== null && (pinned || visible.includes(id)) ? id : (visible[0] ?? null);
+    const expected = id !== null && (pinned || visible.includes(id)) ? id : null;
     assert.equal(
       nextHistorySelection(rows, filter, id, keepLookup),
       expected,

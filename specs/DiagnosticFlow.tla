@@ -75,7 +75,7 @@ SelectInvocation(i) ==
   /\ selected' = i
   /\ IF selected # i
      THEN /\ detail' = "empty"
-          /\ tab' = "all"
+          /\ tab' = IF page = "history" THEN tab ELSE "all"
           /\ ResetCompare
      ELSE /\ UNCHANGED <<detail, tab>>
           /\ IF page # "history" THEN ResetCompare ELSE UNCHANGED <<compare, compareTarget>>

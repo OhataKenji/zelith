@@ -1,7 +1,7 @@
 # Zelith 設計: `zelith.db` の自動移行
 
 _Codex_
-_Last update: 2026/12/20_
+_Last update: 2026/12/26_
 _Status: In Review_
 
 ## Goal
@@ -16,14 +16,15 @@ Zelith v0.3.0 以降の利用者が、途中のリリースを飛ばして更新
 ## Background
 
 以前の [Store::open](../../src-tauri/src/store/database.rs) は、アプリと版が違う DB をすべて拒否していた。
-配布版のテーブル定義を比較すると、v3 から v5 までの変更は [NULL を許す列の追加](https://www.sqlite.org/lang_altertable.html#alter_table_add_column)で済む。
+v3 から v6 までの変更は [NULL を許す列の追加](https://www.sqlite.org/lang_altertable.html#alter_table_add_column)で済む。
 
-| アプリ               | 保存先と DB 版          | 初めて開くときの処理        |
-| -------------------- | ----------------------- | --------------------------- |
-| v0.1.0、v0.2.0       | 旧アプリの `zeal.db` v3 | 探索しない                  |
-| [v0.3.0][v3]         | `zelith.db` v3          | v4、v5 の差分を順に適用する |
-| v0.4.0、[v0.5.0][v4] | `zelith.db` v4          | v5 の差分だけを適用する     |
-| v0.6.0 以降          | `zelith.db` v5          | そのまま使う                |
+| アプリ               | 保存先と DB 版          | 初めて開くときの処理            |
+| -------------------- | ----------------------- | ------------------------------- |
+| v0.1.0、v0.2.0       | 旧アプリの `zeal.db` v3 | 探索しない                      |
+| [v0.3.0][v3]         | `zelith.db` v3          | v4、v5、v6 の差分を順に適用する |
+| v0.4.0、[v0.5.0][v4] | `zelith.db` v4          | v5、v6 の差分を順に適用する     |
+| v0.6.0 から v0.8.0   | `zelith.db` v5          | v6 の差分だけを適用する         |
+| 開発版               | `zelith.db` v6          | そのまま使う                    |
 
 [v3]: https://github.com/OhataKenji/zelith/blob/v0.3.0/src-tauri/src/store/database.rs
 [v4]: https://github.com/OhataKenji/zelith/blob/v0.5.0/src-tauri/src/store/database.rs
@@ -41,11 +42,11 @@ flowchart LR
   Connect -->|"Store::read かつ読み取り専用接続を使える"| F
   Connect -->|読み書き接続を使う| B{ファイルと版の確認}
   B -->|新規| C[v3 を作成]
-  B -->|v3 / v4| D[未適用の差分を適用]
+  B -->|v3 / v4 / v5| D[未適用の差分を適用]
   C --> D
   D --> E[差分と版番号を一括確定]
   E --> F[利用開始]
-  B -->|v5| F
+  B -->|v6| F
   B -->|未対応・不正| G[記録とスキーマを保って拒否]
 ```
 
@@ -57,15 +58,21 @@ flowchart LR
 読み書き接続が必要な場合は、同じロックの下で接続し、[migration::prepare](../../src-tauri/src/store/migration.rs) で DB の作成や移行を行う。
 `MIGRATIONS` に DB の版番号と SQL の組を v3 から順に登録する。末尾の版番号が最新版になる。
 新規作成では v3 の初期定義からすべて実行する。既存 DB では、現在の版より新しい SQL だけを登録順に実行する。
-次の変更では [SQL ファイル](../../src-tauri/src/store/migrations/)を追加し、`(6, include_str!("migrations/006.sql"))` のように末尾に登録する。配布済みの SQL は変更しない。
+次の変更では [SQL ファイル](../../src-tauri/src/store/migrations/)を追加し、末尾に登録する。配布済みの SQL は変更しない。
 [CI](../../.github/workflows/ci.yml) はマージ先の履歴をたどり、直近のリリースタグにある移行 SQL の変更、削除、改名を拒否する。Rust テストで版番号が v3 から連続し、各版の SQL が対応するファイルと一致することを確認する。
 
 | 差分    | 追加する列                                                                                         | 既存の記録                                                         |
 | ------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | v3 → v4 | `invocation` に `spawn_cache_hits`、`spawn_total`、`analysis_ms`、`execution_ms` を INTEGER で追加 | 未計測は NULL のままにし、所要時間の平均から除く                   |
 | v4 → v5 | `workspace` に `root_relpath TEXT` を追加                                                          | NULL は Unknown として扱う。通常の再登録やイベント受信時に更新する |
+| v5 → v6 | `invocation` に `failed_test_count INTEGER` を追加                                                 | NULL のままにし、一覧に失敗件数を表示しない                        |
 
 移行中に Git を起動したり、過去のイベントを読み直したりしない。
+
+新しい記録では、BEP の受信完了時に `TestSummary` が `FAILED` または `TIMEOUT` のテストターゲットを数える。
+同じラベルと構成の組は 1 件とする。失敗ログがなくても数える。
+部分受信、`TestSummary` なし、または失敗した組が 65,536 件を超える場合は NULL とする。
+この上限は受信中に保持する重複判定用のキーを制限する。
 
 ### 移行の判断基準
 
@@ -111,7 +118,7 @@ v0.6.0 では、SQLite が `ALTER TABLE` で `repo_url` を追加した際の空
 
 ## Caveats
 
-移行後の DB は v0.5.0 では開けない。更新前にリリースノートで知らせる。
+移行後の DB は v0.8.0 以前では開けない。更新前にリリースノートで知らせる。
 また、v0.5.0 以降に[失敗テストログのファイル名](../../src-tauri/src/store.rs)が変わった。
 旧ファイルは残るが、DB の移行だけでは再表示できない。構成が異なるテストへの誤表示を避けるため、ラベルだけで対応付けない。
 

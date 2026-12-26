@@ -4,6 +4,7 @@ import {
   createNavigation,
   DEFAULT_DETAIL,
   move,
+  openHistoryDetail,
   push,
   replace,
   sameSelection,
@@ -104,7 +105,6 @@ interface Workspace {
   /** A new panel on travel, even when Back restores the same pair. */
   compareOwner: symbol;
   nav: Navigation;
-  autoInvocationId: string | null;
   recent: InvocationList;
   history: InvocationList;
 }
@@ -172,8 +172,7 @@ function initialState(page: Page = "workspace"): SessionState {
       return this.workspace?.nav.page ?? this.pendingPage;
     },
     get selectedInvocationId() {
-      const ws = this.workspace;
-      return ws?.nav.pages.history.invocation?.id ?? ws?.autoInvocationId ?? null;
+      return this.workspace?.nav.pages.history.invocation?.id ?? null;
     },
     startFeedback: null,
     error: null,
@@ -229,6 +228,14 @@ function showsSavedDetail(row?: InvocationRow): boolean {
 
 function sameScope(left: WorkspaceState, right: WorkspaceState): boolean {
   return JSON.stringify(left.scope.include) === JSON.stringify(right.scope.include);
+}
+
+/** Text, duration and sort use the records already loaded for this query. */
+function sameHistoryQuery(before: InvocationFilter, after: InvocationFilter): boolean {
+  return (
+    before.status === after.status &&
+    JSON.stringify(analyticsQuery(before)) === JSON.stringify(analyticsQuery(after))
+  );
 }
 
 /** Live invocations in the current repository, even before BEP registration. */
@@ -307,7 +314,7 @@ function addDiagnosticRows(
   }
 }
 
-/** The single row projection shared by the view, first-row claiming, and
+/** The single row projection shared by the view, selection, and
  * saved-reader eligibility. Pinned live invocations keep the head — their
  * local start time can differ from the timestamp a record later reports —
  * and the rest sort newest first with undated rows last. A saved record
@@ -440,6 +447,7 @@ export interface Session {
   explainModule: () => Promise<void> | undefined;
   paletteInvocations: (workspace: string, query: string | null) => Promise<InvocationRecord[]>;
   selectInvocation: (target: string | InvocationRow) => void;
+  showInvocationList: () => void;
   setInvocationFilter: (filter: InvocationFilter) => void;
   setQueryKind: (kind: QueryKind) => void;
   setBreakdown: (breakdown: Breakdown) => void;
@@ -695,26 +703,20 @@ export function createSession(
     if (after !== null) refreshSnapshot();
   }
 
-  function selectAutomaticRow(ws: Workspace, id: string | null) {
-    if (id === state.selectedInvocationId) return;
-    state.saved = null;
-    const history = ws.nav.pages.history;
-    if (history.invocation) ws.nav = replace(ws.nav, { ...history, ...DEFAULT_DETAIL });
-    ws.autoInvocationId = id;
-  }
-
-  /** Select and load detail from the same projected rows. Only Running can
-   * choose a new default before the saved matches arrive. */
+  /** The list never fetches detail. If a selected invocation stops matching,
+   * return to the list rather than opening an unrelated invocation. */
   function syncHistory({ keepLookup = true, retryFailed = false } = {}) {
     const ws = state.workspace;
-    if (!ws || state.page !== "history") return;
+    if (!ws || state.page !== "history" || !state.selectedInvocationId) return;
     const rows = invocationRows(state);
     const history = ws.nav.pages.history;
-    if (!ws.history.loading || history.filter.status === "running") {
-      selectAutomaticRow(
-        ws,
-        nextHistorySelection(rows, history.filter, state.selectedInvocationId, keepLookup),
-      );
+    if (
+      (!ws.history.loading || history.filter.status === "running") &&
+      !nextHistorySelection(rows, history.filter, state.selectedInvocationId, keepLookup)
+    ) {
+      state.saved = null;
+      ws.nav = replace(ws.nav, { ...history, ...DEFAULT_DETAIL });
+      return;
     }
     const selected = selectedRow(state, rows);
     if (!showsSavedDetail(selected)) {
@@ -761,21 +763,27 @@ export function createSession(
     visit(ws, { ...history, filter, ...DEFAULT_DETAIL });
   }
 
+  function showInvocationList() {
+    const ws = state.workspace;
+    if (disposed || !ws) return;
+    if (state.page !== "history" || state.selectedInvocationId) {
+      visit(ws, { ...ws.nav.pages.history, ...DEFAULT_DETAIL });
+    }
+  }
+
   function setInvocationFilter(filter: InvocationFilter) {
     const ws = state.workspace;
     if (disposed || !ws) return;
     const history = ws.nav.pages.history;
-    const selected = selectedRow(state, invocationRows(state, "history"));
+    const selected = history.invocation && selectedRow(state, invocationRows(state, "history"));
     const keep = selected && matchesInvocationFilter(selected, filter);
-    if (!keep && state.selectedInvocationId !== null) {
-      state.saved = null;
-      ws.autoInvocationId = null;
-    }
+    if (!keep) state.saved = null;
     ws.nav = replace(
       ws.nav,
       keep ? { ...history, filter } : { ...history, filter, ...DEFAULT_DETAIL },
     );
     if (state.page === "history") state.startFeedback = null;
+    if (sameHistoryQuery(history.filter, filter)) return publish();
     reloadHistory(ws, false, keep ? ws.history.pin : undefined);
   }
 
@@ -919,7 +927,6 @@ export function createSession(
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       compareOwner: Symbol(),
       nav,
-      autoInvocationId: null,
       recent: { records: [], diagnostics: [] },
       history: { records: [], diagnostics: [] },
     };
@@ -946,6 +953,8 @@ export function createSession(
       ) &&
       !filter.workspace &&
       !filter.commandArguments &&
+      !filter.search &&
+      !filter.minDurationMs &&
       !filter.outcome &&
       filter.status !== "failed" &&
       (!filter.cmd || filter.cmd === "*" || filter.cmd === launchedCommand);
@@ -971,18 +980,8 @@ export function createSession(
       id,
       workspace: row?.record.workspace ?? (launchedCommand ? ws.path : undefined),
     };
-    const history = ws.nav.pages.history;
-    // Confirming the automatic selection records its identity in this visit.
-    const current = selectedRow(state, rows)?.record ?? history.invocation;
-    if (
-      state.page === "history" &&
-      current?.id === id &&
-      current.workspace === invocation.workspace
-    ) {
-      present(ws, replace(ws.nav, { ...history, filter, invocation }), row);
-    } else {
-      visit(ws, { ...history, ...DEFAULT_DETAIL, filter, invocation }, row);
-    }
+    const preserveTab = typeof target === "string" && !launchedCommand;
+    present(ws, openHistoryDetail(ws.nav, filter, invocation, preserveTab), row);
   }
 
   function maybeLoadWorkspaceInfo() {
@@ -1086,12 +1085,14 @@ export function createSession(
     const { invocation, filter } = ws.nav.pages.history;
     const before = previous.pages.history;
     const id = invocation?.id ?? null;
-    const sameList = previous.page === "history" && before.filter === filter;
-    const previousId = before.invocation?.id ?? ws.autoInvocationId;
-    ws.autoInvocationId = null;
-    if (previousId !== id) state.saved = null;
-    if (before.invocation && before.invocation.workspace !== invocation?.workspace)
+    const sameList = previous.page === "history" && sameHistoryQuery(before.filter, filter);
+    if (
+      before.invocation?.id !== invocation?.id ||
+      before.invocation?.workspace !== invocation?.workspace
+    ) {
       state.saved = null;
+      ws.compareOwner = Symbol();
+    }
     if (!sameList || (id && !selectedRow(state, invocationRows(state)))) {
       const pinned = ws.history.pin?.record.id === id ? ws.history.pin : undefined;
       reloadHistory(ws, true, pin ?? pinned);
@@ -1402,6 +1403,7 @@ export function createSession(
     paletteInvocations: (workspace, query) =>
       transport.invoke<InvocationRecord[]>(COMMANDS.paletteInvocations, { workspace, query }),
     selectInvocation: openInvocation,
+    showInvocationList,
     setInvocationFilter,
     setAnalyticsFilter,
     setQueryKind,

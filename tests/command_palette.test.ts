@@ -88,7 +88,7 @@ test("each page exposes its visible focus regions in F6 order", async (t) => {
     ["targets", "list", "content"],
     ["modules", "list"],
     ["query", "content"],
-    ["history", "list", "content"],
+    ["history", "list"],
     ["analytics", "content"],
     ["settings", "content"],
   ] as const) {

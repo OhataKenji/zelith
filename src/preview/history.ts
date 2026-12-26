@@ -1,4 +1,4 @@
-import { summarizeRunners } from "../lib/invocation.ts";
+import { countFailedTests, summarizeRunners } from "../lib/invocation.ts";
 import type { Bep, TestKey } from "../lib/types.ts";
 
 export interface CapturedInvocation {
@@ -30,12 +30,14 @@ export function capturedRecord(
   spawnTotal?: number;
   analysisMs?: number;
   executionMs?: number;
+  failedTestCount?: number;
 } {
   const { record, bep, timing } = item;
   const runners = summarizeRunners(bep.runnerCounts);
   return {
     ...record,
     workspace,
+    failedTestCount: bep.tests.length && !bep.truncated ? countFailedTests(bep.tests) : undefined,
     startedAt: record.startedAt + shift,
     finishedAt: record.finishedAt + shift,
     spawnCacheHits: runners?.cached,

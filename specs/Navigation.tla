@@ -19,7 +19,7 @@ Query(kind) == [page |-> "query", kind |-> kind]
 Module(key) == [page |-> "modules", key |-> key]
 Defaults == [workspace |-> [page |-> "workspace"], targets |-> [page |-> "targets"],
              modules |-> Module("none"), query |-> Query("query"),
-             analytics |-> Chart("all", FALSE), history |-> History("all", "auto"),
+             analytics |-> Chart("all", FALSE), history |-> History("all", "list"),
              settings |-> [page |-> "settings"]]
 
 Init ==
@@ -48,7 +48,8 @@ PushAt(w, d) ==
 Push(d) == PushAt(path, d)
 Switch == \E w \in Paths \ {path} : PushAt(w, Defaults[page])
 
-Menu == \E p \in DOMAIN Defaults : Push(pages[p])
+Menu == \E p \in DOMAIN Defaults \ {"history"} : Push(pages[p])
+ShowList == Push(History(pages.history.filter, "list"))
 Edit ==
   CASE Current.page = "query" -> \E k \in {"query", "cquery"} : Replace(Query(k))
     [] Current.page = "analytics" ->
@@ -56,7 +57,7 @@ Edit ==
          \/ Replace(Chart(Current.result, ~Current.split))
     [] Current.page = "history" ->
          \E f \in {"all", "running"} :
-           Replace(History(f, IF f = "running" /\ Current.id = "B" THEN "auto" ELSE Current.id))
+           Replace(History(f, IF f = "running" /\ Current.id = "B" THEN "list" ELSE Current.id))
     [] OTHER -> FALSE
 
 \* A is first whenever both rows are visible. B is outside Running.
@@ -64,13 +65,12 @@ Pick ==
   CASE Current.page = "modules" -> \E k \in {"root", "dep"} : Push(Module(k))
     [] Current.page = "history" ->
          \E id \in (IF Current.filter = "running" THEN {"A"} ELSE {"A","B"}) :
-           LET d == History(Current.filter, id)
-           IN IF Current.id = "auto" /\ id = "A" THEN Replace(d) ELSE Push(d)
+           Push(History(Current.filter, id))
     [] OTHER -> FALSE
 
 Day ==
   /\ Current.page = "analytics"
-  /\ Push(History(IF Current.result = "failed" THEN "failedDay" ELSE "day", "auto"))
+  /\ Push(History(IF Current.result = "failed" THEN "failedDay" ELSE "day", "list"))
 
 Restore(v) == Open(v.workspace, v.view)
 Travel ==
@@ -83,7 +83,7 @@ Travel ==
      /\ back' = Append(back, Visit)
      /\ forward' = Tail(forward)
 
-Next == Switch \/ Menu \/ Edit \/ Pick \/ Day \/ Travel
+Next == Switch \/ Menu \/ ShowList \/ Edit \/ Pick \/ Day \/ Travel
 Spec == Init /\ [][Next]_vars
 
 ValidHistory ==
@@ -97,12 +97,12 @@ MenuRestoresView ==
              /\ Current' = pages[Current'.page]
              /\ (Current' = Current \/ cursor' = Len(entries'))]_vars
 
+ListKeepsFilter ==
+  [][ShowList => Current' = History(pages.history.filter, "list")]_vars
+
 PickUpdatesHistory ==
-  [][Pick =>
-       IF Current.page = "history" /\ Current.id = "auto" /\ Current'.id = "A"
-       THEN /\ UNCHANGED <<cursor, Len(entries)>>
-            /\ \A i \in DOMAIN entries : i # cursor => entries'[i] = entries[i]
-       ELSE IF Current' = Current THEN UNCHANGED vars
+  [][Pick \/ ShowList =>
+       IF Current' = Current THEN UNCHANGED vars
             ELSE /\ cursor' = Len(entries')
                  /\ SubSeq(entries', 1, cursor'-1) =
                       SubSeq(entries, IF cursor = Capacity THEN 2 ELSE 1, cursor)]_vars
@@ -118,7 +118,7 @@ IndependentViews ==
 DayAddsHistory ==
   [][Day => /\ cursor' = Len(entries')
             /\ entries'[cursor'-1] = Visit
-            /\ Current'.page = "history" /\ Current'.id = "auto"
+            /\ Current'.page = "history" /\ Current'.id = "list"
             /\ Current'.filter = IF Current.result = "failed" THEN "failedDay" ELSE "day"]_vars
 
 SwitchAddsVisit ==
