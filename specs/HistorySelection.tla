@@ -66,7 +66,8 @@ ChartSelection == [][\A m \in Modes : ChartDay(m) =>
     id' = None /\ anchor' = None]_vars
 FocusedRow == IF anchor \in Visible(rows,mode) THEN anchor ELSE None
 RestoreRow == [][List /\ id # None =>
-                 FocusedRow' = IF id \in Visible(rows,mode) THEN id ELSE None]_vars
+                 /\ mode' = mode
+                 /\ FocusedRow' = IF id \in Visible(rows,mode) THEN id ELSE None]_vars
 KeepLaunchFilter == [][\A i \in Ids : Start(i) /\ rows[i] = "missing" /\ ~mode.day /\
                        mode.status \in {"all","running"} /\ mode.cmd \in {"all","core"} => mode' = mode]_vars
 =============================================================================

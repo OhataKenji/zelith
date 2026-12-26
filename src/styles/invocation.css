@@ -9,12 +9,6 @@
   padding: 24px clamp(16px, 4vw, 48px);
 }
 
-.invocation-nav {
-  padding: 4px 12px;
-  border-bottom: var(--divider);
-  gap: 4px;
-}
-
 .invocation-content > :is(.notice, .dim) {
   margin: 0;
   padding: 5px 20px;
