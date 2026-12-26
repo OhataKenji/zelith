@@ -1277,7 +1277,7 @@ test("a same-id record owned elsewhere cannot displace a local diagnostic", asyn
   assert.deepEqual(pendingRequest(h, "get_invocation").args, { workspace: WS, id: "b-run" });
 });
 
-test("History orders rows independently of Recent reply order", async () => {
+test("The Invocations page orders rows independently of Recent reply order", async () => {
   const diag = diagnostic(OTHER_RECORD.id);
   for (const recentFirst of [true, false]) {
     const h = harness(undefined, "history");
@@ -1647,7 +1647,7 @@ test("opening a target directly adds one visit and Query restores each command k
   assert.equal(h.view.queryKind, "aquery");
 });
 
-test("a chart day links two History visits without losing the chart breakdown", async () => {
+test("a chart day links two visits to Invocations without losing the chart breakdown", async () => {
   const h = harness();
   await initReady(h);
   h.session.showPage("history");
@@ -1707,7 +1707,7 @@ test("the list and each distinct invocation have separate navigation entries", a
   assert.equal(h.view.selectedInvocationId, OTHER_RECORD.id);
 });
 
-test("the History menu opens the filtered list, while Back restores details", async () => {
+test("the Invocations menu opens the filtered list, while Back restores details", async () => {
   const h = harness();
   await initReady(h);
   h.session.showPage("history");
@@ -1729,7 +1729,7 @@ test("the History menu opens the filtered list, while Back restores details", as
   assert.equal(h.view.invocationTab, "Logs");
 });
 
-test("History restores an unselected list even if the first row has changed", async () => {
+test("Returning to Invocations restores an unselected list even if the first row has changed", async () => {
   const h = harness();
   await initReady(h);
   h.session.showPage("history");
@@ -2748,7 +2748,7 @@ test("saved publications match only the selected saved ID, even when history and
     assert.equal(requestCount(h, "get_invocation"), 1);
   }
 
-  // Final publication changes the artifact, not History's record.
+  // Final publication changes the artifact, not the saved record.
   h.emit("invocations-changed", { id: RECORD.id });
   assert.equal(requestCount(h, "get_invocation"), 2);
   assert.equal(h.view.detail?.log.status, "incomplete");
@@ -3040,7 +3040,7 @@ test("a stop failure surfaces only while its invocation is displayed", async () 
   assert.match(h.view.error ?? "", /stop failed/);
 });
 
-test("returning to History recovers a missed save without a list change", async () => {
+test("returning to Invocations recovers a missed save without a list change", async () => {
   const h = harness();
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD]);
@@ -3080,7 +3080,7 @@ test("reopening the same invocation during a read queues one fresh read", async 
   assert.equal(h.view.detail?.log.status, "ok");
 });
 
-test("returning to History refreshes cached detail invalidated while off-page", async () => {
+test("returning to Invocations refreshes cached detail invalidated while off-page", async () => {
   const h = harness();
   await initReady(h);
   pendingRequest(h, "list_invocations").reply.resolve(history([RECORD]));
@@ -3208,7 +3208,7 @@ test("a start reply selects its invocation without an extra history read", async
   assert.equal(requestCount(h, "list_invocations"), reads);
 });
 
-test("an empty chart day clears a pinned lookup before opening History", async () => {
+test("an empty chart day clears a pinned lookup before opening Invocations", async () => {
   const h = harness();
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD]);
@@ -3226,7 +3226,7 @@ test("an empty chart day clears a pinned lookup before opening History", async (
   assert.equal(h.view.selectedInvocationId, null);
 });
 
-test("History and Analytics keep separate filters until the workspace changes", async () => {
+test("Invocations and Analytics keep separate filters until the workspace changes", async () => {
   const h = harness(undefined, "history");
   await initReady(h);
   const running = { ...DEFAULT_FILTER, status: "running" } as const;
@@ -3378,7 +3378,7 @@ test("opening the same saved build from Analytics retries failed detail", async 
   assert.equal(h.view.detail?.record.id, COMPLETED_RECORD.id);
 });
 
-test("History loads on entry independently of Recent", async () => {
+test("The Invocations page loads on entry independently of Recent", async () => {
   const h = harness();
   await initReady(h);
   h.session.showPage("analytics");
@@ -3395,7 +3395,7 @@ test("History loads on entry independently of Recent", async () => {
   assert.equal(requestCount(h, "get_invocation"), 0);
 });
 
-test("filter changes refresh only History and ignore stale matches", async () => {
+test("filter changes refresh only Invocations and ignore stale matches", async () => {
   const h = harness(undefined, "history");
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD]);

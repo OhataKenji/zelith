@@ -88,7 +88,7 @@ Write `query`, `cquery`, and `aquery` expressions visually or in code. Explore d
 
 ![The Query builder shows the generated Bazel command and a graph of targets and their shared dependencies](docs/screenshots/query-graph.png)
 
-### History
+### Invocations
 
 Follow Bazel invocations across worktrees. Check logs and test results, find slow steps, and compare options between invocations.
 
@@ -96,21 +96,21 @@ Follow Bazel invocations across worktrees. Check logs and test results, find slo
 
 ### Analytics
 
-Track daily results, build times, and cache hits. Select a day to investigate individual invocations in History.
+Track daily results, build times, and cache hits. Select a day to see its runs in Invocations.
 
 ![Daily build and test counts, grouped by result](docs/screenshots/analytics-invocations.png)
 
 ## Desktop keymap
 
-| Action                                                                          | macOS     | Linux             |
-| ------------------------------------------------------------------------------- | --------- | ----------------- |
-| Open a workspace                                                                | `⌘O`      | `Ctrl+O`          |
-| Switch pages (Workspace, Targets, Modules, Query, History, Analytics, Settings) | `⌘1`–`⌘7` | `Ctrl+1`–`Ctrl+7` |
-| Find a target or invocation                                                     | `⌘P`      | `Ctrl+P`          |
-| Open the Command Palette                                                        | `⌘⇧P`     | `Ctrl+Shift+P`    |
-| Open the run dialog                                                             | `⌘⇧R`     | `Ctrl+Shift+R`    |
-| Run a query                                                                     | `⌘Enter`  | `Ctrl+Enter`      |
-| Toggle the sidebar                                                              | `⌘B`      | `Ctrl+B`          |
+| Action                                                                            | macOS     | Linux             |
+| --------------------------------------------------------------------------------- | --------- | ----------------- |
+| Open a workspace                                                                  | `⌘O`      | `Ctrl+O`          |
+| Go to page (Workspace, Targets, Modules, Query, Invocations, Analytics, Settings) | `⌘1`–`⌘7` | `Ctrl+1`–`Ctrl+7` |
+| Find a target or invocation                                                       | `⌘P`      | `Ctrl+P`          |
+| Open the Command Palette                                                          | `⌘⇧P`     | `Ctrl+Shift+P`    |
+| Open the run dialog                                                               | `⌘⇧R`     | `Ctrl+Shift+R`    |
+| Run a query                                                                       | `⌘Enter`  | `Ctrl+Enter`      |
+| Toggle the sidebar                                                                | `⌘B`      | `Ctrl+B`          |
 
 | Focus                                  | Keys               | Action                            |
 | -------------------------------------- | ------------------ | --------------------------------- |
@@ -118,8 +118,8 @@ Track daily results, build times, and cache hits. Select a day to investigate in
 | List                                   | `↑` / `↓`          | Previous / next row               |
 | List or tabs                           | `Home` / `End`     | First / last item                 |
 | Sidebar list                           | `Space`            | Select and stay in the list       |
-| History list                           | `Space`            | Open details                      |
-| History details                        | `↑` / `↓`          | Previous / next run               |
+| Invocations list                       | `Space`            | Open details                      |
+| Invocations details                    | `↑` / `↓`          | Previous / next run               |
 | List                                   | `Enter`            | Select and focus details          |
 | Details                                | `Esc`              | Return to the list                |
 | Target tree                            | `→`                | Expand or move to the first child |
@@ -131,7 +131,7 @@ Track daily results, build times, and cache hits. Select a day to investigate in
 | Command Palette                        | `Enter` / `Esc`    | Select / dismiss                  |
 | Workspace switcher                     | `Esc`              | Close                             |
 | Build options or custom command filter | `Enter` / `Esc`    | Apply / cancel                    |
-| Analytics                              | `Enter` or `Space` | Open the selected day in History  |
+| Analytics                              | `Enter` or `Space` | Open the day in Invocations       |
 
 ## Development
 

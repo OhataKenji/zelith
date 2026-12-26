@@ -11,13 +11,13 @@ keep their state in their views.
   Opening another workspace adds a visit. Back and Forward switch the
   workspace and screen together using the registered scope, without changing the
   startup workspace. Modules resolves a pending key after a manual graph load.
-- History and Analytics keep separate filters until the workspace changes.
+- Invocations and Analytics keep separate filters until the workspace changes.
   Changing Git-relative path leaves Workspace options and selection intact,
   and vice versa. Rows must match both.
-  Selecting a chart day opens History with that day's Analytics filters, all
+  Selecting a chart day opens Invocations with that day's Analytics filters, all
   statuses and the longest runs first. Choosing a process status clears the
   recorded result and vice versa.
-- History shows saved records and live invocations across workspaces with the
+- The Invocations page shows saved and running commands across workspaces with the
   same Git origin. Console and Stop use the workspace and
   ID of the matching `ZelithOwnedInvocation`.
   Without a saved invocation record, the owning workspace can show a bounded in-memory
@@ -47,7 +47,7 @@ keep their state in their views.
   Repeated commands with identical arguments show only the newest match.
   For 4–36 hex digits or hyphens, Quick Open also searches saved IDs across
   the repository and shows individual ID matches first. Selecting an older
-  match pins it in History.
+  match pins it in Invocations.
 - Target reads have two lifetimes: static detail once per selection, then one
   tab reader for the active target detail tab (configured or actions) under the
   workspace's applied build options; Definition loads BUILD on demand with a separate query cached for the selection. The UI
@@ -61,7 +61,7 @@ keep their state in their views.
   error. Tab and option changes replace the tab reader, so
   stale replies cannot land. Other workspaces do not wait. History notifications
   coalesce into one follow-up.
-- History loads saved details by invocation ID. A save notice for that ID
+- The Invocations page loads saved details by invocation ID. A save notice for that ID
   refreshes the open detail. Notices during a read queue one follow-up.
   Returning to the detail always refreshes it to recover missed notices.
 - Each detail visit stores the invocation ID, workspace, tab, comparison ID

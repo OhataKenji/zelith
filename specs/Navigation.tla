@@ -13,13 +13,13 @@ Visit == [workspace |-> path, view |-> Current]
 entries == back \o <<Visit>> \o forward
 cursor == Len(back) + 1
 
-History(filter, id) == [page |-> "history", filter |-> filter, id |-> id]
+Invocations(filter, id) == [page |-> "history", filter |-> filter, id |-> id]
 Chart(result, split) == [page |-> "analytics", result |-> result, split |-> split]
 Query(kind) == [page |-> "query", kind |-> kind]
 Module(key) == [page |-> "modules", key |-> key]
 Defaults == [workspace |-> [page |-> "workspace"], targets |-> [page |-> "targets"],
              modules |-> Module("none"), query |-> Query("query"),
-             analytics |-> Chart("all", FALSE), history |-> History("all", "list"),
+             analytics |-> Chart("all", FALSE), history |-> Invocations("all", "list"),
              settings |-> [page |-> "settings"]]
 
 Init ==
@@ -50,7 +50,7 @@ Switch == \E w \in Paths \ {path} : PushAt(w, Defaults[page])
 
 Menu ==
   \E p \in DOMAIN Defaults :
-    Push(IF p = "history" THEN History(pages.history.filter, "list") ELSE pages[p])
+    Push(IF p = "history" THEN Invocations(pages.history.filter, "list") ELSE pages[p])
 Edit ==
   CASE Current.page = "query" -> \E k \in {"query", "cquery"} : Replace(Query(k))
     [] Current.page = "analytics" ->
@@ -58,7 +58,7 @@ Edit ==
          \/ Replace(Chart(Current.result, ~Current.split))
     [] Current.page = "history" ->
          \E f \in {"all", "running"} :
-           Replace(History(f, IF f = "running" /\ Current.id = "B" THEN "list" ELSE Current.id))
+           Replace(Invocations(f, IF f = "running" /\ Current.id = "B" THEN "list" ELSE Current.id))
     [] OTHER -> FALSE
 
 \* A is first whenever both rows are visible. B is outside Running.
@@ -66,12 +66,12 @@ Pick ==
   CASE Current.page = "modules" -> \E k \in {"root", "dep"} : Push(Module(k))
     [] Current.page = "history" ->
          \E id \in (IF Current.filter = "running" THEN {"A"} ELSE {"A","B"}) :
-           Push(History(Current.filter, id))
+           Push(Invocations(Current.filter, id))
     [] OTHER -> FALSE
 
 Day ==
   /\ Current.page = "analytics"
-  /\ Push(History(IF Current.result = "failed" THEN "failedDay" ELSE "day", "list"))
+  /\ Push(Invocations(IF Current.result = "failed" THEN "failedDay" ELSE "day", "list"))
 
 Restore(v) == Open(v.workspace, v.view)
 Travel ==
@@ -99,7 +99,7 @@ MenuRestoresView ==
              /\ (Current' = Current \/ cursor' = Len(entries'))]_vars
 
 ListKeepsFilter ==
-  [][Menu /\ page' = "history" => Current' = History(pages.history.filter, "list")]_vars
+  [][Menu /\ page' = "history" => Current' = Invocations(pages.history.filter, "list")]_vars
 
 PickUpdatesHistory ==
   [][Pick \/ Menu =>

@@ -117,7 +117,7 @@
     panel.style.left = Math.max(8, left) + "px";
     panel.style.top = Math.max(8, top) + "px";
     // A single-day query supplies the full repository workspace list even
-    // when History has only a few recent rows from one checkout.
+    // when the list has only a few recent rows from one checkout.
     if (loading) return;
     loading = true;
     loadError = false;
@@ -215,7 +215,7 @@
 
 {#if compact}
   <div class="split sidebar-head">
-    <h1 class="view-title">History</h1>
+    <h1 class="view-title">Invocations</h1>
     <button
       type="button"
       class="button button-ghost trigger"

@@ -528,10 +528,10 @@
               <button
                 type="button"
                 class="button button-ghost"
-                aria-label="Back to History"
+                aria-label="Back to Invocations"
                 onclick={() => selectPage("history")}
               >
-                <ArrowLeft size={15} /> History
+                <ArrowLeft size={15} /> Invocations
               </button>
             </div>
             <div class="sidebar-body">
@@ -660,7 +660,7 @@
         {:else if view.page === "history"}
           {#if view.invocationsError}
             <Notice tone="error" onaction={session.loadInvocations}>
-              Could not load history: {view.invocationsError}
+              Could not load invocations: {view.invocationsError}
             </Notice>
           {/if}
           {#if !detailId}

@@ -87,7 +87,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     assert.match(nav, /Targets/);
     assert.match(nav, /Modules/);
     assert.match(nav, /Query/);
-    assert.match(nav, /History/);
+    assert.match(nav, /Invocations/);
     assert.match(nav, /Analytics/);
     assert.match(nav, /aria-label="Settings"/);
   });
@@ -190,7 +190,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     assert.match(html, /<button[^>]*aria-label="Stop in \/other\/workspace"/);
   });
 
-  await t.test("uses shared inputs and displays active History filters", () => {
+  await t.test("shows active filters on the Invocations page", () => {
     const invocationFilter = {
       ...DEFAULT_FILTER,
       cmd: "build",
@@ -201,6 +201,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     const html = render(AppView, { props: { view, session } }).body.split(
       'class="sidebar-body"',
     )[0];
+    assert.match(html, /<h1\b[^>]*>Invocations<\/h1>/);
     assert.match(html.replace(/<!--[\s\S]*?-->/g, ""), /Filters\s*\(3\)/);
     assert.match(html, /title="[^"]*build[^"]*app"/);
     assert.doesNotMatch(html, /Clear Command|Clear Target/);
@@ -322,10 +323,13 @@ test("AppView renders the selected detail independently of the list", async (t) 
     return render(AppView, { props: { view, session } }).body;
   }
 
-  await t.test("the History button precedes the sidebar list even without a matching row", () => {
+  await t.test("Back to Invocations precedes the sidebar list even without a match", () => {
     const html = output({});
     const sidebar = html.match(/<aside\b[^>]*id="workspace-sidebar"[^>]*>(.*?)<\/aside>/s)?.[1];
-    assert.match(sidebar ?? "", /aria-label="Back to History".*aria-label="Matching invocations"/s);
+    assert.match(
+      sidebar ?? "",
+      /aria-label="Back to Invocations".*aria-label="Matching invocations"/s,
+    );
     assert.doesNotMatch(html, /aria-label="(Previous|Next) invocation"/);
   });
 
