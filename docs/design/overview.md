@@ -74,9 +74,9 @@ flowchart LR
 「戻る」「進む」では、登録済みの絶対パスを使って画面と実行先を同時に切り替えます。探索範囲と次回の起動先は変更しません。
 Query のコマンドの種類も復元します。入力と結果は workspace が変わったときに消去します。
 
-History は一覧を開き、実行を選ぶと詳細を表示します。
-Analytics の日付を選ぶと、その日の集計条件で History の一覧を開きます。
-左メニューでは workspace を切り替えるまで、History と Analytics それぞれの最後の条件を使います。
+Invocations は一覧を開き、実行を選ぶと詳細を表示します。
+Analytics の日付を選ぶと、その日の集計条件で Invocations の一覧を開きます。
+左メニューでは workspace を切り替えるまで、Invocations と Analytics それぞれの最後の条件を使います。
 「戻る」「進む」では workspace をまたいでも移動先の条件を復元します。
 
 ## 実行と観測
@@ -100,13 +100,13 @@ Stop とアプリ終了は同じ遷移で停止を開始し、SIGINT を一度�
 期限までに終了を確認できなければ、シグナル送信の権限を無効にします。
 停止では所有するプロセスグループと、PTY が示すフォアグラウンドのグループにシグナルを試みます。
 
-History と Analytics は現在の workspace と、その Git `origin` を共有する workspace の記録を対象にします。
+Invocations と Analytics は現在の workspace と、その Git `origin` を共有する workspace の記録を対象にします。
 件数の制限や集計の前に、[Git-relative path と実行元の Workspace](./workspace-model.md#overview) で絞り込みます。
 片方を変えても、もう片方の候補と選択は変わりません。両方に一致する記録がなければ 0 件になります。
 All paths は相対パスが不明な記録も含みます。Unknown を選ぶと、不明な記録だけを表示します。
-History を開いたときとフィルターを確定したときに、条件に合う最新100件を取得します。初期表示は直近30日間の build、test、run です。
+Invocations を開いたときとフィルターを確定したときに、条件に合う最新100件を取得します。初期表示は直近30日間の build、test、run です。
 実行中の記録と選択中の記録は、100件の範囲外でも取得します。
-コマンドパレットと Compare の入力候補は、History の絞り込みに関係なく直近の履歴を使います。
+コマンドパレットと Compare の入力候補は、Invocations の絞り込みに関係なく直近の履歴を使います。
 [Compare の自動選択](./invocation-diff.md#比較相手の選択) は、閲覧できる全履歴から、左と Bazel ルートの相対パス、コマンド、引数が一致する直前の成功を探します。
 各一覧は保存記録と診断情報を一緒に受け取ります。
 実行中の履歴行は、同じ ID と所有元を持つ実行の状態を表示します。

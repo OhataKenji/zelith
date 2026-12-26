@@ -85,7 +85,7 @@ test("a rejected local process is a failure without claiming a BEP build result"
   assert.equal(invocationStatus(run, undefined, null).kind, "unknown");
 });
 
-test("History filters distinguish process failures, running owners and saved results", () => {
+test("Invocation filters distinguish process failures, running owners and saved results", () => {
   const record = owned();
   const diagnostic = { ...record, processExitCode: 9, output: "Another command is running." };
   const rows = [
@@ -111,14 +111,14 @@ test("History filters distinguish process failures, running owners and saved res
   );
 });
 
-test("History orders pinned live rows by date alongside saved runs", () => {
+test("The list orders pinned live rows by date alongside saved runs", () => {
   const live = owned({ startedAt: 1 });
   const older = { record: live, zelithOwnedInvocation: live };
   const newer = { record: { ...RECORD, id: "newer", startedAt: 86_400_001 } };
   assert.deepEqual(filterInvocations([older, newer], DEFAULT_FILTER), [newer, older]);
 });
 
-test("History default filter keeps build/test/run, hides query commands, and sorts day views by duration", () => {
+test("The default invocation filter keeps build/test/run, hides query commands, and sorts day views by duration", () => {
   assert.equal(isCoreCommand("build"), true);
   assert.equal(isCoreCommand("test"), true);
   assert.equal(isCoreCommand("run"), true);
@@ -151,7 +151,7 @@ test("History default filter keeps build/test/run, hides query commands, and sor
   );
 });
 
-test("a shared date range includes both local endpoints and keeps History order", () => {
+test("a shared date range includes both local endpoints and preserves list order", () => {
   const now = new Date(2026, 10, 30, 12).getTime();
   const range = dateRange(DEFAULT_FILTER, now);
   assert.deepEqual(range, { start: "2026-11-01", end: "2026-11-30" });

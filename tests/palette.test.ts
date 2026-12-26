@@ -119,7 +119,7 @@ test("Quick Open merges by ID and keeps the newest matching command before limit
   );
 });
 
-test("Quick Open drops an older History selection outside the latest 200 rows", () => {
+test("Quick Open drops an older invocation selection outside the latest 200 rows", () => {
   const saved = Array.from({ length: 200 }, (_, i) => record(String(i), { startedAt: 200 - i }));
   const invocations = paletteRows([row("pinned", { startedAt: 0 })], saved);
   assert.deepEqual(
@@ -200,6 +200,9 @@ test("commands match on label and keywords case-insensitively", () => {
   assert.deepEqual(labels(paletteItems(input({ query: "> BUILD" })), "commands"), ["Run Bazel…"]);
   const workspace = labels(paletteItems(input({ query: ">workspace" })), "commands");
   assert.deepEqual(workspace.sort(), ["Go to Workspace", "Open workspace…"].sort());
+  assert.deepEqual(labels(paletteItems(input({ query: ">history" })), "commands"), [
+    "Go to Invocations",
+  ]);
 });
 
 test("a null target index still returns commands and invocations", () => {

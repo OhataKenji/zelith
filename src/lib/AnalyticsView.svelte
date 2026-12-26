@@ -141,7 +141,7 @@
         return `${day.spawnCacheHits} cached, ${nonCached} non-cached (${rate}% hit rate)${progress}`;
       },
     };
-    return `${day.day}: ${detail[kind]()} — open in History`;
+    return `${day.day}: ${detail[kind]()} — open in Invocations`;
   }
 </script>
 
