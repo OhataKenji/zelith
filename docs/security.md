@@ -27,7 +27,6 @@ For example:
 
 ### Where history is stored and who can read it
 
-Workspaces with the same Git `origin` share history.
 History files are stored unencrypted.
 Any program running as your OS user can read or modify them.
 
