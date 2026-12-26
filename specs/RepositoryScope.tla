@@ -4,7 +4,8 @@
 CONSTANT Paths, Repos, None
 VARIABLES registry, observed, owner, complete, read
 vars == <<registry, observed, owner, complete, read>>
-Queries == {"record", "pinned", "analytics", "events", "profile"}
+SealedArtifacts == {"profile", "executionLog"}
+Queries == {"record", "pinned", "analytics", "events"} \cup SealedArtifacts
 Init == /\ registry = [p \in Paths |-> None] /\ observed = {}
         /\ owner = None /\ complete = FALSE /\ read = [path |-> None, query |-> "idle", result |-> FALSE]
 Register(p, repo) ==
@@ -17,7 +18,7 @@ Visible(p) ==
     IF p \notin observed \/ owner = None THEN FALSE
     ELSE owner = p \/ (registry[p] # None /\ registry[p] = registry[owner])
 Select(p, q) == /\ read' = [path |-> p, query |-> q,
-                            result |-> Visible(p) /\ (q # "profile" \/ complete)]
+                            result |-> Visible(p) /\ (q \notin SealedArtifacts \/ complete)]
                 /\ UNCHANGED <<registry, observed, owner, complete>>
 Next == \/ \E p \in Paths, r \in Repos \cup {None} : Register(p, r)
         \/ \E p \in Paths : Attribute(p)
@@ -32,12 +33,12 @@ TypeOK == /\ registry \in [Paths -> Repos \cup {None}] /\ observed \subseteq Pat
 ReadContract ==
     [][\A p \in Paths, q \in Queries : Select(p,q) =>
         /\ (read'.result => p \in observed /\ owner \in observed)
-        /\ (read'.result /\ q = "profile" => complete)
+        /\ (read'.result /\ q \in SealedArtifacts => complete)
         /\ (owner \in Paths /\ p # owner /\ read'.result =>
                 registry[p] \in Repos /\ registry[p] = registry[owner])
-        /\ (owner = p /\ (q # "profile" \/ complete) => read'.result)]_vars
+        /\ (owner = p /\ (q \notin SealedArtifacts \/ complete) => read'.result)]_vars
 SharedRecordsVisible ==
     [][\A p \in Paths, q \in Queries : Select(p,q) /\ p \in observed /\ owner \in observed
          /\ registry[p] \in Repos /\ registry[p] = registry[owner]
-         /\ (q # "profile" \/ complete) => read'.result]_vars
+         /\ (q \notin SealedArtifacts \/ complete) => read'.result]_vars
 ====

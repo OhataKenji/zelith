@@ -510,7 +510,7 @@ pub fn frequent_workspaces(data: &Path) -> Result<Vec<PathBuf>, StoreError> {
 pub fn artifact(data: &Path, ws: &Path, invocation_id: &str, name: &str) -> io::Result<File> {
     let require_complete = match name {
         "bep.binpb.zst" => false,
-        "profile.json.gz" => true,
+        "profile.json.gz" | super::events::EXECUTION_LOG => true,
         _ => return Err(fail(ErrorKind::Invalid).into()),
     };
     let dir = attempt_dir(data, ws, invocation_id, require_complete)?;
