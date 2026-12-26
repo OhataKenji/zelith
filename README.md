@@ -45,7 +45,9 @@ Or [download a release](https://github.com/OhataKenji/zelith/releases) for macOS
 
 Package builds and tests can include targets outside the list.
 
-Zelith saves events sent to its local Build Event Service (BES). See [Zelith’s security boundaries](docs/security.md).
+Zelith saves events sent to its local Build Event Service (BES).
+It also copies Bazel profiles, logs from failed tests, and compact execution logs when available.
+See [Zelith’s security boundaries](docs/security.md) for details.
 
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 
@@ -58,7 +60,10 @@ build --bes_backend=grpc://127.0.0.1:4718
 build --experimental_build_event_upload_strategy=local
 build --bes_timeout=5s
 build --experimental_collect_system_network_usage
+build --execution_log_compact_file=%workspace%/zelith_tmp_bazel_compact_exec_log.binpb.zst
 ```
+
+Zelith deletes this temporary log after copying it. To keep the original, choose a different filename.
 
 If Settings shows a temporary port, pass the displayed `--bes_backend` option on each command for that session. Keep the temporary port out of `.bazelrc`.
 

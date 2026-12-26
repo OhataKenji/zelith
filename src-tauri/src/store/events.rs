@@ -21,7 +21,9 @@ use url::Url;
 use zstd::stream::write::Encoder;
 
 const FRAME_LIMIT: usize = 16 * 1024 * 1024;
-const PROFILE_STORAGE_LIMIT: usize = 512 * 1024 * 1024;
+pub(super) const EXECUTION_LOG: &str = "execution_log.binpb.zst";
+const TEMP_EXECUTION_LOG: &str = "zelith_tmp_bazel_compact_exec_log.binpb.zst";
+const TOOL_LOG_STORAGE_LIMIT: u64 = 512 * 1024 * 1024;
 pub const TEST_LOG_LIMIT: usize = 16 * 1024 * 1024;
 const TEST_LOGS_TOTAL_LIMIT: usize = 64 * 1024 * 1024;
 
@@ -218,13 +220,6 @@ impl Receipt {
         }
         let had_workspace = self.facts.workspace.is_some();
         self.observe(&event)?;
-        let profile_uri = match &event.payload {
-            Some(Payload::BuildToolLogs(logs)) => logs.log.iter().find_map(|log| match &log.file {
-                Some(bep::file::File::Uri(uri)) if log.name == "command.profile.gz" => Some(uri),
-                _ => None,
-            }),
-            _ => None,
-        };
         if let ReceiptSink::Recording {
             dir,
             writer,
@@ -234,10 +229,7 @@ impl Receipt {
         {
             let writer = writer.as_mut().expect("only finalization takes the writer");
             writer.write_all(&event.encode_length_delimited_to_vec())?;
-            // An unavailable profile must not fail the build receipt.
-            profile_uri
-                .map_or(Ok(()), |uri| copy_profile(uri, dir))
-                .unwrap_or_else(|e| log::warn!("Could not copy invocation profile: {e}"));
+            save_tool_logs(&event, dir, self.facts.workspace.as_deref());
             save_test_log(test_summary_log(&event), dir, test_logs_bytes);
         }
         let save_facts = matches!(event.payload, Some(Payload::Started(_)))
@@ -537,7 +529,7 @@ fn write_test_log_file(
     sync(&logs_dir)
 }
 
-fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
+fn open_local_artifact(uri: &str) -> io::Result<(File, u64, PathBuf)> {
     let path = Url::parse(uri)
         .ok()
         .filter(|url| url.scheme() == "file")
@@ -554,11 +546,11 @@ fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
     if !metadata.is_file() || metadata.uid() != rustix::process::geteuid().as_raw() {
         return Err(io::Error::other("artifact must be an owned regular file"));
     }
-    Ok((file, metadata.len()))
+    Ok((file, metadata.len(), path))
 }
 
 fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<(String, bool)> {
-    let (mut source, len) = open_local_artifact(uri)?;
+    let (mut source, len, _) = open_local_artifact(uri)?;
     let limit = max_bytes as u64;
     let mut truncated = len > limit;
     if truncated {
@@ -587,17 +579,60 @@ fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<(String, bool)
     Ok((text, truncated))
 }
 
-/// Copy the local gzip referenced by BEP; readers wait for receipt completion.
+fn save_tool_logs(event: &bep::BuildEvent, dir: &Dir, workspace: Option<&Path>) {
+    let Some(Payload::BuildToolLogs(logs)) = &event.payload else {
+        return;
+    };
+    let uri = |name: &str| {
+        logs.log.iter().find_map(|log| match &log.file {
+            Some(bep::file::File::Uri(uri)) if log.name == name => Some(uri),
+            _ => None,
+        })
+    };
+    if let Some(uri) = uri("command.profile.gz")
+        && let Err(e) = copy_profile(uri, dir)
+    {
+        log::warn!("Could not copy invocation profile: {e}");
+    }
+    if let Some(uri) = uri(EXECUTION_LOG)
+        && let Err(e) = copy_execution_log(uri, dir, workspace)
+    {
+        log::warn!("Could not copy execution log: {:?}", e.kind());
+    }
+}
+
 #[tracing::instrument(target = "zelith::operations", name = "bes.save.profile", skip_all)]
 fn copy_profile(uri: &str, dir: &Dir) -> io::Result<()> {
-    let (source, _) = open_local_artifact(uri)?;
-    let mut copy = dir.file("profile.json.gz", true)?;
-    let size = io::copy(
-        &mut source.take(PROFILE_STORAGE_LIMIT as u64 + 1),
-        &mut copy,
-    )?;
-    if size > PROFILE_STORAGE_LIMIT as u64 {
-        return Err(io::Error::other("profile exceeds byte limit"));
+    let (source, ..) = open_local_artifact(uri)?;
+    copy_tool_log(source, dir.file("profile.json.gz", true)?)
+}
+
+#[tracing::instrument(
+    target = "zelith::operations",
+    name = "bes.save.execution_log",
+    skip_all
+)]
+fn copy_execution_log(uri: &str, dir: &Dir, workspace: Option<&Path>) -> io::Result<()> {
+    let (source, size, path) = open_local_artifact(uri)?;
+    if size > TOOL_LOG_STORAGE_LIMIT {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    copy_tool_log(source, dir.file(EXECUTION_LOG, true)?)?;
+    if let Some(workspace) = workspace
+        && path.ends_with(TEMP_EXECUTION_LOG)
+        && let Some(parent) = path.parent()
+        && parent.canonicalize().is_ok_and(|p| p == workspace)
+        && let Err(e) = std::fs::remove_file(path)
+    {
+        log::warn!("Could not remove temporary execution log: {:?}", e.kind());
+    }
+    Ok(())
+}
+
+fn copy_tool_log(source: File, mut dest: File) -> io::Result<()> {
+    let size = io::copy(&mut source.take(TOOL_LOG_STORAGE_LIMIT + 1), &mut dest)?;
+    if size > TOOL_LOG_STORAGE_LIMIT {
+        return Err(io::Error::other("artifact exceeds byte limit"));
     }
     Ok(())
 }
@@ -823,7 +858,7 @@ mod tests {
         let source = fixture.root.join("source");
         File::create(&source)
             .unwrap()
-            .set_len(PROFILE_STORAGE_LIMIT as u64 + 2)
+            .set_len(TOOL_LOG_STORAGE_LIMIT + 2)
             .unwrap();
         let dir = Dir::root(&fixture.root.join("attempt")).unwrap();
         assert!(copy_profile(Url::from_file_path(source).unwrap().as_str(), &dir).is_err());
@@ -833,15 +868,15 @@ mod tests {
                 .metadata()
                 .unwrap()
                 .len(),
-            PROFILE_STORAGE_LIMIT as u64 + 1
+            TOOL_LOG_STORAGE_LIMIT + 1
         );
     }
 
-    fn profile_event(path: &Path) -> bep::BuildEvent {
+    fn tool_log_event(name: &str, path: &Path) -> bep::BuildEvent {
         bep::BuildEvent {
             payload: Some(Payload::BuildToolLogs(bep::BuildToolLogs {
                 log: vec![bep::File {
-                    name: "command.profile.gz".into(),
+                    name: name.into(),
                     file: Some(bep::file::File::Uri(
                         url::Url::from_file_path(path).unwrap().into(),
                     )),
@@ -869,7 +904,7 @@ mod tests {
         let expected = include_bytes!("../../tests/fixtures/invocation/ok/profile.json.gz");
         std::fs::write(&source, expected).unwrap();
         let mut receipt = receipt_with_result(&f);
-        let event = profile_event(&source);
+        let event = tool_log_event("command.profile.gz", &source);
         receipt.append(&f.ordered(3, event.clone())).unwrap();
         assert_eq!(
             artifact(&f.data, &f.ws, &f.stream.invocation_id, "profile.json.gz")
@@ -891,10 +926,66 @@ mod tests {
     }
 
     #[test]
+    fn execution_log_is_copied_before_the_final_event_and_readable_only_after_completion() {
+        let f = Fixture::new();
+        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
+        receipt.append(&f.ordered(1, f.started())).unwrap();
+        let source = f.ws.join(TEMP_EXECUTION_LOG);
+        std::fs::write(&source, b"original").unwrap();
+        let open = || artifact(&f.data, &f.ws, &f.stream.invocation_id, EXECUTION_LOG);
+        let mut event = tool_log_event(EXECUTION_LOG, &source);
+        event.last_message = false;
+        receipt.append(&f.ordered(2, event.clone())).unwrap();
+        assert!(open().is_err());
+        assert!(!source.exists());
+        receipt.append(&f.ordered(3, f.finished())).unwrap();
+        receipt.finish().unwrap();
+        let bytes = recorded_bep(&f);
+        let mut frames = bytes.as_slice();
+        assert_eq!(next_event(&mut frames), f.started());
+        assert_eq!(next_event(&mut frames), event);
+        let mut bytes = Vec::new();
+        open().unwrap().read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"original");
+    }
+
+    #[test]
+    fn remote_and_inline_execution_logs_stay_in_the_bep_only() {
+        let f = Fixture::new();
+        let mut receipt = receipt_with_result(&f);
+        let logs = bep::BuildToolLogs {
+            log: [
+                bep::file::File::Uri("bytestream://example/log".into()),
+                bep::file::File::Contents(b"inline".to_vec()),
+            ]
+            .into_iter()
+            .map(|file| bep::File {
+                name: EXECUTION_LOG.into(),
+                file: Some(file),
+                ..Default::default()
+            })
+            .collect(),
+        };
+        let event = bep::BuildEvent {
+            payload: Some(Payload::BuildToolLogs(logs)),
+            last_message: true,
+            ..Default::default()
+        };
+        receipt.append(&f.ordered(3, event.clone())).unwrap();
+        receipt.finish().unwrap();
+        assert!(artifact(&f.data, &f.ws, &f.stream.invocation_id, EXECUTION_LOG).is_err());
+        let bytes = recorded_bep(&f);
+        let mut frames = bytes.as_slice();
+        next_event(&mut frames);
+        next_event(&mut frames);
+        assert_eq!(next_event(&mut frames), event);
+    }
+
+    #[test]
     fn missing_profile_does_not_fail_the_build_receipt() {
         let f = Fixture::new();
         let mut receipt = receipt_with_result(&f);
-        let event = profile_event(&f.root.join("missing.profile.gz"));
+        let event = tool_log_event("command.profile.gz", &f.root.join("missing.profile.gz"));
         receipt.append(&f.ordered(3, event)).unwrap();
         let (ack, _) = receipt.finish().unwrap();
         assert_eq!(ack.last, 3);

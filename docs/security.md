@@ -21,7 +21,8 @@ Any local process that can reach the port can submit events, including processes
 For example:
 
 - History records cannot prove that you ran a command or chose its options.
-- Build events reference profiles and test logs by local file path, so a forged event can make Zelith copy any regular file you own into history.
+- Build events reference profiles, execution logs, and test logs by local file path, so a forged event can make Zelith copy any regular file you own into history.
+- A local process can also make Zelith delete a file you own named `zelith_tmp_bazel_compact_exec_log.binpb.zst` by reporting its directory as the workspace.
 
 ## 3. Storage and redaction
 
@@ -44,6 +45,7 @@ Files per invocation attempt under `invocations/<invocation_id>/attempt/<number>
 
 - `bep.binpb.zst`: Build events, which can include usernames, machine names, paths, artifact URLs, arguments, standard output, and standard error.
 - `profile.json.gz`: Copied Bazel profile.
+- `execution_log.binpb.zst`: Copied Bazel compact execution log.
 - `test_logs/`: Copied failed test logs.
 
 Files shared across invocations in the app data directory:
@@ -56,10 +58,22 @@ It skips URLs with passwords, query strings, or fragments.
 Usernames can remain only in `ssh://` URLs and `user@host:path` remotes.
 Private repository names can remain.
 
+### Compact execution logs
+
+Zelith saves a copy of each local compact execution log that Bazel reports.
+It skips files larger than 512 MiB.
+The copy includes any passwords or tokens in command arguments or environment variables.
+
+Zelith deletes `%workspace%/zelith_tmp_bazel_compact_exec_log.binpb.zst` as soon as it copies the file. It leaves other logs in place.
+
+- If you run builds at the same time, give each build its own log file. Otherwise, one build can overwrite another’s log before Zelith copies it.
+- To stop Bazel from writing new logs, remove `--execution_log_compact_file` from your Bazel options. Zelith keeps the copies it already has.
+- To delete copies from all workspaces, quit Zelith and stop any running builds. In the [app data directory](#where-history-is-stored-and-who-can-read-it), review and delete files matching `invocations/*/attempt/*/execution_log.binpb.zst`. This also removes copies from interrupted builds.
+
 ### Redaction
 
 Redaction applies only to specific structured [Build Event Protocol (BEP)](https://bazel.build/remote/bep) fields before saving events or extracting fields for `zelith.db`.
-It runs even if an upload stops early, and it does not scan stdout, stderr, test logs, or profiles.
+It runs even if an upload stops early, and it does not scan stdout, stderr, test logs, execution logs, or profiles.
 
 | Source             | Bazel reports                                 | Zelith saves                                          |
 | ------------------ | --------------------------------------------- | ----------------------------------------------------- |
@@ -83,7 +97,7 @@ Examples:
 - Action command lines, other metadata, custom execution properties, and artifact URLs.
 - Output on stdout and stderr, including settings printed by `--announce_rc`.
   Bazel may repeat a URL with credentials in a download warning even when Zelith redacts it in the recorded options.
-- Bazel's own files, and the test logs and profiles Zelith copies without redaction.
+- Bazel's own files, and the test logs, execution logs and profiles Zelith copies without redaction.
 
 Redaction runs only when a recording is saved.
 Upgrading Zelith, or opening and copying an existing recording, does not apply new redaction rules to old data.
