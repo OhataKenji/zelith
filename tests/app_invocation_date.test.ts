@@ -149,6 +149,24 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     assert.match(html, />\/other\/workspace\s*<\/span>/);
   });
 
+  await t.test("the detail header shows the recorded duration and workspace", async () => {
+    const { default: InvocationHeader } = await load("/src/lib/InvocationHeader.svelte");
+    const record = {
+      id: "run",
+      workspace: "/repo/app",
+      startedAt: 0,
+      finishedAt: 1200,
+      exitCode: 0,
+    };
+    const { body } = render(InvocationHeader, {
+      props: { record, status: invocationStatus(record), onstop: () => {} },
+    });
+    assert.match(body, /1\.2s/);
+    assert.match(body, /title="\/repo\/app"/);
+    assert.match(body, /datetime="1970-01-01T00:00:00.000Z"/);
+    assert.doesNotMatch(body, /elapsed/);
+  });
+
   await t.test("shows the owning workspace next to the Stop control", async () => {
     const { default: InvocationHeader } = await load("/src/lib/InvocationHeader.svelte");
     const record = { id: "foreign", cmd: "run", commandArguments: "//app:app" };

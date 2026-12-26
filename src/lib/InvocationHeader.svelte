@@ -1,7 +1,10 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { CalendarBlank, Folder, Timer } from "phosphor-svelte";
   import type { BazelCommand, InvocationRecord, ZelithOwnedInvocation } from "./types";
-  import { rerunArgs, type InvocationStatus as Status } from "./invocation";
+  import { fmtMs } from "./analytics";
+  import { rerunArgs, rowDuration, type InvocationStatus as Status } from "./invocation";
+  import ElapsedTime from "./ElapsedTime.svelte";
   import InvocationStatus from "./InvocationStatus.svelte";
 
   let {
@@ -25,14 +28,15 @@
   const rerun = $derived(rerunArgs(record));
   const rerunDisabled = $derived(!rerun || !canRerun);
   const titleText = $derived(`${record.cmd ? `${record.cmd} ` : ""}${record.commandArguments ?? record.id}`);
+  const started = $derived(new Date(zelithOwnedInvocation?.startedAt ?? record.startedAt ?? NaN));
+  const duration = $derived(rowDuration({ record }));
 </script>
 
 <div class="stack no-shrink invocation-header">
   <div class="row invocation-head-row">
     <InvocationStatus {...status} />
     <h1 class="truncate invocation-title" title={titleText}>{titleText}</h1>
-    {#if zelithOwnedInvocation}<p class="flush no-shrink invocation-owner">Workspace {zelithOwnedInvocation.workspace}</p>{/if}
-    <div class="row no-shrink" class:push={!zelithOwnedInvocation && onrerun}>
+    <div class="row no-shrink push">
       {#if zelithOwnedInvocation?.stoppable}
         <button
           type="button"
@@ -58,5 +62,37 @@
       {/if}
     </div>
   </div>
+  <div class="row wrap caption metadata">
+    <span class="result" class:success={status.kind === "succeeded"} class:failed={status.kind === "failed"}>{status.label.slice(2)}</span>
+    {#if zelithOwnedInvocation}
+      <ElapsedTime startedAt={zelithOwnedInvocation.startedAt} />
+      <p class="flush invocation-owner">Workspace {zelithOwnedInvocation.workspace}</p>
+    {:else}
+      {#if duration >= 0}
+        <span class="row dense"><Timer size={14} />{fmtMs(duration)}</span>
+      {/if}
+      {#if record.workspace}
+        <span class="row dense" title={record.workspace}><Folder size={14} />{record.workspace.split("/").at(-1) || record.workspace}</span>
+      {/if}
+    {/if}
+    {#if Number.isFinite(started.getTime())}
+      <time class="row dense" datetime={started.toISOString()}>
+        <CalendarBlank size={14} />{started.toLocaleString()}
+      </time>
+    {/if}
+  </div>
   {@render children?.()}
 </div>
+
+<style>
+  .metadata {
+    gap: 4px 14px;
+    margin-bottom: 8px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .result {
+    text-transform: capitalize;
+    font-weight: 500;
+  }
+</style>
