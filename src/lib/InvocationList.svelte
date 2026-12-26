@@ -35,7 +35,6 @@
     {@const day = localDay(record.startedAt)}
     {@const first = grouped && (!i || day !== localDay(rows[i - 1].record.startedAt))}
     {@const status = rowStatus(row)}
-    {@const result = status.label.slice(2)}
     {@const duration = rowDuration(row)}
     {@const workspace = record.workspace}
     <li class:first>
@@ -77,7 +76,6 @@
           {:else if duration >= 0}
             <span class="row dense"><Timer size={14} />{fmtMs(duration)}</span>
           {/if}
-          <span class="result" aria-hidden="true">{result}</span>
         </span>
       </button>
     </li>
@@ -143,12 +141,6 @@
   .metadata {
     grid-column: 2 / -1;
     gap: 4px 12px;
-  }
-  .result {
-    text-transform: capitalize;
-  }
-  .entry:not([data-status="succeeded"]) .result {
-    color: var(--status);
   }
   @media (max-width: 640px) {
     .entry { gap: 4px 6px; }
