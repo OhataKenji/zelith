@@ -21,7 +21,7 @@ Any local process that can reach the port can submit events, including processes
 For example:
 
 - History records cannot prove that you ran a command or chose its options.
-- A forged profile, execution log, or test log path can make Zelith copy any regular file you own into history.
+- Build events reference profiles, execution logs, and test logs by local file path, so a forged event can make Zelith copy any regular file you own into history.
 
 ## 3. Storage and redaction
 
