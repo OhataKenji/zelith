@@ -169,7 +169,7 @@ test("a shared date range includes both local endpoints and keeps History order"
   );
 });
 
-test("local search and minimum duration narrow the same records without changing Analytics", () => {
+test("search and minimum duration also apply to pinned rows without changing Analytics", () => {
   const filter = { ...DEFAULT_FILTER, search: " APP  workspace onE BuILD ", minDurationMs: 1000 };
   const match = { record: { ...RECORD, finishedAt: 1001 } };
   const rows = [
@@ -180,8 +180,10 @@ test("local search and minimum duration narrow the same records without changing
     { record: { ...match.record, cmd: "test" } },
     { record: { ...match.record, workspace: "/other" } },
     { record: { ...match.record, commandArguments: "//:other" } },
+    { record: match.record, zelithOwnedInvocation: owned() },
   ];
   assert.deepEqual(filterInvocations(rows, filter), [match]);
+  assert.equal(historyEmptyMessage(filter), "No invocations match these filters.");
   assert.deepEqual(analyticsQuery({ ...filter, sort: "shortest" }), analyticsQuery(DEFAULT_FILTER));
 });
 

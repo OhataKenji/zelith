@@ -1,3 +1,4 @@
+use super::analytics;
 use super::securefs::Dir;
 use crate::workspace::GitMetadata;
 use rusqlite::{Connection, OpenFlags, params};
@@ -397,12 +398,53 @@ pub fn palette_invocations(
         .collect::<Result<_, _>>()?)
 }
 
-fn list_sql(conditions: &str) -> String {
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HistoryQuery {
+    #[serde(flatten)]
+    pub(super) filter: analytics::Filter,
+    pub(super) status: HistoryStatus,
+    pub(super) sort: HistorySort,
+    pub(super) search: Option<String>,
+    pub(super) min_duration_ms: Option<u32>,
+}
+
+#[derive(Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum HistoryStatus {
+    #[default]
+    All,
+    Failed,
+    Running,
+}
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum HistorySort {
+    #[default]
+    Newest,
+    Oldest,
+    Longest,
+    Shortest,
+}
+
+// A run may outlive its BEP build. Missing timestamps also yield NULL.
+const DURATION: &str = "CASE WHEN r.id NOT IN (SELECT value FROM json_each(:live))
+                        THEN max(r.finished_at_ms-r.started_at_ms,0) END";
+
+fn list_sql(conditions: &str, sort: HistorySort) -> String {
+    let order = match sort {
+        HistorySort::Newest => "r.started_at_ms DESC,r.id".into(),
+        HistorySort::Oldest => "r.started_at_ms ASC NULLS LAST,r.id".into(),
+        HistorySort::Longest => format!("{DURATION} DESC,r.started_at_ms DESC,r.id"),
+        HistorySort::Shortest => format!("{DURATION} ASC NULLS LAST,r.started_at_ms DESC,r.id"),
+    };
     format!("WITH recent AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE} {conditions}
-         ORDER BY r.started_at_ms DESC,r.id LIMIT {LIST_LIMIT})
-         SELECT * FROM recent
-         UNION SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id IN (SELECT value FROM json_each(:pins))
-         ORDER BY started_at_ms DESC,id")
+         ORDER BY {order} LIMIT {LIST_LIMIT})
+         SELECT * FROM (
+             SELECT * FROM recent
+             UNION SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id IN (SELECT value FROM json_each(:pins))
+         ) r ORDER BY {order}")
 }
 
 /// List the newest records and any pinned IDs in the same repository scope.
@@ -421,10 +463,10 @@ pub(crate) fn list_history(
     ws: &Path,
     live: &[String],
     selected: Option<String>,
-    filter: Option<&(super::analytics::Filter, String)>,
+    query: Option<&HistoryQuery>,
     diagnostics: &[String],
 ) -> Result<(Vec<InvocationRecord>, Vec<String>), StoreError> {
-    use super::analytics::{self, COMMAND_RESULT, DATE_RANGE};
+    use super::analytics::{COMMAND_RESULT, DATE_RANGE};
     let ws = workspace_path(ws)?;
     let path = ws.as_os_str().as_bytes();
     let store = Store::read(data)?;
@@ -442,41 +484,57 @@ pub(crate) fn list_history(
     }
     let pins = live.iter().chain(selected.iter()).collect::<Vec<_>>();
     let pins = serde_json::to_string(&pins).expect("serialize pinned invocation IDs");
-    let Some((filter, status)) = filter else {
+    let Some(query) = query else {
         let records = store
             .conn
-            .prepare(&list_sql(""))?
+            .prepare(&list_sql("", HistorySort::Newest))?
             .query_map(params![path, pins], row_record)?
             .collect::<Result<_, _>>()?;
         return Ok((records, recorded));
     };
-    let failed = status == "failed";
+    let filter = &query.filter;
+    let failed = query.status == HistoryStatus::Failed;
+    let words = query
+        .search
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(|text| {
+            let words: Vec<_> = text.split_whitespace().collect();
+            serde_json::to_string(&words).expect("serialize search terms")
+        });
     let dates = analytics::date_range(&store.conn, filter)?;
     let (from, until) = analytics::bounds(&store.conn, &dates.start, &dates.end)?;
     // Keep the date predicate in WHEN so SQLite skips local-time conversion
     // for unrelated commands and records outside the timestamp bounds.
     let sql = list_sql(&format!(
-        "AND :status <> 'running'
+        "AND NOT :running
          AND (:workspace IS NULL OR w.id=:workspace)
          AND (:root IS NULL OR w.root_relpath IS NULLIF(:root,''))
          AND (:command_arguments IS NULL OR r.target_pattern=:command_arguments)
-         AND (:live IS NULL OR r.id NOT IN (SELECT value FROM json_each(:live)))
+         AND (NOT :failed OR r.id NOT IN (SELECT value FROM json_each(:live)))
+         AND (:minimum IS NULL OR {DURATION} >= :minimum)
          AND CASE WHEN ({COMMAND_RESULT}) IS NOT TRUE THEN 0
              WHEN r.started_at_ms IS NULL THEN :undated
              WHEN {DATE_RANGE} THEN 1
-         END"
-    ));
+         END
+         AND (:words IS NULL OR NOT EXISTS (
+             SELECT 1 FROM json_each(:words) word
+             WHERE instr(lower(concat_ws(' ',r.cmd,r.target_pattern,w.canonical_path,r.id)),lower(word.value))=0
+         ))"
+    ), query.sort);
     let records = store
         .conn
         .prepare(&sql)?
         .query_map(
             rusqlite::named_params! {
-                "?1": path, ":workspace": filter.workspace_id, ":root": filter.root_relpath, ":status": status,
+                "?1": path, ":workspace": filter.workspace_id, ":root": filter.root_relpath,
+                ":running": query.status == HistoryStatus::Running, ":failed": failed,
+                ":words": words, ":minimum": query.min_duration_ms,
                 ":cmd": filter.cmd, ":command_arguments": filter.command_arguments, ":start": from, ":end": until,
                 ":first_day": dates.start, ":last_day": dates.end,
                 ":undated": filter.start.is_none() && filter.end.is_none(),
                 ":outcome": failed.then_some("failed").or(filter.outcome.as_deref()),
-                ":live": failed.then(|| serde_json::to_string(live).expect("serialize live IDs")),
+                ":live": serde_json::to_string(live).expect("serialize live IDs"),
                 ":pins": pins,
             },
             row_record,
@@ -1160,7 +1218,7 @@ mod tests {
             &ws,
             None,
             Ok(f.data.clone()),
-            Some((Default::default(), "all".into())),
+            Some(HistoryQuery::default()),
         );
         assert!(history.diagnostics.is_empty());
         let ids =
@@ -1168,6 +1226,98 @@ mod tests {
         assert!(ids(recent).eq((116..=215).rev()));
         assert!(ids(palette_invocations(&f.data, &ws, None).unwrap()).eq((16..=215).rev()));
         assert!(ids(history.saved.unwrap()).eq((21..=120).rev()));
+    }
+
+    #[test]
+    fn history_applies_search_duration_and_sort_before_the_limit() {
+        let f = Fixture::new();
+        f.complete();
+        let store = Store::open(&f.data).unwrap();
+        let ws = workspace_id(&store, &f.ws);
+        store
+            .conn
+            .execute(
+                "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<201)
+             INSERT INTO invocation(id,workspace_id,cmd,target_pattern,started_at_ms,finished_at_ms)
+             SELECT 'item-'||i,?1,'test',CASE WHEN i<=101 THEN '//:A%_B' ELSE '//:AxxB' END,
+                    1000+i,1202 FROM n",
+                [&ws],
+            )
+            .unwrap();
+        drop(store);
+        let mut query: HistoryQuery = serde_json::from_value(serde_json::json!({
+            "workspaceId": ws, "start": "1969-12-31", "end": "1970-01-02",
+            "status": "all", "sort": "newest", "search": "  ITEM-  a%_b\tTeSt WORKSPACE "
+        }))
+        .unwrap();
+        let rows = |query: &HistoryQuery| {
+            list_history(&f.data, &f.ws, &[], None, Some(query), &[])
+                .unwrap()
+                .0
+        };
+        let newest = rows(&query);
+        assert_eq!(newest.len(), LIST_LIMIT);
+        assert_eq!(newest[0].id, "item-101");
+        for sort in [HistorySort::Longest, HistorySort::Oldest] {
+            query.sort = sort;
+            let ordered = rows(&query);
+            assert_eq!(ordered[0].id, "item-1");
+            assert_eq!(ordered[LIST_LIMIT - 1].id, "item-100");
+        }
+        query.sort = HistorySort::Shortest;
+        query.min_duration_ms = Some(201);
+        let matching = rows(&query);
+        assert_eq!(matching.len(), 1);
+        assert_eq!(matching[0].id, "item-1");
+    }
+
+    #[test]
+    fn history_orders_untimed_and_live_runs_last_and_keeps_only_repo_pins() {
+        let (f, sibling) = shared_repo_pair();
+        let mut outside = Fixture::new();
+        outside.data = f.data.clone();
+        outside.complete();
+        let store = Store::open(&f.data).unwrap();
+        store.conn.execute(
+            "WITH entries(id,t,finish) AS (VALUES ('backwards',100,99),('short',200,210),
+                ('tie-b',300,310),('tie-a',300,310),('live',400,401),('undated',NULL,NULL))
+             INSERT INTO invocation(id,workspace_id,cmd,started_at_ms,finished_at_ms)
+             SELECT id,?1,'test',unixepoch('now')*1000-500+t,unixepoch('now')*1000-500+finish FROM entries",
+            [workspace_id(&store, &f.ws)],
+        ).unwrap();
+        drop(store);
+        let mut query: HistoryQuery = serde_json::from_value(serde_json::json!({
+            "cmd":"test", "status":"all", "sort":"shortest", "minDurationMs":10
+        }))
+        .unwrap();
+        let live = ["live".to_string(), outside.stream.invocation_id.clone()];
+        let ids = |query: &HistoryQuery| {
+            let (rows, _) = list_history(
+                &f.data,
+                &f.ws,
+                &live,
+                Some(sibling.stream.invocation_id.clone()),
+                Some(query),
+                &[],
+            )
+            .unwrap();
+            rows.into_iter().map(|row| row.id).collect::<Vec<_>>()
+        };
+        let pin = sibling.stream.invocation_id.as_str();
+        assert_eq!(ids(&query), ["tie-a", "tie-b", "short", pin, "live"]);
+        query.min_duration_ms = None;
+        assert_eq!(
+            ids(&query),
+            [
+                "backwards",
+                "tie-a",
+                "tie-b",
+                "short",
+                pin,
+                "live",
+                "undated"
+            ]
+        );
     }
 
     #[test]
@@ -1187,16 +1337,16 @@ mod tests {
         drop(store);
 
         let history = |root_relpath| {
-            let filter = (
-                Filter {
+            let filter = HistoryQuery {
+                filter: Filter {
                     start: Some("1969-12-31".into()),
                     end: Some("1970-01-02".into()),
                     cmd: Some("*".into()),
                     root_relpath,
                     ..Filter::default()
                 },
-                "all".into(),
-            );
+                ..Default::default()
+            };
             list_history(&f.data, &f.ws, &[], None, Some(&filter), &[])
                 .unwrap()
                 .0
@@ -1221,14 +1371,14 @@ mod tests {
             .execute("UPDATE invocation SET started_at_ms=NULL", [])
             .unwrap();
         let count = |start, end| {
-            let filter = (
-                Filter {
+            let filter = HistoryQuery {
+                filter: Filter {
                     start,
                     end,
                     ..Filter::default()
                 },
-                "all".into(),
-            );
+                ..Default::default()
+            };
             let (rows, _) = list_history(&f.data, &f.ws, &[], None, Some(&filter), &[]).unwrap();
             rows.len()
         };
