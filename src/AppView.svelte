@@ -174,7 +174,6 @@
     void tick().then(focusContent);
   }
   const historyEmpty = $derived(historyEmptyMessage(invocationFilter));
-  const showHistorySelection = $derived(!invocation || position >= 0);
 
   function startWithZelithFlags(cmd: BazelCommand, pattern: string) {
     session.start(cmd, pattern, zelithRunFlags(core?.besEndpoint ?? null));
@@ -692,7 +691,7 @@
                 </button>
               {/each}
             </div>
-          {#if showHistorySelection && invocation?.zelithOwnedInvocation?.console}
+          {#if invocation?.zelithOwnedInvocation?.console}
             {#key `${invocation.zelithOwnedInvocation.workspace}:${invocation.zelithOwnedInvocation.id}`}
               <div class="console-container">
                 {#await loadConsole() then { default: ConsoleView }}
@@ -704,7 +703,7 @@
                 {/await}
               </div>
             {/key}
-          {:else if showHistorySelection && (invocation || !view.invocationsError)}
+          {:else if invocation || !view.invocationsError}
             {#key `${st.workspace}:${detailId}`}
               <InvocationView
                 {view}

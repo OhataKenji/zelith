@@ -227,23 +227,6 @@ export function filterInvocations(
   }
 }
 
-/** Reconcile a filter edit or history update with the selected invocation.
- * A pending ID stays pinned on refresh. Running membership is known even
- * before a saved row arrives because the owner supplies the live row. */
-export function nextHistorySelection(
-  rows: InvocationRow[],
-  filter: InvocationFilter,
-  id: string | null,
-  keepLookup: boolean,
-): string | null {
-  if (id === null) return null;
-  const selected = rows.find((row) => row.record.id === id);
-  const keep = selected
-    ? matchesInvocationFilter(selected, filter)
-    : keepLookup && filter.status !== "running";
-  return keep ? id : null;
-}
-
 export function historyEmptyMessage(filter: InvocationFilter): string {
   if (filter.search?.trim() || filter.minDurationMs) return "No invocations match these filters.";
   const status = filter.status === "all" ? "" : `${filter.status} `;
