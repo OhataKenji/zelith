@@ -1,25 +1,26 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { MagnifyingGlass, SlidersHorizontal, X } from "phosphor-svelte";
+  import { SlidersHorizontal } from "phosphor-svelte";
   import { OUTCOMES, analyticsDateError, type DailyAnalytics } from "./analytics";
   import { COMMANDS } from "./commands";
-  import { DEFAULT_FILTER, dateRange, invocationSort, type InvocationFilter } from "./invocation";
+  import { DEFAULT_FILTER, dateRange, type InvocationFilter } from "./invocation";
 
   let {
     value,
     onchange,
-    history = false,
+    compact = false,
     active = true,
     workspace,
     workspaces = [],
   }: {
     value: InvocationFilter;
     onchange: (next: InvocationFilter) => void;
-    history?: boolean;
+    compact?: boolean;
     active?: boolean;
     workspace: string;
     workspaces?: DailyAnalytics["workspaces"];
   } = $props();
+  const statuses = { all: "All", failed: "Failed", running: "Running" } as const;
   const commands = ["build", "test", "run", "query", "cquery", "aquery"];
   let editingCommand = $state(false);
   const custom = $derived(value.cmd && value.cmd !== "*" && !commands.includes(value.cmd));
@@ -59,18 +60,11 @@
     if (/^[a-zA-Z0-9_-]{1,64}$/.test(cmd)) patch({ cmd });
   }
 
-  let expanded = $state(false);
-  let search = $derived(value.search ?? "");
-  $effect(() => {
-    if (search === (value.search ?? "")) return;
-    const timer = setTimeout(() => patch({ search }), 150);
-    return () => clearTimeout(timer);
-  });
-
+  let panel = $state<HTMLDivElement>();
   let candidates = $state.raw<DailyAnalytics["workspaces"]>([]);
   let loading = $state(false);
   let loadError = $state(false);
-  const options = $derived(history ? candidates : workspaces);
+  const options = $derived(compact ? candidates : workspaces);
   // A Git-relative path can never be "/". The empty value means Unknown.
   const allRoots = "/";
   const rootLabel = $derived(value.rootRelpath === null ? undefined : value.rootRelpath || "Unknown");
@@ -81,33 +75,49 @@
     return [...paths].sort();
   });
   const period = $derived(dates.start === dates.end ? dates.start : dates.start + " – " + dates.end);
-  const chips = $derived([
-    { label: hasDates && period, clear: { start: null, end: null } },
-    { label: value.cmd === "*" ? "All commands" : value.cmd, clear: { cmd: null } },
-    { label: rootLabel && `Git-relative path: ${rootLabel}`, clear: { rootRelpath: null } },
-    { label: value.workspace?.path, clear: { workspace: null } },
-    { label: value.outcome && `Result: ${value.outcome}`, clear: { outcome: null } },
-    { label: value.status !== "all" && `Status: ${value.status}`, clear: { status: "all" as const } },
-    { label: value.commandArguments, clear: { commandArguments: null } },
-    { label: value.minDurationMs && `≥ ${value.minDurationMs / 1000}s`, clear: { minDurationMs: undefined } },
-  ].filter(chip => chip.label));
+  const changes = $derived([
+    hasDates,
+    value.rootRelpath !== null,
+    value.workspace !== null,
+    value.cmd !== null,
+    value.outcome !== null,
+    value.commandArguments !== null,
+    value.status !== "all",
+  ].filter(Boolean).length);
+  const summary = $derived([
+    period,
+    value.cmd === "*" ? "All commands" : (value.cmd ?? "build / test / run"),
+    rootLabel && `Git-relative path: ${rootLabel}`,
+    value.workspace?.path,
+    value.outcome && `Result: ${value.outcome}`,
+    value.status !== "all" && `Status: ${value.status}`,
+    value.commandArguments,
+  ].filter(Boolean).join(" · "));
 
   function patch(fields: Partial<InvocationFilter>) {
     if ("start" in fields || "end" in fields) draft = null;
     if ("cmd" in fields) editingCommand = false;
-    onchange({ ...value, ...(history && { search }), ...fields });
+    // A recorded result and a live process status describe different stages.
+    const next = { ...value, ...fields };
+    if (fields.outcome) next.status = "all";
+    if (fields.status && fields.status !== "all") next.outcome = null;
+    onchange(next);
   }
 
   export function resetFilters(): void {
-    discardDrafts();
-    search = "";
-    onchange(history && value.sort ? { ...DEFAULT_FILTER, sort: value.sort } : DEFAULT_FILTER);
+    patch(DEFAULT_FILTER);
   }
 
-  async function toggle() {
-    expanded = !expanded;
-    if (!expanded) return discardDrafts();
-    // A single-day query supplies every workspace even for an empty list.
+  async function open(button: HTMLButtonElement) {
+    if (!panel) return;
+    const rect = button.getBoundingClientRect();
+    panel.showPopover();
+    const left = Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8);
+    const top = Math.min(rect.bottom + 6, window.innerHeight - panel.offsetHeight - 8);
+    panel.style.left = Math.max(8, left) + "px";
+    panel.style.top = Math.max(8, top) + "px";
+    // A single-day query supplies the full repository workspace list even
+    // when History has only a few recent rows from one checkout.
     if (loading) return;
     loading = true;
     loadError = false;
@@ -143,37 +153,17 @@
       <option value={allRoots}>All paths</option>
       {#each roots as root}<option value={root}>{root || "Unknown"}</option>{/each}
     </select></label>
-    {#if history}
+    {#if compact}
       <label>Status
-        <select class="field" value={value.outcome ? "result-" + value.outcome : value.status}
-          onchange={(e) => {
-            const status = e.currentTarget.value;
-            if (status === "running") patch({ status, outcome: null, minDurationMs: undefined });
-            else if (status === "failed") patch({ status, outcome: null });
-            else patch({ status: "all", outcome: OUTCOMES.find(kind => "result-" + kind === status) ?? null });
-          }}>
-          <option value="all">All</option>
-          <option value="running">Running</option>
-          <option value="failed">Failed</option>
-          <optgroup label="Recorded result">
-            <option value="result-ok">Succeeded</option>
-            <option value="result-failed">Build failed</option>
-            <option value="result-interrupted">Interrupted</option>
-            <option value="result-unknown">Unknown</option>
-          </optgroup>
-        </select>
-      </label>
-      <label>Duration (completed runs)
-        <select class="field" disabled={value.status === "running"} value={value.minDurationMs ?? 0}
-          onchange={(e) => patch({ minDurationMs: Number(e.currentTarget.value) || undefined })}>
-          <option value={0}>Any duration</option>
-          <option value={10000}>10s or longer</option>
-          <option value={30000}>30s or longer</option>
-          <option value={60000}>1m or longer</option>
+        <select class="field" value={value.status}
+          onchange={(e) => patch({ status: e.currentTarget.value as InvocationFilter["status"] })}>
+          {#each Object.entries(statuses) as [status, label]}
+            <option value={status}>{label}</option>
+          {/each}
         </select>
       </label>
     {/if}
-    <label>Workspace <select title={value.workspace?.path} class="field" aria-label="Workspace path" value={value.workspace?.id ?? ""}
+    <label class:wide={compact}>Workspace <select title={value.workspace?.path} class="field" aria-label="Workspace path" value={value.workspace?.id ?? ""}
       onchange={(e) => patch({workspace:options.find(w => w.id === e.currentTarget.value) ?? null})}>
       <option value="">All workspaces</option>
       {#if value.workspace && !options.some(w => w.id === value.workspace?.id)}
@@ -211,56 +201,37 @@
         </select>
       {/if}
     </label>
-    {#if !history}
     <label>Result<select class="field" value={value.outcome ?? ""}
       onchange={(e) => patch({outcome:OUTCOMES.find(kind => kind === e.currentTarget.value) ?? null})}>
       <option value="">All</option>
       {#each OUTCOMES as kind}<option>{kind}</option>{/each}
     </select></label>
-    {/if}
-    <label class:wide={!history}>Command arguments<input class="field" placeholder="//app:server" value={value.commandArguments ?? ""}
+    <label class="wide">Command arguments<input class="field" placeholder="//app:server" value={value.commandArguments ?? ""}
       onchange={(e) => patch({commandArguments:e.currentTarget.value || null})} /></label>
   </div>
   {#if error}<p class="error caption" role="alert">{error}</p>{/if}
   {#if loadError}<p class="error caption" role="alert">Unable to load workspaces.</p>{/if}
 {/snippet}
 
-{#if history}
-  <div class="filter-layout stack-spaced">
-    <div class="split view-head">
-      <h1 class="view-title">History</h1>
-      <span class="caption">{hasDates ? period : "Last 30 days"}</span>
+{#if compact}
+  <div class="split sidebar-head">
+    <h1 class="view-title">History</h1>
+    <button
+      type="button"
+      class="button button-ghost trigger"
+      class:changed={changes > 0}
+      title={summary}
+      onclick={(e) => open(e.currentTarget)}
+    >
+      <SlidersHorizontal size={14}/> Filters{changes ? ` (${changes})` : ""}
+    </button>
+  </div>
+  <div popover="auto" bind:this={panel} class="panel" ontoggle={(e) => { if (e.newState === "closed") discardDrafts(); }}>
+    {@render fields()}
+    <div class="row actions">
+      <button type="button" class="button button-ghost" onclick={resetFilters}>Reset filters</button>
+      <button type="button" class="button button-primary" disabled={!!error} onclick={() => panel?.hidePopover()}>Done</button>
     </div>
-    <div class="row wrap">
-      <div class="grow search">
-        <MagnifyingGlass size={15} />
-        <input type="search" class="input" aria-label="Search invocations" placeholder="Search invocations…"
-          bind:value={search}/>
-      </div>
-      <button type="button" class="button" aria-expanded={expanded} aria-controls="invocation-filters" onclick={toggle}>
-        <SlidersHorizontal size={15}/> Filters{chips.length ? ` (${chips.length})` : ""}
-      </button>
-      <select class="field sort" aria-label="Sort invocations" value={invocationSort(value)}
-        onchange={(e) => patch({ sort: e.currentTarget.value as InvocationFilter["sort"] })}>
-        <option value="newest">Newest first</option>
-        <option value="oldest">Oldest first</option>
-        <option value="longest">Longest first</option>
-        <option value="shortest">Shortest first</option>
-      </select>
-    </div>
-    <div class="card panel" id="invocation-filters" hidden={!expanded}>{@render fields()}</div>
-    {#if chips.length || value.search}
-      <div class="row wrap">
-        {#if !expanded}
-          {#each chips as chip}
-            <button type="button" class="button chip" onclick={() => patch(chip.clear)}>
-              <span class="truncate">{chip.label}</span><X size={12}/>
-            </button>
-          {/each}
-        {/if}
-        <button type="button" class="plain table-link caption" onclick={resetFilters}>Clear all</button>
-      </div>
-    {/if}
   </div>
 {:else}
   <div class="filter-layout">{@render fields()}</div>
@@ -314,15 +285,36 @@
     width: 100%;
     min-width: 0;
   }
-  .view-head { margin-bottom: 8px; }
-  .sort { width: auto; height: 34px; }
-  .search { position: relative; min-width: min(100%, 180px); }
-  .search :global(svg) { position: absolute; inset: 10px auto auto 10px; color: var(--muted-foreground); }
-  .search input { padding-left: 32px; }
-  .panel { padding: 14px; }
-  .chip, .button[aria-expanded=true] { background: var(--accent); color: var(--primary); }
-  .chip { height: 26px; max-width: 100%; padding-inline: 8px; }
-  @container (min-width: 680px) {
-    .panel .fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .panel {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    width: min(344px, calc(100vw - 16px));
+    max-height: calc(100vh - 16px);
+    padding: 16px;
+    border: var(--control-border);
+    border-radius: var(--radius-md);
+    color: var(--foreground);
+    background: var(--surface-panel);
+    box-shadow: 0 8px 30px #0003;
+  }
+  .actions {
+    margin-top: 16px;
+    justify-content: space-between;
+  }
+  .sidebar-head {
+    padding: 6px 6px 6px 12px;
+  }
+  .trigger {
+    height: 28px;
+    padding-inline: 6px;
+    gap: 4px;
+    color: var(--muted-foreground);
+  }
+  .trigger.changed {
+    color: var(--primary);
+  }
+  .trigger:hover {
+    color: var(--foreground);
   }
 </style>

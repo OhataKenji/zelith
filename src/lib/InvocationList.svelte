@@ -5,7 +5,6 @@
   import { fmtMs } from "./analytics";
   import {
     historyEmptyMessage,
-    invocationSort,
     localDay,
     rowDuration,
     rowStatus,
@@ -24,8 +23,7 @@
     onkeydown: (event: KeyboardEvent & { currentTarget: HTMLButtonElement }) => void;
   } = $props();
 
-  const sort = $derived(invocationSort(filter));
-  const grouped = $derived(sort === "newest" || sort === "oldest");
+  const grouped = $derived(!filter.start || filter.start !== filter.end);
   const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
   const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 </script>

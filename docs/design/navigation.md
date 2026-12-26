@@ -49,7 +49,7 @@ Workspace は [`open_workspace` が返す正規化済みの絶対パス](../../s
 | Targets   | パッケージまたはラベル、タブ、ソース表示                                                                                                |
 | Modules   | モジュールのキー                                                                                                                        |
 | Query     | コマンドの種類（`query`、`cquery`、`aquery`）                                                                                           |
-| History   | 一覧の条件と並び順、選択した invocation ID、実行元の Workspace、詳細タブ、比較相手の invocation ID、展開したテストログのラベルと構成 ID |
+| History   | 一覧の絞り込み条件、選択した invocation ID、実行元の Workspace、詳細タブ、比較相手の invocation ID、展開したテストログのラベルと構成 ID |
 | Analytics | 期間、絞り込み条件、グラフの内訳                                                                                                        |
 | Settings  | なし                                                                                                                                    |
 

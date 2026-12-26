@@ -17,9 +17,6 @@ keep their state in their views.
   Selecting a chart day opens History with that day's Analytics filters, all
   statuses and the longest runs first. Choosing a process status clears the
   recorded result and vice versa.
-- SQLite filters and sorts saved runs before taking the first 100 matches.
-  `filterInvocations` applies the same criteria to the merged list, including
-  live runs, the selected run and diagnostics.
 - History shows saved records and live invocations across workspaces with the
   same Git origin. Console and Stop use the workspace and
   ID of the matching `ZelithOwnedInvocation`.
