@@ -517,7 +517,6 @@
                 workspace={st.workspace}
                 scope={st.scope}
                 besEndpoint={core.besEndpoint}
-                executionLogPath={core.executionLogPath}
                 onsavescope={(scope) => session.openWorkspace(st.workspace, scope)}
               />
             {/key}

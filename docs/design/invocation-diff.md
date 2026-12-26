@@ -1,7 +1,7 @@
 # Zelith 設計: 二回の invocation の diff
 
 _Devin_
-_Last update: 2026/12/26_
+_Last update: 2026/12/20_
 _Status: Draft_
 
 ## Goal
@@ -11,8 +11,8 @@ _Status: Draft_
 
 ### Non Goals
 
-- 集計値だけからキャッシュミスの原因を推定すること
-- 個々の action の復元と、取るべき action の提示
+- 差の原因推定と、取るべき action の提示
+- action と execution log の比較、cache miss の原因説明
 - target/test の結果を configuration 単位で対応付けること
 - phase/profile の比較と、ログの diff
 - Git の状態や commit など、比較のための追加収集
@@ -64,11 +64,6 @@ SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲�
 
 `originalCommandLine` と `canonicalCommandLine` は上の options 配列とは別の文字列で、対応する facet がないため行に出さない。
 
-今後、「Spawn cache hits」から [execution log の比較](./execution-log.md#compare)を開けるようにする。
-同じ左右の invocation で、ヒットしなかった spawn の入力、引数、環境変数の差を調べ、変更された入力の生成元までたどる。
-ローカル BES が自動保存したログを使い、差分には引数や環境変数の値をそのまま表示する。
-集計には引き続き BEP を使い、ログの有無で比較相手を変えない。
-
 ### 表示と欠損
 
 - 表は項目名、左、右の三列で全行を表示し、値が変わった行全体を強調する。既知の値どうしには BuildBuddy と同じ diff-match-patch で項目内の文字列 diff を示し、正規化はしない。options は一引数一行で順序と重複を保つ。
@@ -90,8 +85,7 @@ SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲�
 
 ## Caveats
 
-集計値の差だけでは、どの処理がキャッシュにヒットしたかは分からない。
-記録されていないホストや Git の状態、キャッシュサーバーの状態は推測しない。
+並べた差は記録された値の違いであり、原因や実行環境の同一性は分からない。projection にない項目(Host、Git、cache など)の差は推測しない。
 
 ## Security Concerns
 
@@ -100,8 +94,7 @@ SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲�
 
 ## Privacy Concerns
 
-- [既存の方針](./overview.md#privacy-concerns)に従い、比較は端末内で行い、データを外部に送らない。
-- execution log に含まれる認証情報も差分に表示され得るため、[Bazel の設定例にその旨を明記する](./execution-log.md#privacy-concerns)。
+- 比較は local の保存済みデータの読取だけで、新しい外部送信を増やさない([overview](./overview.md#privacy-concerns)の既存方針を維持する)。
 - この文書は公開リポジトリに置くため、機微情報を含めない。
 
 ## Test Plan

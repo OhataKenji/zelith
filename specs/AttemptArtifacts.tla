@@ -11,8 +11,8 @@ Log(l,n) == /\ phase = "record" /\ logs[l] = "absent" /\ used < Budget
             /\ n <= FileLimit /\ used+n <= Budget
             /\ logs' = [logs EXCEPT ![l] = "present"] /\ used' = used+n
             /\ UNCHANGED <<phase,profile>>
-\* Failure before rename can leave an unpublished temp. A subsequent write
-\* may also fail, represented by stuttering.
+\* Model one independent tool log (profile or execution log). Failure after
+\* exclusive creation can leave a partial file. Failure to open stutters.
 Copy(p) == /\ phase = "record" /\ profile = "absent"
            /\ profile' = p /\ UNCHANGED <<phase,logs,used>>
 Finish(p) == /\ phase = "record" /\ phase' = p /\ UNCHANGED <<logs,used,profile>>

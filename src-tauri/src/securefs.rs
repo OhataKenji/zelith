@@ -166,11 +166,6 @@ impl Dir {
         }
     }
 
-    pub(super) fn remove(&self, child: &str) -> io::Result<()> {
-        rustix_fs::unlinkat(&self.fd, name(OsStr::new(child))?, AtFlags::empty())?;
-        Ok(())
-    }
-
     pub(super) fn rename(&self, from: &str, to: &str) -> io::Result<()> {
         rustix_fs::renameat(
             &self.fd,

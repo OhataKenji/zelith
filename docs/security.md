@@ -51,7 +51,7 @@ Files shared across invocations in the app data directory:
 
 - `zelith.db` (and SQLite's `zelith.db-wal` / `zelith.db-shm` files): Workspace paths, target patterns, query expressions, and, when available, Git `origin` URLs.
 - `workspace.json`: Last workspace path and target patterns selected for discovery.
-- `execution-logs/current.binpb.zst`: The latest output from Bazel when execution logging is enabled.
+- `execution_log.binpb.zst`: The latest output from Bazel when execution logging is enabled.
 
 Zelith reads `origin` directly from Git, independently of build events.
 It skips URLs with passwords, query strings, or fragments.
@@ -60,25 +60,18 @@ Private repository names can remain.
 
 ### Optional execution logs
 
-Enable compact logs only in a private, workspace-specific `.bazelrc` using the Settings example.
-**Credentials can remain in the log even when Zelith masks the same values in build events.**
-Zelith copies the compressed bytes unchanged into a file with mode `0600`.
-Workspaces with the same Git origin share access to the recording.
+Use the Settings example in a private, workspace-specific `.bazelrc`.
+**Arguments and environment variables can contain credentials, even when masked in build events.**
+Zelith copies the compact log unchanged with mode `0600` only when `BuildToolLogs` references the dedicated file in the app data directory.
+It strips compact log entries from saved events. Command lines can still include the path.
 
-All enabled workspaces share one Bazel output file. Run builds sequentially.
-Zelith copies only from the fixed path above when the build events reference it and the invocation ID matches.
-It removes compact log entries from `BuildToolLogs` even on partial uploads. The path can still appear in command lines.
+Run builds sequentially. All enabled workspaces share the source file and Zelith does not verify the invocation ID.
+Overlapping builds can save the wrong log. Workspaces sharing a Git origin share access to recordings.
 
-Remove `--execution_log_compact_file` to stop recording. Existing files remain.
-To remove execution logs across **all workspaces**, quit Zelith and stop all builds.
-Review these patterns in the app data directory and delete only matching files.
-
-```text
-invocations/*/attempt/*/execution_log.binpb.zst
-invocations/*/attempt/*/execution_log.binpb.zst.tmp
-```
-
-Delete `execution-logs/current.binpb.zst` separately to remove the last Bazel output.
+Remove `--execution_log_compact_file` to stop recording. Existing copies remain, including interrupted attempts.
+To remove execution logs across all workspaces, quit Zelith and stop builds.
+In the app data directory, review and delete files matching `invocations/*/attempt/*/execution_log.binpb.zst`.
+Delete the top-level `execution_log.binpb.zst` separately to remove the last Bazel output.
 
 ### Redaction
 

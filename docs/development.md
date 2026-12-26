@@ -60,6 +60,5 @@ blocking-worker queue, final persistence after EOF, and the history notification
 `bes.ack` records when Zelith queues acknowledgements for the gRPC response,
 including response backpressure. Bazel's logs report whether it received them.
 Measure the receiver's tail from `bes.receive.build_finished` to the end
-of `bes.ack`. Profile copying (`bes.save.profile`) happens before EOF.
-Optional execution log copying and header validation (`bes.save.execution_log`)
-run after EOF, before the final database transaction and acknowledgement.
+of `bes.ack`. Profile and execution log copies (`bes.save.profile` and
+`bes.save.execution_log`) happen before EOF.

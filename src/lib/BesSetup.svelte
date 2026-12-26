@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { isTauri } from "@tauri-apps/api/core";
+  import { appDataDir } from "@tauri-apps/api/path";
   import CopyButton from "./CopyButton.svelte";
 
-  let { endpoint, executionLogPath }: { endpoint: string | null; executionLogPath?: string } = $props();
+  let { endpoint, showExecutionLog = false }: { endpoint: string | null; showExecutionLog?: boolean } = $props();
 
   const DEFAULT_ENDPOINT = "grpc://127.0.0.1:4718";
   const BAZELRC = `build --bes_backend=${DEFAULT_ENDPOINT}
@@ -26,33 +28,31 @@ build --experimental_collect_system_network_usage`;
   </p>
   {@render copyBlock(`--bes_backend=${endpoint}`, "Copy session option")}
 {/if}
-{#if endpoint && executionLogPath}
-  <h3 class="section-head execution-log-heading">Execution logs (optional)</h3>
-  <p class="caption flush scope-help">
-    To keep each build's compact log, add these lines to your private <code>.bazelrc</code> for this
-    workspace. All enabled workspaces share one output file. Run builds in sequence.
-  </p>
-  <p class="caption scope-help">
-    <strong>Arguments and environment variables may contain credentials.</strong>
-    Zelith saves them unmasked and unencrypted beside the build events. Workspaces with the same Git
-    remote can access them. Check the files before sharing a recording.
-  </p>
-  {@render copyBlock(
-    `build --experimental_build_event_upload_strategy=local
-build --bes_upload_mode=wait_for_upload_complete
-build ${JSON.stringify("--execution_log_compact_file=" + executionLogPath)}`,
-    "Copy execution log settings",
-  )}
-  <details class="caption scope-help execution-log-cleanup">
-    <summary>Stop recording and remove execution logs</summary>
-    <p>
-      Remove <code>--execution_log_compact_file</code> to stop recording. Existing logs remain.
-      Quit Zelith and stop all builds. From the app data directory below, review and delete only
-      files matching these patterns across all workspaces.
+
+{#if showExecutionLog && endpoint}
+  <details class="caption command">
+    <summary>Save compact execution logs (optional)</summary>
+    <p class="scope-help">
+      Add these lines to this workspace’s private <code>.bazelrc</code>.
+      <strong>Arguments and environment variables are saved unmasked and unencrypted.</strong>
+      They may include credentials. Workspaces with the same Git origin share history.
+      Run builds sequentially to avoid saving another build’s log.
     </p>
-    <pre class="code-block">{executionLogPath.split("/").slice(0, -2).join("/")}</pre>
-    <pre class="code-block">invocations/*/attempt/*/execution_log.binpb.zst
-invocations/*/attempt/*/execution_log.binpb.zst.tmp</pre>
-    <p>The last Bazel output remains at <code>execution-logs/current.binpb.zst</code>. Delete it separately if needed.</p>
+    {#await isTauri() ? appDataDir() : "/demo/App Data" then dir}
+      {@render copyBlock(
+        `build --experimental_build_event_upload_strategy=local
+build --bes_upload_mode=wait_for_upload_complete
+build ${JSON.stringify("--execution_log_compact_file=" + dir + "/execution_log.binpb.zst")}`,
+        "Copy execution log settings",
+      )}
+      <p class="scope-help">
+        Remove <code>--execution_log_compact_file</code> to stop recording. To delete all copies,
+        quit Zelith and stop all builds. Under <code>{dir}</code>, review and delete files matching
+        <code>invocations/*/attempt/*/execution_log.binpb.zst</code> across all workspaces.
+        Delete the Bazel output above separately.
+      </p>
+    {:catch}
+      <p>Could not locate Zelith’s app data directory.</p>
+    {/await}
   </details>
 {/if}

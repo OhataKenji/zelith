@@ -3,7 +3,6 @@
 pub mod analytics;
 mod database;
 pub mod events;
-pub(crate) mod execution_log;
 mod migration;
 mod redact;
 #[path = "securefs.rs"]

@@ -5,46 +5,6 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-#[tokio::test]
-#[ignore = "set ZELITH_TEST_BAZEL to an installed Bazel 8.7 binary"]
-async fn compact_execution_logs_survive_source_reuse() {
-    let fixture = BazelFixture::new().await;
-    let dir = fixture.data.join("execution-logs");
-    fs::create_dir_all(&dir).unwrap();
-    let source = dir.join("current.binpb.zst");
-    let mut snapshots = Vec::new();
-    for mode in ["zelith-dev-one", "zelith-prod-two"] {
-        let id = uuid::Uuid::new_v4().to_string();
-        let mut cmd = fixture.command("test", "//:check", &id);
-        cmd.arg("--experimental_build_event_upload_strategy=local")
-            .arg(format!("--execution_log_compact_file={}", source.display()))
-            .arg(format!("--action_env=MODE={mode}"))
-            .arg("--nocache_test_results");
-        let output = tokio::task::spawn_blocking(move || cmd.output().unwrap())
-            .await
-            .unwrap();
-        assert_success(&output, "test");
-        let bytes = fs::read(&source).unwrap();
-        let plain = zstd::decode_all(bytes.as_slice()).unwrap();
-        assert!(plain.windows(mode.len()).any(|w| w == mode.as_bytes()));
-        snapshots.push((id, bytes));
-    }
-    fs::remove_file(source).unwrap();
-    for (id, expected) in snapshots {
-        let mut saved = zelith_lib::open_invocation_artifact(
-            &fixture.data,
-            &fixture.ws,
-            &id,
-            "execution_log.binpb.zst",
-        )
-        .unwrap();
-        let mut actual = Vec::new();
-        saved.read_to_end(&mut actual).unwrap();
-        assert_eq!(actual, expected);
-        fixture.assert_profile_saved(&id);
-    }
-}
-
 /// Opt-in test against a locally installed Bazel. Uses a tiny executable
 /// rule with no external language rules or network dependencies.
 #[tokio::test]
@@ -60,6 +20,42 @@ async fn real_bazel_records_invocation_and_accepts_standard_input() {
             .len(),
         3
     );
+}
+
+#[tokio::test]
+#[ignore = "set ZELITH_TEST_BAZEL to an installed Bazel 8.x binary"]
+async fn compact_execution_logs_survive_source_reuse() {
+    let f = BazelFixture::new().await;
+    let name = "execution_log.binpb.zst";
+    fs::create_dir_all(&f.data).unwrap();
+    let source = f.data.join(name);
+    let mut snapshots = Vec::new();
+    for mode in ["zelith-dev-one", "zelith-prod-two"] {
+        let id = uuid::Uuid::new_v4().to_string();
+        let mut cmd = f.command("test", "//:check", &id);
+        cmd.arg("--experimental_build_event_upload_strategy=local")
+            .arg(format!("--execution_log_compact_file={}", source.display()))
+            .arg(format!("--action_env=MODE={mode}"))
+            .arg("--nocache_test_results");
+        let output = tokio::task::spawn_blocking(move || cmd.output().unwrap())
+            .await
+            .unwrap();
+        assert_success(&output, "test");
+        let bytes = fs::read(&source).unwrap();
+        let plain = zstd::decode_all(bytes.as_slice()).unwrap();
+        assert!(plain.windows(mode.len()).any(|w| w == mode.as_bytes()));
+        snapshots.push((id, bytes));
+    }
+    fs::remove_file(source).unwrap();
+    for (id, expected) in snapshots {
+        let mut actual = Vec::new();
+        zelith_lib::open_invocation_artifact(&f.data, &f.ws, &id, name)
+            .unwrap()
+            .read_to_end(&mut actual)
+            .unwrap();
+        assert_eq!(actual, expected);
+        f.assert_profile_saved(&id);
+    }
 }
 
 struct BazelFixture {
@@ -82,7 +78,7 @@ impl BazelFixture {
         let bazel = std::env::var("ZELITH_TEST_BAZEL").expect("ZELITH_TEST_BAZEL");
         let temp = Temp::new();
         let ws = temp.0.join("workspace");
-        let data = temp.0.join("App Data");
+        let data = temp.0.join("data");
         fs::create_dir(&ws).unwrap();
         fs::write(
             ws.join("WORKSPACE"),

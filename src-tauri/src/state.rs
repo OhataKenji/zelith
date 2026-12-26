@@ -24,8 +24,6 @@ pub struct AppStateDto {
     pub bes_error: Option<String>,
     /// The bound receiver endpoint, if the receiver can accept invocations.
     pub bes_endpoint: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub execution_log_path: Option<String>,
     /// Resolved bazel executable, if found on PATH.
     pub bazel: Option<String>,
     /// Saved preference for the last opened workspace; never used to resolve
@@ -205,7 +203,6 @@ impl ReceiverState {
 
 pub struct CoreState {
     pub receiver: ReceiverState,
-    pub execution_log_path: Option<String>,
     pub bazel: Option<PathBuf>,
     /// Saved preference only; operations always name their workspace.
     pub last_workspace: Option<PathBuf>,
@@ -307,7 +304,6 @@ impl Core {
         Core {
             state: Mutex::new(CoreState {
                 receiver: ReceiverState::Starting,
-                execution_log_path: None,
                 bazel: crate::workspace::resolve_bazel(),
                 last_workspace: None,
                 workspaces: BTreeMap::new(),
@@ -333,7 +329,6 @@ impl Core {
             revision,
             bes_error: st.receiver.message().map(str::to_owned),
             bes_endpoint: st.receiver.endpoint().map(str::to_owned),
-            execution_log_path: st.execution_log_path.clone(),
             bazel: st.bazel.as_ref().map(|p| p.to_string_lossy().into_owned()),
             last_workspace: st
                 .last_workspace

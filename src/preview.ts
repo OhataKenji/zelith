@@ -79,7 +79,6 @@ const state: AppState = {
   revision: 0,
   besError: null,
   besEndpoint: "grpc://127.0.0.1:4718",
-  executionLogPath: "/demo/zelith/execution-logs/current.binpb.zst",
   bazel: capture.info.version,
   lastWorkspace: WORKSPACE,
   workspaces: [

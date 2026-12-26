@@ -313,19 +313,8 @@ async fn serve_ready(
     let listener = bind(ADDRESS).await.map_err(|error| error.to_string())?;
     let address = listener.local_addr().map_err(|error| error.to_string())?;
     let endpoint = format!("grpc://{address}");
-    let root = data.clone();
-    let execution_log_path = tokio::task::spawn_blocking(move || {
-        store::execution_log::prepare(&root)
-            .ok()?
-            .into_os_string()
-            .into_string()
-            .ok()
-    })
-    .await
-    .unwrap_or_default();
     {
         let mut state = core.state.lock().expect("application state lock poisoned");
-        state.execution_log_path = execution_log_path;
         let warning = (address.port() != 4718).then(|| {
             format!("BES port 4718 is occupied; use --bes_backend={endpoint} for CLI invocations")
         });
