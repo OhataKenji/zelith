@@ -444,8 +444,8 @@ impl Receipt {
         let ws_id = path
             .map(|path| database::save_workspace(tx, path, &self.facts.git))
             .transpose()?;
-        // Only a complete attempt establishes a count. Earlier attempts
-        // can still supply the other facts missing from a retry.
+        // Recording retries restart at sequence 1. Count only the complete
+        // attempt whose BEP will be read by the detail view.
         let failed_test_count = self
             .facts
             .failed_tests

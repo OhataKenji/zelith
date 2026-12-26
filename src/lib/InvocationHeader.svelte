@@ -4,6 +4,7 @@
   import type { BazelCommand, InvocationRecord, ZelithOwnedInvocation } from "./types";
   import { fmtMs } from "./analytics";
   import { rerunArgs, rowDuration, type InvocationStatus as Status } from "./invocation";
+  import ElapsedTime from "./ElapsedTime.svelte";
   import InvocationStatus from "./InvocationStatus.svelte";
 
   let {
@@ -29,12 +30,6 @@
   const titleText = $derived(`${record.cmd ? `${record.cmd} ` : ""}${record.commandArguments ?? record.id}`);
   const started = $derived(new Date(zelithOwnedInvocation?.startedAt ?? record.startedAt ?? NaN));
   const duration = $derived(rowDuration({ record }));
-  let now = $state(Date.now());
-  $effect(() => {
-    if (!zelithOwnedInvocation) return;
-    const timer = setInterval(() => now = Date.now(), 1000);
-    return () => clearInterval(timer);
-  });
 </script>
 
 <div class="stack no-shrink invocation-header">
@@ -70,7 +65,7 @@
   <div class="row wrap caption metadata">
     <span class="result" class:success={status.kind === "succeeded"} class:failed={status.kind === "failed"}>{status.label.slice(2)}</span>
     {#if zelithOwnedInvocation}
-      <span class="row dense"><Timer size={14} />{fmtMs(Math.max(0, now - zelithOwnedInvocation.startedAt))} elapsed</span>
+      <ElapsedTime startedAt={zelithOwnedInvocation.startedAt} />
       <p class="flush invocation-owner">Workspace {zelithOwnedInvocation.workspace}</p>
     {:else}
       {#if duration >= 0}

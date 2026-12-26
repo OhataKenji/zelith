@@ -41,7 +41,7 @@ flowchart LR
 
 DBはアプリ全体で一つの `<app data dir>/zelith.db` とする。
 WAL、`synchronous=FULL`、foreign keyを有効にし、`PRAGMA user_version` で管理する。
-初回アクセス時に [v3・v4 から v5 へ自動移行](./database-migration.md)する。
+初回アクセス時に[自動移行](./database-migration.md)する。
 表は次の2つだけとする。
 
 ```text
@@ -53,7 +53,8 @@ invocation(
   started_at_ms INTEGER, finished_at_ms INTEGER, exit_code INTEGER,
   attempt INTEGER NOT NULL DEFAULT 0 CHECK(attempt >= 0),
   received_complete INTEGER NOT NULL DEFAULT 0 CHECK(received_complete IN (0, 1)),
-  spawn_cache_hits INTEGER, spawn_total INTEGER, analysis_ms INTEGER, execution_ms INTEGER
+  spawn_cache_hits INTEGER, spawn_total INTEGER, analysis_ms INTEGER, execution_ms INTEGER,
+  failed_test_count INTEGER
 )
 ```
 

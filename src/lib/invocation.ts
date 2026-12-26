@@ -223,7 +223,7 @@ export function filterInvocations(
   const matching = rows.filter((row) => matchesInvocationFilter(row, filter, range));
   switch (invocationSort(filter)) {
     case "newest":
-      return matching;
+      return matching.sort((a, b) => (b.record.startedAt ?? -1) - (a.record.startedAt ?? -1));
     case "oldest":
       return matching.sort(
         (a, b) => (a.record.startedAt ?? Infinity) - (b.record.startedAt ?? Infinity),

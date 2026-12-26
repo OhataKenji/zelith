@@ -158,6 +158,28 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
     assert.equal(rows(output(targets, tests))[0], "✓ //pkg:app Completed");
   });
 
+  await t.test("partial results prioritize visible failures without an exact count", () => {
+    const targets = [{ label: "//pkg:app", ok: true }];
+    const tests = [{ label: "//pkg:fail", status: "FAILED" }];
+    for (const status of ["incomplete", "ok"]) {
+      const html = output([], [], {
+        failuresFirst: true,
+        section: { status, data: { targets, tests, truncated: status === "ok" }, note: "Partial" },
+      });
+      assert.doesNotMatch(html, /1 failed/);
+      assert.equal(rows(html)[0], "✗ //pkg:fail FAILED");
+    }
+  });
+
+  await t.test("a flaky test alone keeps build results first on All", () => {
+    const html = output(
+      [{ label: "//pkg:app", ok: true }],
+      [{ label: "//pkg:flaky", status: "FLAKY" }],
+      { failuresFirst: true, workspace: "/ws", invocationId: "inv-1" },
+    );
+    assert.deepEqual(rows(html), ["✓ //pkg:app Completed", "✗ //pkg:flaky View log FLAKY"]);
+  });
+
   await t.test("only the first failure per configuration offers the saved log", () => {
     const label = "//pkg:check";
     const html = output(
