@@ -1,4 +1,4 @@
-import { rowStatus, type InvocationRow, type InvocationStatus } from "./invocation.ts";
+import { rowStatus, type InvocationRow } from "./invocation.ts";
 import { search, type SearchIndex } from "./search.ts";
 import { pageShortcut, pages, type Page } from "./pages.ts";
 import type { InvocationRecord } from "./types.ts";
@@ -18,7 +18,6 @@ export interface PaletteItem {
   readonly group: PaletteGroup;
   readonly label: string;
   readonly detail?: string;
-  readonly status?: InvocationStatus;
   readonly shortcut?: string;
   readonly action: PaletteAction;
 }
@@ -98,12 +97,12 @@ function commands(input: PaletteInput): PaletteCommand[] {
 
 function invocationItem(row: InvocationRow): PaletteItem {
   const { record } = row;
+  const status = rowStatus(row);
   return {
     id: `invocation:${record.id}`,
     group: "invocations",
     label: `${record.cmd ?? "?"} ${record.commandArguments ?? record.id}`,
-    detail: record.id.slice(0, 8),
-    status: rowStatus(row),
+    detail: `${status.label} · ${record.id.slice(0, 8)}`,
     action: { kind: "invocation", row },
   };
 }

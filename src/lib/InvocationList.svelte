@@ -120,8 +120,11 @@
     border-top: var(--divider);
   }
   .marker {
-    display: flex;
-    place-self: start center;
+    display: grid;
+    place-content: center;
+    justify-self: center;
+    align-self: start;
+    height: 19px;
   }
   .command-line {
     font-size: 14px;

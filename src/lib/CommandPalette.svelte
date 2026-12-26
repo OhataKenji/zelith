@@ -1,6 +1,5 @@
 <script lang="ts">
   import { isTauri } from "@tauri-apps/api/core";
-  import InvocationStatus from "./InvocationStatus.svelte";
   import { moveIndex, optionId } from "./search";
   import {
     invocationIdQuery,
@@ -211,13 +210,7 @@
           >
             <span class="truncate mono">{entry.item.label}</span>
             {#if entry.item.detail !== undefined}
-              <span class="row menu-meta">
-                {#if entry.item.status}
-                  <InvocationStatus {...entry.item.status} compact />
-                  {entry.item.status.label} ·
-                {/if}
-                {entry.item.detail}
-              </span>
+              <span class="menu-meta">{entry.item.detail}</span>
             {/if}
             {#if entry.item.shortcut !== undefined && (isTauri() || entry.item.action.kind !== "page")}
               <kbd class="menu-meta">{entry.item.shortcut}</kbd>

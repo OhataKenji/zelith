@@ -63,7 +63,7 @@
     </div>
   </div>
   <div class="row wrap caption metadata">
-    <span class="result" class:success={status.kind === "succeeded"} class:failed={status.kind === "failed"}>{status.label}</span>
+    <span class="result" class:success={status.kind === "succeeded"} class:failed={status.kind === "failed"}>{status.label.slice(2)}</span>
     {#if zelithOwnedInvocation}
       <ElapsedTime startedAt={zelithOwnedInvocation.startedAt} />
       <p class="flush invocation-owner">Workspace {zelithOwnedInvocation.workspace}</p>

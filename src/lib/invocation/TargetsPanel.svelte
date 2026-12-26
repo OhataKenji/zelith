@@ -5,7 +5,6 @@
   import { sectionData, sectionMessage, sectionNoticeTone, testName } from "../invocation";
   import LogPanel from "./LogPanel.svelte";
   import Notice from "../Notice.svelte";
-  import InvocationStatus from "../InvocationStatus.svelte";
 
   let {
     section,
@@ -78,7 +77,7 @@
     <ul class="result-list">
       {#each bep.targets as target}
         <li>
-          <InvocationStatus kind={target.ok ? "succeeded" : "failed"} label={target.ok ? "Completed" : "Failed"} compact />
+          <span class:success={target.ok} class:failed={!target.ok}>{target.ok ? "✓" : "✗"}</span>
           <div class="grow wrap result-identity">
             {@render targetLabel(target.label)}
             {#if target.aspect}<div class="label result-context">Aspect: <code>{target.aspect}</code></div>{/if}
@@ -103,7 +102,9 @@
         {@const isOpen = openTest === test}
         <li>
           <div class="wrap test-row">
-            <InvocationStatus kind={test.status === "PASSED" ? "succeeded" : "failed"} label={test.status} compact />
+            <span class:success={test.status === "PASSED"} class:failed={test.status !== "PASSED"}
+              >{test.status === "PASSED" ? "✓" : "✗"}</span
+            >
             <div class="wrap result-identity">
               {@render targetLabel(test.label)}
               {#if test.configuration}<div class="label result-context">Configuration: <code>{test.configuration}</code></div>{/if}
