@@ -7,11 +7,13 @@
     workspace,
     scope,
     besEndpoint,
+    executionLogPath,
     onsavescope,
   }: {
     workspace: string;
     scope: TargetScope;
     besEndpoint: string | null;
+    executionLogPath?: string;
     onsavescope: (scope: TargetScope) => Promise<boolean>;
   } = $props();
 
@@ -71,5 +73,5 @@
   <div class="row section-head">
     <h2>Local BES Receiver</h2>
   </div>
-  <BesSetup endpoint={besEndpoint} />
+  <BesSetup endpoint={besEndpoint} {executionLogPath} />
 </section>

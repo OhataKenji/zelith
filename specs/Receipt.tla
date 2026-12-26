@@ -22,7 +22,8 @@ Begin(s) == /\ stream[s].phase = "unused"
 \* A malformed unset carries a value in both the options and the exec
 \* request's list of names to clear.
 \* An '@' anywhere in --module_mirrors masks the entire option value.
-Masked == {"envValue", "malformedUnset", "execValue", "malformedClear",
+Masked == {"executionLogReference", "executionLogContents",
+           "envValue", "malformedUnset", "execValue", "malformedClear",
            "credentialFilePath", "tlsKeyPath",
            "optionValue", "combinedForm", "rawLine", "toolLine",
            "credentialHeader", "registryAuthorization", "mixedCaseRegistryLogin",

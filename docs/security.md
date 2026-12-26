@@ -44,22 +44,46 @@ Files per invocation attempt under `invocations/<invocation_id>/attempt/<number>
 
 - `bep.binpb.zst`: Build events, which can include usernames, machine names, paths, artifact URLs, arguments, standard output, and standard error.
 - `profile.json.gz`: Copied Bazel profile.
+- `execution_log.binpb.zst`: Optional compact execution log, including unmasked arguments and environment variables.
 - `test_logs/`: Copied failed test logs.
 
 Files shared across invocations in the app data directory:
 
 - `zelith.db` (and SQLite's `zelith.db-wal` / `zelith.db-shm` files): Workspace paths, target patterns, query expressions, and, when available, Git `origin` URLs.
 - `workspace.json`: Last workspace path and target patterns selected for discovery.
+- `execution-logs/current.binpb.zst`: The latest output from Bazel when execution logging is enabled.
 
 Zelith reads `origin` directly from Git, independently of build events.
 It skips URLs with passwords, query strings, or fragments.
 Usernames can remain only in `ssh://` URLs and `user@host:path` remotes.
 Private repository names can remain.
 
+### Optional execution logs
+
+Enable compact logs only in a private, workspace-specific `.bazelrc` using the Settings example.
+**Credentials can remain in the log even when Zelith masks the same values in build events.**
+Zelith copies the compressed bytes unchanged into a file with mode `0600`.
+Workspaces with the same Git origin share access to the recording.
+
+All enabled workspaces share one Bazel output file. Run builds sequentially.
+Zelith copies only from the fixed path above when the build events reference it and the invocation ID matches.
+It removes compact log entries from `BuildToolLogs` even on partial uploads. The path can still appear in command lines.
+
+Remove `--execution_log_compact_file` to stop recording. Existing files remain.
+To remove execution logs across **all workspaces**, quit Zelith and stop all builds.
+Review these patterns in the app data directory and delete only matching files.
+
+```text
+invocations/*/attempt/*/execution_log.binpb.zst
+invocations/*/attempt/*/execution_log.binpb.zst.tmp
+```
+
+Delete `execution-logs/current.binpb.zst` separately to remove the last Bazel output.
+
 ### Redaction
 
 Redaction applies only to specific structured [Build Event Protocol (BEP)](https://bazel.build/remote/bep) fields before saving events or extracting fields for `zelith.db`.
-It runs even if an upload stops early, and it does not scan stdout, stderr, test logs, or profiles.
+It runs even if an upload stops early, and it does not scan stdout, stderr, test logs, execution logs, or profiles.
 
 | Source             | Bazel reports                                 | Zelith saves                                          |
 | ------------------ | --------------------------------------------- | ----------------------------------------------------- |
@@ -83,7 +107,7 @@ Examples:
 - Action command lines, other metadata, custom execution properties, and artifact URLs.
 - Output on stdout and stderr, including settings printed by `--announce_rc`.
   Bazel may repeat a URL with credentials in a download warning even when Zelith redacts it in the recorded options.
-- Bazel's own files, and the test logs and profiles Zelith copies without redaction.
+- Bazel's own files, and the test logs, execution logs and profiles Zelith copies without redaction.
 
 Redaction runs only when a recording is saved.
 Upgrading Zelith, or opening and copying an existing recording, does not apply new redaction rules to old data.
@@ -96,4 +120,4 @@ Zelith's redaction applies only to what Zelith saves.
 Data that Bazel sends to remote caches, execution services, or other build event servers follows your Bazel settings.
 
 The History view shows only part of what is stored on disk.
-Before sharing a log or recording directory, check all files you include—such as other attempts, test logs, profiles, and `zelith.db`—for secrets.
+Before sharing a log or recording directory, check all files you include—such as other attempts, test logs, execution logs, profiles, and `zelith.db`—for secrets.

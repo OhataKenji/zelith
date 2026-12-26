@@ -60,6 +60,14 @@
   max-width: 75ch;
 }
 
+.execution-log-heading {
+  margin-top: 24px;
+}
+
+.execution-log-cleanup {
+  margin-top: 10px;
+}
+
 .target-recovery {
   align-items: center;
   margin: 12vh auto 0;

@@ -122,6 +122,20 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     });
   }
 
+  await t.test("execution logs require separate, workspace-specific opt-in from Settings", () => {
+    const executionLogPath = "/demo/App Data/execution-logs/current.binpb.zst";
+    const core = { ...CORE, executionLogPath };
+    const view = { ...emptyView("settings"), core, state: WS };
+    const { body } = render(AppView, { props: { view, session } });
+    assert.match(body, boundConfig);
+    assert.ok(body.includes(`build "--execution_log_compact_file=${executionLogPath}"`));
+    assert.match(body, /--bes_upload_mode=wait_for_upload_complete/);
+    assert.match(body, /unmasked and unencrypted/);
+    assert.match(body, /invocations\/\*\/attempt\/\*\/execution_log\.binpb\.zst\.tmp/);
+    const prompt = render(AppView, { props: { view: { ...emptyView(), core }, session } });
+    assert.doesNotMatch(prompt.body, /--execution_log_compact_file/);
+  });
+
   await t.test("distinguishes simultaneous live rows by workspace", () => {
     const local: ZelithOwnedInvocation = {
       id: "local",

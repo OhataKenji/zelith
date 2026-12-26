@@ -1,5 +1,6 @@
 //! Connection-local event writer. SQL holds only invocation facts and the
 //! current receiving attempt; acknowledgements follow EOF, flush and SQL.
+use super::execution_log;
 use super::redact::redact;
 use super::securefs::Dir;
 use super::{ErrorKind, Store, StoreError, TestKey, database, fail, id};
@@ -127,6 +128,7 @@ pub struct Receipt {
     sink: ReceiptSink,
     range: Option<AckRange>,
     last_message: bool,
+    execution_log: execution_log::Selection,
     facts: Facts,
 }
 
@@ -170,6 +172,7 @@ impl Receipt {
             sink,
             range: None,
             last_message: false,
+            execution_log: execution_log::Selection::default(),
             facts: Facts::default(),
         })
     }
@@ -210,8 +213,9 @@ impl Receipt {
         if self.stream.component != 3 || !any.type_url.ends_with("/build_event_stream.BuildEvent") {
             return Err(fail(ErrorKind::Invalid));
         }
-        let event =
+        let mut event =
             bep::BuildEvent::decode(any.value.as_slice()).map_err(|_| fail(ErrorKind::Invalid))?;
+        execution_log::extract(&mut self.execution_log, &mut event, &self.data);
         let event = redact(event);
         if event.encoded_len() > FRAME_LIMIT {
             return Err(fail(ErrorKind::Invalid));
@@ -454,8 +458,24 @@ impl Receipt {
     pub fn finish(mut self) -> Result<(AckRange, Option<Publication>), StoreError> {
         let range = self.range.take().ok_or_else(|| fail(ErrorKind::Invalid))?;
         self.finish_writer()?;
-        let published = self.save(self.last_message)?;
-        Ok((range, published))
+        let mut saved_log = None;
+        if self.last_message
+            && self.facts.workspace.is_some()
+            && matches!(self.execution_log, execution_log::Selection::Selected)
+            && let ReceiptSink::Recording { dir, .. } = &self.sink
+        {
+            match execution_log::save(&self.data, dir, &self.stream.invocation_id) {
+                Ok(()) => saved_log = Some(dir),
+                Err(e) => log::warn!("Could not save execution log: {:?}", e.kind()),
+            }
+        }
+        let published = self.save(self.last_message);
+        if published.is_err()
+            && let Some(dir) = saved_log
+        {
+            let _ = dir.remove(execution_log::NAME);
+        }
+        Ok((range, published?))
     }
     pub fn partial(mut self) -> Result<Option<Publication>, StoreError> {
         self.finish_writer()?;

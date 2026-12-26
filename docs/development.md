@@ -61,3 +61,5 @@ blocking-worker queue, final persistence after EOF, and the history notification
 including response backpressure. Bazel's logs report whether it received them.
 Measure the receiver's tail from `bes.receive.build_finished` to the end
 of `bes.ack`. Profile copying (`bes.save.profile`) happens before EOF.
+Optional execution log copying and header validation (`bes.save.execution_log`)
+run after EOF, before the final database transaction and acknowledgement.

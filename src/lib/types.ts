@@ -234,6 +234,7 @@ export interface AppState {
   besError: string | null;
   /** The actual bound endpoint, or null if the receiver cannot accept invocations. */
   besEndpoint: string | null;
+  executionLogPath?: string;
   bazel: string | null;
   lastWorkspace: string | null;
   workspaces: WorkspaceState[];
