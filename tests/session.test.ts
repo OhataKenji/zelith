@@ -3469,25 +3469,48 @@ test("search changes refresh only History and ignore stale matches", async () =>
   assert.equal(h.view.selectedInvocationId, null);
 });
 
-test("Running returns to the list after the selected process exits", async () => {
-  const h = harness(Promise.resolve(READY), "history");
-  await initReady(h);
-  await loadHistory(h, [COMPLETED_RECORD]);
-  const first = owned(RECORD.id, WS);
-  const second = owned("other-build", WS);
-  h.emit("app-state", coreState({ revision: 2, invocations: [first, second] }));
-  h.session.setInvocationFilter({ ...h.view.invocationFilter, status: "running" });
-  h.session.selectInvocation(first.id);
-  assert.equal(h.view.selectedInvocationId, first.id);
+test("Running keeps the selected detail whether the result arrives before or after exit", async () => {
+  for (const [savedFirst, exitCode] of [
+    [true, 0],
+    [false, 1],
+  ] as const) {
+    const first = owned(RECORD.id, WS);
+    const second = owned("other-build", WS);
+    const h = harness(Promise.resolve(coreState({ invocations: [first, second] })), "history");
+    await initReady(h);
+    await loadHistory(h, []);
+    h.session.setInvocationFilter({ ...DEFAULT_FILTER, status: "running" });
+    await loadMatches(h, []);
+    h.session.selectInvocation(first.id);
+    h.session.setInvocationTab("Logs");
+    const record = { ...COMPLETED_RECORD, exitCode };
+    async function publishResult() {
+      h.emit("invocations-changed", { id: first.id });
+      assert.equal(lastPendingRequest(h, "list_history").args?.selectedId, first.id);
+      await loadHistory(h, [record]);
+    }
 
-  h.emit("app-state", coreState({ revision: 3, invocations: [second] }));
-  assert.equal(h.view.selectedInvocationId, null);
-  assert.equal(h.view.invocationRows[0].zelithOwnedInvocation?.id, second.id);
-  h.session.selectInvocation(second.id);
+    if (savedFirst) await publishResult();
+    assert.equal(requestCount(h, "get_invocation"), 0);
 
-  h.emit("app-state", coreState({ revision: 4, invocations: [] }));
-  assert.equal(h.view.selectedInvocationId, null);
-  assert.equal(h.view.invocation, null);
+    h.emit("app-state", coreState({ revision: 2, invocations: [second] }));
+    assert.equal(h.view.selectedInvocationId, first.id);
+    if (!savedFirst) await publishResult();
+    pendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record });
+    await settle();
+    assert.equal(h.view.detail?.record.exitCode, exitCode);
+    assert.equal(h.view.invocation?.record.id, first.id);
+    assert.equal(h.view.invocationTab, "Logs");
+    assert.equal(h.view.invocationFilter.status, "running");
+    assert.deepEqual(
+      filterInvocations(h.view.invocationRows, h.view.invocationFilter).map((row) => row.record.id),
+      [second.id],
+    );
+
+    h.session.showPage("history");
+    assert.equal(h.view.selectedInvocationId, null);
+    assert.equal(h.view.invocationFilter.status, "running");
+  }
 });
 
 test("history refreshes preserve a selected detail without refetching it", async () => {

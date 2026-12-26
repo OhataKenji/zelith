@@ -281,7 +281,7 @@ test("AppView renders the target tree and snapshot errors", async (t) => {
   });
 });
 
-test("AppView shows lookup states without invocation tabs when the record is unavailable", async (t) => {
+test("AppView renders the selected detail independently of the list", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
@@ -317,7 +317,7 @@ test("AppView shows lookup states without invocation tabs when the record is una
     assert.doesNotMatch(html, /aria-current="true"|1 of 1/);
   });
 
-  await t.test("a completed build drops out of Running details when its process exits", () => {
+  await t.test("a completed build leaves Running but its details stay open", () => {
     const record = { id: "pending", cmd: "build", commandArguments: "//app:app", exitCode: 0 };
     const html = output({
       invocationFilter: { ...DEFAULT_FILTER, status: "running" },
@@ -325,7 +325,8 @@ test("AppView shows lookup states without invocation tabs when the record is una
       invocationRows: [{ record }],
     });
     assert.match(html, /No running build\/test\/run invocations/);
-    assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);
+    assert.match(html, /succeeded/);
+    assert.match(html, /role="tablist" aria-label="Invocation views"/);
   });
 
   await t.test("history loading shows a pending state instead of not-found", () => {
