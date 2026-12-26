@@ -1067,9 +1067,9 @@ test("a sibling console with a reused id cannot take over a local record or diag
   assert.equal(requestCount(h, "stop_invocation"), 0);
 
   h.session.showPage("history");
-  h.session.selectInvocation(h.view.paletteRows[0]);
+  h.session.openPaletteInvocation(h.view.paletteRows[0]);
   assert.equal(h.view.invocation?.diagnostic, diag);
-  h.session.selectInvocation(h.view.paletteRows[1]);
+  h.session.openPaletteInvocation(h.view.paletteRows[1]);
   assert.deepEqual(h.view.invocation, { record: RECORD, zelithOwnedInvocation: undefined });
   h.session.stop(RECORD.id);
 
@@ -3137,7 +3137,7 @@ test("selecting an off-window id pins it through a selected-id history read", as
   await initReady(h);
   await loadHistory(h, [RECORD]);
   const old = { ...offWindowRecord(), startedAt: new Date(2025, 0, 1, 12).getTime() };
-  h.session.selectInvocation({ record: old });
+  h.session.openPaletteInvocation({ record: old });
   assert.equal(h.view.historyLoading, true);
   assert.equal(h.view.selectedInvocationId, OFF_WINDOW_ID);
   assert.equal(requestCount(h, "list_invocations"), 1);
@@ -3157,7 +3157,7 @@ test("returning before a palette lookup finishes replaces the pin with its order
   await loadHistory(h, [RECORD]);
   const startedAt = new Date(2025, 0, 1, 12).getTime();
   const old = { ...offWindowRecord(), startedAt, finishedAt: startedAt + 100 };
-  h.session.selectInvocation({ record: old });
+  h.session.openPaletteInvocation({ record: old });
   h.session.showPage("history");
   assert.equal(h.view.historyLoading, true);
   assert.equal(h.view.invocationRows[0].record.id, old.id);
@@ -3195,7 +3195,7 @@ test("a late Recent reply cannot replace the Analytics filter after a palette lo
   await initReady(h);
   await loadHistory(h, [RECORD]);
   h.emit("invocations-changed", null);
-  h.session.selectInvocation({ record: offWindowRecord() });
+  h.session.openPaletteInvocation({ record: offWindowRecord() });
   h.session.showPage("analytics");
   h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, cmd: "test" });
   lastPendingRequest(h, "list_invocations").reply.resolve(history([offWindowRecord()]));
@@ -3590,7 +3590,7 @@ test("Invocation active tab survives page navigation and resets on workspace swi
 
   h.session.selectInvocation("inv-2");
   assert.equal(h.view.invocationTab, "Timing");
-  h.session.selectInvocation({ record: COMPLETED_RECORD });
+  h.session.openPaletteInvocation({ record: COMPLETED_RECORD });
   assert.equal(h.view.invocationTab, "All");
 
   h.session.setInvocationTab("Logs");
