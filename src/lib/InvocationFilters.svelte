@@ -70,7 +70,9 @@
   const selected = $derived(value.workspace === "*" ? null : value.workspace);
   const defaultLabel = $derived(hasRepository ? "Current repository" : workspace);
   const workspaceLabel = $derived(value.workspace === "*" ? "All workspaces" : selected?.path ?? defaultLabel);
-  const workspaceValue = $derived(value.workspace === "*" ? "*" : selected?.id ?? "");
+  // A ranking click can select the open workspace even without an origin.
+  const workspaceValue = $derived(value.workspace === "*" ? "*" :
+    !hasRepository && selected?.path === workspace ? "" : selected?.id ?? "");
 
   function selectWorkspace(id: string) {
     patch({ workspace: id === "*" ? "*" : options.find(w => w.id === id) ?? null });
@@ -88,7 +90,7 @@
   const changes = $derived([
     hasDates,
     value.rootRelpath !== null,
-    value.workspace !== null,
+    workspaceValue !== "",
     value.cmd !== null,
     value.outcome !== null,
     value.commandArguments !== null,
@@ -177,7 +179,7 @@
       onchange={(e) => selectWorkspace(e.currentTarget.value)}>
       <option value="*">All workspaces</option>
       <option value="">{defaultLabel}</option>
-      {#if selected && !options.some(w => w.id === selected?.id)}
+      {#if selected && workspaceValue && !options.some(w => w.id === selected?.id)}
         <option value={selected.id}>{selected.path}</option>
       {/if}
       {#each options as option (option.id)}

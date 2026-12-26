@@ -249,3 +249,15 @@ test("an unknown ranking row selects only unknown roots without choosing a works
   assert.equal(repeat.active, true);
   assert.deepEqual(repeat.next, { ...DEFAULT_FILTER, rootRelpath: "", workspace });
 });
+
+test("selecting a global ranking row narrows identical arguments to its workspace", () => {
+  const owner = { id: "2", path: "/other/app", rootRelpath: "app" };
+  const row = { rootRelpath: "app", commandArguments: "//:test" };
+  const filter = { ...DEFAULT_FILTER, ...row, workspace: "*" as const };
+  const choice = commandArgumentChoice(filter, row, owner);
+  assert.equal(choice.active, false);
+  assert.deepEqual(choice.next, { ...filter, workspace: owner });
+  const repeat = commandArgumentChoice(choice.next, row);
+  assert.equal(repeat.active, true);
+  assert.deepEqual(repeat.next, { ...filter, workspace: owner, commandArguments: null });
+});

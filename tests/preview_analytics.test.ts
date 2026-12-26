@@ -292,6 +292,22 @@ test("workspace selection limits records to the chosen workspace", () => {
   );
 });
 
+test("All workspaces combines days and separates identical arguments by workspace", () => {
+  const run = { ...DEMO, rootRelpath: "app", cmd: "test", commandArguments: "//:a" };
+  const records = [
+    { ...run, finishedAt: NOW + 100 },
+    { ...run, workspace: "/other", finishedAt: NOW + 300 },
+  ];
+  const repo = previewAnalytics(records, PERIOD, NOW, "/demo");
+  const all = previewAnalytics(records, { ...PERIOD, workspaceId: "*" }, NOW, "/demo");
+  assert.equal(repo.days[0].count, 1);
+  assert.equal(all.days[0].count, 2);
+  assert.deepEqual(
+    all.commandArgumentRanking.map((row) => row.workspaceId),
+    ["/other", "/demo"],
+  );
+});
+
 test("previewAnalytics averages analysis and execution phases independently per invocation", () => {
   const result = previewAnalytics(
     [

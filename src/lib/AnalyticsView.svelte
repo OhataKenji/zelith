@@ -39,6 +39,15 @@
     void controller.load(analyticsQuery(value));
   });
   const data = $derived(view.data);
+  const allWorkspaces = $derived(data?.filter.workspaceId === "*");
+  const ranking = $derived.by(() => {
+    if (!data) return [];
+    const { workspaces, commandArgumentRanking } = data;
+    return commandArgumentRanking.map((row) => {
+      const owner = workspaces.find(w => w.id === row.workspaceId);
+      return { row, owner, choice: commandArgumentChoice(value, row, owner) };
+    });
+  });
   const max = $derived(Math.max(1, ...(data?.days.map((d) => d.count) ?? [])));
   const maxTotal = $derived(
     Math.max(1, ...(data?.days.map((d) => d.totalMs) ?? [])),
@@ -387,7 +396,7 @@
         </p>
       </section>
     {/if}
-    {#if data.commandArgumentRanking.length}
+    {#if ranking.length}
       <section class="card">
         <h2>Command arguments</h2>
         <p class="dim">Top 10 by total duration</p>
@@ -397,6 +406,7 @@
             <tr>
               <th>Command arguments</th>
               <th>Git-relative path</th>
+              {#if allWorkspaces}<th>Workspace</th>{/if}
               <th>Invocations</th>
               <th>Total</th>
               <th>p50</th>
@@ -404,19 +414,19 @@
             </tr>
           </thead>
           <tbody>
-            {#each data.commandArgumentRanking as t}
-              {@const choice = commandArgumentChoice(value, t)}
+            {#each ranking as { row: t, owner, choice }}
               <tr class:active={choice.active}>
                 <td>
                   <button type="button" class="table-link mono"
-                    aria-label={`${t.commandArguments} (${t.rootRelpath ?? "Unknown"})`}
-                    disabled={view.loading}
+                    aria-label={`${t.commandArguments} (${t.rootRelpath ?? "Unknown"})${owner ? " in " + owner.path : ""}`}
+                    disabled={view.loading || (allWorkspaces && !owner)}
                     aria-pressed={choice.active}
                     onclick={() => onchange(choice.next)}>
                     {t.commandArguments}
                   </button>
                 </td>
                 <td class="dim">{t.rootRelpath ?? "—"}</td>
+                {#if allWorkspaces}<td class="dim">{owner?.path ?? "—"}</td>{/if}
                 <td>{t.invocations}</td>
                 <td>{fmtMs(t.totalMs)}</td>
                 <td>{fmtMs(t.p50Ms)}</td>
@@ -495,11 +505,11 @@
     white-space: nowrap;
   }
 
-  .command-arguments tr > :nth-child(-n + 2) {
+  .command-arguments tr > :nth-last-child(n + 5) {
     text-align: left;
   }
 
-  .command-arguments td:nth-child(-n + 2) {
+  .command-arguments td:nth-last-child(n + 5) {
     white-space: normal;
     overflow-wrap: anywhere;
   }

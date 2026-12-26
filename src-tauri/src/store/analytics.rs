@@ -53,6 +53,9 @@ pub struct Day {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandArgumentDuration {
+    /// Only All workspaces separates equal arguments and roots by workspace.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
     pub command_arguments: String,
     pub root_relpath: Option<String>,
     pub invocations: i64,
@@ -358,6 +361,7 @@ fn aggregate(
                     p50_ms: r.get(3)?,
                     p95_ms: r.get(4)?,
                     root_relpath: r.get(5)?,
+                    workspace_id: r.get(6)?,
                 })
             },
         )?
@@ -426,6 +430,7 @@ fn command_argument_ranking_sql() -> String {
     format!(
         "WITH matched AS (
             SELECT target_pattern AS command_arguments,root_relpath,
+                CASE WHEN :selected_workspace='*' THEN r.workspace_id END AS ranked_workspace,
                 MAX(finished_at_ms - started_at_ms,0) AS ms
             {FILTERED_INVOCATIONS} AND {ROOT} AND {COMMAND_RESULT} AND {DATE_RANGE}
                 AND target_pattern<>''
@@ -435,14 +440,14 @@ fn command_argument_ranking_sql() -> String {
                 ROW_NUMBER() OVER (bucket ORDER BY ms NULLS LAST) AS rn,
                 COUNT(ms) OVER bucket AS n
             FROM matched
-            WINDOW bucket AS (PARTITION BY command_arguments,root_relpath)
+            WINDOW bucket AS (PARTITION BY ranked_workspace,command_arguments,root_relpath)
         )
         SELECT command_arguments,COUNT(*),COALESCE(SUM(ms),0) AS total_ms,
             COALESCE(MAX(CASE WHEN rn=(n*50+99)/100 THEN ms END),0),
             COALESCE(MAX(CASE WHEN rn=(n*95+99)/100 THEN ms END),0),
-            root_relpath
-        FROM ranked GROUP BY command_arguments,root_relpath
-        ORDER BY total_ms DESC,command_arguments,root_relpath NULLS LAST
+            root_relpath,ranked_workspace
+        FROM ranked GROUP BY ranked_workspace,command_arguments,root_relpath
+        ORDER BY total_ms DESC,command_arguments,root_relpath NULLS LAST,ranked_workspace
         LIMIT {RANKING_LIMIT}"
     )
 }
@@ -1213,7 +1218,7 @@ mod tests {
         f.insert_ms(&f.ws, start, Some(start + 100), Some(0), "//a:x");
         f.insert_ms(&second, start, Some(start + 200), Some(1), "//b:y");
         f.insert_ms(&third, start, Some(start + 900), Some(0), "//a:x");
-        f.insert_ms(&other, start, Some(start + 5000), Some(0), "//d:x");
+        f.insert_ms(&other, start, Some(start + 5000), Some(0), "//a:x");
         f.insert_ms(&plain, start, Some(start + 7000), Some(0), "//n:x");
         f
     }
@@ -1339,6 +1344,27 @@ mod tests {
         let (rows, _) =
             crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
         assert_eq!(rows.len(), 5);
+    }
+
+    #[test]
+    fn global_ranking_separates_identical_arguments_and_roots_by_workspace() {
+        let f = grouped();
+        let result = f.query(Filter {
+            workspace_id: Some("*".into()),
+            ..f.filter()
+        });
+        let rows: Vec<_> = result
+            .command_argument_ranking
+            .iter()
+            .filter(|r| r.command_arguments == "//a:x" && r.root_relpath.as_deref() == Some("app"))
+            .map(|r| (r.workspace_id.as_deref(), r.total_ms))
+            .collect();
+        let other = f.ws_id(&f.root.join("other-repo"));
+        let here = f.ws_id(&f.ws);
+        assert_eq!(
+            rows,
+            [(Some(other.as_str()), 5000), (Some(here.as_str()), 100)]
+        );
     }
 
     #[test]
