@@ -1,8 +1,8 @@
 ------------------------------ MODULE History ------------------------------
 EXTENDS Naturals
 
-\* session.ts: loadList. Model one workspace at a time. A and B stand for
-\* distinguishable replies. Check the SQL window separately below.
+\* session.ts: loadList. Model one workspace at a time. Rows are two
+\* distinguishable saved results, independent of SQL and row projection.
 \* A pin is a single palette row, separate from the last successful result.
 H == "History"
 R == "Recent"
@@ -16,26 +16,6 @@ Empty == [s \in Lists |-> None]
 Init == /\ visible = FALSE /\ outstanding = Idle /\ queued = {}
         /\ rows = Empty /\ pin = None /\ failed = FALSE /\ stale = {}
 Busy == {s \in Lists : outstanding[s] > 0}
-
-\* database.rs: one slot stands for LIMIT 100. A misses the search and
-\* B is too short. Each sort picks a different winner among C through F.
-Started == [A |-> 6, B |-> 5, C |-> 4, D |-> 3, E |-> 2, F |-> 1]
-Duration == [A |-> 6, B |-> 1, C |-> 4, D |-> 5, E |-> 2, F |-> 3]
-Window(search, minimum, key, ascending) ==
-    LET matches == {i \in DOMAIN Started : (~search \/ i # "A") /\ Duration[i] >= minimum}
-        first == {i \in matches : \A j \in matches :
-                    IF ascending THEN key[i] <= key[j] ELSE key[i] >= key[j]}
-    IN first \cup ({pin} \cap DOMAIN Started)
-
-FilterBeforeLimit ==
-    LET pinned == {pin} \ {None}
-    IN /\ Window(FALSE, 0, Started, FALSE) = {"A"} \cup pinned
-       /\ Window(TRUE, 0, Started, FALSE) = {"B"} \cup pinned
-       /\ Window(TRUE, 2, Started, FALSE) = {"C"} \cup pinned
-       /\ Window(TRUE, 2, Started, TRUE) = {"F"} \cup pinned
-       /\ Window(TRUE, 2, Duration, FALSE) = {"D"} \cup pinned
-       /\ Window(TRUE, 2, Duration, TRUE) = {"E"} \cup pinned
-       /\ Window(TRUE, 6, Started, FALSE) = pinned
 
 \* A notification may request both lists. Their reads interleave independently.
 Request(s) ==

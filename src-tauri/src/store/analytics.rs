@@ -1323,10 +1323,7 @@ mod tests {
         assert!(result.command_argument_ranking.is_empty());
         assert_eq!(result.workspaces.len(), 3);
 
-        let history = crate::store::HistoryQuery {
-            filter,
-            ..Default::default()
-        };
+        let history = (filter, "all".into());
         let (rows, _) =
             crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
         assert!(rows.is_empty());
@@ -1423,10 +1420,7 @@ mod tests {
         assert_eq!(result.command_argument_ranking.len(), 1);
         assert_eq!(result.command_argument_ranking[0].root_relpath, None);
 
-        let history = crate::store::HistoryQuery {
-            filter,
-            ..Default::default()
-        };
+        let history = (filter, "all".into());
         let (rows, _) =
             crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
         assert_eq!(rows.len(), 1);

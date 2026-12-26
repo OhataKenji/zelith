@@ -1,4 +1,4 @@
-import { DEFAULT_FILTER, analyticsQuery, filterInvocations } from "../src/lib/invocation.ts";
+import { DEFAULT_FILTER, filterInvocations } from "../src/lib/invocation.ts";
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
@@ -1707,50 +1707,13 @@ test("the list and each distinct invocation have separate navigation entries", a
   assert.equal(h.view.selectedInvocationId, OTHER_RECORD.id);
 });
 
-test("returning to the list keeps search, duration and order without rereading History", async () => {
-  const h = harness(undefined, "history");
-  await initReady(h);
-  await loadHistory(h, [COMPLETED_RECORD]);
-  const filter = {
-    ...DEFAULT_FILTER,
-    search: "//:app",
-    minDurationMs: 1,
-    sort: "longest",
-  } as const;
-  h.session.setInvocationFilter(filter);
-  assert.deepEqual(lastPendingRequest(h, "list_history").args, {
-    workspace: WS,
-    selectedId: null,
-    filter: {
-      ...analyticsQuery(DEFAULT_FILTER),
-      status: "all",
-      search: "//:app",
-      minDurationMs: 1,
-      sort: "longest",
-    },
-  });
-  await loadMatches(h, [COMPLETED_RECORD]);
-  h.session.selectInvocation(COMPLETED_RECORD.id);
-  h.session.setInvocationTab("Logs");
-  h.session.showPage("history");
-  assert.deepEqual(h.view.invocationFilter, filter);
-  assert.equal(h.view.selectedInvocationId, null);
-  pendingRequest(h, "get_invocation").reply.resolve(COMPLETED);
-  await settle();
-  assert.equal(h.view.detail, null);
-  h.session.navigate("back");
-  assert.equal(h.view.invocationTab, "Logs");
-  assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
-  assert.equal(requestCount(h, "list_history"), 2);
-});
-
 test("the History menu opens the filtered list, while Back restores details", async () => {
   const h = harness();
   await initReady(h);
   h.session.showPage("history");
-  await loadMatches(h, [COMPLETED_RECORD]);
-  const filter = { ...DEFAULT_FILTER, search: COMPLETED_RECORD.id };
+  const filter = { ...DEFAULT_FILTER, cmd: "build" };
   h.session.setInvocationFilter(filter);
+  await loadMatches(h, [COMPLETED_RECORD]);
   h.session.selectInvocation(COMPLETED_RECORD.id);
   h.session.setInvocationTab("Logs");
   h.session.showPage("analytics");
@@ -3291,15 +3254,8 @@ test("History and Analytics keep separate filters until the workspace changes", 
   assert.deepEqual(h.view.invocationFilter, { ...analytics, start: day, end: day });
   assert.partialDeepStrictEqual(lastPendingRequest(h, "list_history").args, {
     workspace: WS,
-    filter: {
-      start: day,
-      end: day,
-      rootRelpath: "",
-      workspaceId: "other",
-      outcome: "failed",
-      status: "all",
-      sort: "longest",
-    },
+    status: "all",
+    filter: { start: day, end: day, rootRelpath: "", workspaceId: "other", outcome: "failed" },
   });
   h.session.showPage("analytics");
   assert.deepEqual(h.view.analyticsFilter, analytics);
@@ -3439,21 +3395,19 @@ test("History loads on entry independently of Recent", async () => {
   assert.equal(requestCount(h, "get_invocation"), 0);
 });
 
-test("search changes refresh only History and ignore stale matches", async () => {
+test("filter changes refresh only History and ignore stale matches", async () => {
   const h = harness(undefined, "history");
   await initReady(h);
   await loadHistory(h, [COMPLETED_RECORD]);
   assert.equal(h.view.selectedInvocationId, null);
 
   const failed = { ...COMPLETED_RECORD, id: "failed", exitCode: 1 };
-  h.session.setInvocationFilter({ ...DEFAULT_FILTER, status: "failed", search: "fail" });
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, cmd: "query" });
   const stale = lastPendingRequest(h, "list_history");
-  h.session.setInvocationFilter({ ...h.view.invocationFilter, search: "failed" });
-  assert.partialDeepStrictEqual(lastPendingRequest(h, "list_history").args, {
-    filter: { status: "failed", search: "failed", sort: "newest" },
-  });
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, status: "failed" });
+  assert.equal(lastPendingRequest(h, "list_history").args?.status, "failed");
   await loadMatches(h, [failed]);
-  stale.reply.resolve(history([{ ...failed, id: "fail-stale" }]));
+  stale.reply.resolve(history([{ ...failed, id: "stale" }]));
   await settle();
   assert.equal(h.view.selectedInvocationId, null);
   assert.equal(h.view.invocationRows[0].record.id, failed.id);

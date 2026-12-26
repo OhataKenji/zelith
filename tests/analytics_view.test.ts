@@ -98,26 +98,29 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
     });
 
     await t.test(
-      "counts the date range once and exposes removable conditions on the list",
+      "counts the date range once and keeps filter details inside the popover",
       async () => {
         const { default: Filters } = await server!.ssrLoadModule(
           "/src/lib/InvocationFilters.svelte",
         );
-        const list = (day: string | null, cmd: string | null = null) =>
+        const sidebar = (day: string | null, cmd: string | null = null) =>
           render(Filters, {
             props: {
-              history: true,
+              compact: true,
               workspace: "/workspace",
               value: { ...DEFAULT_FILTER, cmd, start: day, end: day },
               onchange: () => {},
             },
           })
-            .body.replace(/<!--[\s\S]*?-->/g, "")
+            .body.split("<div popover")[0]
+            .replace(/<!--[\s\S]*?-->/g, "")
             .replace(/<[^>]+>/g, "");
-        assert.doesNotMatch(list(null), /Clear all|Filters\s*\(/);
-        assert.match(list(null, "*"), /Filters\s*\(1\)/);
-        assert.match(list("2026-12-16", "build"), /Filters\s*\(2\)/);
-        assert.match(list("2026-12-16"), /2026-12-16[\s\S]*Clear all/);
+        assert.doesNotMatch(sidebar(null), /build|Filters\s*\(/);
+        assert.match(sidebar(null, "*"), /Filters\s*\(1\)/);
+        assert.match(sidebar("2026-12-16", "build"), /Filters\s*\(2\)/);
+        assert.doesNotMatch(sidebar(null), /Last 30 days|All commands/);
+        assert.match(sidebar("2026-12-16"), /Filters\s*\(1\)/);
+        assert.doesNotMatch(sidebar("2026-12-16"), /2026-12-16|Running|Failed/);
       },
     );
 

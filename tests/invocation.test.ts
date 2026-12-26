@@ -169,40 +169,6 @@ test("a shared date range includes both local endpoints and keeps History order"
   );
 });
 
-test("search and minimum duration also apply to pinned rows without changing Analytics", () => {
-  const filter = { ...DEFAULT_FILTER, search: " APP  workspace onE BuILD ", minDurationMs: 1000 };
-  const match = { record: { ...RECORD, finishedAt: 1001 } };
-  const rows = [
-    match,
-    { record: RECORD },
-    { record: { ...RECORD, finishedAt: 1000 } },
-    { record: { ...match.record, id: "two" } },
-    { record: { ...match.record, cmd: "test" } },
-    { record: { ...match.record, workspace: "/other" } },
-    { record: { ...match.record, commandArguments: "//:other" } },
-    { record: match.record, zelithOwnedInvocation: owned() },
-  ];
-  assert.deepEqual(filterInvocations(rows, filter), [match]);
-  assert.equal(historyEmptyMessage(filter), "No invocations match these filters.");
-  assert.deepEqual(analyticsQuery({ ...filter, sort: "shortest" }), analyticsQuery(DEFAULT_FILTER));
-});
-
-test("sorting never treats missing times as fast or old", () => {
-  const short = { record: { ...RECORD, startedAt: 200, finishedAt: 220 } };
-  const long = { record: { ...RECORD, startedAt: 100, finishedAt: 350 } };
-  const unknown = { record: { id: "unknown", cmd: "test" } };
-  const rows = [short, long, unknown];
-  for (const sort of ["oldest", "longest"] as const) {
-    assert.deepEqual(filterInvocations(rows, { ...DEFAULT_FILTER, sort }), [long, short, unknown]);
-  }
-  assert.deepEqual(filterInvocations(rows, { ...DEFAULT_FILTER, sort: "shortest" }), [
-    short,
-    long,
-    unknown,
-  ]);
-  assert.deepEqual(rows, [short, long, unknown]);
-});
-
 test("workspace names distinguish checkouts with identical directory names", () => {
   const rows = ["/main/app", "/main/tools", "/change/app", "/main/tools"].map((workspace) => ({
     record: { ...RECORD, workspace },

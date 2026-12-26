@@ -15,7 +15,7 @@ import {
 import {
   DEFAULT_FILTER,
   localDay,
-  historyQuery,
+  analyticsQuery,
   matchesInvocationFilter,
   matchesRoot,
   type InvocationFilter,
@@ -787,7 +787,8 @@ export function createSession(
         if (!history) return await transport.invoke(COMMANDS.listInvocations, args);
         return await transport.invoke(COMMANDS.listHistory, {
           ...args,
-          filter: historyQuery(filter),
+          filter: analyticsQuery(filter),
+          status: filter.status,
         });
       } catch (error) {
         return { saved: { Err: String(error) }, diagnostics: list.diagnostics };
@@ -921,8 +922,6 @@ export function createSession(
       ) &&
       !filter.workspace &&
       !filter.commandArguments &&
-      !filter.search &&
-      !filter.minDurationMs &&
       !filter.outcome &&
       filter.status !== "failed" &&
       (!filter.cmd || filter.cmd === "*" || filter.cmd === launchedCommand);

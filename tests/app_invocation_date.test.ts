@@ -198,15 +198,17 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
       commandArguments: "//:app",
     };
     const view = { ...emptyView("history"), core: CORE, state: WS, invocationFilter };
-    const html = render(AppView, { props: { view, session } }).body;
+    const html = render(AppView, { props: { view, session } }).body.split(
+      'class="sidebar-body"',
+    )[0];
     assert.match(html.replace(/<!--[\s\S]*?-->/g, ""), /Filters\s*\(3\)/);
-    assert.match(html, /aria-label="Search invocations"/);
-    assert.match(html, /aria-label="Invocation timeline"/);
+    assert.match(html, /title="[^"]*build[^"]*app"/);
+    assert.doesNotMatch(html, /Clear Command|Clear Target/);
     assert.doesNotMatch(html, /id="workspace-sidebar"|aria-label="Invocation views"/);
     assert.match(html, /Workspace path/);
     assert.match(html, /Start date/);
     assert.match(html, /<option[^>]*selected=""[^>]*>Running<\/option>/);
-    assert.match(html, /Status: running/);
+    assert.doesNotMatch(html.split("<div popover")[0], /Status filter|>Running</);
   });
 });
 
@@ -329,7 +331,7 @@ test("AppView renders the selected detail independently of the list", async (t) 
 
   await t.test("a missing record names the selected invocation", () => {
     const html = output({});
-    assert.doesNotMatch(html, /aria-label="Search invocations"/);
+    assert.doesNotMatch(html, /aria-label="Search invocations"|aria-label="Filtered summary"/);
     assert.match(html, /No invocation record found for/);
     assert.match(html, /pending/);
     assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);

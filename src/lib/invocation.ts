@@ -32,9 +32,6 @@ export type HistoryStatus = "all" | "failed" | "running";
 export interface InvocationFilter extends Omit<AnalyticsFilter, "workspaceId"> {
   workspace: DailyAnalytics["workspaces"][number] | null;
   status: HistoryStatus;
-  search?: string;
-  sort?: "newest" | "oldest" | "longest" | "shortest";
-  minDurationMs?: number;
 }
 
 export const DEFAULT_FILTER: InvocationFilter = {
@@ -49,16 +46,8 @@ export const DEFAULT_FILTER: InvocationFilter = {
 };
 
 export function analyticsQuery(filter: InvocationFilter): AnalyticsFilter {
-  const { workspace, start, end, cmd, rootRelpath, outcome, commandArguments } = filter;
-  return {
-    start,
-    end,
-    cmd,
-    rootRelpath,
-    outcome,
-    commandArguments,
-    workspaceId: workspace?.id ?? null,
-  };
+  const { workspace, status: _status, ...shared } = filter;
+  return { ...shared, workspaceId: workspace?.id ?? null };
 }
 
 export function matchesRoot(
@@ -148,47 +137,18 @@ export function matchesInvocationFilter(
   if (filter.workspace && filter.workspace.path !== record.workspace) return false;
   if (filter.outcome && (diagnostic || zelithOwnedInvocation === record)) return false;
   if (!matchesRecord(record, filter, range)) return false;
-  if (filter.minDurationMs && rowDuration(row) < filter.minDurationMs) return false;
-  return matchesStatus(row, filter.status) && matchesSearch(record, filter.search);
-}
-
-function matchesStatus(row: InvocationRow, status: HistoryStatus): boolean {
-  if (status === "all") return true;
+  if (filter.status === "all") return true;
   const { kind } = rowStatus(row);
-  return status === "running" ? kind === "running" || kind === "stopping" : kind === "failed";
+  return filter.status === "running"
+    ? kind === "running" || kind === "stopping"
+    : kind === "failed";
 }
 
-function matchesSearch(record: InvocationRecord, search?: string): boolean {
-  if (!search) return true;
-  // SQLite lower() folds only ASCII letters.
-  const lower = (s: string) => s.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
-  const text = lower([record.cmd, record.commandArguments, record.workspace, record.id].join(" "));
-  return lower(search)
-    .split(/\s+/)
-    .every((word) => text.includes(word));
-}
-
-/** Sort unmeasured durations last, including when sorting by shortest first. */
-export function rowDuration(row: InvocationRow, missing = -1): number {
-  if (row.zelithOwnedInvocation) return missing;
+export function rowDuration(row: InvocationRow): number {
   const { startedAt, finishedAt } = row.record;
   return startedAt !== undefined && finishedAt !== undefined
     ? Math.max(0, finishedAt - startedAt)
-    : missing;
-}
-
-export function invocationSort(filter: InvocationFilter): NonNullable<InvocationFilter["sort"]> {
-  return filter.sort ?? (filter.start && filter.start === filter.end ? "longest" : "newest");
-}
-
-export type HistoryQuery = Omit<InvocationFilter, "workspace"> & {
-  workspaceId: string | null;
-  sort: NonNullable<InvocationFilter["sort"]>;
-};
-
-export function historyQuery(filter: InvocationFilter): HistoryQuery {
-  const { workspace, ...fields } = filter;
-  return { ...fields, workspaceId: workspace?.id ?? null, sort: invocationSort(filter) };
+    : -1;
 }
 
 /** Keep short workspace names unless two checkouts have the same directory name. */
@@ -213,22 +173,12 @@ export function filterInvocations(
 ): InvocationRow[] {
   const range = dateRange(filter);
   const matching = rows.filter((row) => matchesInvocationFilter(row, filter, range));
-  switch (invocationSort(filter)) {
-    case "newest":
-      return matching.sort((a, b) => (b.record.startedAt ?? -1) - (a.record.startedAt ?? -1));
-    case "oldest":
-      return matching.sort(
-        (a, b) => (a.record.startedAt ?? Infinity) - (b.record.startedAt ?? Infinity),
-      );
-    case "longest":
-      return matching.sort((a, b) => rowDuration(b) - rowDuration(a));
-    case "shortest":
-      return matching.sort((a, b) => rowDuration(a, Infinity) - rowDuration(b, Infinity));
-  }
+  return !filter.start || filter.start !== filter.end
+    ? matching.sort((a, b) => (b.record.startedAt ?? -1) - (a.record.startedAt ?? -1))
+    : matching.sort((a, b) => rowDuration(b) - rowDuration(a));
 }
 
 export function historyEmptyMessage(filter: InvocationFilter): string {
-  if (filter.search?.trim() || filter.minDurationMs) return "No invocations match these filters.";
   const status = filter.status === "all" ? "" : `${filter.status} `;
   const scope = filter.cmd === "*" ? "" : `${filter.cmd ?? "build/test/run"} `;
   const day =
