@@ -57,13 +57,12 @@
     if (isTestFailure(test.status)) return 0;
     return test.status === "PASSED" ? 2 : 1;
   }
-  const testsFirst = $derived(failuresFirst && logRows.size > 0);
+  const failed = $derived(failuresFirst && bep ? countFailedTests(bep.tests) : 0);
   const tests = $derived(
-    testsFirst
+    failed
       ? bep?.tests.toSorted((a, b) => priority(a) - priority(b))
       : bep?.tests,
   );
-  const failed = $derived(testsFirst && tests ? countFailedTests(tests) : 0);
   const logPromise = $derived(
     openTest
       ? invoke<Section<string>>(COMMANDS.getTestLog, {
@@ -114,8 +113,12 @@
   {/if}
 {/snippet}
 
-{#if !testsFirst}{@render builds()}{/if}
-<h3 class="panel-subheading">Tests {#if tests}<span>{tests.length}{failed ? ` · ${failed} failed` : ""}</span>{/if}</h3>
+{#if !failed}{@render builds()}{/if}
+<h3 class="panel-subheading">
+  Tests {#if tests}
+    <span>{tests.length}{failed && section?.status === "ok" && !bep?.truncated ? ` · ${failed} failed` : ""}</span>
+  {/if}
+</h3>
 {#if tests}
   {#if tests.length}
     <ul class="result-list test-result-list">
@@ -177,4 +180,4 @@
     <p class="panel-empty">No results recorded.</p>
   {/if}
 {/if}
-{#if testsFirst}{@render builds()}{/if}
+{#if failed}{@render builds()}{/if}

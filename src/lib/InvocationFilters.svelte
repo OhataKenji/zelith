@@ -88,11 +88,7 @@
   function patch(fields: Partial<InvocationFilter>) {
     if ("start" in fields || "end" in fields) draft = null;
     if ("cmd" in fields) editingCommand = false;
-    // A recorded result and a live process status describe different stages.
-    const next = { ...value, ...fields };
-    if (fields.outcome) next.status = "all";
-    if (fields.status && fields.status !== "all") next.outcome = null;
-    onchange(next);
+    onchange({ ...value, ...fields });
   }
 
   export function resetFilters(): void {
@@ -144,7 +140,7 @@
         <select class="field" value={value.outcome ? "result-" + value.outcome : value.status}
           onchange={(e) => {
             const status = e.currentTarget.value;
-            if (status === "running" || status === "failed") patch({ status });
+            if (status === "running" || status === "failed") patch({ status, outcome: null });
             else patch({ status: "all", outcome: OUTCOMES.find(kind => "result-" + kind === status) ?? null });
           }}>
           <option value="all">All</option>
