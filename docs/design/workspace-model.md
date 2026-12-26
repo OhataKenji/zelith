@@ -7,7 +7,7 @@ _Status: Draft_
 ## Goal
 
 Bazel ルートごとに Workspace を開けるようにする。
-Invocations と Analytics では、Git の `origin` の取得 URL（`repo_url`）が一致する実行記録をまとめ、Bazel ルートの相対パスと実行元の Workspace で絞り込めるようにする。
+同じ Git `origin` を持つ Workspace の実行記録をまとめて検索・集計できるようにする。
 
 ### Non Goals
 
@@ -39,7 +39,7 @@ Invocations と Analytics は、選択中の Workspace の実行記録を対象�
 選択中の Workspace に `repo_url` がある場合は、その値が完全に一致する他の Workspace の記録も含める。
 
 **Workspace**（実行元）に加えて **Git-relative path**（Git ルートからの相対パス）でも絞り込めるようにする。
-Invocations と Analytics は同じ規則で照合し、条件は別々に持つ。
+一覧と集計の絞り込み条件は別々に保持する。
 
 ```mermaid
 flowchart LR
@@ -74,7 +74,7 @@ Git-relative path の All paths は相対パスが不明な記録も含む。Unk
 ### 一覧と集計
 
 Git-relative path と Workspace はどちらからでも選べる。片方を変えても、もう片方の候補と選択は変わらない。
-両方の条件に一致する記録に絞ってから、一覧の表示や集計を行う。一致する記録がなければ 0 件になる。
+一覧と集計には両方の条件に一致する記録だけを使う。
 
 Analytics のランキングは、Bazel ルートの相対パスとコマンド引数（ターゲットパターンまたはクエリ式、`target_pattern`）の組で集計する。
 相対パスが不明な記録も、引数が同じなら実行元をまたいで 1 行にまとめる。
@@ -84,7 +84,7 @@ Analytics のランキングは、Bazel ルートの相対パスとコマンド�
 
 [比較画面](./invocation-diff.md) では、左と Bazel ルートの相対パス、コマンド、引数が一致する直前の成功を自動選択する。
 実行元が異なっても同じ条件で探す。相対パスが不明な記録は不明なもの同士でのみ一致し、Git ルート直下（`.`）とは区別する。
-手動では [Invocations の閲覧範囲](#overview) にある記録を選べる。Bazel ルートが異なる場合や不明な場合も比較できる。
+手動では [閲覧範囲](#overview) にある記録を選べる。Bazel ルートが異なる場合や不明な場合も比較できる。
 [移動先](./navigation.md#destination) を復元するときも、左右の記録が現在の閲覧範囲にあることを確認する。
 
 ## Alternatives Considered
