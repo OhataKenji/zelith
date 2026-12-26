@@ -98,7 +98,6 @@
     gap: 4px 12px;
     padding: 13px 4px;
     border-radius: var(--radius-md);
-    --status: var(--muted-foreground);
   }
   .entry:hover {
     background: var(--hover);
@@ -125,15 +124,8 @@
     place-content: center;
     justify-self: center;
     align-self: start;
-    width: 19px;
     height: 19px;
-    border: 1.5px solid var(--status);
-    border-radius: 50%;
   }
-  [data-status="succeeded"] { --status: var(--success); }
-  [data-status="failed"] { --status: var(--destructive); }
-  [data-status="running"] { --status: var(--primary); }
-  [data-status="interrupted"], [data-status="stopping"] { --status: var(--warning); }
   .command-line {
     font-size: 14px;
     letter-spacing: -0.03em;
