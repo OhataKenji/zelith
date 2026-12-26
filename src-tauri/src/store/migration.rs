@@ -7,6 +7,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (3, include_str!("migrations/003.sql")),
     (4, include_str!("migrations/004.sql")),
     (5, include_str!("migrations/005.sql")),
+    (6, include_str!("migrations/006.sql")),
 ];
 pub(super) const CURRENT: i64 = MIGRATIONS.last().expect("missing initial migration").0;
 
@@ -101,10 +102,11 @@ mod tests {
         assert_eq!(version(&writer, false)?, 3);
         assert!(!writer.column_exists(None, "invocation", "analysis_ms")?);
         assert!(!writer.column_exists(None, "workspace", "root_relpath")?);
+        assert!(!writer.column_exists(None, "invocation", "failed_test_count")?);
 
         prepare(&mut writer, false)?;
         let cmd: String = writer.query_row(
-            "SELECT cmd FROM invocation WHERE id='old' AND analysis_ms IS NULL",
+            "SELECT cmd FROM invocation WHERE id='old' AND analysis_ms IS NULL AND failed_test_count IS NULL",
             [],
             |row| row.get(0),
         )?;

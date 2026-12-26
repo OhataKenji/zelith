@@ -83,7 +83,8 @@
     {@const day = localDay(record.startedAt)}
     {@const first = grouped && (!i || day !== localDay(visible[i - 1].record.startedAt))}
     {@const status = rowStatus(row)}
-    {@const result = status.label.slice(2)}
+    {@const failed = status.kind === "failed" && record.failedTestCount}
+    {@const result = failed ? `${failed} ${failed === 1 ? "test" : "tests"} failed` : status.label.slice(2)}
     {@const duration = rowDuration(row)}
     {@const workspace = record.workspace}
     <li class:first>
@@ -100,7 +101,7 @@
         type="button"
         class="plain entry full"
         class:current={record.id === selectedId}
-        aria-label={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id}: ${status.label}${workspace ? ` — ${workspace}` : ""}`}
+        aria-label={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id}: ${status.label}${failed ? `, ${result}` : ""}${workspace ? ` — ${workspace}` : ""}`}
         aria-current={record.id === selectedId ? "true" : undefined}
         data-list-row
         data-invocation-id={record.id}

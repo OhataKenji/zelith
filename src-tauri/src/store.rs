@@ -18,7 +18,7 @@ pub(crate) struct TestKey<'a> {
 }
 
 impl TestKey<'_> {
-    pub fn log_name(self, truncated: bool) -> String {
+    fn fingerprint(self) -> u128 {
         // 0xff cannot occur in either UTF-8 field. Empty IDs mean no configuration.
         let bytes = self
             .label
@@ -29,6 +29,11 @@ impl TestKey<'_> {
         for byte in bytes {
             hash = (hash ^ u128::from(byte)).wrapping_mul(0x0000000001000000000000000000013b);
         }
+        hash
+    }
+
+    pub fn log_name(self, truncated: bool) -> String {
+        let hash = self.fingerprint();
         let suffix = if truncated { ".truncated.zst" } else { ".zst" };
         format!("test-{hash:032x}{suffix}")
     }

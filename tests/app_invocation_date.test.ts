@@ -86,12 +86,14 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
         cmd: "test",
         startedAt: Date.now() - i,
         exitCode: i === 50 ? 0 : 3,
+        failedTestCount: i === 0 ? 2 : undefined,
       },
     }));
     const view = { ...emptyView("history"), core: CORE, state: WS, invocationRows };
     const { body } = render(AppView, { props: { view, session } });
     assert.equal(body.match(/data-list-row/g)?.length, 50);
     assert.match(body, /<dd\b[^>]*>51<\/dd>/);
+    assert.match(body, /2 tests failed/);
     assert.match(body, /Show more/);
 
     const { default: InvocationList } = await load("/src/lib/InvocationList.svelte");

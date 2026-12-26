@@ -123,6 +123,8 @@ pub struct InvocationRecord {
     pub finished_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed_test_count: Option<u32>,
 }
 
 pub(super) fn id(value: &str) -> Result<String, StoreError> {
@@ -245,7 +247,7 @@ fn database_exists(root: &Dir) -> Result<bool, StoreError> {
     Ok(exists)
 }
 
-const RECORD_COLS: &str = "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path,w.root_relpath";
+const RECORD_COLS: &str = "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path,w.root_relpath,r.failed_test_count";
 const ATTEMPT_COLS: &str = "r.attempt,r.received_complete";
 const WORKSPACE_SCOPE: &str = "FROM invocation r JOIN workspace w ON w.id=r.workspace_id JOIN workspace current ON current.canonical_path=?1 WHERE (w.id=current.id OR w.repo_url=current.repo_url)";
 /// Number of recent records returned by [`list`], before any pinned records.
@@ -273,6 +275,7 @@ fn row_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvocationRecord> {
         started_at: time(row, 3)?,
         finished_at: time(row, 4)?,
         exit_code: row.get(5)?,
+        failed_test_count: row.get(8)?,
     })
 }
 pub fn read_record(
@@ -774,6 +777,7 @@ mod tests {
         assert_eq!(rows[0].command_arguments.as_deref(), Some("//:old"));
         assert_eq!(rows[0].root_relpath, None);
         assert_eq!(rows[0].exit_code, Some(1));
+        assert_eq!(rows[0].failed_test_count, None);
         assert!(
             read_invocation(&f.data, &f.ws, id)
                 .unwrap()
