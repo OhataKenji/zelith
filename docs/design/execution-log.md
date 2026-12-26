@@ -1,4 +1,4 @@
-# Zelith 設計: Bazel の execution log の保存
+# Zelith 設計: Bazel の execution log を実行ごとに保存する
 
 _Codex_
 _Last update: 2026/12/26_
@@ -6,51 +6,77 @@ _Status: In Review_
 
 ## Goal
 
-次のビルドが元ファイルを上書きしても、キャッシュミスの調査に使う execution log を実行ごとに残す。
+元のログが上書きされた後も、ビルド間の実行条件の差からキャッシュミスの原因を調べられるようにする。
 
 ### Non Goals
 
-Bazel の出力先の管理、リモートログの取得、ログの解析、Invocation Detail と Compare での表示は含めない。
+Bazel の出力先の管理、リモートログの取得、ログの解析と表示は対象外とする。
 
 ## Background
 
-Bazel の **execution log** には、各処理の入力、引数、環境変数、キャッシュのヒット有無が記録される。
-[キャッシュミスの調査](https://bazel.build/remote/cache-remote)では、2 回のビルドの実行条件を比較する。
-Bazel はプロファイルと compact 形式の execution log の場所を同じビルドイベント `BuildToolLogs` で通知する。
+Bazel の **execution log** には、[コマンドの入力ファイル、引数、環境変数](https://github.com/bazelbuild/bazel/blob/master/src/main/protobuf/spawn.proto)などが記録される。
+[キャッシュミスの調査](https://bazel.build/remote/cache-remote)では、これらの値をビルド間で比較する。
+出力先を再利用すると、パスだけでは前回の値を復元できない。
 
 ## Overview
 
-Zelith はプロファイルと同様に、Bazel が通知したローカルファイルを自動でコピーする。
-利用者がすでに `--execution_log_compact_file` を設定していれば、Zelith 用の設定は不要である。
+Zelith は compact 形式の execution log をプロファイルと一緒に保存する。
+
+Bazel は **Build Event Protocol（BEP）** の `BuildToolLogs` イベントで、プロファイルとログの場所を通知する。
+
+Zelith は受信時にローカルファイルをコピーし、イベントから execution log の項目を取り除く。
+
+```mermaid
+flowchart LR
+  A[BuildToolLogs] -->|ローカル URI| B[ファイルをコピー]
+  subgraph H[実行ごとの履歴]
+    C[profile.json.gz]
+    D[execution_log.binpb.zst]
+    E[bep.binpb.zst]
+  end
+  B --> C
+  B --> D
+  A -->|execution log の項目を除く| E
+```
 
 ## Detailed Design
 
-1. [受信処理](../../src-tauri/src/store/events.rs) は新規記録中に `BuildToolLogs` の項目名 `execution_log.binpb.zst` でログを識別する。コピー元はその項目の `file://` URI から取得する。元のディレクトリとファイル名は問わない。
-2. 圧縮データをそのまま BEP とプロファイルの隣に `invocations/<id>/attempt/<number>/execution_log.binpb.zst` として保存する。コピーに失敗しても BEP の記録は続ける。
-3. [読み出し](../../src-tauri/src/store/database.rs) はプロファイルと同じ閲覧範囲と受信完了の判定を使う。再送時は上書きしない。
+### コピー元の識別
+
+`BuildToolLogs` の項目名 `execution_log.binpb.zst` でログを識別し、その項目の `file://` URI から読み取る。
+利用者が指定した出力先も、Bazel が実行ごとに生成した出力先も使える。
+
+### 保存と読み出し
+
+ログは圧縮したまま受信試行ごとに保存する。上限は 64 MiB とする。
+保存する BEP からは、ローカル参照、リモート参照、埋め込みのいずれでも compact 形式の execution log の項目を除く。コマンド行にはパスが残り得る。
+
+再送でログを上書きしない。コピーに失敗してもイベントの記録は続ける。
+ログを読み出せるのは受信完了後に限る。閲覧範囲はプロファイルと同じとする。
 
 ## Alternatives Considered
 
-全ワークスペースでコピー元を 1 つに固定すると、並行ビルドで別の実行のログを保存してしまう。
-Bazel が通知した URI を使えば、利用者が指定した出力先も、[Bazel が実行 ID ごとに生成する出力先](https://github.com/bazelbuild/bazel/pull/31010)も同じ処理で扱える。
+専用パスだけを許可すれば、イベントが指定できる読み取り先を制限できる。
+ただし、全ワークスペースが同じファイルに書き込むため、並行ビルドでログが上書きされる。
 
 ## Caveats
 
-並行ビルドには別々の出力先を使う。同じファイルを上書きすると取り違えが起こり得る。Zelith はログ内の実行 ID を照合しない。
-圧縮時の上限は 64 MiB とする。プロファイルと同様に、コピーが途中で失敗した場合は不完全なファイルが残り得る。
+Zelith はログ内の実行 ID を照合しない。並行ビルドで出力先を共有すると、別の実行のログが残り得る。
+コピー開始時に上限を超えているログは保存しない。コピーが途中で失敗すると、不完全なファイルが残り得る。
 
 ## Security Concerns
 
-ローカルの Build Event Service（BES）は送信元を認証しない。
-プロファイルと同様にリンクをたどり、開いたファイルが実行ユーザー所有の通常ファイルであることを確認する。
-偽のイベントでも、その条件を満たすファイルを履歴にコピーさせることができる。
+Zelith はシンボリックリンクをたどり、実行ユーザー所有の通常ファイルだけをコピーする。
+[ローカルの Build Event Service](../security.md#2-local-build-event-service-bes) は送信元を認証しない。偽のイベントでも、この条件を満たす任意のファイルを指定できる。
 
 ## Privacy Concerns
 
-既存の設定で出力していたログも、引数や環境変数をマスクせずに保存する。認証情報も残り得るため、[BES 設定例](../../src/lib/BesSetup.svelte)のそばに注意を表示する。
-保存する BEP からは該当項目を埋め込みデータごと取り除く。[保存範囲と削除手順](../security.md#compact-execution-logs)をセキュリティガイドに記載する。
+ビルド間の差を保つため、引数や環境変数をマスクしない。認証情報も履歴に残り得る。
+Zelith はコピーを外部に送信しない。同じ Git `origin` を持つワークスペースでは履歴を共有する。
+[保存の停止とコピーの削除手順](../security.md#compact-execution-logs)をセキュリティガイドに示す。
 
 ## Test Plan
 
-任意の出力先で環境変数を変えて 2 回ビルドし、元ファイルの削除後も各回のコピーが当時の出力と一致することを確認する。
-別々の出力先を使う並行ビルドで、各履歴のプロファイルと execution log が同じ実行に属することを確認する。
+- 環境変数を変えて同じ出力先で 2 回ビルドし、元ファイルを削除しても各コピーが当時の出力と一致することを確かめる。
+- 別々の出力先で並行ビルドし、保存後に各ログの実行 ID を対応するプロファイルと照合する。
+- 上限を超えるログを指定し、BEP とプロファイルだけが残ることを確かめる。

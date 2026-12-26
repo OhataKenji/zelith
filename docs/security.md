@@ -21,12 +21,13 @@ Any local process that can reach the port can submit events, including processes
 For example:
 
 - History records cannot prove that you ran a command or chose its options.
-- Build events reference profiles, execution logs and test logs by local file path, so a forged event can make Zelith copy any regular file you own into history.
+- A forged profile, execution log, or test log path can make Zelith copy any regular file you own into history.
 
 ## 3. Storage and redaction
 
 ### Where history is stored and who can read it
 
+Workspaces with the same Git `origin` share history.
 History files are stored unencrypted.
 Any program running as your OS user can read or modify them.
 
@@ -44,7 +45,7 @@ Files per invocation attempt under `invocations/<invocation_id>/attempt/<number>
 
 - `bep.binpb.zst`: Build events, which can include usernames, machine names, paths, artifact URLs, arguments, standard output, and standard error.
 - `profile.json.gz`: Copied Bazel profile.
-- `execution_log.binpb.zst`: Copy of the compact execution log, if Bazel reports a local file.
+- `execution_log.binpb.zst`: Copied Bazel compact execution log.
 - `test_logs/`: Copied failed test logs.
 
 Files shared across invocations in the app data directory:
@@ -59,19 +60,14 @@ Private repository names can remain.
 
 ### Compact execution logs
 
-**If Bazel already writes compact execution logs, Zelith automatically keeps unmasked copies.**
-Arguments and environment variables may contain credentials, even when Zelith masks the same values in build events.
-Workspaces with the same Git origin share access to recordings.
+When Bazel reports a local compact execution log, **Zelith automatically saves an unredacted copy.**
+Arguments and environment variables can expose credentials even when Zelith masks them in build events.
 
-Zelith uses the local file URI that Bazel reports in `BuildToolLogs`, regardless of the source filename or directory.
-As with profiles, Zelith follows symlinks and checks that the opened file is a regular file owned by your OS user.
-Zelith removes compact log entries, including inline data, from saved events. Command lines can still include the path.
+- **Keep concurrent builds separate.** Use distinct output paths so each log stays with the right build.
+- **Stop new copies.** Remove `--execution_log_compact_file` from your Bazel options. Existing copies remain.
+- **Delete copies across all workspaces.** Quit Zelith and stop builds. In the [app data directory](#where-history-is-stored-and-who-can-read-it), review and delete files matching `invocations/*/attempt/*/execution_log.binpb.zst`. This includes interrupted attempts and leaves Bazel’s originals intact.
 
-Use separate output paths for concurrent builds. Sharing a path can put one build’s log in another build’s history.
-Disabling `--execution_log_compact_file` stops new copies. Existing copies remain, including interrupted attempts.
-To delete just those copies across all workspaces, quit Zelith and stop builds.
-Review and delete files matching `invocations/*/attempt/*/execution_log.binpb.zst` under the app data directory.
-This leaves Bazel’s original files in place.
+Saved events omit compact log entries, including embedded data. Command lines can still contain the paths.
 
 ### Redaction
 
