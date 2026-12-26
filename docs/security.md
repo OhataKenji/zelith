@@ -22,6 +22,7 @@ For example:
 
 - History records cannot prove that you ran a command or chose its options.
 - Build events reference profiles, execution logs, and test logs by local file path, so a forged event can make Zelith copy any regular file you own into history.
+- A local process can also make Zelith delete a file you own named `zelith_tmp_bazel_compact_exec_log.binpb.zst` by reporting its directory as the workspace.
 
 ## 3. Storage and redaction
 
@@ -63,8 +64,7 @@ Zelith saves a copy of each local compact execution log that Bazel reports.
 It skips files larger than 512 MiB.
 The copy includes any passwords or tokens in command arguments or environment variables.
 
-After saving the build, Zelith deletes `zelith_tmp_bazel_compact_exec_log.binpb.zst` from the workspace root if it copied that file.
-A forged event can name any directory as the workspace, so reserve this filename for temporary logs.
+Zelith deletes `%workspace%/zelith_tmp_bazel_compact_exec_log.binpb.zst` as soon as it copies the file. It leaves other logs in place.
 
 - If you run builds at the same time, give each build its own log file. Otherwise, one build can overwrite another’s log before Zelith copies it.
 - To stop Bazel from writing new logs, remove `--execution_log_compact_file` from your Bazel options. Zelith keeps the copies it already has.
@@ -110,4 +110,4 @@ Zelith's redaction applies only to what Zelith saves.
 Data that Bazel sends to remote caches, execution services, or other build event servers follows your Bazel settings.
 
 The History view shows only part of what is stored on disk.
-Before sharing a log or recording directory, check all files you include—such as other attempts, test logs, execution logs, profiles, and `zelith.db`—for secrets.
+Before sharing a log or recording directory, check all files you include—such as other attempts, test logs, profiles, and `zelith.db`—for secrets.
