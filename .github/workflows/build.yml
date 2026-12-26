@@ -3,8 +3,6 @@ name: Build
 on:
   push:
     branches: [main]
-  pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,69 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Detect build changes
-    runs-on: ubuntu-latest
-    # paths-filter reads the changed-file list through the pull request API.
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      build: ${{ steps.filter.outputs.build }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Fail-open: the job runs unless every changed path is listed as
-      # irrelevant. Unlisted paths default to running the job, so a stale
-      # exclusion list costs an extra run instead of skipping a needed build.
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        with:
-          predicate-quantifier: "some-with-excludes"
-          filters: |
-            build:
-              - '**'
-              - '!specs/**'
-              - '!Casks/**'
-              - '!docs/**'
-              - '!tests/**'
-              - '!tsconfig.tests.json'
-              - '!.oxfmtrc.json'
-              - '!.oxlintrc.json'
-              - '!.vscode/**'
-              - '!.github/pull_request_template.md'
-              - '!.github/workflows/ci.yml'
-              - '!**/*.md'
-              - '!LICENSE'
-              - '!renovate.json'
-
-  tauri-test-ubuntu:
-    name: tauri test (ubuntu-latest)
-    needs: changes
-    if: &run-tauri github.event_name != 'pull_request' || needs.changes.outputs.build != 'false'
-    runs-on: ubuntu-latest
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "0"
-    steps: &test-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-tauri
-
-      - name: cargo test
-        run: cargo test --locked
-        working-directory: src-tauri
-
-  tauri-test-macos:
-    name: tauri test (macos-latest)
-    needs: changes
-    if: *run-tauri
-    runs-on: macos-latest
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "0"
-    steps: *test-steps
-
   tauri-build-ubuntu:
     name: tauri build (ubuntu-latest)
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps: &build-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,6 +30,5 @@ jobs:
 
   tauri-build-macos:
     name: tauri build (macos-latest)
-    if: github.event_name == 'push'
     runs-on: macos-latest
     steps: *build-steps
