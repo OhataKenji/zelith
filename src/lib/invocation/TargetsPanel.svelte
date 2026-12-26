@@ -2,12 +2,21 @@
   import { invoke } from "@tauri-apps/api/core";
   import { COMMANDS } from "../commands";
   import type { Bep, Section, TargetIndex, TestKey } from "../types";
-  import { sectionData, sectionMessage, sectionNoticeTone, testName } from "../invocation";
+  import {
+    countFailedTests,
+    isTestFailure,
+    sectionData,
+    sectionMessage,
+    sectionNoticeTone,
+    testKey,
+    testName,
+  } from "../invocation";
   import LogPanel from "./LogPanel.svelte";
   import Notice from "../Notice.svelte";
 
   let {
     section,
+    failuresFirst = false,
     index = null,
     workspace = "",
     invocationId = "",
@@ -18,6 +27,7 @@
     onreruntest,
   }: {
     section: Section<Bep> | undefined;
+    failuresFirst?: boolean;
     index?: TargetIndex | null;
     workspace?: string;
     invocationId?: string;
@@ -33,17 +43,27 @@
   const canReadLog = $derived(Boolean(workspace && invocationId));
 
   // Repeated summaries keep their rows, but share the first failure's log.
-  const logKey = ({ label, configuration }: TestKey) => JSON.stringify([label, configuration]);
   const logRows = $derived.by(() => {
     const rows = new Map<string, Bep["tests"][number]>();
     for (const test of bep?.tests ?? []) {
       if (test.status === "PASSED") continue;
-      const key = logKey(test);
+      const key = testKey(test);
       if (!rows.has(key)) rows.set(key, test);
     }
     return rows;
   });
-  const openTest = $derived(testLog && canReadLog ? logRows.get(logKey(testLog)) : null);
+  const openTest = $derived(testLog && canReadLog ? logRows.get(testKey(testLog)) : null);
+  function priority(test: Bep["tests"][number]) {
+    if (isTestFailure(test.status)) return 0;
+    return test.status === "PASSED" ? 2 : 1;
+  }
+  const testsFirst = $derived(failuresFirst && logRows.size > 0);
+  const tests = $derived(
+    testsFirst
+      ? bep?.tests.toSorted((a, b) => priority(a) - priority(b))
+      : bep?.tests,
+  );
+  const failed = $derived(testsFirst && tests ? countFailedTests(tests) : 0);
   const logPromise = $derived(
     openTest
       ? invoke<Section<string>>(COMMANDS.getTestLog, {
@@ -71,32 +91,35 @@
     >{sectionMessage(section)}</Notice
   >{/if}
 
-<h3 class="panel-subheading">Build results {#if bep}<span>{bep.targets.length}</span>{/if}</h3>
-{#if bep}
-  {#if bep.targets.length}
-    <ul class="result-list">
-      {#each bep.targets as target}
-        <li>
-          <span class:success={target.ok} class:failed={!target.ok}>{target.ok ? "✓" : "✗"}</span>
-          <div class="grow wrap result-identity">
-            {@render targetLabel(target.label)}
-            {#if target.aspect}<div class="label result-context">Aspect: <code>{target.aspect}</code></div>{/if}
-            {#if target.configuration}<div class="label result-context">Configuration: <code>{target.configuration}</code></div>{/if}
-          </div>
-          <span class="no-shrink label">{target.ok ? "Completed" : "Failed"}</span>
-        </li>
-      {/each}
-    </ul>
-  {:else}
-    <p class="panel-empty">No results recorded.</p>
+{#snippet builds()}
+  <h3 class="panel-subheading">Build results {#if bep}<span>{bep.targets.length}</span>{/if}</h3>
+  {#if bep}
+    {#if bep.targets.length}
+      <ul class="result-list">
+        {#each bep.targets as target}
+          <li>
+            <span class:success={target.ok} class:failed={!target.ok}>{target.ok ? "✓" : "✗"}</span>
+            <div class="grow wrap result-identity">
+              {@render targetLabel(target.label)}
+              {#if target.aspect}<div class="label result-context">Aspect: <code>{target.aspect}</code></div>{/if}
+              {#if target.configuration}<div class="label result-context">Configuration: <code>{target.configuration}</code></div>{/if}
+            </div>
+            <span class="no-shrink label">{target.ok ? "Completed" : "Failed"}</span>
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <p class="panel-empty">No results recorded.</p>
+    {/if}
   {/if}
-{/if}
+{/snippet}
 
-<h3 class="panel-subheading">Tests {#if bep}<span>{bep.tests.length}</span>{/if}</h3>
-{#if bep}
-  {#if bep.tests.length}
+{#if !testsFirst}{@render builds()}{/if}
+<h3 class="panel-subheading">Tests {#if tests}<span>{tests.length}{failed ? ` · ${failed} failed` : ""}</span>{/if}</h3>
+{#if tests}
+  {#if tests.length}
     <ul class="result-list test-result-list">
-      {#each bep.tests as test}
+      {#each tests as test}
         {@const pattern = stripMainRepo(test.label)}
         {@const disabled = canRerunTest ? !canRerunTest(pattern) : false}
         {@const isOpen = openTest === test}
@@ -109,7 +132,7 @@
               {@render targetLabel(test.label)}
               {#if test.configuration}<div class="label result-context">Configuration: <code>{test.configuration}</code></div>{/if}
             </div>
-            {#if canReadLog && logRows.get(logKey(test)) === test}
+            {#if canReadLog && logRows.get(testKey(test)) === test}
               <button
                 type="button"
                 class="button button-ghost result-action"
@@ -154,3 +177,4 @@
     <p class="panel-empty">No results recorded.</p>
   {/if}
 {/if}
+{#if testsFirst}{@render builds()}{/if}

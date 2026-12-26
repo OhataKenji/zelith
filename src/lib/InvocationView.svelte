@@ -148,6 +148,7 @@
                 {#key `${view.state?.workspace ?? ""}:${shown.id}`}
                   <TargetsPanel
                     section={view.detail?.bep}
+                    failuresFirst={active === "All"}
                     index={targetIndex}
                     workspace={view.state?.workspace ?? ""}
                     invocationId={shown.id}

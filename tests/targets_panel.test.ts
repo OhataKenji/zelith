@@ -131,6 +131,33 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
     assert.doesNotMatch(html, /role="region"/);
   });
 
+  await t.test("All surfaces failing tests before build results and keeps logs opt-in", () => {
+    const targets = [{ label: "//pkg:app", ok: true }];
+    const tests = [
+      { label: "//pkg:pass", status: "PASSED" },
+      { label: "//pkg:flaky", status: "FLAKY" },
+      { label: "//pkg:timeout", status: "TIMEOUT" },
+      { label: "//pkg:fail", status: "FAILED" },
+      { label: "//pkg:fail", configuration: "", status: "FAILED" },
+    ];
+    const html = output(targets, tests, {
+      workspace: "/ws",
+      invocationId: "inv-1",
+      failuresFirst: true,
+    });
+    assert.match(html, /5 · 2 failed/);
+    assert.deepEqual(rows(html), [
+      "✗ //pkg:timeout View log TIMEOUT",
+      "✗ //pkg:fail View log FAILED",
+      "✗ //pkg:fail FAILED",
+      "✗ //pkg:flaky View log FLAKY",
+      "✓ //pkg:pass PASSED",
+      "✓ //pkg:app Completed",
+    ]);
+    assert.doesNotMatch(html, /role="region"/);
+    assert.equal(rows(output(targets, tests))[0], "✓ //pkg:app Completed");
+  });
+
   await t.test("only the first failure per configuration offers the saved log", () => {
     const label = "//pkg:check";
     const html = output(

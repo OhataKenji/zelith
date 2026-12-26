@@ -2,6 +2,7 @@ import type { AnalyticsFilter, DailyAnalytics } from "./analytics.ts";
 import { targetError } from "./target.ts";
 import type {
   BazelCommand,
+  Bep,
   InvocationRecord,
   ZelithOwnedInvocation,
   ProcessDiagnostic,
@@ -12,6 +13,23 @@ import type {
 
 export function testName({ label, configuration }: TestKey): string {
   return configuration ? `${label} [${configuration}]` : label;
+}
+
+/** An empty configuration ID and an absent one refer to the same test. */
+export function testKey({ label, configuration }: TestKey): string {
+  return JSON.stringify([label, configuration || null]);
+}
+
+export function isTestFailure(status: string): boolean {
+  return status === "FAILED" || status === "TIMEOUT";
+}
+
+export function countFailedTests(tests: Bep["tests"]): number {
+  const failed = new Set<string>();
+  for (const test of tests) {
+    if (isTestFailure(test.status)) failed.add(testKey(test));
+  }
+  return failed.size;
 }
 
 /** Display status and label for one invocation record. */
