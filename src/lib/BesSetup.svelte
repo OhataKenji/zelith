@@ -7,7 +7,8 @@
   const BAZELRC = `build --bes_backend=${DEFAULT_ENDPOINT}
 build --experimental_build_event_upload_strategy=local
 build --bes_timeout=5s
-build --experimental_collect_system_network_usage`;
+build --experimental_collect_system_network_usage
+build --execution_log_compact_file=%workspace%/bazel_compact_exec_log.binpb.zst`;
 </script>
 
 {#snippet copyBlock(text: string, label: string)}

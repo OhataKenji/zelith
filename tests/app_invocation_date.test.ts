@@ -100,7 +100,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   });
 
   const boundConfig =
-    /<code>build --bes_backend=grpc:\/\/127\.0\.0\.1:4718\nbuild --experimental_build_event_upload_strategy=local\nbuild --bes_timeout=5s\nbuild --experimental_collect_system_network_usage<\/code>/;
+    /<code>build --bes_backend=grpc:\/\/127\.0\.0\.1:4718\nbuild --experimental_build_event_upload_strategy=local\nbuild --bes_timeout=5s\nbuild --experimental_collect_system_network_usage\nbuild --execution_log_compact_file=%workspace%\/bazel_compact_exec_log\.binpb\.zst<\/code>/;
 
   for (const besEndpoint of [CORE.besEndpoint, "grpc://127.0.0.1:12345", null]) {
     await t.test(`CLI setup on open and in Settings for ${besEndpoint}`, () => {

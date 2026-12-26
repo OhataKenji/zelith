@@ -60,6 +60,7 @@ build --bes_backend=grpc://127.0.0.1:4718
 build --experimental_build_event_upload_strategy=local
 build --bes_timeout=5s
 build --experimental_collect_system_network_usage
+build --execution_log_compact_file=%workspace%/bazel_compact_exec_log.binpb.zst
 ```
 
 If Settings shows a temporary port, pass the displayed `--bes_backend` option on each command for that session. Keep the temporary port out of `.bazelrc`.
