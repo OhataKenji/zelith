@@ -63,9 +63,12 @@ Zelith saves a copy of each local compact execution log that Bazel reports.
 It skips files larger than 512 MiB.
 The copy includes any passwords or tokens in command arguments or environment variables.
 
+After saving the build, Zelith deletes `zelith_tmp_bazel_compact_exec_log.binpb.zst` from the workspace root if it copied that file.
+A forged event can name any directory as the workspace, so reserve this filename for temporary logs.
+
 - If you run builds at the same time, give each build its own log file. Otherwise, one build can overwrite another’s log before Zelith copies it.
 - To stop Bazel from writing new logs, remove `--execution_log_compact_file` from your Bazel options. Zelith keeps the copies it already has.
-- To delete copies from all workspaces, quit Zelith and stop any running builds. In the [app data directory](#where-history-is-stored-and-who-can-read-it), review and delete files matching `invocations/*/attempt/*/execution_log.binpb.zst`. This also removes copies from interrupted builds. Bazel’s original files stay in place.
+- To delete copies from all workspaces, quit Zelith and stop any running builds. In the [app data directory](#where-history-is-stored-and-who-can-read-it), review and delete files matching `invocations/*/attempt/*/execution_log.binpb.zst`. This also removes copies from interrupted builds.
 
 ### Redaction
 

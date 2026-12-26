@@ -63,6 +63,8 @@ build --experimental_collect_system_network_usage
 build --execution_log_compact_file=%workspace%/zelith_tmp_bazel_compact_exec_log.binpb.zst
 ```
 
+Zelith deletes this temporary log after saving it to history. To keep the original, choose a different filename.
+
 If Settings shows a temporary port, pass the displayed `--bes_backend` option on each command for that session. Keep the temporary port out of `.bazelrc`.
 
 ## Features

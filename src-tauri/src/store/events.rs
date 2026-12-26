@@ -12,7 +12,7 @@ use bep::build_event_id::Id;
 use prost::Message;
 use rusqlite::params;
 use rustix::fs::{Mode, OFlags};
-use std::fs::File;
+use std::fs::{File, Metadata};
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -22,6 +22,7 @@ use zstd::stream::write::Encoder;
 
 const FRAME_LIMIT: usize = 16 * 1024 * 1024;
 pub(super) const EXECUTION_LOG: &str = "execution_log.binpb.zst";
+const TEMP_EXECUTION_LOG: &str = "zelith_tmp_bazel_compact_exec_log.binpb.zst";
 const TOOL_LOG_STORAGE_LIMIT: u64 = 512 * 1024 * 1024;
 pub const TEST_LOG_LIMIT: usize = 16 * 1024 * 1024;
 const TEST_LOGS_TOTAL_LIMIT: usize = 64 * 1024 * 1024;
@@ -129,6 +130,7 @@ pub struct Receipt {
     range: Option<AckRange>,
     last_message: bool,
     facts: Facts,
+    copied_execution_log: Option<ArtifactSource>,
 }
 
 impl Receipt {
@@ -172,6 +174,7 @@ impl Receipt {
             range: None,
             last_message: false,
             facts: Facts::default(),
+            copied_execution_log: None,
         })
     }
 
@@ -228,7 +231,7 @@ impl Receipt {
         {
             let writer = writer.as_mut().expect("only finalization takes the writer");
             writer.write_all(&event.encode_length_delimited_to_vec())?;
-            save_tool_logs(&event, dir);
+            save_tool_logs(&event, dir, &mut self.copied_execution_log);
             save_test_log(test_summary_log(&event), dir, test_logs_bytes);
         }
         let save_facts = matches!(event.payload, Some(Payload::Started(_)))
@@ -446,6 +449,13 @@ impl Receipt {
         let range = self.range.take().ok_or_else(|| fail(ErrorKind::Invalid))?;
         self.finish_writer()?;
         let published = self.save(self.last_message)?;
+        if self.last_message
+            && let Some(workspace) = &self.facts.workspace
+            && let Some(source) = self.copied_execution_log
+            && let Err(e) = remove_temp_execution_log(workspace, &source)
+        {
+            log::warn!("Could not remove temporary execution log: {:?}", e.kind());
+        }
         Ok((range, published))
     }
     pub fn partial(mut self) -> Result<Option<Publication>, StoreError> {
@@ -528,7 +538,12 @@ fn write_test_log_file(
     sync(&logs_dir)
 }
 
-fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
+struct ArtifactSource {
+    path: PathBuf,
+    metadata: Metadata,
+}
+
+fn open_local_artifact(uri: &str) -> io::Result<(File, ArtifactSource)> {
     let path = Url::parse(uri)
         .ok()
         .filter(|url| url.scheme() == "file")
@@ -545,11 +560,12 @@ fn open_local_artifact(uri: &str) -> io::Result<(File, u64)> {
     if !metadata.is_file() || metadata.uid() != rustix::process::geteuid().as_raw() {
         return Err(io::Error::other("artifact must be an owned regular file"));
     }
-    Ok((file, metadata.len()))
+    Ok((file, ArtifactSource { path, metadata }))
 }
 
 fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<(String, bool)> {
-    let (mut source, len) = open_local_artifact(uri)?;
+    let (mut source, info) = open_local_artifact(uri)?;
+    let len = info.metadata.len();
     let limit = max_bytes as u64;
     let mut truncated = len > limit;
     if truncated {
@@ -578,7 +594,11 @@ fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<(String, bool)
     Ok((text, truncated))
 }
 
-fn save_tool_logs(event: &bep::BuildEvent, dir: &Dir) {
+fn save_tool_logs(
+    event: &bep::BuildEvent,
+    dir: &Dir,
+    copied_execution_log: &mut Option<ArtifactSource>,
+) {
     let Some(Payload::BuildToolLogs(logs)) = &event.payload else {
         return;
     };
@@ -593,10 +613,11 @@ fn save_tool_logs(event: &bep::BuildEvent, dir: &Dir) {
     {
         log::warn!("Could not copy invocation profile: {e}");
     }
-    if let Some(uri) = uri(EXECUTION_LOG)
-        && let Err(e) = copy_execution_log(uri, dir)
-    {
-        log::warn!("Could not copy execution log: {:?}", e.kind());
+    if let Some(uri) = uri(EXECUTION_LOG) {
+        match copy_execution_log(uri, dir) {
+            Ok(source) => *copied_execution_log = Some(source),
+            Err(e) => log::warn!("Could not copy execution log: {:?}", e.kind()),
+        }
     }
 }
 
@@ -611,12 +632,36 @@ fn copy_profile(uri: &str, dir: &Dir) -> io::Result<()> {
     name = "bes.save.execution_log",
     skip_all
 )]
-fn copy_execution_log(uri: &str, dir: &Dir) -> io::Result<()> {
-    let (source, size) = open_local_artifact(uri)?;
-    if size > TOOL_LOG_STORAGE_LIMIT {
+fn copy_execution_log(uri: &str, dir: &Dir) -> io::Result<ArtifactSource> {
+    let (source, info) = open_local_artifact(uri)?;
+    if info.metadata.len() > TOOL_LOG_STORAGE_LIMIT {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
-    copy_tool_log(source, dir.file(EXECUTION_LOG, true)?)
+    copy_tool_log(source, dir.file(EXECUTION_LOG, true)?)?;
+    Ok(info)
+}
+
+fn remove_temp_execution_log(workspace: &Path, source: &ArtifactSource) -> io::Result<()> {
+    let Some(parent) = source.path.parent() else {
+        return Ok(());
+    };
+    if !source.path.ends_with(TEMP_EXECUTION_LOG) || parent.canonicalize()? != workspace {
+        return Ok(());
+    }
+    let path = workspace.join(TEMP_EXECUTION_LOG);
+    let copied = &source.metadata;
+    // A later build may have replaced or rewritten the file during upload.
+    let current = path.symlink_metadata()?;
+    if current.is_file()
+        && current.dev() == copied.dev()
+        && current.ino() == copied.ino()
+        && current.len() == copied.len()
+        && current.ctime() == copied.ctime()
+        && current.ctime_nsec() == copied.ctime_nsec()
+    {
+        std::fs::remove_file(path)?;
+    }
+    Ok(())
 }
 
 fn copy_tool_log(source: File, mut dest: File) -> io::Result<()> {
@@ -937,6 +982,80 @@ mod tests {
         let mut bytes = Vec::new();
         open().unwrap().read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes, b"original");
+    }
+
+    fn copied_log(f: &Fixture, source: &Path) -> Receipt {
+        let mut receipt = receipt_with_result(f);
+        receipt
+            .append(&f.ordered(3, tool_log_event(EXECUTION_LOG, source)))
+            .unwrap();
+        receipt
+    }
+
+    #[test]
+    fn temporary_log_is_removed_only_after_commit() {
+        let f = Fixture::new();
+        let source = f.ws.join(TEMP_EXECUTION_LOG);
+        std::fs::write(&source, b"original").unwrap();
+        copied_log(&f, &source).partial().unwrap();
+        assert!(source.exists());
+        let receipt = copied_log(&f, &source);
+        assert!(source.exists());
+        receipt.finish().unwrap();
+        assert!(!source.exists());
+        let mut saved = artifact(&f.data, &f.ws, &f.stream.invocation_id, EXECUTION_LOG).unwrap();
+        let mut bytes = Vec::new();
+        saved.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"original");
+
+        std::fs::write(&source, b"next").unwrap();
+        copied_log(&f, &source).finish().unwrap();
+        assert!(source.exists());
+    }
+
+    #[test]
+    fn cleanup_requires_the_exact_workspace_path_and_a_successful_copy() {
+        let f = Fixture::new();
+        let source = f.ws.join(TEMP_EXECUTION_LOG);
+        let other = f.root.join(TEMP_EXECUTION_LOG);
+        std::fs::write(&other, b"other").unwrap();
+        std::os::unix::fs::symlink(&other, &source).unwrap();
+        copied_log(&f, &source).finish().unwrap();
+        assert!(source.is_symlink());
+
+        for source in [
+            PathBuf::from("custom.zst"),
+            Path::new("sub").join(TEMP_EXECUTION_LOG),
+        ] {
+            let f = Fixture::new();
+            let path = f.ws.join(source);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"custom").unwrap();
+            copied_log(&f, &path).finish().unwrap();
+            assert!(path.exists());
+        }
+
+        let f = Fixture::new();
+        let source = f.ws.join(TEMP_EXECUTION_LOG);
+        File::create(&source)
+            .unwrap()
+            .set_len(TOOL_LOG_STORAGE_LIMIT + 1)
+            .unwrap();
+        copied_log(&f, &source).finish().unwrap();
+        assert!(source.exists());
+    }
+
+    #[test]
+    fn cleanup_preserves_a_new_builds_log() {
+        let f = Fixture::new();
+        let source = f.ws.join(TEMP_EXECUTION_LOG);
+        std::fs::write(&source, b"old").unwrap();
+        let receipt = copied_log(&f, &source);
+        let next = f.ws.join("next");
+        std::fs::write(&next, b"new").unwrap();
+        std::fs::rename(next, &source).unwrap();
+        receipt.finish().unwrap();
+        assert_eq!(std::fs::read(source).unwrap(), b"new");
     }
 
     #[test]
