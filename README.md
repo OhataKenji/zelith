@@ -47,7 +47,7 @@ Package builds and tests can include targets outside the list.
 
 Zelith saves events sent to its local Build Event Service (BES).
 It also copies Bazel profiles, logs from failed tests, and compact execution logs when available.
-See [Zelith’s security boundaries](docs/security.md).
+See [Zelith’s security boundaries](docs/security.md) for details.
 
 ![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
 
