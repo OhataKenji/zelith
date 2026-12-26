@@ -198,10 +198,6 @@ jobs:
 
   # Branch protection requires a stable check name, but a skipped job can
   # report a name that does not match (e.g. an unexpanded matrix name).
-  # This always-run gate aggregates every job in needs under one required
-  # check. The Tauri test jobs are intentionally independent: require
-  # tauri test (ubuntu-latest) directly in branch protection, and treat
-  # tauri test (macos-latest) as optional.
   ci:
     name: ci
     needs: [changes, frontend, gitleaks, reject-migration-deletions-and-edits, rust, actions-lint]
