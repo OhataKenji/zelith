@@ -235,31 +235,6 @@ export function filterInvocations(
   }
 }
 
-/** Use the same nearest-rank percentiles as Analytics, across the entire filtered list. */
-export function invocationSummary(rows: readonly InvocationRow[]): {
-  successRate: number | null;
-  medianMs: number | null;
-  p95Ms: number | null;
-} {
-  let successes = 0;
-  let failures = 0;
-  const durations: number[] = [];
-  for (const row of rows) {
-    const outcome = recordedOutcome(row.record.exitCode);
-    if (outcome === "ok") successes++;
-    if (outcome === "failed") failures++;
-    const duration = rowDuration(row);
-    if (duration >= 0) durations.push(duration);
-  }
-  durations.sort((a, b) => a - b);
-  const percentile = (p: number) => durations[Math.ceil((durations.length * p) / 100) - 1] ?? null;
-  return {
-    successRate: successes + failures ? successes / (successes + failures) : null,
-    medianMs: percentile(50),
-    p95Ms: percentile(95),
-  };
-}
-
 /** Reconcile a filter edit or history update with the selected invocation.
  * A pending ID stays pinned on refresh. Running membership is known even
  * before a saved row arrives because the owner supplies the live row. */

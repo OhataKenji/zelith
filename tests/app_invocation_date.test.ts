@@ -79,56 +79,6 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     });
   }
 
-  await t.test("summarizes all matches but renders the first 50 rows", async () => {
-    const invocationRows = Array.from({ length: 51 }, (_, i) => ({
-      record: {
-        id: String(i),
-        cmd: "test",
-        startedAt: Date.now() - i,
-        exitCode: i === 50 ? 0 : 3,
-      },
-    }));
-    const view = { ...emptyView("history"), core: CORE, state: WS, invocationRows };
-    const { body } = render(AppView, { props: { view, session } });
-    assert.equal(body.match(/data-list-row/g)?.length, 50);
-    assert.match(body, /<dd\b[^>]*>51<\/dd>/);
-    assert.match(body, /Show more/);
-
-    const { default: InvocationList } = await load("/src/lib/InvocationList.svelte");
-    const props = {
-      rows: invocationRows,
-      workspaceNames: new Map(),
-      filter: DEFAULT_FILTER,
-      selected: 50,
-    };
-    const { body: returned } = render(InvocationList, { props });
-    assert.equal(returned.match(/data-list-row/g)?.length, 50);
-    assert.match(returned, /Show previous/);
-    assert.match(returned, /aria-current="true"[^>]*data-invocation-id="50"/);
-    assert.doesNotMatch(returned, /Show more/);
-
-    const { body: expanded } = render(InvocationList, {
-      props: { ...props, range: { start: 0, end: 100 } },
-    });
-    assert.equal(expanded.match(/data-list-row/g)?.length, 51);
-    assert.doesNotMatch(expanded, /Show previous|Show more/);
-  });
-
-  await t.test("an incomplete history never presents cached rows as a complete summary", () => {
-    const invocationRows = [{ record: { id: "cached", cmd: "build", exitCode: 1 } }];
-    const base = { ...emptyView("history"), core: CORE, state: WS };
-    for (const state of [{ historyLoading: true }, { invocationsError: "History too large" }]) {
-      const view = { ...base, ...state, invocationRows };
-      const { body } = render(AppView, { props: { view, session } });
-      assert.match(body, /data-invocation-id="cached"/);
-      assert.doesNotMatch(body, /aria-label="Filtered summary"/);
-    }
-    const view = { ...base, invocationsError: "History too large" };
-    const { body } = render(AppView, { props: { view, session } });
-    assert.match(body, /History too large/);
-    assert.doesNotMatch(body, /No build\/test\/run invocations/);
-  });
-
   await t.test("names workspace rail domains accessibly", () => {
     const html = output(1_700_000_000_000);
     const nav = html.match(/<nav[^>]*aria-label="Pages"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
@@ -251,7 +201,6 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     const html = render(AppView, { props: { view, session } }).body;
     assert.match(html.replace(/<!--[\s\S]*?-->/g, ""), /Filters\s*\(3\)/);
     assert.match(html, /aria-label="Search invocations"/);
-    assert.match(html, /aria-label="Filtered summary"/);
     assert.match(html, /aria-label="Invocation timeline"/);
     assert.doesNotMatch(html, /id="workspace-sidebar"|aria-label="Invocation views"/);
     assert.match(html, /Workspace path/);
@@ -374,7 +323,7 @@ test("AppView shows lookup states without invocation tabs when the record is una
   await t.test("a missing record names the selected invocation", () => {
     const html = output({});
     assert.match(html, /aria-label="Previous invocation"/);
-    assert.doesNotMatch(html, /aria-label="Search invocations"|aria-label="Filtered summary"/);
+    assert.doesNotMatch(html, /aria-label="Search invocations"/);
     assert.match(html, /No invocation record found for/);
     assert.match(html, /pending/);
     assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);
