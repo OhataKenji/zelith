@@ -6,6 +6,7 @@ import {
   filterInvocations,
   historyEmptyMessage,
   analyticsQuery,
+  invocationWorkspaceNames,
   invocationStatus,
   isCoreCommand,
   localDay,
@@ -110,6 +111,13 @@ test("History filters distinguish process failures, running owners and saved res
   );
 });
 
+test("History orders pinned live rows by date alongside saved runs", () => {
+  const live = owned({ startedAt: 1 });
+  const older = { record: live, zelithOwnedInvocation: live };
+  const newer = { record: { ...RECORD, id: "newer", startedAt: 86_400_001 } };
+  assert.deepEqual(filterInvocations([older, newer], DEFAULT_FILTER), [newer, older]);
+});
+
 test("History default filter keeps build/test/run, hides query commands, and sorts day views by duration", () => {
   assert.equal(isCoreCommand("build"), true);
   assert.equal(isCoreCommand("test"), true);
@@ -158,6 +166,16 @@ test("a shared date range includes both local endpoints and keeps History order"
   assert.deepEqual(
     selected.map((row) => row.record.id),
     ["30", "12", "1"],
+  );
+});
+
+test("workspace names distinguish checkouts with identical directory names", () => {
+  const rows = ["/main/app", "/main/tools", "/change/app", "/main/tools"].map((workspace) => ({
+    record: { ...RECORD, workspace },
+  }));
+  assert.deepEqual(
+    [...invocationWorkspaceNames(rows).values()],
+    ["/main/app", "tools", "/change/app"],
   );
 });
 
