@@ -11,10 +11,10 @@ Modes == [status : {"all","failed","running"}, cmd : {"core","all","query"}, day
 Default == [status |-> "all", cmd |-> "core", day |-> FALSE]
 Reveal == [Default EXCEPT !.cmd = "all"]
 None == "none"
-VARIABLES rows, mode, page, id, anchor
-vars == <<rows,mode,page,id,anchor>>
+VARIABLES rows, mode, page, id, anchor, expanded
+vars == <<rows,mode,page,id,anchor,expanded>>
 Init == /\ rows = [i \in Ids |-> "missing"] /\ mode = Default
-        /\ page = FALSE /\ id = None /\ anchor = None
+        /\ page = FALSE /\ id = None /\ anchor = None /\ expanded = FALSE
 Visible(r,m) == {i \in Ids :
     /\ r[i] # "missing"
     /\ CASE m.status = "running" -> r[i] = "live"
@@ -30,22 +30,26 @@ Pick(r,m,keep) ==
     ELSE IF id # None /\ id \notin {i \in Ids : r[i] # "missing"} /\ keep /\ m.status # "running"
          THEN id ELSE None
 Update(i,k) ==
-    /\ rows' = [rows EXCEPT ![i] = k] /\ UNCHANGED <<mode,page,anchor>>
+    /\ rows' = [rows EXCEPT ![i] = k] /\ UNCHANGED <<mode,page,anchor,expanded>>
     /\ id' = IF page THEN Pick(rows',mode,TRUE) ELSE id
 Filter(m) ==
     /\ page /\ mode' = m /\ id' = Pick(rows,m,FALSE) /\ UNCHANGED <<rows,page>>
-    /\ anchor' = id'
+    /\ anchor' = id' /\ expanded' = FALSE
 Navigate ==
     /\ page' = ~page /\ id' = IF page' THEN Pick(rows,mode,TRUE) ELSE id
-    /\ UNCHANGED <<rows,mode,anchor>>
+    /\ UNCHANGED <<rows,mode,anchor,expanded>>
 Open(i) ==
     /\ page' = TRUE /\ id' = i /\ anchor' = i
     /\ mode' = IF i \in Visible(rows,mode) THEN mode ELSE Reveal
+    /\ expanded' = (expanded /\ i \in Visible(rows,mode))
     /\ UNCHANGED rows
 ChartDay(m) ==
     /\ m.day /\ mode' = m /\ page' = TRUE
-    /\ id' = None /\ anchor' = None /\ UNCHANGED rows
-List == /\ page /\ id' = None /\ UNCHANGED <<page,rows,mode,anchor>>
+    /\ id' = None /\ anchor' = None /\ expanded' = FALSE /\ UNCHANGED rows
+List == /\ page /\ id' = None /\ UNCHANGED <<page,rows,mode,anchor,expanded>>
+\* Two batches stand for the initial window and its expansion.
+Expand == /\ page /\ id = None /\ expanded' = TRUE
+          /\ UNCHANGED <<page,rows,mode,id,anchor>>
 LaunchFits(i) ==
     \/ i \in Visible(rows,mode)
     \/ /\ rows[i] = "missing" \/ mode.status = "running"
@@ -56,10 +60,11 @@ Start(i) ==
     /\ rows[i] \in {"missing","live","success","failure","otherDay"}
     /\ page' = TRUE /\ UNCHANGED rows
     /\ mode' = IF LaunchFits(i) THEN mode ELSE Default
+    /\ expanded' = (expanded /\ LaunchFits(i))
     /\ id' = IF mode'.status = "running" /\ i \notin Visible(rows,mode')
              THEN None ELSE i
     /\ anchor' = id'
-Next == List \/ Navigate \/ (\E i \in Ids, k \in Kinds : Update(i,k))
+Next == List \/ Expand \/ Navigate \/ (\E i \in Ids, k \in Kinds : Update(i,k))
         \/ (\E m \in Modes : Filter(m)) \/ (\E i \in Ids : Open(i) \/ Start(i)) \/ (\E m \in Modes : ChartDay(m))
 Spec == Init /\ [][Next]_vars
 TypeOK == /\ id \in Ids \cup {None} /\ page \in BOOLEAN
@@ -71,8 +76,9 @@ SelectedRowMatches == page /\ id \in Ids =>
 ListStaysList == [][id = None /\ (Navigate \/ (\E m \in Modes : Filter(m)) \/
     (\E i \in Ids, k \in Kinds : Update(i,k))) => id' = None]_vars
 ChartSelection == [][\A m \in Modes : ChartDay(m) =>
-    id' = None /\ anchor' = None]_vars
-RestoreRow == [][List /\ id # None => anchor' = id]_vars
+    id' = None /\ anchor' = None /\ ~expanded']_vars
+RestoreRow == [][/\ List /\ id # None => anchor' = id /\ UNCHANGED expanded
+                 /\ \A i \in Visible(rows,mode) : Open(i) => UNCHANGED expanded]_vars
 KeepLaunchFilter == [][\A i \in Ids : Start(i) /\ rows[i] = "missing" /\ ~mode.day /\
                        mode.status \in {"all","running"} /\ mode.cmd \in {"all","core"} => mode' = mode]_vars
 KeepPinned == [][page /\ page' /\ rows' # rows /\ id \in Ids /\ mode.status # "running" /\

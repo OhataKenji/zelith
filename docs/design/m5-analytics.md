@@ -28,7 +28,7 @@ flowchart LR
 - 行を選ぶと、引数と Git-relative path で絞り込む。選択済みの Workspace は維持する。`—` の行では Git-relative path を Unknown にする。同じ行を再び選ぶと引数だけを解除する。
 - SVGで日付と値の軸、期間を表示する。当日は「集計途中」と示す。
 - AnalyticsとHistoryはそれぞれ最後に使った条件を保持する。Workspaceを切り替えると両方の条件を初期値に戻す。日付の解除で直近30日に戻る。HistoryのStatusはプロセスの状態も扱い、集計には使わない。StatusとResultは、All以外を選ぶともう一方がAllに戻る。Historyでは期間とStatusもFiltersの変更件数に含める。
-- グラフの日付を選ぶと、AnalyticsのGit-relative path、実行元のWorkspace、cmd、Result（outcome）、引数をHistoryにコピーする。Historyの期間は選択日、StatusはAllとし、Analyticsの条件は変えない。単日の履歴は所要時間の長い順に表示する。対象はHistoryが読み込んだ直近の記録と実行中の処理に限る。
+- グラフの日付を選ぶと、AnalyticsのGit-relative path、実行元のWorkspace、cmd、Result（outcome）、引数をHistoryにコピーする。Historyの期間は選択日、StatusはAllとし、Analyticsの条件は変えない。単日の履歴は所要時間の長い順に表示する。
 - zoom、crosshair、範囲選択、chartライブラリは追加しない。
 
 ## 集計ルール

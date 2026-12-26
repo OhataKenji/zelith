@@ -4,6 +4,7 @@
   import { fmtMs } from "./analytics";
   import {
     historyEmptyMessage,
+    invocationSummary,
     localDay,
     rowDuration,
     rowStatus,
@@ -11,7 +12,7 @@
     type InvocationRow,
   } from "./invocation";
 
-  let { rows, workspaceNames, filter, onselect, loading, unavailable, selectedId, onkeydown }: {
+  let { rows, workspaceNames, filter, onselect, loading, unavailable, selectedId, onkeydown, range = $bindable(null) }: {
     rows: InvocationRow[];
     workspaceNames: ReadonlyMap<string, string>;
     filter: InvocationFilter;
@@ -19,10 +20,23 @@
     loading: boolean;
     unavailable: boolean;
     selectedId: string | null;
+    range?: { start: number; end: number } | null;
     onkeydown: (event: KeyboardEvent & { currentTarget: HTMLButtonElement }) => void;
   } = $props();
 
+  const summary = $derived(invocationSummary(rows));
   const grouped = $derived(!filter.start || filter.start !== filter.end);
+  const batch = 50;
+  const selected = $derived(selectedId ? rows.findIndex(row => row.record.id === selectedId) : -1);
+  const { start, end } = $derived.by(() => {
+    if (range && range.start < rows.length &&
+        (selected < 0 || (range.start <= selected && selected < range.end))) return range;
+    // A palette lookup can land thousands of rows outside the expanded list.
+    const start = selected < batch ? 0 : Math.min(selected - batch / 2, rows.length - batch);
+    return { start, end: start + batch };
+  });
+  const visible = $derived(rows.slice(start, end));
+  const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
   const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
   const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const today = localDay(Date.now());
@@ -31,19 +45,41 @@
   const previousDay = localDay(yesterday.getTime());
   let now = $state(Date.now());
   $effect(() => {
-    if (!rows.some(row => row.zelithOwnedInvocation)) return;
+    if (!visible.some(row => row.zelithOwnedInvocation)) return;
     now = Date.now();
     const timer = setInterval(() => now = Date.now(), 1000);
     return () => clearInterval(timer);
   });
 </script>
 
-{#if loading}<p role="status">Loading invocations…</p>{/if}
+{#if loading}
+  <p class="card summary pending caption" role="status">Loading invocations…</p>
+{:else if !unavailable}
+<dl class="card summary caption" aria-label="Filtered summary" aria-live="polite">
+  <div><dt>Invocations</dt><dd>{rows.length.toLocaleString()}</dd></div>
+  <div title="Succeeded builds divided by succeeded and failed builds">
+    <dt>Success rate</dt>
+    <dd class:high={summary.successRate !== null && summary.successRate >= 0.9}>
+      {summary.successRate === null ? "—" : percent.format(summary.successRate)}
+    </dd>
+  </div>
+  <div><dt>Median duration</dt><dd>{summary.medianMs === null ? "—" : fmtMs(summary.medianMs)}</dd></div>
+  <div><dt>P95 duration</dt><dd>{summary.p95Ms === null ? "—" : fmtMs(summary.p95Ms)}</dd></div>
+</dl>
+{:else if rows.length}
+  <p class="caption">Showing available rows only. Summary unavailable.</p>
+{/if}
+
+{#if start > 0}
+  <button type="button" class="button button-ghost full" onclick={() => range = { start: Math.max(0, start - batch), end }}>
+    Show previous
+  </button>
+{/if}
 <ul class="timeline" aria-label="Invocation timeline" aria-busy={loading}>
-  {#each rows as row, i (row.record.id)}
+  {#each visible as row, i (row.record.id)}
     {@const { record, zelithOwnedInvocation } = row}
     {@const day = localDay(record.startedAt)}
-    {@const first = grouped && (!i || day !== localDay(rows[i - 1].record.startedAt))}
+    {@const first = grouped && (!i || day !== localDay(visible[i - 1].record.startedAt))}
     {@const status = rowStatus(row)}
     {@const result = status.label.slice(2)}
     {@const duration = rowDuration(row)}
@@ -101,9 +137,45 @@
     {#if !loading && !unavailable}<li class="panel-empty">{historyEmptyMessage(filter)}</li>{/if}
   {/each}
 </ul>
+{#if end < rows.length}
+  <button type="button" class="button button-ghost full" onclick={() => range = { start, end: end + batch }}>
+    Show more
+  </button>
+{/if}
 
 <style>
-  .timeline { font-variant-numeric: tabular-nums; }
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 18px 0;
+    padding-block: 14px;
+  }
+  .summary > div {
+    padding-inline: clamp(10px, 2vw, 28px);
+  }
+  .pending {
+    display: flex;
+    align-items: center;
+    padding-inline: 24px;
+    min-height: 78px;
+  }
+  .summary > div + div {
+    border-left: var(--control-border);
+  }
+  .summary dd {
+    margin: 2px 0 0;
+    font-size: 22px;
+    line-height: 1.3;
+    letter-spacing: -0.03em;
+    color: var(--foreground);
+    font-weight: 600;
+  }
+  .summary .high {
+    color: var(--primary);
+  }
+  .summary, .timeline {
+    font-variant-numeric: tabular-nums;
+  }
   h2 {
     margin: 20px 0 3px;
     font-size: 14px;
@@ -170,6 +242,12 @@
     color: var(--status);
   }
   @media (max-width: 640px) {
+    .summary {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: 10px;
+    }
+    .summary > div:nth-child(3) { border-left: 0; }
+    .summary dd { font-size: 18px; }
     .entry { gap: 4px 6px; }
     .command-line { font-size: 13px; }
   }

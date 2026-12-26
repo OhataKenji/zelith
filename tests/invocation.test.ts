@@ -6,6 +6,7 @@ import {
   filterInvocations,
   historyEmptyMessage,
   analyticsQuery,
+  invocationSummary,
   invocationWorkspaceNames,
   invocationStatus,
   isCoreCommand,
@@ -170,6 +171,26 @@ test("workspace names distinguish checkouts with identical directory names", () 
     [...invocationWorkspaceNames(rows).values()],
     ["/main/app", "tools", "/change/app"],
   );
+});
+
+test("success rate excludes unknown results and interruptions, duration includes all timed rows", () => {
+  const rows = Array.from({ length: 20 }, (_, i) => ({
+    record: { ...RECORD, id: String(i), exitCode: 8, finishedAt: 20 - i },
+  }));
+  assert.deepEqual(
+    invocationSummary([
+      ...rows,
+      { record: { ...RECORD, exitCode: 0 } },
+      { record: { ...RECORD, exitCode: 3 } },
+      { record: RECORD },
+    ]),
+    { successRate: 0.5, medianMs: 9, p95Ms: 18 },
+  );
+  assert.deepEqual(invocationSummary([{ record: RECORD }]), {
+    successRate: null,
+    medianMs: null,
+    p95Ms: null,
+  });
 });
 
 test("Analytics drilldown keeps the chart's command, recorded result, workspace and arguments", () => {

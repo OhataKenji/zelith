@@ -8,6 +8,8 @@ H == "History"
 R == "Recent"
 Lists == {H, R}
 Results == {"A", "B"}
+\* An over-budget result is rejected in full, just like a failed read.
+Errors == {"error", "tooLarge"}
 None == "none"
 VARIABLES visible, outstanding, queued, stale, rows, pin, failed
 vars == <<visible, outstanding, queued, stale, rows, pin, failed>>
@@ -51,7 +53,7 @@ Late(s) ==
 \* independent of the saved result and modeled in DiagnosticRetention.
 Reply(s, result) ==
     /\ s \in Busy
-    /\ failed' = IF s # H \/ result = "retry" THEN failed ELSE result = "error"
+    /\ failed' = IF s # H \/ result = "retry" THEN failed ELSE result \in Errors
     /\ outstanding' = [outstanding EXCEPT ![s] =
            IF s \in queued \/ result = "retry" THEN 1 ELSE 0]
     /\ queued' = queued \ {s}
@@ -60,15 +62,19 @@ Reply(s, result) ==
             /\ pin' = IF s = H THEN None ELSE pin
        ELSE UNCHANGED <<rows, pin>>
     /\ UNCHANGED <<visible, stale>>
-Complete(s) == \E v \in Results \cup {"error"} : Reply(s, v)
+Complete(s) == \E v \in Results \cup Errors : Reply(s, v)
 Next == Reopen \/ SwitchWorkspace \/ Reply(H, "retry")
         \/ (\E s \in Lists : Request(s) \/ Complete(s) \/ Late(s))
 Spec == Init /\ [][Next]_vars /\ (\A s \in Lists : WF_vars(Complete(s)))
 
 \* The main pane must not report an empty history after a failed lookup.
-EmptyMessage == visible /\ ~failed /\ rows[H] = None /\ pin = None
-HistoryFailure == [][Reply(H, "error") =>
-    (visible' /\ failed' /\ ~EmptyMessage' /\ UNCHANGED <<rows, pin>>)]_vars
+SummaryVisible == visible /\ H \notin Busy /\ ~failed
+EmptyMessage == SummaryVisible /\ rows[H] = None /\ pin = None
+HistoryFailure == [][\A e \in Errors : Reply(H, e) =>
+    (visible' /\ failed' /\ ~EmptyMessage' /\ ~SummaryVisible' /\ UNCHANGED <<rows, pin>>)]_vars
+CompleteSummary == [][/\ Reopen => ~SummaryVisible'
+                       /\ \A v \in Results : Reply(H, v) =>
+                            (SummaryVisible' <=> H \notin queued)]_vars
 SingleFlight == outstanding \in [Lists -> 0..1]
 Accounting == queued \subseteq Busy /\ (H \in Busy => visible)
 FollowUp == \A s \in Lists : (s \in queued) ~> (s \notin queued)
