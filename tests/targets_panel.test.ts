@@ -25,6 +25,7 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
   function rows(html: string): string[] {
     return Array.from(html.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g), ([, content]) =>
       content
+        .replace(/<span\b[^>]*data-status="([^"]+)"[^>]*>/g, "$1 ")
         .replace(/<[^>]*>/g, " ")
         .replace(/\s+/g, " ")
         .trim(),
@@ -39,10 +40,10 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
       { label: "//pkg:lib", ok: true, configuration: "cfg-b" },
     ]);
     assert.deepEqual(rows(html), [
-      "✓ //pkg:lib Configuration: cfg-a Completed",
-      "✓ //pkg:lib Aspect: rustfmt Configuration: cfg-a Completed",
-      "✗ //pkg:lib Aspect: clippy Configuration: cfg-a Failed",
-      "✓ //pkg:lib Configuration: cfg-b Completed",
+      "succeeded //pkg:lib Configuration: cfg-a Completed",
+      "succeeded //pkg:lib Aspect: rustfmt Configuration: cfg-a Completed",
+      "failed //pkg:lib Aspect: clippy Configuration: cfg-a Failed",
+      "succeeded //pkg:lib Configuration: cfg-b Completed",
     ]);
   });
 
@@ -52,8 +53,8 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
       { label: "//pkg:aspect-only", ok: false, aspect: "ObjcProtoAspect" },
     ]);
     assert.deepEqual(rows(html), [
-      "✓ //pkg:bare Completed",
-      "✗ //pkg:aspect-only Aspect: ObjcProtoAspect Failed",
+      "succeeded //pkg:bare Completed",
+      "failed //pkg:aspect-only Aspect: ObjcProtoAspect Failed",
     ]);
   });
 
@@ -104,12 +105,12 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
       { workspace: "/ws", invocationId: "inv-1" },
     );
     assert.deepEqual(rows(withContext), [
-      "✗ //pkg:fail_test View log FAILED",
-      "✓ //pkg:pass_test PASSED",
+      "failed //pkg:fail_test View log FAILED",
+      "succeeded //pkg:pass_test PASSED",
     ]);
 
     const withoutContext = output([], [{ label: "//pkg:fail_test", status: "FAILED" }]);
-    assert.deepEqual(rows(withoutContext), ["✗ //pkg:fail_test FAILED"]);
+    assert.deepEqual(rows(withoutContext), ["failed //pkg:fail_test FAILED"]);
   });
 
   await t.test("a restored log never opens a passing row or a different configuration", () => {
@@ -124,9 +125,9 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
       { workspace: "/ws", invocationId: "inv-1", testLog: { label, configuration: "none" } },
     );
     assert.deepEqual(rows(html), [
-      "✓ //pkg:check Configuration: none PASSED",
-      "✗ //pkg:check Configuration: cfg-b View log FAILED",
-      "✗ //pkg:check View log FAILED",
+      "succeeded //pkg:check Configuration: none PASSED",
+      "failed //pkg:check Configuration: cfg-b View log FAILED",
+      "failed //pkg:check View log FAILED",
     ]);
     assert.doesNotMatch(html, /role="region"/);
   });
@@ -144,10 +145,10 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
       { workspace: "/ws", invocationId: "inv-1" },
     );
     assert.deepEqual(rows(html), [
-      "✓ //pkg:check Configuration: a PASSED",
-      "✗ //pkg:check Configuration: b View log FAILED",
-      "✗ //pkg:check Configuration: a View log FAILED",
-      "✗ //pkg:check Configuration: b TIMEOUT",
+      "succeeded //pkg:check Configuration: a PASSED",
+      "failed //pkg:check Configuration: b View log FAILED",
+      "failed //pkg:check Configuration: a View log FAILED",
+      "failed //pkg:check Configuration: b TIMEOUT",
     ]);
   });
 
@@ -162,10 +163,10 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
       ],
     );
     assert.deepEqual(rows(html), [
-      "✓ //pkg:single cached PASSED",
-      "✓ //pkg:retried cached PASSED",
-      "✓ //pkg:sharded 2 cached PASSED",
-      "✓ //pkg:fresh PASSED",
+      "succeeded //pkg:single cached PASSED",
+      "succeeded //pkg:retried cached PASSED",
+      "succeeded //pkg:sharded 2 cached PASSED",
+      "succeeded //pkg:fresh PASSED",
     ]);
   });
 });

@@ -201,10 +201,10 @@ export function localDay(ms: number | undefined): string | null {
  * the program's exit. */
 function bepStatus(record: InvocationRecord): InvocationStatus {
   const subject = record.cmd === "run" ? "build " : "";
-  if (record.exitCode === 8) return { kind: "interrupted", label: `■ ${subject}interrupted` };
+  if (record.exitCode === 8) return { kind: "interrupted", label: `${subject}interrupted` };
   return record.exitCode === 0
-    ? { kind: "succeeded", label: `✓ ${subject}succeeded` }
-    : { kind: "failed", label: `✗ ${subject}failed (exit ${record.exitCode})` };
+    ? { kind: "succeeded", label: `${subject}succeeded` }
+    : { kind: "failed", label: `${subject}failed (exit ${record.exitCode})` };
 }
 
 /** Resolves an invocation's result: a live owned entry always reads as
@@ -218,18 +218,18 @@ export function invocationStatus(
 ): InvocationStatus {
   if (zelithOwnedInvocation) {
     return zelithOwnedInvocation.stopping
-      ? { kind: "stopping", label: "■ stopping" }
-      : { kind: "running", label: "● running" };
+      ? { kind: "stopping", label: "stopping" }
+      : { kind: "running", label: "running" };
   }
   if (record?.exitCode !== undefined) return bepStatus(record);
   // A run can forward its program's own exit code, including 8.
   if (processExitCode === 8 && (record?.cmd === "build" || record?.cmd === "test")) {
-    return { kind: "interrupted", label: "■ process interrupted" };
+    return { kind: "interrupted", label: "process interrupted" };
   }
   if (processExitCode != null && processExitCode !== 0) {
-    return { kind: "failed", label: `✗ process failed (exit ${processExitCode})` };
+    return { kind: "failed", label: `process failed (exit ${processExitCode})` };
   }
-  return { kind: "unknown", label: "? outcome unknown" };
+  return { kind: "unknown", label: "outcome unknown" };
 }
 
 /** Returns section data for successful or incomplete reads. */

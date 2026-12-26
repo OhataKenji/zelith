@@ -7,18 +7,14 @@
     label,
     compact = false,
   }: InvocationStatus & { compact?: boolean } = $props();
-  const size = $derived(compact ? 12 : 24);
+  const size = $derived(compact ? 12 : 18);
 </script>
 
 <span
   class="invocation-status-icon"
+  data-status={kind}
   class:compact
-  class:success={kind === "succeeded"}
-  class:failed={kind === "failed"}
-  class:interrupted={kind === "interrupted"}
-  class:running={kind === "running"}
-  role="img"
-  aria-label={label}
+  aria-hidden="true"
   title={label}
 >
   {#if kind === "succeeded"}<Check {size} />
@@ -30,7 +26,7 @@
 
 <style>
 
-  .running :global(svg) {
+  [data-status="running"] :global(svg) {
     animation: spin 1.2s linear infinite;
   }
 
@@ -43,7 +39,7 @@
 
   @media (prefers-reduced-motion: reduce) {
 
-    .running :global(svg) {
+    [data-status="running"] :global(svg) {
       animation: none;
     }
   }
@@ -53,36 +49,31 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-lg);
+    width: 28px;
+    height: 28px;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
     color: var(--muted-foreground);
-    background: var(--muted);
   }
 
-  .success {
+  [data-status="succeeded"] {
     color: var(--success);
-    background: var(--success-muted);
   }
 
-  .failed {
+  [data-status="failed"] {
     color: var(--destructive);
-    background: color-mix(in oklch, var(--destructive) 10%, var(--background));
   }
 
-  .interrupted {
+  [data-status="interrupted"], [data-status="stopping"] {
     color: var(--warning);
-    background: var(--warning-muted);
   }
 
-  .running {
+  [data-status="running"] {
     color: var(--primary);
   }
 
   .compact {
-    width: 12px;
-    height: 12px;
-    align-self: center;
-    background: transparent;
+    width: 19px;
+    height: 19px;
   }
 </style>
