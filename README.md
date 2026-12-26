@@ -118,8 +118,8 @@ Track daily results, build times, and cache hits. Select a day to investigate in
 | List                                   | `↑` / `↓`          | Previous / next row               |
 | List or tabs                           | `Home` / `End`     | First / last item                 |
 | Sidebar list                           | `Space`            | Select and stay in the list       |
-| Invocation timeline                    | `Space`            | Open details                      |
-| Invocation details pane                | `↑` / `↓`          | Previous / next invocation        |
+| History list                           | `Space`            | Open details                      |
+| History details                        | `↑` / `↓`          | Previous / next run               |
 | List                                   | `Enter`            | Select and focus details          |
 | Details                                | `Esc`              | Return to the list                |
 | Target tree                            | `→`                | Expand or move to the first child |

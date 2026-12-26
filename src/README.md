@@ -12,13 +12,11 @@ keep their state in their views.
   workspace and screen together using the registered scope, without changing the
   startup workspace. Modules resolves a pending key after a manual graph load.
 - History and Analytics keep separate filters until the workspace changes.
-  Git-relative path and Workspace (absolute path) each keep
-  their options and selection when the other changes. Rows must match both.
-  Selecting a chart day copies the Analytics filters into History for that day
-  and resets Status to All. History alone applies
-  process status. The Filters button counts changes including status and counts
-  the date range once. Selecting a specific status clears the recorded result
-  and vice versa. Reset filters restores all defaults.
+  Changing Git-relative path leaves Workspace options and selection intact,
+  and vice versa. Rows must match both.
+  Selecting a chart day opens History with that day's Analytics filters, all
+  statuses and the longest runs first. Choosing a process status clears the
+  recorded result and vice versa.
 - History shows saved records and live invocations across workspaces with the
   same Git origin. Console and Stop use the workspace and
   ID of the matching `ZelithOwnedInvocation`.
@@ -63,17 +61,15 @@ keep their state in their views.
   error. Tab and option changes replace the tab reader, so
   stale replies cannot land. Other workspaces do not wait. History notifications
   coalesce into one follow-up.
-- Saved detail follows the selected saved invocation ID, not the history list
-  or log status. A publication for that ID invalidates the
-  detail; notices during a read coalesce into one follow-up. Off-page updates
-  wait until History reopens. Returning always refreshes the selected saved
-  detail, so a missed notice can recover even if the list looks unchanged.
-- The Timing tab loads the profile on demand; the session does not cache it.
-- Opening details pins the selected invocation and its workspace.
-  Each visit keeps its tab, successful comparison ID and expanded test's label
-  and configuration. Only the matching failed row requests the log. The first comparison
-  updates the visit. Changing the comparison adds a visit. Switching runs
-  in the sidebar keeps the active tab. Only input and fetched data stay in `ComparisonPanel`.
+- History loads saved details by invocation ID. A save notice for that ID
+  refreshes the open detail. Notices during a read queue one follow-up.
+  Returning to the detail always refreshes it to recover missed notices.
+- Each detail visit stores the invocation ID, workspace, tab, comparison ID
+  and expanded test's label and configuration. Only the matching failed test
+  loads its log. Switching runs in the sidebar keeps only the tab.
+  The first comparison updates the visit. Changing it adds a visit.
+  `ComparisonPanel` owns the input and fetched data.
+- Timing loads profiles on demand without caching them in the session.
 - The selected workspace keeps the module graph, selection, and explanation across
   page navigation. Switching workspaces discards them. Search and depth filters
   are local to the Modules page and reset when you leave it.
