@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import {
   DEFAULT_FILTER,
-  nextHistorySelection,
+  filterInvocations,
   type InvocationFilter,
   type InvocationRow,
 } from "../src/lib/invocation.ts";
@@ -70,28 +70,23 @@ const filters = pairs(
   ),
 }));
 
-function assertSelection(
+function assertFilterMembership(
   a: Kind,
   b: Kind,
   rows: InvocationRow[],
   { filter, allowed }: (typeof filters)[number],
 ) {
   const visible = ["A", "B"].filter((_, index) => allowed.includes([a, b][index]));
-  for (const [id, keepLookup] of pairs([null, "A", "B"], [true, false])) {
-    const missing = id === "A" ? a === "missing" : b === "missing";
-    const pinned = keepLookup && missing && filter.status !== "running";
-    const expected = id !== null && (pinned || visible.includes(id)) ? id : null;
-    assert.equal(
-      nextHistorySelection(rows, filter, id, keepLookup),
-      expected,
-      JSON.stringify({ a, b, filter, id, keepLookup }),
-    );
-  }
+  assert.deepEqual(
+    new Set(filterInvocations(rows, filter).map((row) => row.record.id)),
+    new Set(visible),
+    JSON.stringify({ a, b, filter }),
+  );
 }
 
-test("History selection obeys the model for every two-row input and filter", () => {
+test("Filter membership matches the model for every two-row input and filter", () => {
   for (const [a, b] of pairs(kinds, kinds)) {
     const rows = [...row("A", a), ...row("B", b)];
-    for (const filter of filters) assertSelection(a, b, rows, filter);
+    for (const filter of filters) assertFilterMembership(a, b, rows, filter);
   }
 });
