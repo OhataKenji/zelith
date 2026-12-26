@@ -58,7 +58,20 @@ export function sampleActivity(
   return samples;
 }
 
-type ResolvedFilter = Partial<AnalyticsFilter> & { start: string; end: string };
+type ResolvedFilter = Partial<AnalyticsFilter> & {
+  start: string;
+  end: string;
+  scope: AnalyticsFilter["scope"];
+};
+
+/** The demo has no sibling checkouts of the same repository. */
+export function inScope(workspace: string, scope: unknown, anchor?: string): boolean {
+  if (scope === "all") return true;
+  if (scope && typeof scope === "object" && "workspace" in scope)
+    return workspace === scope.workspace;
+  return anchor === undefined || workspace === anchor;
+}
+
 interface DaySamples {
   count: number;
   ok: number;
@@ -96,6 +109,7 @@ function utcDay(value: string): number | null {
 function resolveFilter(requested: Partial<AnalyticsFilter>, now: number) {
   const filter: ResolvedFilter = {
     ...requested,
+    scope: requested.scope ?? "repository",
     ...dateRange({ start: requested.start ?? null, end: requested.end ?? null }, now),
   };
   const first = utcDay(filter.start);
@@ -203,10 +217,17 @@ function dailyAnalytics(
   }));
 }
 
+function compare(a: string | null, b: string | null) {
+  if (a === b) return 0;
+  return b === null || (a !== null && a < b) ? -1 : 1;
+}
+
 function rankCommandArguments(
   invocations: readonly AnalyticsRecord[],
+  splitWorkspace = false,
 ): DailyAnalytics["commandArgumentRanking"] {
   type Group = {
+    workspaceId?: string;
     rootRelpath: string | null;
     commandArguments: string;
     invocations: number;
@@ -216,8 +237,10 @@ function rankCommandArguments(
   for (const inv of invocations) {
     if (!inv.commandArguments) continue;
     const rootRelpath = inv.rootRelpath ?? null;
-    const key = JSON.stringify([inv.commandArguments, rootRelpath]);
+    const owner = splitWorkspace ? { workspaceId: inv.workspace } : {};
+    const key = JSON.stringify([inv.commandArguments, rootRelpath, owner]);
     const slot: Group = commandArgumentRanking.get(key) ?? {
+      ...owner,
       rootRelpath,
       commandArguments: inv.commandArguments,
       invocations: 0,
@@ -228,26 +251,26 @@ function rankCommandArguments(
     if (elapsed !== null) slot.durations.push(elapsed);
     commandArgumentRanking.set(key, slot);
   }
-  function compare(a: string | null, b: string | null) {
-    if (a === b) return 0;
-    return b === null || (a !== null && a < b) ? -1 : 1;
-  }
   return [...commandArgumentRanking.values()]
     .map(({ durations, ...row }) => ({ ...row, ...timing(durations) }))
     .sort(
       (a, b) =>
         b.totalMs - a.totalMs ||
         compare(a.commandArguments, b.commandArguments) ||
-        compare(a.rootRelpath, b.rootRelpath),
+        compare(a.rootRelpath, b.rootRelpath) ||
+        compare(a.workspaceId ?? null, b.workspaceId ?? null),
     )
     .slice(0, 10);
 }
 
-/** Computes preview analytics without mutating records or reading the system clock. */
+/** Computes preview analytics without mutating records or reading the system clock.
+ * `anchor` is the requesting workspace: "repository" scope keeps its records,
+ * "all" aggregates every workspace, and { workspace } selects one id. */
 export function previewAnalytics(
   records: readonly AnalyticsRecord[],
   requested: Partial<AnalyticsFilter>,
   now: number,
+  anchor?: string,
 ): Omit<DailyAnalytics, "filter"> & { filter: ResolvedFilter } {
   const { filter, first, spanDays } = resolveFilter(requested, now);
   const roots = new Map<string, string | null>();
@@ -255,21 +278,21 @@ export function previewAnalytics(
     roots.set(workspace, rootRelpath ?? null);
   }
   const workspaces = Array.from(roots, ([path, rootRelpath]) => ({ id: path, path, rootRelpath }));
-  if (filter.workspaceId != null && !workspaces.some((w) => w.id === filter.workspaceId)) {
+  const { scope } = filter;
+  if (typeof scope === "object" && !workspaces.some((w) => w.id === scope.workspace)) {
     throw new Error("invalid analytics filter");
   }
   const ranking = { ...filter, commandArguments: null };
   const invocations = records.filter(
-    (inv) =>
-      (filter.workspaceId == null || filter.workspaceId === inv.workspace) &&
-      matchesRecord(inv, ranking, filter),
+    (inv) => inScope(inv.workspace, scope, anchor) && matchesRecord(inv, ranking, filter),
   );
   return {
     filter,
     today: dayString(new Date(now)),
     days: dailyAnalytics(invocations, filter, first, spanDays),
-    // The ranking intentionally ignores the selected arguments.
-    commandArgumentRanking: rankCommandArguments(invocations),
+    // The ranking intentionally ignores the selected arguments. Only the
+    // all-workspaces scope splits identical arguments and roots by owner.
+    commandArgumentRanking: rankCommandArguments(invocations, scope === "all"),
     workspaces,
   };
 }

@@ -9,7 +9,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { sveltePhosphorOptimize } from "phosphor-svelte/vite";
 
-test("AnalyticsView offers a workspace selector defaulting to all workspaces", async (t) => {
+test("Analytics and Invocations offer shared workspace filters", async (t) => {
   const cacheDir = await mkdtemp(join(tmpdir(), "zelith-analytics-view-"));
   let server: ViteDevServer | undefined;
   try {
@@ -35,6 +35,7 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
           onbreakdownchange: () => {},
           onchange: () => {},
           workspace: "/workspace",
+          hasRepository: true,
           active: true,
           invocations: [],
         },
@@ -47,14 +48,49 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
       return match[0];
     }
 
-    await t.test("the selector is labeled and defaults to every workspace", () => {
+    await t.test("the selector defaults to Current repository and offers All workspaces", () => {
       const html = output();
       assert.match(html, /<label[^>]*>\s*Workspace\s*<select[^>]*aria-label="Workspace path"/);
       const select = tag(html, /<select[^>]*aria-label="Workspace path"[\s\S]*?<\/select>/);
-      const option = tag(select, /<option[^>]*>All workspaces<\/option>/);
-      assert.match(option, /value=""/);
-      assert.match(option, /selected=""/);
-      assert.equal(select.match(/<option/g)?.length, 1);
+      assert.match(select, /<option[^>]*selected=""[^>]*>Current repository<\/option>/);
+      assert.match(select, /<option[^>]*>All workspaces<\/option>/);
+    });
+
+    await t.test("without an origin the default is the current path, shown once", async () => {
+      const { default: Filters } = await server!.ssrLoadModule("/src/lib/InvocationFilters.svelte");
+      const html = render(Filters, {
+        props: {
+          workspace: "/local",
+          hasRepository: false,
+          workspaces: [
+            { id: "1", path: "/local", rootRelpath: null },
+            { id: "2", path: "/other", rootRelpath: "." },
+          ],
+          value: DEFAULT_FILTER,
+          onchange: () => {},
+        },
+      }).body.replace(/<!--[\s\S]*?-->/g, "");
+      const select = tag(html, /<select[^>]*aria-label="Workspace path"[\s\S]*?<\/select>/);
+      assert.doesNotMatch(select, /Current repository/);
+      assert.match(select, /selected=""[^>]*>\/local<\/option>/);
+      assert.match(select, />\/other<\/option>/);
+      assert.match(select, />All workspaces<\/option>/);
+      assert.equal(select.match(/<option/g)?.length, 3);
+    });
+
+    await t.test("the Invocations popover retains All workspaces during loading", async () => {
+      const { default: Filters } = await server!.ssrLoadModule("/src/lib/InvocationFilters.svelte");
+      const html = render(Filters, {
+        props: {
+          compact: true,
+          workspace: "/local",
+          hasRepository: true,
+          value: { ...DEFAULT_FILTER, workspace: "all" },
+          onchange: () => {},
+        },
+      }).body.replace(/<!--[\s\S]*?-->/g, "");
+      assert.match(html, /Filters\s*\(1\)/);
+      assert.match(html, /<option[^>]*selected=""[^>]*>All workspaces<\/option>/);
     });
 
     await t.test("Git-relative path and Workspace keep all choices independently", async () => {
@@ -63,6 +99,7 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
       const html = render(Filters, {
         props: {
           workspace: "/main/app",
+          hasRepository: true,
           value: { ...DEFAULT_FILTER, rootRelpath: "app", workspace },
           workspaces: [
             { id: "1", path: "/main/app", rootRelpath: "app" },
@@ -82,7 +119,7 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
       assert.match(roots, />\.<\/option>/);
       assert.match(roots, /selected=""[^>]*>app<\/option>/);
       const choices = tag(html, /<select[^>]*aria-label="Workspace path"[\s\S]*?<\/select>/);
-      assert.equal(choices.match(/<option/g)?.length, 6);
+      assert.equal(choices.match(/<option/g)?.length, 7);
       assert.match(choices, /selected=""[^>]*>\/main<\/option>/);
       assert.match(choices, /\/unknown/);
       assert.match(choices, /\/main\/app/);
@@ -108,6 +145,7 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
             props: {
               compact: true,
               workspace: "/workspace",
+              hasRepository: true,
               value: { ...DEFAULT_FILTER, cmd, start: day, end: day },
               onchange: () => {},
             },

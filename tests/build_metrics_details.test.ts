@@ -114,6 +114,7 @@ test("InvocationView renders one BEP notice in Details without duplicate live re
           state: { workspace: "/ws", scope: ["//..."], bazel: true },
           selectedInvocationId: record.id,
           invocation: { record },
+          invocationFilter: { workspace: "repository" },
           invocationTab: tab,
           invocations: [record],
           historyLoading: false,

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { COMMANDS } from "../commands";
+  import type { AnalyticsFilter } from "../analytics";
   import type { Bep, Section, TargetIndex, TestKey } from "../types";
   import { sectionData, sectionMessage, sectionNoticeTone, testName } from "../invocation";
   import LogPanel from "./LogPanel.svelte";
@@ -10,6 +11,7 @@
     section,
     index = null,
     workspace = "",
+    scope,
     invocationId = "",
     testLog = null,
     ontestlog,
@@ -20,6 +22,7 @@
     section: Section<Bep> | undefined;
     index?: TargetIndex | null;
     workspace?: string;
+    scope: AnalyticsFilter["scope"];
     invocationId?: string;
     testLog?: TestKey | null;
     ontestlog?: (test: TestKey | null) => void;
@@ -48,6 +51,7 @@
     openTest
       ? invoke<Section<string>>(COMMANDS.getTestLog, {
           workspace,
+          scope,
           id: invocationId,
           label: openTest.label,
           configuration: openTest.configuration,

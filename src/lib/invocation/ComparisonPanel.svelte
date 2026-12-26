@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onDestroy } from "svelte";
   import { COMMANDS } from "../commands";
+  import type { AnalyticsFilter } from "../analytics";
   import {
     comparisonLabels,
     comparisonRows,
@@ -18,6 +19,7 @@
     leftLoading,
     leftError,
     workspace,
+    scope,
     runningIds,
     history = [],
     targetId = null,
@@ -27,6 +29,7 @@
     leftLoading: boolean;
     leftError: string | null;
     workspace: string;
+    scope: AnalyticsFilter["scope"];
     runningIds: readonly string[];
     history?: readonly InvocationRecord[];
     targetId?: string | null;
@@ -89,6 +92,7 @@
     try {
       const detail = await invoke<ComparisonInvocation | null>(COMMANDS.getComparison, {
         workspace,
+        scope,
         leftId: left.record.id,
         rightId,
       });

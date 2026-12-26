@@ -4,6 +4,7 @@
   import {
     INVOCATION_SECTIONS,
     INVOCATION_TABS,
+    historyScope,
     invocationStatus,
     rerunArgs,
     sectionData,
@@ -32,6 +33,8 @@
     oncompare?: (owner: symbol | undefined, targetId: string) => void;
   } = $props();
   const selected = $derived(view.invocation);
+  const selection = $derived(view.invocationFilter.workspace);
+  const scope = $derived(historyScope(selection));
   const shown = $derived(selected ? (view.detail?.record ?? selected.record) : undefined);
   const zelithOwnedInvocation = $derived(selected?.zelithOwnedInvocation);
   const diagnostic = $derived(selected?.diagnostic ?? null);
@@ -131,8 +134,9 @@
             leftLoading={view.detailLoading}
             leftError={view.detailError}
             workspace={view.state?.workspace ?? ""}
+            {scope}
             runningIds={view.core?.invocations.map((entry) => entry.id) ?? []}
-            history={view.invocations}
+            history={view.invocationRows.filter(row => !row.diagnostic).map(row => row.record)}
             targetId={view.compareTargetId}
             oncompare={oncompare?.bind(null, view.compareOwner)}
           />
@@ -150,6 +154,7 @@
                     section={view.detail?.bep}
                     index={targetIndex}
                     workspace={view.state?.workspace ?? ""}
+                    {scope}
                     invocationId={shown.id}
                     testLog={view.testLog}
                     {ontestlog}
@@ -248,7 +253,7 @@
                   </p>
                 {:else if active === "Timing" && view.state}
                   {#key `${view.state.workspace}:${shown.id}`}
-                    <PerfettoView workspace={view.state.workspace} id={shown.id} />
+                    <PerfettoView workspace={view.state.workspace} {scope} id={shown.id} />
                   {/key}
                 {:else}
                   <p class="panel-empty">

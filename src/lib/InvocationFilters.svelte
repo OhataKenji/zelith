@@ -12,6 +12,7 @@
     active = true,
     workspace,
     workspaces = [],
+    hasRepository,
   }: {
     value: InvocationFilter;
     onchange: (next: InvocationFilter) => void;
@@ -19,6 +20,7 @@
     active?: boolean;
     workspace: string;
     workspaces?: DailyAnalytics["workspaces"];
+    hasRepository: boolean;
   } = $props();
   const statuses = { all: "All", failed: "Failed", running: "Running" } as const;
   const commands = ["build", "test", "run", "query", "cquery", "aquery"];
@@ -65,6 +67,18 @@
   let loading = $state(false);
   let loadError = $state(false);
   const options = $derived(compact ? candidates : workspaces);
+  const selected = $derived(typeof value.workspace === "object" ? value.workspace : null);
+  // Without an origin, the default scope is exactly the open workspace.
+  const workspaceValue = $derived(!hasRepository && selected?.path === workspace
+    ? "repository"
+    : selected?.id ?? value.workspace);
+  const defaultLabel = $derived(hasRepository ? "Current repository" : workspace);
+  const workspaceLabel = $derived(selected?.path ?? (value.workspace === "all" ? "All workspaces" : defaultLabel));
+
+  function selectWorkspace(id: string) {
+    const choice = id === "all" || id === "repository" ? id : options.find(w => w.id === id);
+    if (choice) patch({ workspace: choice });
+  }
   // A Git-relative path can never be "/". The empty value means Unknown.
   const allRoots = "/";
   const rootLabel = $derived(value.rootRelpath === null ? undefined : value.rootRelpath || "Unknown");
@@ -78,7 +92,7 @@
   const changes = $derived([
     hasDates,
     value.rootRelpath !== null,
-    value.workspace !== null,
+    workspaceValue !== "repository",
     value.cmd !== null,
     value.outcome !== null,
     value.commandArguments !== null,
@@ -88,7 +102,7 @@
     period,
     value.cmd === "*" ? "All commands" : (value.cmd ?? "build / test / run"),
     rootLabel && `Git-relative path: ${rootLabel}`,
-    value.workspace?.path,
+    workspaceLabel,
     value.outcome && `Result: ${value.outcome}`,
     value.status !== "all" && `Status: ${value.status}`,
     value.commandArguments,
@@ -116,7 +130,7 @@
     const top = Math.min(rect.bottom + 6, window.innerHeight - panel.offsetHeight - 8);
     panel.style.left = Math.max(8, left) + "px";
     panel.style.top = Math.max(8, top) + "px";
-    // A single-day query supplies the full repository workspace list even
+    // A single-day query supplies the full workspace list even
     // when the list has only a few recent rows from one checkout.
     if (loading) return;
     loading = true;
@@ -163,14 +177,17 @@
         </select>
       </label>
     {/if}
-    <label class:wide={compact}>Workspace <select title={value.workspace?.path} class="field" aria-label="Workspace path" value={value.workspace?.id ?? ""}
-      onchange={(e) => patch({workspace:options.find(w => w.id === e.currentTarget.value) ?? null})}>
-      <option value="">All workspaces</option>
-      {#if value.workspace && !options.some(w => w.id === value.workspace?.id)}
-        <option value={value.workspace.id}>{value.workspace.path}</option>
+    <label class:wide={compact}>Workspace <select title={workspaceLabel} class="field" aria-label="Workspace path" value={workspaceValue}
+      onchange={(e) => selectWorkspace(e.currentTarget.value)}>
+      <option value="all">All workspaces</option>
+      <option value="repository">{defaultLabel}</option>
+      {#if selected && workspaceValue !== "repository" && !options.some(w => w.id === selected?.id)}
+        <option value={selected.id}>{selected.path}</option>
       {/if}
       {#each options as option (option.id)}
-        <option value={option.id}>{option.path}</option>
+        {#if hasRepository || option.path !== workspace}
+          <option value={option.id}>{option.path}</option>
+        {/if}
       {/each}
     </select></label>
     <label>Command

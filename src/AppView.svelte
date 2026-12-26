@@ -667,7 +667,7 @@
             {#key st.workspace}
               <div class="pane scroll invocation-list" bind:this={timeline}>
                 <div class="page-center">
-                  <InvocationFilters compact workspace={st.workspace} value={invocationFilter}
+                  <InvocationFilters compact workspace={st.workspace} hasRepository={st.repositoryGroup !== undefined} value={invocationFilter}
                     onchange={session.setInvocationFilter} />
                   <InvocationList rows={filteredInvocations} {workspaceNames} filter={invocationFilter}
                     loading={view.historyLoading} unavailable={!!view.invocationsError} selected={position}
@@ -718,6 +718,7 @@
           {#key st.workspace}
             <AnalyticsView
               workspace={st.workspace}
+              hasRepository={st.repositoryGroup !== undefined}
               active={view.page === "analytics"}
               invocations={view.invocations}
               value={view.analyticsFilter}

@@ -11,11 +11,11 @@ Statuses == {"all", "failed", "running"}
 CommandScopes == {"core", "all", "exact"}
 Results == {"all", "failed"}
 Roots == {"app", "tools", Unknown, None}
-Workspaces == {"feature/app", "main/tools", None}
+Workspaces == {"repository", "all", "feature/app", "main/tools"}
 
 Filters == [root: Roots, workspace: Workspaces,
             commands: CommandScopes, result: Results, day: Days \cup {None}]
-Default == [root |-> None, workspace |-> None, commands |-> "core", result |-> "all", day |-> None]
+Default == [root |-> None, workspace |-> "repository", commands |-> "core", result |-> "all", day |-> None]
 
 TypeOK ==
   /\ status \in Statuses
@@ -60,7 +60,7 @@ ClearDay ==
   /\ history' = [history EXCEPT !.day = None]
   /\ UNCHANGED <<status, analytics>>
 
-RevealAll ==
+RevealCommands ==
   /\ status' = "all"
   /\ history' = [Default EXCEPT !.commands = "all"]
   /\ UNCHANGED analytics
@@ -82,7 +82,7 @@ Next ==
        SetAnalytics([analytics EXCEPT !.commands = c, !.result = r, !.day = d])
   \/ \E d \in Days : OpenFromAnalytics(d)
   \/ ClearDay
-  \/ RevealAll
+  \/ RevealCommands
   \/ ResetWorkspace
 
 Spec == Init /\ [][Next]_vars
@@ -99,10 +99,13 @@ DayCopiesConditions ==
        /\ history'.result = analytics.result
        /\ UNCHANGED analytics]_vars
 
-RevealShowsEverything ==
-  [][RevealAll => (status' = "all" /\ history'.commands = "all"
-                   /\ history'.root = None /\ history'.workspace = None
-                   /\ history'.day = None /\ history'.result = "all")]_vars
+RevealInRepository ==
+  [][RevealCommands => (status' = "all" /\ history'.commands = "all"
+                        /\ history'.root = None /\ history'.workspace = "repository"
+                        /\ history'.day = None /\ history'.result = "all")]_vars
+
+ResetToRepository ==
+  [][ResetWorkspace => history'.workspace = "repository" /\ analytics'.workspace = "repository"]_vars
 
 ClearDayPreservesOthers ==
   [][ClearDay => UNCHANGED <<status, history.commands, history.result, history.root, history.workspace>>]_vars

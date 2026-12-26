@@ -12,7 +12,7 @@ export interface AnalyticsFilter {
   commandArguments: string | null;
   /** null selects all paths. An empty string selects records with no known path. */
   rootRelpath: string | null;
-  workspaceId: string | null;
+  scope: "repository" | "all" | { workspace: string };
 }
 /** Daily totals and rankings by target patterns or query expression. */
 export interface DailyAnalytics {
@@ -36,6 +36,8 @@ export interface DailyAnalytics {
     executionMs: number;
   }>;
   commandArgumentRanking: Array<{
+    /** Only All workspaces splits equal arguments and paths by workspace. */
+    workspaceId?: string;
     rootRelpath: string | null;
     commandArguments: string;
     invocations: number;

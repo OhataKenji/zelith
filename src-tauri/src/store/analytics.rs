@@ -1,5 +1,6 @@
 //! Read-only projections of Bazel invocation facts.
 //! Artifacts and live runner state never participate in counting or filtering.
+use super::database::HISTORY_SCOPE;
 use super::{ErrorKind, Store, StoreError};
 use rusqlite::{Connection, named_params, params};
 use serde::{Deserialize, Serialize};
@@ -7,6 +8,29 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
+
+/// Workspace selection shared by the analytics and history filters.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scope {
+    /// Workspaces sharing the current workspace's repository origin.
+    #[default]
+    Repository,
+    /// Every workspace in the database, including unknown origins.
+    All,
+    /// One explicitly selected workspace.
+    Workspace(String),
+}
+
+impl Scope {
+    /// The explicitly selected workspace, if the scope names one.
+    pub fn workspace_id(&self) -> Option<&str> {
+        match self {
+            Self::Workspace(id) => Some(id.as_str()),
+            Self::Repository | Self::All => None,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -18,7 +42,9 @@ pub struct Filter {
     /// Exact `target_pattern` match. Restricts the daily series only; the
     /// ranking always includes all command arguments in the filtered period.
     pub command_arguments: Option<String>,
-    pub workspace_id: Option<String>,
+    /// Defaults to the current workspace's repository.
+    #[serde(default)]
+    pub scope: Scope,
     /// None includes all paths. An empty string selects unknown paths only.
     pub root_relpath: Option<String>,
 }
@@ -54,6 +80,10 @@ pub struct Day {
 pub struct CommandArgumentDuration {
     pub command_arguments: String,
     pub root_relpath: Option<String>,
+    /// Only the all-workspaces scope splits equal arguments and paths by
+    /// workspace; every other scope leaves this unset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
     pub invocations: i64,
     pub total_ms: i64,
     pub p50_ms: i64,
@@ -85,12 +115,7 @@ pub(super) const COMMAND_RESULT: &str = "((:cmd IS NULL AND cmd IN ('build','tes
 pub(super) const DATE_RANGE: &str = "started_at_ms >= :start AND started_at_ms < :end
     AND date(started_at_ms / 1000,'unixepoch','localtime') BETWEEN :first_day AND :last_day";
 
-const SCOPE: &str = "workspace_id IN (
-    SELECT id FROM workspace
-    WHERE (id=:workspace OR repo_url=(SELECT repo_url FROM workspace WHERE id=:workspace))
-      AND (:selected_workspace IS NULL OR id=:selected_workspace)
-      AND (:root IS NULL OR root_relpath IS NULLIF(:root,''))
-)";
+const ROOT: &str = "(:root IS NULL OR w.root_relpath IS NULLIF(:root,''))";
 
 fn valid_day(conn: &Connection, day: &str) -> Result<(), StoreError> {
     if day.len() != 10
@@ -169,8 +194,6 @@ pub fn refresh_timezone() {
 
 #[tracing::instrument(target = "zelith::operations", name = "analytics.query", skip_all)]
 pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, StoreError> {
-    use rusqlite::OptionalExtension;
-
     let ws = super::database::workspace_path(ws)?;
     let mut store = Store::read(data)?;
     let tx = store.conn.transaction()?;
@@ -199,16 +222,10 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
     {
         return Err(super::fail(ErrorKind::Invalid));
     }
-    let ws_id: Option<String> = tx
-        .query_row(
-            "SELECT id FROM workspace WHERE canonical_path=?1",
-            [ws.as_os_str().as_encoded_bytes()],
-            |r| r.get(0),
-        )
-        .optional()?;
-    let workspaces = workspace_candidates(&tx, ws_id.as_ref())?;
-    if let Some(selected) = &filter.workspace_id
-        && !workspaces.iter().any(|workspace| &workspace.id == selected)
+    let anchor = ws.as_os_str().as_encoded_bytes();
+    let workspaces = workspace_candidates(&tx, anchor)?;
+    if let Some(selected) = filter.scope.workspace_id()
+        && !workspaces.iter().any(|workspace| workspace.id == selected)
     {
         return Err(super::fail(ErrorKind::Invalid));
     }
@@ -238,8 +255,7 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
             })
         })?
         .collect::<Result<_, _>>()?;
-    let (days, command_argument_ranking) =
-        aggregate(&tx, ws_id.as_ref(), &filter, &start, &end, days)?;
+    let (days, command_argument_ranking) = aggregate(&tx, anchor, &filter, &start, &end, days)?;
     filter.start = Some(start);
     filter.end = Some(end);
     Ok(Analytics {
@@ -251,16 +267,13 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
     })
 }
 
-fn workspace_candidates(
-    tx: &Connection,
-    ws_id: Option<&String>,
-) -> Result<Vec<Workspace>, StoreError> {
+fn workspace_candidates(tx: &Connection, anchor: &[u8]) -> Result<Vec<Workspace>, StoreError> {
     let mut statement = tx.prepare(
         "SELECT id,canonical_path,root_relpath FROM workspace
-         WHERE id=:workspace OR repo_url=(SELECT repo_url FROM workspace WHERE id=:workspace)
+         WHERE EXISTS (SELECT 1 FROM workspace WHERE canonical_path=?1)
          ORDER BY canonical_path,id",
     )?;
-    let rows = statement.query_map(named_params![":workspace": ws_id], |row| {
+    let rows = statement.query_map([anchor], |row| {
         let path: Vec<u8> = row.get(1)?;
         Ok(Workspace {
             id: row.get(0)?,
@@ -277,42 +290,43 @@ fn workspace_candidates(
 /// calendar. Days absent from the result keep their zero counts.
 fn aggregate(
     tx: &Connection,
-    ws_id: Option<&String>,
+    anchor: &[u8],
     filter: &Filter,
     start: &str,
     end: &str,
     mut days: Vec<Day>,
 ) -> Result<(Vec<Day>, Vec<CommandArgumentDuration>), StoreError> {
     let (from, until) = bounds(tx, start, end)?;
+    let repository = filter.scope == Scope::Repository;
+    let selected_workspace = filter.scope.workspace_id();
+    let daily_params = named_params! {
+        ":anchor":anchor, ":repository":repository,
+        ":selected_workspace":selected_workspace,
+        ":start":from, ":end":until,
+        ":first_day":start, ":last_day":end,
+        ":cmd":filter.cmd, ":outcome":filter.outcome,
+        ":command_arguments":filter.command_arguments, ":root":filter.root_relpath,
+    };
     let mut statement = tx.prepare(&days_sql())?;
-    let found = statement.query_map(
-        named_params! {
-            ":workspace":ws_id, ":start":from, ":end":until,
-            ":first_day":start, ":last_day":end,
-            ":cmd":filter.cmd, ":outcome":filter.outcome,
-            ":command_arguments":filter.command_arguments, ":selected_workspace":filter.workspace_id,
-            ":root":filter.root_relpath,
-        },
-        |r| {
-            Ok(Day {
-                day: r.get(0)?,
-                count: r.get(1)?,
-                ok: r.get(2)?,
-                failed: r.get(3)?,
-                interrupted: r.get(4)?,
-                unknown: r.get(5)?,
-                timed: r.get(6)?,
-                total_ms: r.get(7)?,
-                p50_ms: r.get(8)?,
-                p95_ms: r.get(9)?,
-                spawn_cache_hits: r.get(10)?,
-                spawn_total: r.get(11)?,
-                analysis_ms: r.get(12)?,
-                execution_ms: r.get(13)?,
-                workspace_counts: BTreeMap::new(),
-            })
-        },
-    )?;
+    let found = statement.query_map(daily_params, |r| {
+        Ok(Day {
+            day: r.get(0)?,
+            count: r.get(1)?,
+            ok: r.get(2)?,
+            failed: r.get(3)?,
+            interrupted: r.get(4)?,
+            unknown: r.get(5)?,
+            timed: r.get(6)?,
+            total_ms: r.get(7)?,
+            p50_ms: r.get(8)?,
+            p95_ms: r.get(9)?,
+            spawn_cache_hits: r.get(10)?,
+            spawn_total: r.get(11)?,
+            analysis_ms: r.get(12)?,
+            execution_ms: r.get(13)?,
+            workspace_counts: BTreeMap::new(),
+        })
+    })?;
     for row in found {
         let day = row?;
         let i = days
@@ -322,26 +336,17 @@ fn aggregate(
     }
     let mut statement = tx.prepare(&format!(
         "SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,workspace_id,COUNT(*)
-         FROM invocation WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
+         {HISTORY_SCOPE} AND {ROOT} AND {COMMAND_RESULT} AND {DATE_RANGE}
              AND (:command_arguments IS NULL OR target_pattern=:command_arguments)
          GROUP BY day,workspace_id ORDER BY day,workspace_id"
     ))?;
-    let rows = statement.query_map(
-        named_params! {
-            ":workspace":ws_id, ":start":from, ":end":until,
-            ":first_day":start, ":last_day":end,
-            ":cmd":filter.cmd, ":outcome":filter.outcome,
-            ":command_arguments":filter.command_arguments, ":selected_workspace":filter.workspace_id,
-            ":root":filter.root_relpath,
-        },
-        |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, i64>(2)?,
-            ))
-        },
-    )?;
+    let rows = statement.query_map(daily_params, |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, i64>(2)?,
+        ))
+    })?;
     for row in rows {
         let (day, workspace, count) = row?;
         let i = days
@@ -353,10 +358,12 @@ fn aggregate(
         .prepare(&command_argument_ranking_sql())?
         .query_map(
             named_params! {
-                ":workspace":ws_id, ":start":from, ":end":until,
+                ":anchor":anchor, ":repository":repository,
+                ":selected_workspace":selected_workspace, ":all_workspaces":filter.scope == Scope::All,
+                ":start":from, ":end":until,
                 ":first_day":start, ":last_day":end,
                 ":cmd":filter.cmd, ":outcome":filter.outcome,
-                ":selected_workspace":filter.workspace_id, ":root":filter.root_relpath,
+                ":root":filter.root_relpath,
             },
             |r| {
                 Ok(CommandArgumentDuration {
@@ -366,6 +373,7 @@ fn aggregate(
                     p50_ms: r.get(3)?,
                     p95_ms: r.get(4)?,
                     root_relpath: r.get(5)?,
+                    workspace_id: r.get(6)?,
                 })
             },
         )?
@@ -393,7 +401,7 @@ fn days_sql() -> String {
             SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,exit_code,
                 MAX(finished_at_ms - started_at_ms,0) AS ms,
                 spawn_cache_hits,spawn_total,analysis_ms,execution_ms
-            FROM invocation WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
+            {HISTORY_SCOPE} AND {ROOT} AND {COMMAND_RESULT} AND {DATE_RANGE}
                 AND (:command_arguments IS NULL OR target_pattern=:command_arguments)
         ),
         daily AS (
@@ -429,14 +437,16 @@ fn days_sql() -> String {
 }
 
 // The ranking ignores :command_arguments. Untimed rows count as invocations but sort
-// after all timed rows, so COUNT(ms) keeps them out of both percentiles.
+// after all timed rows, so COUNT(ms) keeps them out of both percentiles. Only the
+// all-workspaces scope keys buckets by workspace_id, so equal arguments and paths
+// in different workspaces never merge; it also breaks ordering ties there.
 fn command_argument_ranking_sql() -> String {
     format!(
         "WITH matched AS (
-            SELECT target_pattern AS command_arguments,root_relpath,
+            SELECT target_pattern AS command_arguments,w.root_relpath,
+                CASE WHEN :all_workspaces THEN r.workspace_id END AS ranked_workspace,
                 MAX(finished_at_ms - started_at_ms,0) AS ms
-            FROM invocation JOIN workspace ON workspace.id=invocation.workspace_id
-            WHERE {SCOPE} AND {COMMAND_RESULT} AND {DATE_RANGE}
+            {HISTORY_SCOPE} AND {ROOT} AND {COMMAND_RESULT} AND {DATE_RANGE}
                 AND target_pattern<>''
         ),
         ranked AS (
@@ -444,14 +454,14 @@ fn command_argument_ranking_sql() -> String {
                 ROW_NUMBER() OVER (bucket ORDER BY ms NULLS LAST) AS rn,
                 COUNT(ms) OVER bucket AS n
             FROM matched
-            WINDOW bucket AS (PARTITION BY command_arguments,root_relpath)
+            WINDOW bucket AS (PARTITION BY ranked_workspace,command_arguments,root_relpath)
         )
         SELECT command_arguments,COUNT(*),COALESCE(SUM(ms),0) AS total_ms,
             COALESCE(MAX(CASE WHEN rn=(n*50+99)/100 THEN ms END),0),
             COALESCE(MAX(CASE WHEN rn=(n*95+99)/100 THEN ms END),0),
-            root_relpath
-        FROM ranked GROUP BY command_arguments,root_relpath
-        ORDER BY total_ms DESC,command_arguments,root_relpath NULLS LAST
+            root_relpath,ranked_workspace
+        FROM ranked GROUP BY ranked_workspace,command_arguments,root_relpath
+        ORDER BY total_ms DESC,command_arguments,root_relpath NULLS LAST,ranked_workspace
         LIMIT {RANKING_LIMIT}"
     )
 }
@@ -982,10 +992,23 @@ mod tests {
     }
     #[test]
     fn unregistered_workspaces_have_empty_analytics() {
-        let f = Fixture::new();
+        let f = grouped();
         let other = f.root.join("unregistered");
         fs::create_dir(&other).unwrap();
         assert_eq!(total(&query(&f.data, &other, f.filter()).unwrap()), 0);
+        // An unregistered anchor cannot open the whole database either.
+        let all = query(
+            &f.data,
+            &other,
+            Filter {
+                scope: Scope::All,
+                ..f.filter()
+            },
+        )
+        .unwrap();
+        assert_eq!(total(&all), 0);
+        assert!(all.command_argument_ranking.is_empty());
+        assert!(all.workspaces.is_empty());
     }
     #[test]
     fn workspace_aliases_resolve_to_the_same_history() {
@@ -1222,7 +1245,7 @@ mod tests {
         f.insert_ms(&f.ws, start, Some(start + 100), Some(0), "//a:x");
         f.insert_ms(&second, start, Some(start + 200), Some(1), "//b:y");
         f.insert_ms(&third, start, Some(start + 900), Some(0), "//a:x");
-        f.insert_ms(&other, start, Some(start + 5000), Some(0), "//d:x");
+        f.insert_ms(&other, start, Some(start + 5000), Some(0), "//a:x");
         f.insert_ms(&plain, start, Some(start + 7000), Some(0), "//n:x");
         f
     }
@@ -1233,7 +1256,7 @@ mod tests {
                 &f.data,
                 &f.ws,
                 Filter {
-                    workspace_id: Some(workspace_id),
+                    scope: Scope::Workspace(workspace_id),
                     ..f.filter()
                 }
             )
@@ -1244,28 +1267,13 @@ mod tests {
     }
 
     #[test]
-    fn repo_url_groups_the_candidate_workspaces() {
+    fn workspace_candidates_include_other_repositories_and_unknown_origins() {
         let f = grouped();
         let result = f.query(f.filter());
-        let second = f.root.join("second");
-        let third = f.root.join("third");
-        let mut expected: Vec<(String, String)> = [&f.ws, &second, &third]
-            .into_iter()
-            .map(|ws| {
-                (
-                    f.ws_id(ws),
-                    ws.canonicalize().unwrap().to_string_lossy().into_owned(),
-                )
-            })
-            .collect();
-        expected.sort();
-        let mut actual: Vec<(String, String)> = result
-            .workspaces
-            .iter()
-            .map(|w| (w.id.clone(), w.path.clone()))
-            .collect();
-        actual.sort();
-        assert_eq!(actual, expected);
+        assert_eq!(result.workspaces.len(), 5);
+        let ids: Vec<_> = result.workspaces.iter().map(|w| w.id.clone()).collect();
+        assert!(ids.contains(&f.ws_id(&f.root.join("other-repo"))));
+        assert!(ids.contains(&f.ws_id(&f.root.join("plain"))));
     }
 
     #[test]
@@ -1294,16 +1302,16 @@ mod tests {
                 .iter()
                 .filter(|w| w.root_relpath.as_deref() == Some("app"))
                 .count(),
-            2
+            3
         );
 
         let selected = f.query(Filter {
-            workspace_id: Some(f.ws_id(&f.ws)),
+            scope: Scope::Workspace(f.ws_id(&f.ws)),
             ..filter.clone()
         });
         assert_eq!(total(&selected), 1);
         let unknown = f.query(Filter {
-            workspace_id: Some(f.ws_id(&f.root.join("third"))),
+            scope: Scope::Workspace(f.ws_id(&f.root.join("third"))),
             ..filter
         });
         assert_eq!(total(&unknown), 0);
@@ -1315,13 +1323,13 @@ mod tests {
         f.set_git(&f.root.join("third"), SHARED_URL, Some("tools"));
         let filter = Filter {
             root_relpath: Some("tools".into()),
-            workspace_id: Some(f.ws_id(&f.root.join("second"))),
+            scope: Scope::Workspace(f.ws_id(&f.root.join("second"))),
             ..f.filter()
         };
         let result = f.query(filter.clone());
         assert_eq!(total(&result), 0);
         assert!(result.command_argument_ranking.is_empty());
-        assert_eq!(result.workspaces.len(), 3);
+        assert_eq!(result.workspaces.len(), 5);
 
         let history = (filter, "all".into());
         let (rows, _) =
@@ -1467,7 +1475,7 @@ mod tests {
         let third = f.ws_id(&f.root.join("third"));
 
         let selected = f.query(Filter {
-            workspace_id: Some(second.clone()),
+            scope: Scope::Workspace(second.clone()),
             ..f.filter()
         });
         let day = selected.days.iter().find(|day| day.count > 0).unwrap();
@@ -1496,12 +1504,12 @@ mod tests {
     }
 
     #[test]
-    fn selected_workspace_limits_scope_and_rejects_outsiders() {
+    fn selected_workspace_limits_scope_and_rejects_unknown_ids() {
         let f = grouped();
         let id_b = f.ws_id(&f.root.join("second"));
 
         let selected = f.query(Filter {
-            workspace_id: Some(id_b.clone()),
+            scope: Scope::Workspace(id_b.clone()),
             ..f.filter()
         });
         assert_eq!(total(&selected), 1);
@@ -1515,39 +1523,63 @@ mod tests {
             selected.command_argument_ranking[0].command_arguments,
             "//b:y"
         );
-        assert_eq!(selected.workspaces.len(), 3);
+        assert_eq!(selected.workspaces.len(), 5);
 
         let narrow = f.query(Filter {
             cmd: Some("nonexistent".into()),
-            workspace_id: Some(id_b),
+            scope: Scope::Workspace(id_b),
             ..f.filter()
         });
-        assert_eq!(narrow.workspaces.len(), 3);
+        assert_eq!(narrow.workspaces.len(), 5);
         assert_eq!(total(&narrow), 0);
 
-        assert_invalid_selection(&f, f.ws_id(&f.root.join("other-repo")));
         assert_invalid_selection(&f, uuid::Uuid::new_v4().to_string());
+    }
+
+    #[test]
+    fn all_workspaces_combines_daily_totals_and_keeps_same_named_targets_apart() {
+        let f = grouped();
+        let result = f.query(Filter {
+            scope: Scope::All,
+            ..f.filter()
+        });
+        let day = result.days.iter().find(|day| day.count > 0).unwrap();
+        assert_eq!(
+            (day.count, day.total_ms, day.workspace_counts.len()),
+            (5, 13200, 5)
+        );
+        let other = f.ws_id(&f.root.join("other-repo"));
+        let rows: Vec<_> = result
+            .command_argument_ranking
+            .iter()
+            .filter(|r| r.command_arguments == "//a:x" && r.root_relpath.as_deref() == Some("app"))
+            .map(|r| (r.workspace_id.as_ref().unwrap(), r.total_ms))
+            .collect();
+        assert_eq!(rows, [(&other, 5000), (&f.ws_id(&f.ws), 100)]);
+
+        let selected = f.query(Filter {
+            scope: Scope::Workspace(other),
+            ..f.filter()
+        });
+        assert_eq!(total(&selected), 1);
+        assert_eq!(selected.command_argument_ranking[0].total_ms, 5000);
     }
 
     #[test]
     fn workspaces_without_repo_url_only_scope_to_themselves() {
         let f = Fixture::new();
         let other = f.extra("other-plain");
-        let id_a = f.ws_id(&f.ws);
-        let id_b = f.ws_id(&other);
 
         let start = f.noon_ms();
         f.insert_ms(&f.ws, start, Some(start + 100), Some(0), "//a:x");
         f.insert_ms(&other, start, Some(start + 900), Some(0), "//b:y");
 
         let result = f.query(f.filter());
-        assert_eq!(result.workspaces.len(), 1);
-        assert_eq!(result.workspaces[0].id, id_a);
+        assert_eq!(result.workspaces.len(), 2);
         assert_eq!(total(&result), 1);
 
         let from_other = query(&f.data, &other, f.filter()).unwrap();
-        assert_eq!(from_other.workspaces.len(), 1);
-        assert_eq!(from_other.workspaces[0].id, id_b);
+        assert_eq!(from_other.workspaces.len(), 2);
         assert_eq!(total(&from_other), 1);
         let day = from_other.days.iter().find(|day| day.count > 0).unwrap();
         assert_eq!(day.total_ms, 900);

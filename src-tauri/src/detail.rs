@@ -6,6 +6,7 @@
 //! The BES receiver writes these artifacts; this module only reads.
 
 use crate::bep::{self, Bep};
+use crate::store::analytics::Scope;
 use crate::store::{self, InvocationRecord, TestKey};
 use serde::Serialize;
 use std::io::{self, Read};
@@ -51,8 +52,15 @@ pub enum Section<T> {
 /// missing or unreadable observation never hides the record or another
 /// observation.
 #[tracing::instrument(target = "zelith::operations", name = "invocation.detail", skip_all)]
-pub fn invocation_detail(data: &Path, workspace: &Path, id: &str) -> io::Result<InvocationDetail> {
-    Ok(record_detail(store::read_invocation(data, workspace, id)?))
+pub fn invocation_detail(
+    data: &Path,
+    workspace: &Path,
+    scope: &Scope,
+    id: &str,
+) -> io::Result<InvocationDetail> {
+    Ok(record_detail(store::read_invocation(
+        data, workspace, scope, id,
+    )?))
 }
 
 pub(crate) fn record_detail(saved: store::SavedInvocation) -> InvocationDetail {
@@ -147,11 +155,12 @@ fn observation<T>(data: T, incomplete: bool, note: &str) -> Section<T> {
 pub fn invocation_test_log(
     data: &Path,
     workspace: &Path,
+    scope: &Scope,
     id: &str,
     key: TestKey<'_>,
 ) -> io::Result<Section<String>> {
-    store::read_record(data, workspace, id)?;
-    let (file, truncated) = match store::test_log(data, workspace, id, key) {
+    store::scoped_record(data, workspace, scope, id)?;
+    let (file, truncated) = match store::test_log(data, workspace, scope, id, key) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Section::Missing),
         Err(error) => {
             return Ok(Section::ReadError {
@@ -201,7 +210,7 @@ mod tests {
         let f = Fixture::new();
         f.complete();
         let id = &f.stream.invocation_id;
-        let detail = invocation_detail(&f.data, &f.ws, id).unwrap();
+        let detail = invocation_detail(&f.data, &f.ws, &Scope::Repository, id).unwrap();
         assert_eq!(detail.record.exit_code, Some(0));
         assert!(matches!(detail.log, Section::Ok { .. }));
         assert!(matches!(detail.bep, Section::Ok { .. }));
@@ -211,7 +220,8 @@ mod tests {
     fn comparison_serializes_only_record_and_bep() {
         let f = Fixture::new();
         f.complete();
-        let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
+        let detail =
+            invocation_detail(&f.data, &f.ws, &Scope::Repository, &f.stream.invocation_id).unwrap();
         let mut expected = serde_json::to_value(&detail).unwrap();
         expected.as_object_mut().unwrap().remove("log");
         assert_eq!(
@@ -242,7 +252,8 @@ mod tests {
         let path = f.dir().join("attempt/1/bep.binpb.zst");
         fs::remove_file(&path).unwrap();
         symlink(f.data.join("zelith.db"), path).unwrap();
-        let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
+        let detail =
+            invocation_detail(&f.data, &f.ws, &Scope::Repository, &f.stream.invocation_id).unwrap();
         assert!(matches!(detail.log, Section::ReadError { .. }));
         assert!(matches!(detail.bep, Section::ReadError { .. }));
     }
@@ -252,13 +263,15 @@ mod tests {
         let f = Fixture::new();
         let mut receipt = store::events::Receipt::begin(&f.data, &f.stream).unwrap();
         receipt.append(&f.ordered(1, f.started())).unwrap();
-        let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
+        let detail =
+            invocation_detail(&f.data, &f.ws, &Scope::Repository, &f.stream.invocation_id).unwrap();
         assert!(matches!(
             (detail.log, detail.bep),
             (Section::Pending, Section::Pending)
         ));
         receipt.partial().unwrap();
-        let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
+        let detail =
+            invocation_detail(&f.data, &f.ws, &Scope::Repository, &f.stream.invocation_id).unwrap();
         assert!(matches!(
             (detail.log, detail.bep),
             (Section::Incomplete { .. }, Section::Incomplete { .. })
@@ -270,9 +283,11 @@ mod tests {
         let f = Fixture::new();
         f.complete();
         let id = &f.stream.invocation_id;
-        let record = invocation_detail(&f.data, &f.ws, id).unwrap().record;
+        let record = invocation_detail(&f.data, &f.ws, &Scope::Repository, id)
+            .unwrap()
+            .record;
         fs::remove_file(f.dir().join("attempt/1/bep.binpb.zst")).unwrap();
-        let missing = invocation_detail(&f.data, &f.ws, id).unwrap();
+        let missing = invocation_detail(&f.data, &f.ws, &Scope::Repository, id).unwrap();
         assert_eq!(missing.record, record);
         assert!(matches!(missing.log, Section::Missing));
         assert!(matches!(missing.bep, Section::Missing));
@@ -287,7 +302,7 @@ mod tests {
             zstd::stream::encode_all(&b"\xff"[..], 0).unwrap(),
         )
         .unwrap();
-        let detail = invocation_detail(&f.data, &f.ws, id).unwrap();
+        let detail = invocation_detail(&f.data, &f.ws, &Scope::Repository, id).unwrap();
         assert_eq!(detail.record.exit_code, Some(0));
         assert!(matches!(detail.log, Section::ParseError { .. }));
         assert!(matches!(detail.bep, Section::ParseError { .. }));
@@ -298,7 +313,8 @@ mod tests {
         let f = Fixture::new();
         f.complete();
         fs::write(f.dir().join("attempt/1/bep.binpb.zst"), b"invalid zstd").unwrap();
-        let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
+        let detail =
+            invocation_detail(&f.data, &f.ws, &Scope::Repository, &f.stream.invocation_id).unwrap();
         assert!(matches!(detail.log, Section::ParseError { .. }));
         assert!(matches!(detail.bep, Section::ParseError { .. }));
     }
@@ -309,11 +325,12 @@ mod tests {
         let id = &f.stream.invocation_id;
         let other = f.root.join("other");
         fs::create_dir(&other).unwrap();
-        assert!(invocation_detail(&f.data, &other, id).is_err());
+        assert!(invocation_detail(&f.data, &other, &Scope::Repository, id).is_err());
         assert!(
             invocation_test_log(
                 &f.data,
                 &other,
+                &Scope::Repository,
                 id,
                 TestKey {
                     label: "//pkg:t",
@@ -378,7 +395,10 @@ mod tests {
         fs::remove_file(source).unwrap();
 
         let id = &f.stream.invocation_id;
-        let Section::Ok { data } = invocation_detail(&f.data, &f.ws, id).unwrap().bep else {
+        let Section::Ok { data } = invocation_detail(&f.data, &f.ws, &Scope::Repository, id)
+            .unwrap()
+            .bep
+        else {
             panic!("expected complete BEP")
         };
         assert_eq!(
@@ -388,7 +408,9 @@ mod tests {
                 .collect::<Vec<_>>(),
             [a.configuration, b.configuration, a.configuration]
         );
-        let text = |test| match invocation_test_log(&f.data, &f.ws, id, test).unwrap() {
+        let text = |test| match invocation_test_log(&f.data, &f.ws, &Scope::Repository, id, test)
+            .unwrap()
+        {
             Section::Ok { data } => Some(data),
             Section::Missing => None,
             other => panic!("unexpected test log: {other:?}"),
@@ -421,7 +443,7 @@ mod tests {
 
         let id = &f.stream.invocation_id;
         assert!(matches!(
-            invocation_test_log(&f.data, &f.ws, id, key).unwrap(),
+            invocation_test_log(&f.data, &f.ws, &Scope::Repository, id, key).unwrap(),
             Section::Truncated { data, note }
                 if data == "FAIL: boom\n"
                     && note == "Showing the tail — the full log did not fit in storage."

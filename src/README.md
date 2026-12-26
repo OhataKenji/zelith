@@ -17,8 +17,14 @@ keep their state in their views.
   Selecting a chart day opens Invocations with that day's Analytics filters, all
   statuses and the longest runs first. Choosing a process status clears the
   recorded result and vice versa.
-- The Invocations page shows saved and running commands across workspaces with the
-  same Git origin. Console and Stop use the workspace and
+- Both pages default to Current repository, which matches the open workspace
+  and others with the same Git origin URL. Without an origin they default to
+  the open workspace alone. All workspaces includes every workspace recorded
+  in the local database. A single path selects just that workspace.
+  Global ranking rows also identify the workspace. Selecting one narrows the
+  chart to that workspace, Git-relative path and arguments.
+- Invocations applies the selected scope to saved and running commands.
+  Quick Open stays in the current repository. Console and Stop use the workspace and
   ID of the matching `ZelithOwnedInvocation`.
   Without a saved invocation record, the owning workspace can show a bounded in-memory
   diagnostic (process exit code and output tail). Failed includes known process

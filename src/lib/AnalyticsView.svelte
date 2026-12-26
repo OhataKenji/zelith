@@ -16,8 +16,9 @@
   import type { Breakdown } from "./navigation";
   import type { InvocationRecord } from "./types";
 
-  let { workspace, active, invocations, value, onchange, breakdown, onbreakdownchange, onselectday }: {
+  let { workspace, hasRepository, active, invocations, value, onchange, breakdown, onbreakdownchange, onselectday }: {
     workspace: string;
+    hasRepository: boolean;
     active: boolean;
     invocations: InvocationRecord[];
     value: InvocationFilter;
@@ -38,6 +39,14 @@
     void controller.load(analyticsQuery(value));
   });
   const data = $derived(view.data);
+  const ranking = $derived.by(() => {
+    if (!data) return [];
+    const { workspaces, commandArgumentRanking } = data;
+    return commandArgumentRanking.map((row) => {
+      const owner = row.workspaceId === undefined ? undefined : workspaces.find(w => w.id === row.workspaceId);
+      return { row, owner, choice: commandArgumentChoice(value, row, owner) };
+    });
+  });
   const max = $derived(Math.max(1, ...(data?.days.map((d) => d.count) ?? [])));
   const maxTotal = $derived(
     Math.max(1, ...(data?.days.map((d) => d.totalMs) ?? [])),
@@ -73,7 +82,9 @@
         color: `var(--${colors[kind]})`,
       }));
     }
-    return (data?.workspaces ?? []).map((w, index) => ({
+    if (!data) return [];
+    const counted = new Set(data.days.flatMap(day => Object.keys(day.workspaceCounts)));
+    return data.workspaces.filter(w => counted.has(w.id)).map((w, index) => ({
       key: w.id,
       label: w.path,
       color: `hsl(${(index * 137.508) % 360} 60% 50%)`,
@@ -241,7 +252,8 @@
       Reset filters
     </button>
   </header>
-  <InvocationFilters bind:this={filters} {active} {value} {workspace} {onchange} workspaces={data?.workspaces ?? []} />
+  <InvocationFilters bind:this={filters} {active} {value} {workspace} {onchange}
+    workspaces={data?.workspaces} {hasRepository} />
   {#if view.loading}<p role="status">Loading…</p>{/if}
   {#if view.error}<Notice tone="error">
       Unable to load analytics: {view.error}
@@ -383,7 +395,7 @@
         </p>
       </section>
     {/if}
-    {#if data.commandArgumentRanking.length}
+    {#if ranking.length}
       <section class="card">
         <h2>Command arguments</h2>
         <p class="dim">Top 10 by total duration</p>
@@ -393,6 +405,7 @@
             <tr>
               <th>Command arguments</th>
               <th>Git-relative path</th>
+              {#if data.filter.scope === "all"}<th>Workspace</th>{/if}
               <th>Invocations</th>
               <th>Total</th>
               <th>p50</th>
@@ -400,19 +413,19 @@
             </tr>
           </thead>
           <tbody>
-            {#each data.commandArgumentRanking as t}
-              {@const choice = commandArgumentChoice(value, t)}
+            {#each ranking as { row: t, owner, choice }}
               <tr class:active={choice.active}>
                 <td>
                   <button type="button" class="table-link mono"
-                    aria-label={`${t.commandArguments} (${t.rootRelpath ?? "Unknown"})`}
-                    disabled={view.loading}
+                    aria-label={`${t.commandArguments} (${t.rootRelpath ?? "Unknown"})${owner ? " in " + owner.path : ""}`}
+                    disabled={view.loading || (data.filter.scope === "all" && !owner)}
                     aria-pressed={choice.active}
                     onclick={() => onchange(choice.next)}>
                     {t.commandArguments}
                   </button>
                 </td>
                 <td class="dim">{t.rootRelpath ?? "—"}</td>
+                {#if data.filter.scope === "all"}<td class="dim">{owner?.path ?? "—"}</td>{/if}
                 <td>{t.invocations}</td>
                 <td>{fmtMs(t.totalMs)}</td>
                 <td>{fmtMs(t.p50Ms)}</td>
@@ -491,11 +504,11 @@
     white-space: nowrap;
   }
 
-  .command-arguments tr > :nth-child(-n + 2) {
+  .command-arguments tr > :nth-last-child(n + 5) {
     text-align: left;
   }
 
-  .command-arguments td:nth-child(-n + 2) {
+  .command-arguments td:nth-last-child(n + 5) {
     white-space: normal;
     overflow-wrap: anywhere;
   }

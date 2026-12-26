@@ -16,6 +16,7 @@ import {
   DEFAULT_FILTER,
   localDay,
   analyticsQuery,
+  historyScope,
   matchesInvocationFilter,
   matchesRoot,
   type InvocationFilter,
@@ -225,26 +226,28 @@ function showsSavedDetail(row?: InvocationRow): boolean {
   return !!savedRecord(row) && !row?.zelithOwnedInvocation?.console;
 }
 
-function sameScope(left: WorkspaceState, right: WorkspaceState): boolean {
+function sameTargetScope(left: WorkspaceState, right: WorkspaceState): boolean {
   return JSON.stringify(left.scope.include) === JSON.stringify(right.scope.include);
 }
 
-/** Live invocations in the current repository, even before BEP registration. */
+/** Match live invocations before BEP registration. Recent stays repository-scoped. */
 function pinnedInvocations(
   state: SessionState,
   records: InvocationRecord[],
   diagnostics: ProcessDiagnostic[],
+  scope: InvocationFilter["workspace"],
 ): ZelithOwnedInvocation[] {
   const core = state.core;
   const ws = state.workspace;
   if (!core?.invocations.length || !ws) return [];
   const path = ws.path;
   const group = wsEntry(core, path)?.repositoryGroup;
-  const owners = new Set<string>();
-  if (group !== undefined) {
-    for (const entry of core.workspaces) {
-      if (entry.repositoryGroup === group) owners.add(entry.workspace);
-    }
+  function includes(owner: string) {
+    if (scope === "all") return true;
+    if (scope !== "repository") return owner === scope.path;
+    return (
+      owner === path || (group !== undefined && wsEntry(core, owner)?.repositoryGroup === group)
+    );
   }
   // Sharing history does not transfer ownership. A sibling with a reused
   // id cannot hide a local saved record or diagnostic behind its console.
@@ -255,8 +258,7 @@ function pinnedInvocations(
   );
   return core.invocations
     .filter(
-      (entry) =>
-        entry.workspace === path || (owners.has(entry.workspace) && !localIds.has(entry.id)),
+      (entry) => includes(entry.workspace) && (entry.workspace === path || !localIds.has(entry.id)),
     )
     .sort((a, b) => b.startedAt - a.startedAt);
 }
@@ -320,12 +322,14 @@ function invocationRows(
   const ws = state.workspace;
   if (!ws) return [];
   const { records, diagnostics, pin } = ws[source];
+  const scope = source === "history" ? ws.nav.pages.history.filter.workspace : "repository";
   // Overlay one explicit selection until its list arrives. Live state comes from core.
   const record = savedRecord(pin);
   const savedRows = record ? [...records, record] : records;
-  const local = pin?.diagnostic ? [pin.diagnostic, ...diagnostics] : diagnostics;
+  const visibleDiagnostics = pin?.diagnostic ? [pin.diagnostic, ...diagnostics] : diagnostics;
+  const local = typeof scope === "object" && scope.path !== ws.path ? [] : visibleDiagnostics;
   const rows = new Map<string, InvocationRow>();
-  for (const owner of pinnedInvocations(state, savedRows, local)) {
+  for (const owner of pinnedInvocations(state, savedRows, local, scope)) {
     const zelithOwnedInvocation = withWorkspaceRoot(state.core, owner);
     rows.set(zelithOwnedInvocation.id, { record: zelithOwnedInvocation, zelithOwnedInvocation });
   }
@@ -683,7 +687,7 @@ export function createSession(
   ) {
     const ws = state.workspace;
     if (!ws) return;
-    if (before !== null && after !== null && sameScope(before, after)) {
+    if (before !== null && after !== null && sameTargetScope(before, after)) {
       if (discoveryBecameReady && ws.snapshot === null && ws.refresh === null) refreshSnapshot();
       return;
     }
@@ -747,19 +751,20 @@ export function createSession(
     if (disposed || !ws) return;
     const history = ws.nav.pages.history;
     const selected = history.invocation && selectedRow(state, invocationRows(state, "history"));
-    const keep = selected && matchesInvocationFilter(selected, filter);
+    const sameScope = history.filter.workspace === filter.workspace;
+    const keep = sameScope && selected && matchesInvocationFilter(selected, filter);
     if (!keep) state.saved = null;
     ws.nav = replace(
       ws.nav,
       keep ? { ...history, filter } : { ...history, filter, ...DEFAULT_DETAIL },
     );
     if (state.page === "history") state.startFeedback = null;
-    reloadHistory(ws, keep ? ws.history.pin : undefined);
+    reloadHistory(ws, sameScope, keep ? ws.history.pin : undefined);
   }
 
-  function reloadHistory(ws: Workspace, pin?: InvocationRow) {
+  function reloadHistory(ws: Workspace, sameScope: boolean, pin?: InvocationRow) {
     ws.history = {
-      records: ws.history.records,
+      records: sameScope ? ws.history.records : [],
       diagnostics: ws.history.diagnostics,
       pin,
     };
@@ -836,10 +841,11 @@ export function createSession(
     const saved = state.saved;
     const id = selectedInvocationId(state);
     if (disposed || !ws || !id || !saved || saved.state.phase === "loading") return;
-    void drainSavedDetail(ws.path, id, saved);
+    void drainSavedDetail(ws, id, saved);
   }
 
-  async function drainSavedDetail(workspace: string, id: string, saved: SavedReader) {
+  async function drainSavedDetail(ws: Workspace, id: string, saved: SavedReader) {
+    const scope = historyScope(ws.nav.pages.history.filter.workspace);
     const current = () => !disposed && state.saved === saved;
     const cached = saved.state.value;
     saved.state = { phase: "loading", value: cached };
@@ -851,7 +857,8 @@ export function createSession(
       next = await readResult(
         () =>
           transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
-            workspace,
+            workspace: ws.path,
+            scope,
             id,
           }),
         cached,
@@ -920,7 +927,7 @@ export function createSession(
         filter.rootRelpath,
         wsEntry(state.core, state.workspace?.path ?? null)?.rootRelpath,
       ) &&
-      !filter.workspace &&
+      typeof filter.workspace === "string" &&
       !filter.commandArguments &&
       !filter.outcome &&
       filter.status !== "failed" &&
@@ -1062,7 +1069,9 @@ export function createSession(
     const before = previous.pages.history;
     const id = invocation?.id ?? null;
     const sameList = previous.page === "history" && before.filter === filter;
+    const sameScope = before.filter.workspace === filter.workspace;
     if (
+      !sameScope ||
       before.invocation?.id !== invocation?.id ||
       before.invocation?.workspace !== invocation?.workspace
     ) {
@@ -1070,8 +1079,8 @@ export function createSession(
       ws.compareOwner = Symbol();
     }
     if (!sameList || (id && !selectedRow(state, invocationRows(state)))) {
-      const pinned = ws.history.pin?.record.id === id ? ws.history.pin : undefined;
-      reloadHistory(ws, pin ?? pinned);
+      const pinned = sameScope && ws.history.pin?.record.id === id ? ws.history.pin : undefined;
+      reloadHistory(ws, sameScope, pin ?? pinned);
     }
     syncHistory({ retryFailed: true });
   }
