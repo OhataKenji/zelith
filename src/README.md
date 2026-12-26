@@ -6,14 +6,20 @@ fetched data and calls IPC. Forms, Query, Analytics, comparison, and Console
 keep their state in their views.
 
 - Rust owns processes by workspace and invocation ID.
-- All pages share up to 101 visits per window, including the current
+- All six pages share up to 101 visits per window, including the current
   destination. Back and Forward restore page selections and conditions.
   Opening another workspace adds a visit. Back and Forward switch the
   workspace and screen together using the registered scope, without changing the
   startup workspace. Modules resolves a pending key after a manual graph load.
-- Invocations (`history` in code) and Analytics keep separate filters.
-  The frontend filters by text and duration, then sorts the results.
-- Invocations shows saved records and live invocations across workspaces with the
+- History and Analytics keep separate filters until the workspace changes.
+  Git-relative path and Workspace (absolute path) each keep
+  their options and selection when the other changes. Rows must match both.
+  Selecting a chart day copies the Analytics filters into History for that day
+  and resets Status to All. History alone applies
+  process status. The Filters button counts changes including status and counts
+  the date range once. Selecting a specific status clears the recorded result
+  and vice versa. Search, duration, and sort apply locally.
+- History shows saved records and live invocations across workspaces with the
   same Git origin. Console and Stop use the workspace and
   ID of the matching `ZelithOwnedInvocation`.
   Without a saved invocation record, the owning workspace can show a bounded in-memory
@@ -43,7 +49,7 @@ keep their state in their views.
   Repeated commands with identical arguments show only the newest match.
   For 4–36 hex digits or hyphens, Quick Open also searches saved IDs across
   the repository and shows individual ID matches first. Selecting an older
-  match pins it in Invocations.
+  match pins it in History.
 - Target reads have two lifetimes: static detail once per selection, then one
   tab reader for the active target detail tab (configured or actions) under the
   workspace's applied build options; Definition loads BUILD on demand with a separate query cached for the selection. The UI
@@ -60,7 +66,7 @@ keep their state in their views.
 - Saved detail follows the selected saved invocation ID, not the history list
   or log status. A publication for that ID invalidates the
   detail; notices during a read coalesce into one follow-up. Off-page updates
-  wait until Invocations reopens. Returning always refreshes the selected saved
+  wait until History reopens. Returning always refreshes the selected saved
   detail, so a missed notice can recover even if the list looks unchanged.
 - The Timing tab loads the profile on demand; the session does not cache it.
 - Opening details pins the selected invocation and its workspace.

@@ -27,12 +27,13 @@ flowchart LR
 - 引数列の右に Git-relative path 列を常に表示する。Git ルート直下は `.`、配下は相対パス、相対パスが不明なら `—` を表示する。
 - 行を選ぶと、引数と Git-relative path で絞り込む。選択済みの Workspace は維持する。`—` の行では Git-relative path を Unknown にする。同じ行を再び選ぶと引数だけを解除する。
 - SVGで日付と値の軸、期間を表示する。当日は「集計途中」と示す。
-- 日付を選ぶと、[その日の実行一覧](./navigation.md#invocations-と-analytics-の条件)を所要時間の長い順に開く。Analytics の条件は変わらない。
+- AnalyticsとHistoryはそれぞれ最後に使った条件を保持する。Workspaceを切り替えると両方の条件を初期値に戻す。日付の解除で直近30日に戻る。HistoryのStatusはプロセスの状態も扱い、集計には使わない。StatusとResultは、All以外を選ぶともう一方がAllに戻る。Historyでは期間とStatusもFiltersの変更件数に含める。
+- グラフの日付を選ぶと、AnalyticsのGit-relative path、実行元のWorkspace、cmd、Result（outcome）、引数をHistoryにコピーする。Historyの期間は選択日、StatusはAllとし、Analyticsの条件は変えない。単日の履歴は所要時間の長い順に表示する。
 - zoom、crosshair、範囲選択、chartライブラリは追加しない。
 
 ## 集計ルール
 
-[対象の実行記録](./workspace-model.md#overview)を Git-relative path と実行元の workspace_id で絞り込んでから集計する。
+[Historyと同じ範囲](./workspace-model.md#overview)から、Git-relative path と実行元の workspace_id で絞り込んでから集計する。
 各条件の値は bound parameter で渡す。
 
 基準は `started_at_ms`、dayはSQLの `date(started_at_ms / 1000, 'unixepoch', 'localtime')` とする。

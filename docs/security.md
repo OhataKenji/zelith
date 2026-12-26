@@ -95,5 +95,5 @@ For exact coverage in the version of Zelith that created a recording, check the 
 Zelith's redaction applies only to what Zelith saves.
 Data that Bazel sends to remote caches, execution services, or other build event servers follows your Bazel settings.
 
-Invocations shows only part of the data stored on disk.
+The History view shows only part of what is stored on disk.
 Before sharing a log or recording directory, check all files you include—such as other attempts, test logs, profiles, and `zelith.db`—for secrets.

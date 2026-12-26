@@ -223,7 +223,7 @@
 {#if history}
   <div class="filter-layout stack-spaced">
     <div class="split view-head">
-      <h1 class="view-title">Invocations</h1>
+      <h1 class="view-title">History</h1>
       <span class="caption">{hasDates ? period : "Last 30 days"}</span>
     </div>
     <div class="row wrap">

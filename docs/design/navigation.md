@@ -15,7 +15,9 @@ _Status: Draft_
 ## Background
 
 **Workspace** は Zelith で開く Bazel ルートを指す。
+現在は [Targets の移動履歴](../../src/lib/navigation.ts) だけがあり、Workspace の切り替えで消える。
 Bazel コマンド 1 回の呼び出しを **invocation** と呼び、**invocation ID** で識別する。
+History 画面には [invocation の記録](./workspace-model.md) が並ぶ。
 
 ## Overview
 
@@ -41,17 +43,17 @@ flowchart LR
 Workspace は [`open_workspace` が返す正規化済みの絶対パス](../../src/lib/types.ts) で識別する。
 同じラベルでもパスが違えば別の Destination になる。
 
-| 画面        | 画面ごとに指定する情報                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------------------ |
-| Workspace   | なし                                                                                                         |
-| Targets     | パッケージまたはラベル、タブ、ソース表示                                                                     |
-| Modules     | モジュールのキー                                                                                             |
-| Query       | コマンドの種類（`query`、`cquery`、`aquery`）                                                                |
-| Invocations | 絞り込み条件、並び順、実行 ID と実行元の Workspace、タブ、比較相手の ID、展開したテストログのラベルと構成 ID |
-| Analytics   | 期間、絞り込み条件、グラフの内訳                                                                             |
-| Settings    | なし                                                                                                         |
+| 画面      | 画面ごとに指定する情報                                                                                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspace | なし                                                                                                                                    |
+| Targets   | パッケージまたはラベル、タブ、ソース表示                                                                                                |
+| Modules   | モジュールのキー                                                                                                                        |
+| Query     | コマンドの種類（`query`、`cquery`、`aquery`）                                                                                           |
+| History   | 一覧の絞り込み条件、選択した invocation ID、実行元の Workspace、詳細タブ、比較相手の invocation ID、展開したテストログのラベルと構成 ID |
+| Analytics | 期間、絞り込み条件、グラフの内訳                                                                                                        |
+| Settings  | なし                                                                                                                                    |
 
-Invocations は ID がなければ一覧、あれば詳細を表示する。絞り込み条件が違えば同じ ID でも別の Destination になる。
+History は実行 ID がなければ一覧、あれば詳細を表示する。同じ invocation でも一覧の条件が違えば別の Destination になる。
 
 [Modules](./overview.md) では、グラフが未取得なら利用者が読み込んだ後に指定のモジュールを選択する。
 
@@ -61,15 +63,18 @@ Invocations は ID がなければ一覧、あれば詳細を表示する。絞�
 - `replace` はタブ、Query のコマンドの種類、ログの開閉、絞り込みを現在の Destination に反映し、進む先を保つ。
 - `move` は「戻る」「進む」で現在位置だけを変える。ビルドやテストは再実行しない。
 
-Invocations の行を選ぶと詳細を `push` する。詳細で別の実行を選んでもタブは変わらない。
+左メニューの History は一覧を開く。行を選ぶと詳細を `push` する。
+詳細で別の実行を選んでもタブは変わらない。
 Compare では自動でも手動でも最初の相手の確定は `replace`、別の相手への変更は `push` とする。
 同じ Destination を選び直しても履歴は変わらない。
 
-### Invocations と Analytics の条件
+### History と Analytics の条件
 
-左メニューの Invocations は一覧を開く。「戻る」「進む」は表示していた詳細も復元する。
-各画面の絞り込み条件は Workspace を切り替えるまで保つ。
-Analytics で日付を選ぶと、集計条件を引き継いでその日の一覧を `push` する。Status は All に戻す。
+左メニューから開くときは、History と Analytics でそれぞれ最後に使った条件を適用する。
+条件は移動履歴の件数にかかわらず、Workspace を切り替えるまで保持する。
+「戻る」「進む」では Workspace をまたいでも移動先の Destination の条件を使う。
+
+Analytics の日付を押すと、Result（実行結果）を含む集計条件を引き継いだ History を `push` する。期間は選択日、Status（実行状態）は All とする。
 
 ### Workspace の切り替え
 
@@ -103,8 +108,8 @@ Workspace ごとに履歴を分けると、切り替え直後に「戻る」で�
 
 1. 2 つの worktree で同じラベルを開いて往復し、定義と実行先が一致することを確かめる。
 2. 途中で戻ってタブを変えても進める。別の対象を開くと進めなくなる。
-3. Invocations の Running 一覧から Analytics で失敗を絞り、日付を押す。2 回戻ると元の Running、2 回進むと選択日の失敗一覧が開く。
+3. History の Running 一覧から Analytics で失敗を絞り、日付を押す。2 回戻ると元の Running、2 回進むと選択日の失敗一覧が開く。
 4. 同じラベルのテストで構成 B のログから定義へ移って戻ると、B のログが開く。
-5. 同じ実行を 2 回選んでも、1 回の「戻る」で元の一覧に戻れる。
+5. 同じ行を 2 回選んでも、1 回の「戻る」で元の一覧に戻れる。
 6. 一覧条件を変えて同じ invocation の Logs を開き、履歴を往復すると、それぞれの条件で一覧が表示される。
-7. Targets から Invocations を開いて Running に絞り、「戻る」で Targets に戻る。左メニューから Invocations を開くと Running のままになる。
+7. Targets から History を開いて Running に絞り、「戻る」で Targets に戻る。左メニューから History を開くと Running のままになる。

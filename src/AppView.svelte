@@ -678,7 +678,7 @@
           {:else}
             <div class="row no-shrink invocation-nav">
               <button type="button" class="button button-ghost" onclick={() => selectPage("history")}>
-                <ArrowLeft size={15} /> Invocations
+                <ArrowLeft size={15} /> History
               </button>
               <span class="push caption" aria-live="polite">
                 {#if position >= 0 && !view.invocationsError && !view.historyLoading}

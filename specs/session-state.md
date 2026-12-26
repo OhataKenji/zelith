@@ -27,7 +27,7 @@ The rapid selection test in `tests/session.test.ts` switches A → B → A. The 
 
 The session test “stopping a sibling build while opening Compare keeps late saved data with its owner” exercises the public session API with controlled IPC delivery. The viewing worktree stops its sibling, releases the live row, selects Compare on a local build, then receives the sibling's saved row. Selecting the sibling on Compare retires the older detail request. Its late response and late baseline callback cannot populate the sibling's panel. The sibling's own response supplies its saved detail.
 
-The Invocations menu opens the list. Back and Forward restore the selected run and tab. A chart day opens the list sorted by duration. Running keeps a launched run selected only while the latest process snapshot shows it as live.
+The History menu opens the list. Back and Forward restore the selected run and tab. A chart day opens the list sorted by duration. Running keeps a launched run selected only while the latest process snapshot shows it as live.
 
 The summary covers all matches, including rows outside the rendered window. A pending or failed read can show cached rows, but cannot supply a summary or an empty result.
 

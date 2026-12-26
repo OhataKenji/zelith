@@ -74,6 +74,11 @@ flowchart LR
 「戻る」「進む」では、登録済みの絶対パスを使って画面と実行先を同時に切り替えます。探索範囲と次回の起動先は変更しません。
 Query のコマンドの種類も復元します。入力と結果は workspace が変わったときに消去します。
 
+History では一覧から実行を選ぶと詳細を開きます。
+Analytics の日付を押すと、その日の集計条件を引き継いだ History を開きます。
+左メニューでは workspace を切り替えるまで、History と Analytics それぞれの最後の条件を使います。
+「戻る」「進む」では workspace をまたいでも移動先の条件を復元します。
+
 ## 実行と観測
 
 コアは canonical path で workspace を登録し、Zelith が起動した実行を ID で保持します。
@@ -95,10 +100,13 @@ Stop とアプリ終了は同じ遷移で停止を開始し、SIGINT を一度�
 期限までに終了を確認できなければ、シグナル送信の権限を無効にします。
 停止では所有するプロセスグループと、PTY が示すフォアグラウンドのグループにシグナルを試みます。
 
-Invocations と Analytics は、現在の workspace と [Git の `origin` を共有する他の workspace](./workspace-model.md#overview) の記録を使います。
-Invocations の初期表示は直近 30 日間の build、test、run です。
+History と Analytics は現在の workspace と、その Git `origin` を共有する workspace の記録を対象にします。
+一覧の表示や集計の前に、[Git-relative path と実行元の Workspace](./workspace-model.md#overview) で絞り込みます。
+片方を変えても、もう片方の候補と選択は変わりません。両方に一致する記録がなければ 0 件になります。
+All paths は相対パスが不明な記録も含みます。Unknown を選ぶと、不明な記録だけを表示します。
+History の初期表示は直近 30 日間の build、test、run です。
 一覧は条件に合う全件を集計します。取得量が推定 8 MiB を超えると、集計を表示せずに絞り込みを求めます。
-コマンドパレットと Compare の候補は一覧の条件にかかわらず直近の履歴から選びます。
+コマンドパレットと Compare の入力候補は、History の絞り込みに関係なく直近の履歴を使います。
 [Compare の自動選択](./invocation-diff.md#比較相手の選択) は、閲覧できる全履歴から、左と Bazel ルートの相対パス、コマンド、引数が一致する直前の成功を探します。
 各一覧は保存記録と診断情報を一緒に受け取ります。
 実行中の履歴行は、同じ ID と所有元を持つ実行の状態を表示します。
@@ -119,7 +127,7 @@ Zelith は SQLite データベース `zelith.db` に workspace、コマンド、
 正規化した絶対パスが同じ workspace は ID を保ち、取得できない値や認証情報を含む URL は `NULL` で上書きします。
 詳細は要求時に保存したビルドイベントと profile を読み、解析結果を永続化しません。
 profile の原本は gzip で 512 MiB まで保存します。同梱の Perfetto ビューアは gzip 64 MiB までを直接読み込みます。
-DB は WAL と `PRAGMA user_version` を使います。初回アクセス時に[自動移行](./database-migration.md)します。未対応のスキーマや破損は利用不能として表示します。
+DB は WAL と `PRAGMA user_version` を使います。初回アクセス時に [自動移行](./database-migration.md)します。未対応のスキーマや破損は利用不能として表示します。
 破損時に DB を再作成せず、履歴や成果物の自動整理を行いません。
 履歴と成果物の保存規則は [M4](./m4-invocation-history.md) を参照してください。
 

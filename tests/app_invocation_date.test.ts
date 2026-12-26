@@ -139,7 +139,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     assert.match(nav, /Targets/);
     assert.match(nav, /Modules/);
     assert.match(nav, /Query/);
-    assert.match(nav, /Invocations/);
+    assert.match(nav, /History/);
     assert.match(nav, /Analytics/);
     assert.match(nav, /aria-label="Settings"/);
   });

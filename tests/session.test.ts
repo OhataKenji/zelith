@@ -1732,7 +1732,7 @@ test("returning to the list keeps search, duration and order without rereading H
   assert.equal(h.view.selectedInvocationId, COMPLETED_RECORD.id);
 });
 
-test("the Invocations menu opens the filtered list, while Back restores details", async () => {
+test("the History menu opens the filtered list, while Back restores details", async () => {
   const h = harness();
   await initReady(h);
   h.session.showPage("history");
