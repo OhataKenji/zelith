@@ -16,7 +16,6 @@ import {
   DEFAULT_FILTER,
   localDay,
   analyticsQuery,
-  nextHistorySelection,
   matchesInvocationFilter,
   matchesRoot,
   type InvocationFilter,
@@ -695,22 +694,10 @@ export function createSession(
     if (after !== null) refreshSnapshot();
   }
 
-  /** The list never fetches detail. If a selected invocation stops matching,
-   * return to the list rather than opening an unrelated invocation. */
-  function syncHistory({ keepLookup = true, retryFailed = false } = {}) {
-    const ws = state.workspace;
-    if (!ws || state.page !== "history" || !state.selectedInvocationId) return;
-    const rows = invocationRows(state);
-    const history = ws.nav.pages.history;
-    if (
-      (!ws.history.loading || history.filter.status === "running") &&
-      !nextHistorySelection(rows, history.filter, state.selectedInvocationId, keepLookup)
-    ) {
-      state.saved = null;
-      ws.nav = replace(ws.nav, { ...history, ...DEFAULT_DETAIL });
-      return;
-    }
-    const selected = selectedRow(state, rows);
+  // A run can leave the filtered list while its detail is still open.
+  function syncHistory({ retryFailed = false } = {}) {
+    if (state.page !== "history" || !state.selectedInvocationId) return;
+    const selected = selectedRow(state, invocationRows(state));
     if (!showsSavedDetail(selected)) {
       state.saved = null;
       return;
@@ -767,22 +754,21 @@ export function createSession(
       keep ? { ...history, filter } : { ...history, filter, ...DEFAULT_DETAIL },
     );
     if (state.page === "history") state.startFeedback = null;
-    reloadHistory(ws, false, keep ? ws.history.pin : undefined);
+    reloadHistory(ws, keep ? ws.history.pin : undefined);
   }
 
-  function reloadHistory(ws: Workspace, keepLookup: boolean, pin?: InvocationRow) {
+  function reloadHistory(ws: Workspace, pin?: InvocationRow) {
     ws.history = {
       records: ws.history.records,
       diagnostics: ws.history.diagnostics,
       pin,
     };
-    if (ws.nav.pages.history.filter.status === "running") syncHistory({ keepLookup: false });
-    if (state.page === "history") void loadList("history", keepLookup);
+    if (state.page === "history") void loadList("history");
     else publish();
   }
 
   // Each list publishes complete replies and coalesces notifications into one follow-up.
-  async function loadList(source: "history" | "recent", keepLookup = true) {
+  async function loadList(source: "history" | "recent") {
     const ws = state.workspace;
     if (disposed || !ws) return;
     const list = ws[source];
@@ -822,7 +808,7 @@ export function createSession(
         list.pin = undefined;
       }
       list.diagnostics = diagnostics;
-      if (history) syncHistory({ keepLookup });
+      if (history) syncHistory();
       return true;
     }
 
@@ -961,6 +947,9 @@ export function createSession(
     const rows = invocationRows(state);
     const row = typeof target === "string" ? rows.find((entry) => entry.record.id === id) : target;
     const filter = filterForInvocation(ws.nav.pages.history.filter, row, launchedCommand);
+    // The process may have exited before the launch reply reached us.
+    if (launchedCommand && filter.status === "running" && !row?.zelithOwnedInvocation)
+      return showPage("history");
     const invocation = {
       id,
       workspace: row?.record.workspace ?? (launchedCommand ? ws.path : undefined),
@@ -1082,7 +1071,7 @@ export function createSession(
     }
     if (!sameList || (id && !selectedRow(state, invocationRows(state)))) {
       const pinned = ws.history.pin?.record.id === id ? ws.history.pin : undefined;
-      reloadHistory(ws, true, pin ?? pinned);
+      reloadHistory(ws, pin ?? pinned);
     }
     syncHistory({ retryFailed: true });
   }
