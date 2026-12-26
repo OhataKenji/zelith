@@ -22,8 +22,8 @@ RowOwner == IF UseDiagnostic THEN "local" ELSE Candidate
 ControlOwner == IF UseDiagnostic THEN "none" ELSE
                 IF Pin THEN invocationOwner ELSE
                 IF UseSaved /\ saved = invocationOwner THEN invocationOwner ELSE "none"
-\* The live status icon and controls must refer to the displayed invocation.
-ControlMatchesRow == ControlOwner # "none" => ControlOwner = RowOwner /\ RowOwner = invocationOwner
+\* Show live status and controls exactly when the row belongs to the live run.
+ControlMatchesRow == ControlOwner = IF RowOwner = invocationOwner THEN RowOwner ELSE "none"
 LocalPrecedence == (diagnostic \/ invocationOwner = "local" \/ saved = "local") => RowOwner = "local"
 DiagnosticNoControls == UseDiagnostic => ControlOwner = "none"
 =============================================================================
