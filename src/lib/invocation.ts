@@ -174,8 +174,8 @@ export function filterInvocations(
   const range = dateRange(filter);
   const matching = rows.filter((row) => matchesInvocationFilter(row, filter, range));
   return !filter.start || filter.start !== filter.end
-    ? matching
-    : matching.toSorted((a, b) => rowDuration(b) - rowDuration(a));
+    ? matching.sort((a, b) => (b.record.startedAt ?? -1) - (a.record.startedAt ?? -1))
+    : matching.sort((a, b) => rowDuration(b) - rowDuration(a));
 }
 
 /** Use the same nearest-rank percentiles as Analytics, across the entire filtered list. */
