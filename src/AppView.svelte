@@ -7,8 +7,6 @@
     ArrowClockwise,
     ArrowLeft,
     ArrowRight,
-    CaretDown,
-    CaretUp,
     ChartBar,
     ClockCounterClockwise,
     Folders,
@@ -276,7 +274,7 @@
     if (event.key === "/" && timeline && !target.closest("input,textarea,select,[contenteditable]")) {
       event.preventDefault();
       timeline.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
-    } else if (event.key === "Escape" && sidebarList?.contains(target)) {
+    } else if (event.key === "Escape" && target.closest("#workspace-sidebar")) {
       returnToList(event);
     } else if (detailId && target.matches("main")) {
       stepInvocation(event);
@@ -529,6 +527,16 @@
               {/if}
             </div>
           {:else}
+            <div class="row sidebar-head">
+              <button
+                type="button"
+                class="button button-ghost"
+                aria-label="Back to History"
+                onclick={() => selectPage("history")}
+              >
+                <ArrowLeft size={15} /> History
+              </button>
+            </div>
             <div class="sidebar-body">
               <ul class="list" aria-label="Matching invocations" bind:this={sidebarList}>
                 {#each filteredInvocations as row (row.record.id)}
@@ -670,28 +678,7 @@
                 </div>
               </div>
             {/key}
-          {:else}
-            <div class="row no-shrink invocation-nav">
-              <button type="button" class="button button-ghost" onclick={() => selectPage("history")}>
-                <ArrowLeft size={15} /> History
-              </button>
-              <span class="push caption" aria-live="polite">
-                {#if position >= 0 && !view.invocationsError && !view.historyLoading}
-                  {position + 1} of {filteredInvocations.length}
-                {/if}
-              </span>
-              {#each [-1, 1] as step}
-                {@const next = position >= 0 ? filteredInvocations[position + step] : undefined}
-                {@const Icon = step < 0 ? CaretUp : CaretDown}
-                {@const action = step < 0 ? "Previous invocation" : "Next invocation"}
-                <button type="button" class="button button-ghost icon-button" disabled={!next}
-                  title={action} aria-label={action}
-                  onclick={() => next && session.selectInvocation(next.record.id)}>
-                  <Icon size={15} />
-                </button>
-              {/each}
-            </div>
-          {#if invocation?.zelithOwnedInvocation?.console}
+          {:else if invocation?.zelithOwnedInvocation?.console}
             {#key `${invocation.zelithOwnedInvocation.workspace}:${invocation.zelithOwnedInvocation.id}`}
               <div class="console-container">
                 {#await loadConsole() then { default: ConsoleView }}
@@ -716,7 +703,6 @@
                 oncompare={session.setCompareTarget}
               />
             {/key}
-          {/if}
           {/if}
         {/if}
         <div class="page-center" hidden={view.page !== "query"}>

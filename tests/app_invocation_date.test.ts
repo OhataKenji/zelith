@@ -320,9 +320,15 @@ test("AppView renders the selected detail independently of the list", async (t) 
     return render(AppView, { props: { view, session } }).body;
   }
 
+  await t.test("the History button precedes the sidebar list even without a matching row", () => {
+    const html = output({});
+    const sidebar = html.match(/<aside\b[^>]*id="workspace-sidebar"[^>]*>(.*?)<\/aside>/s)?.[1];
+    assert.match(sidebar ?? "", /aria-label="Back to History".*aria-label="Matching invocations"/s);
+    assert.doesNotMatch(html, /aria-label="(Previous|Next) invocation"/);
+  });
+
   await t.test("a missing record names the selected invocation", () => {
     const html = output({});
-    assert.match(html, /aria-label="Previous invocation"/);
     assert.doesNotMatch(html, /aria-label="Search invocations"/);
     assert.match(html, /No invocation record found for/);
     assert.match(html, /pending/);
@@ -332,7 +338,7 @@ test("AppView renders the selected detail independently of the list", async (t) 
   await t.test("a different workspace reusing the selected ID has no active row", () => {
     const record = { id: "pending", cmd: "build", workspace: "/other" };
     const html = output({ invocationRows: [{ record }] });
-    assert.doesNotMatch(html, /aria-current="true"|1 of 1/);
+    assert.doesNotMatch(html, /aria-current="true"/);
   });
 
   await t.test("a completed build leaves Running but its details stay open", () => {
