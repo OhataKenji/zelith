@@ -103,7 +103,7 @@ TLC 2.19 checked all 47,112 reachable states of the [store admission model](Stor
 
 An earlier run of TLC 2.19 (tools v1.7.4) exhausted the 54 configurations excluding ReleaseDraft. The sum of the distinct-state counts across these separate searches was 153,062. Each queue ended empty.
 
-The [session checks](session-state.md#negative-controls) exercise eleven broken transitions. For example, retaining a finished row under Running violates `RunningSelection`. The real selection function also runs against 3,888 combinations of rows, filters, current selection and pin policy. The [native inventory](native-state.md) describes seven additional protocols checked with individual mutations. Marking an asset complete without publishing verified bytes also fails `AssetFetch.Verified`.
+The [session checks](session-state.md#negative-controls) catch changes such as dropping the selected run when it finishes. The [native inventory](native-state.md) describes seven additional protocols checked with individual mutations. Marking an asset complete without publishing verified bytes also fails `AssetFetch.Verified`.
 
 In `ShutdownJoin`, resetting the counter to zero when the first of two guards drops during shutdown violates `GuardCount`. Allowing shutdown to report a drained exit with one read still active violates `ExitResult`.
 

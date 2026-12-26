@@ -186,6 +186,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
     assert.match(html.replace(/<!--[\s\S]*?-->/g, ""), /Filters\s*\(3\)/);
     assert.match(html, /title="[^"]*build[^"]*app"/);
     assert.doesNotMatch(html, /Clear Command|Clear Target/);
+    assert.doesNotMatch(html, /id="workspace-sidebar"|aria-label="Invocation views"/);
     assert.match(html, /Workspace path/);
     assert.match(html, /Start date/);
     assert.match(html, /<option[^>]*selected=""[^>]*>Running<\/option>/);
@@ -282,7 +283,7 @@ test("AppView renders the target tree and snapshot errors", async (t) => {
   });
 });
 
-test("AppView shows lookup states without invocation tabs when the record is unavailable", async (t) => {
+test("AppView renders the selected detail independently of the list", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
@@ -305,12 +306,20 @@ test("AppView shows lookup states without invocation tabs when the record is una
 
   await t.test("a missing record names the selected invocation", () => {
     const html = output({});
+    assert.match(html, /aria-label="Previous invocation"/);
+    assert.doesNotMatch(html, /aria-label="Search invocations"|aria-label="Filtered summary"/);
     assert.match(html, /No invocation record found for/);
     assert.match(html, /pending/);
     assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);
   });
 
-  await t.test("a completed build drops out of Running details when its process exits", () => {
+  await t.test("a different workspace reusing the selected ID has no active row", () => {
+    const record = { id: "pending", cmd: "build", workspace: "/other" };
+    const html = output({ invocationRows: [{ record }] });
+    assert.doesNotMatch(html, /aria-current="true"|1 of 1/);
+  });
+
+  await t.test("a completed build leaves Running but its details stay open", () => {
     const record = { id: "pending", cmd: "build", commandArguments: "//app:app", exitCode: 0 };
     const html = output({
       invocationFilter: { ...DEFAULT_FILTER, status: "running" },
@@ -318,11 +327,15 @@ test("AppView shows lookup states without invocation tabs when the record is una
       invocationRows: [{ record }],
     });
     assert.match(html, /No running build\/test\/run invocations/);
-    assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);
+    assert.match(html, /succeeded/);
+    assert.match(html, /role="tablist" aria-label="Invocation views"/);
   });
 
   await t.test("history loading shows a pending state instead of not-found", () => {
-    const html = output({ historyLoading: true });
+    const html = output({
+      historyLoading: true,
+      invocationFilter: { ...DEFAULT_FILTER, start: "2023-11-14", end: "2023-11-14" },
+    });
     assert.match(html, /Loading invocation…/);
     assert.doesNotMatch(html, /No invocation record found/);
     assert.doesNotMatch(html, /role="tablist" aria-label="Invocation views"/);

@@ -1,12 +1,14 @@
 <script lang="ts">
   import { isTauri } from "@tauri-apps/api/core";
-  import { focusContent, focusList, isDetailEscape, onFocusKeydown, rowKeydown } from "./lib/focus";
+  import { focusContent, focusList, isDetailEscape, onFocusKeydown, plainKey, rowKeydown } from "./lib/focus";
   import { installMenu, type MenuAction } from "./lib/menu";
   import { onMount, tick, untrack } from "svelte";
   import {
     ArrowClockwise,
     ArrowLeft,
     ArrowRight,
+    CaretDown,
+    CaretUp,
     ChartBar,
     ClockCounterClockwise,
     Folders,
@@ -22,7 +24,6 @@
   import {
     filterInvocations,
     historyEmptyMessage,
-    matchesInvocationFilter,
     rowStatus,
     type InvocationRow,
   } from "./lib/invocation";
@@ -62,6 +63,7 @@
     $props();
 
   const st = $derived(view.state);
+  const workspacePath = $derived(st?.workspace ?? null);
   const core = $derived(view.core);
   const snap = $derived(view.snapshot);
   const tree = $derived(snap ? buildTree(snap.targets) : null);
@@ -75,6 +77,7 @@
   });
   const missingPackage = $derived(view.page === "targets" && selection?.kind === "package" && !pkg);
   const invocation = $derived(view.invocation);
+  const detailId = $derived(view.page === "history" ? view.selectedInvocationId : null);
 
   let opening = $state(false);
   let switchError = $state<string | null>(null);
@@ -101,7 +104,7 @@
     history: { width: 210, hidden: false },
   });
   const sidebar = $derived(
-    view.page === "targets" || view.page === "history" ? sidebars[view.page] : null,
+    view.page === "targets" ? sidebars.targets : detailId ? sidebars.history : null,
   );
 
   onMount(() => {
@@ -130,15 +133,44 @@
   } satisfies Record<Page, typeof Folders>;
 
   const filteredInvocations = $derived(filterInvocations(view.invocationRows, invocationFilter));
+  let lastInvocation = $state.raw<InvocationRow["record"] | null>(null);
+  const anchor = $derived(detailId ? invocation?.record : lastInvocation);
+  const position = $derived(anchor ? filteredInvocations.findIndex(({ record }) =>
+    record.id === anchor.id && record.workspace === anchor.workspace) : -1);
+  let pendingScroll: number | null = null;
+  let timeline = $state<HTMLDivElement>();
+  let sidebarList = $state<HTMLUListElement>();
+
+  // A chart day or filter edit starts a new list, even after Clear all.
+  $effect.pre(() => {
+    void invocationFilter;
+    void workspacePath;
+    lastInvocation = null;
+    pendingScroll = null;
+  });
+  $effect(() => {
+    if (detailId) {
+      lastInvocation = invocation?.record ?? null;
+      pendingScroll ??= 0;
+      if (sidebarList && !sidebar?.hidden && position >= 0)
+        sidebarList.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    // A palette pin can move when the full list arrives. Restore only once.
+    if (!timeline || position < 0 || pendingScroll === null || view.historyLoading) return;
+    const row = timeline.querySelector('[aria-current="true"]');
+    if (!row) return;
+    timeline.scrollTop = pendingScroll;
+    row.scrollIntoView({ block: "nearest" });
+    pendingScroll = null;
+  });
+
+  function openDetail(id: string) {
+    pendingScroll = timeline?.scrollTop ?? 0;
+    session.selectInvocation(id);
+    void tick().then(focusContent);
+  }
   const historyEmpty = $derived(historyEmptyMessage(invocationFilter));
-  // A selected id may still be waiting for its pinned record. Keep its lookup
-  // state visible unless the day filter already has an empty result.
-  const showHistorySelection = $derived(
-    view.selectedInvocationId !== null &&
-      (invocation
-        ? matchesInvocationFilter(invocation, invocationFilter)
-        : (!invocationFilter.start && !invocationFilter.end) || filteredInvocations.length > 0),
-  );
 
   function startWithZelithFlags(cmd: BazelCommand, pattern: string) {
     session.start(cmd, pattern, zelithRunFlags(core?.besEndpoint ?? null));
@@ -186,7 +218,6 @@
 
   // A workspace switch or loss clears workspace-scoped state and transient
   // surfaces; an explicit workspace prompt keeps its path for the next attempt.
-  const workspacePath = $derived(st?.workspace ?? null);
   $effect(() => {
     void workspacePath;
     switchError = null;
@@ -231,11 +262,34 @@
         toggleSidebar(event);
         break;
     }
-    if (!surface && (sidebar || view.page === "modules") && isDetailEscape(event)) {
-      event.preventDefault();
-      if (sidebar) sidebar.hidden = false;
-      void tick().then(focusList);
+    if (surface) return;
+    if (isDetailEscape(event)) returnToList(event);
+    else if (view.page === "history") invocationKeydown(event);
+  }
+
+  function invocationKeydown(event: KeyboardEvent) {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !plainKey(event)) return;
+    if (event.key === "Escape" && sidebarList?.contains(target)) {
+      returnToList(event);
+    } else if (detailId && target.matches("main")) {
+      stepInvocation(event);
     }
+  }
+
+  function stepInvocation(event: KeyboardEvent) {
+    if (position < 0 || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    event.preventDefault();
+    const next = filteredInvocations[position + (event.key === "ArrowUp" ? -1 : 1)];
+    if (next && !event.repeat) session.selectInvocation(next.record.id);
+  }
+
+  function returnToList(event: KeyboardEvent) {
+    if (!sidebar && view.page !== "modules") return;
+    event.preventDefault();
+    if (detailId) return selectPage("history");
+    if (sidebar) sidebar.hidden = false;
+    void tick().then(focusList);
   }
 
   function activate(destination: MenuAction) {
@@ -270,15 +324,9 @@
         }
         break;
       case "invocation":
-        session.selectInvocation(action.row);
+        session.openPaletteInvocation(action.row);
         await tick();
-        if (
-          surface === null &&
-          view.page === "history" &&
-          view.selectedInvocationId === action.row.record.id
-        ) {
-          focusContent();
-        }
+        if (!surface && detailId === action.row.record.id) focusContent();
         break;
     }
   }
@@ -302,7 +350,7 @@
   {@const { record, zelithOwnedInvocation } = row}
   {@const startedAt = new Date(record.startedAt ?? NaN)}
   {@const status = rowStatus(row)}
-  {@const active = view.page === "history" && view.invocation === row}
+  {@const active = row === filteredInvocations[position]}
   {@const owner = zelithOwnedInvocation?.workspace}
   {@const workspace = owner ?? record.workspace}
   <li>
@@ -314,7 +362,7 @@
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id}: ${status.label}${owner ? ` — ${owner}` : ""}`}
       class:selected={active}
       aria-current={active ? "true" : undefined}
-      onclick={() => session.selectInvocation(record.id)}
+      onclick={() => detailId ? session.selectInvocation(record.id) : openDetail(record.id)}
     >
       <span class="row invocation-label">
         <InvocationStatus {...status} compact />
@@ -476,16 +524,8 @@
               {/if}
             </div>
           {:else}
-            {#key st.workspace}
-              <InvocationFilters
-                compact
-                workspace={st.workspace}
-                value={invocationFilter}
-                onchange={session.setInvocationFilter}
-              />
-            {/key}
             <div class="sidebar-body">
-              <ul class="list">
+              <ul class="list" aria-label="Matching invocations" bind:this={sidebarList}>
                 {#each filteredInvocations as row (row.record.id)}
                   {@render invocationRow(row)}
                 {:else}
@@ -613,9 +653,45 @@
               Could not load history: {view.invocationsError}
             </Notice>
           {/if}
-          {#if !showHistorySelection && !view.invocationsError}
-            <p class="workspace-empty dim">{filteredInvocations.length ? "Select an invocation from the sidebar." : historyEmpty}</p>
-          {:else if showHistorySelection && invocation?.zelithOwnedInvocation?.console}
+          {#if !detailId}
+            {#key st.workspace}
+              <div class="pane scroll invocation-list" bind:this={timeline}>
+                <div class="page-center">
+                  <InvocationFilters compact workspace={st.workspace} value={invocationFilter}
+                    onchange={session.setInvocationFilter} />
+                  {#if view.historyLoading}<p role="status">Loading invocations…</p>{/if}
+                  <ul class="list" aria-label="Invocation history">
+                    {#each filteredInvocations as row (row.record.id)}
+                      {@render invocationRow(row)}
+                    {:else}
+                      {#if !view.historyLoading && !view.invocationsError}<li class="panel-empty">{historyEmpty}</li>{/if}
+                    {/each}
+                  </ul>
+                </div>
+              </div>
+            {/key}
+          {:else}
+            <div class="row no-shrink invocation-nav">
+              <button type="button" class="button button-ghost" onclick={() => selectPage("history")}>
+                <ArrowLeft size={15} /> History
+              </button>
+              <span class="push caption" aria-live="polite">
+                {#if position >= 0 && !view.invocationsError && !view.historyLoading}
+                  {position + 1} of {filteredInvocations.length}
+                {/if}
+              </span>
+              {#each [-1, 1] as step}
+                {@const next = position >= 0 ? filteredInvocations[position + step] : undefined}
+                {@const Icon = step < 0 ? CaretUp : CaretDown}
+                {@const action = step < 0 ? "Previous invocation" : "Next invocation"}
+                <button type="button" class="button button-ghost icon-button" disabled={!next}
+                  title={action} aria-label={action}
+                  onclick={() => next && session.selectInvocation(next.record.id)}>
+                  <Icon size={15} />
+                </button>
+              {/each}
+            </div>
+          {#if invocation?.zelithOwnedInvocation?.console}
             {#key `${invocation.zelithOwnedInvocation.workspace}:${invocation.zelithOwnedInvocation.id}`}
               <div class="console-container">
                 {#await loadConsole() then { default: ConsoleView }}
@@ -627,8 +703,8 @@
                 {/await}
               </div>
             {/key}
-          {:else if showHistorySelection && (invocation || !view.invocationsError)}
-            {#key `${st.workspace}:${view.selectedInvocationId}`}
+          {:else if invocation || !view.invocationsError}
+            {#key `${st.workspace}:${detailId}`}
               <InvocationView
                 {view}
                 reload={session.loadDetail}
@@ -640,6 +716,7 @@
                 oncompare={session.setCompareTarget}
               />
             {/key}
+          {/if}
           {/if}
         {/if}
         <div class="page-center" hidden={view.page !== "query"}>
@@ -683,7 +760,7 @@
         {/key}
       {/if}
       <main
-        data-focus-region="content"
+        data-focus-region={view.page === "history" && !detailId ? "list" : "content"}
         class="content"
         class:invocation-content={view.page === "history"}
         tabindex="-1"

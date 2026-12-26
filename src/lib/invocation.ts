@@ -162,21 +162,6 @@ export function filterInvocations(
     : matching.toSorted((a, b) => rowDuration(b) - rowDuration(a));
 }
 
-/** Reconcile a filter edit or history update with the selected invocation.
- * A pending ID stays pinned on refresh. Running membership is known even
- * before a saved row arrives because the owner supplies the live row. */
-export function nextHistorySelection(
-  rows: InvocationRow[],
-  filter: InvocationFilter,
-  id: string | null,
-  keepLookup: boolean,
-): string | null {
-  const selected = rows.find((row) => row.record.id === id);
-  if (selected && matchesInvocationFilter(selected, filter)) return id;
-  if (!selected && id !== null && keepLookup && filter.status !== "running") return id;
-  return filterInvocations(rows, filter)[0]?.record.id ?? null;
-}
-
 export function historyEmptyMessage(filter: InvocationFilter): string {
   const status = filter.status === "all" ? "" : `${filter.status} `;
   const scope = filter.cmd === "*" ? "" : `${filter.cmd ?? "build/test/run"} `;

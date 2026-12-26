@@ -1,19 +1,23 @@
 ---- MODULE CompareNavigation ----
-\* Exercise Navigation's stacks within History. A is the automatic first row.
+\* A detail visit follows an explicit selection in the list.
 EXTENDS Navigation
 \* "all" represents both tabs that can display a failed test log.
 Logs == {"//:test"} \X {"debug", "opt"}
 Detail(id) == [page |-> "history", id |-> id, tab |-> "all", right |-> "none", log |-> <<>>]
-Left == IF Current.id = "auto" THEN "A" ELSE Current.id
+Left == Current.id
 
 Start ==
   /\ back = <<>> /\ forward = <<>>
   /\ path = "left" /\ page = "history"
-  /\ pages = [Defaults EXCEPT !.history = Detail("auto")]
+  /\ pages = [Defaults EXCEPT !.history = Detail("A")]
 
 Row ==
   \E id \in {"A", "B"} :
-    IF id = Left THEN Replace([Current EXCEPT !.id = id]) ELSE Push(Detail(id))
+    IF id = Left THEN UNCHANGED vars ELSE Push([Detail(id) EXCEPT !.tab = Current.tab])
+
+Palette ==
+  \E id \in {"A", "B"} :
+    IF id = Left THEN Replace(Detail(id)) ELSE Push(Detail(id))
 
 Tab ==
   \E t \in {"all", "compare"} : Replace([Current EXCEPT !.tab = t, !.id = Left])
@@ -28,7 +32,7 @@ Commit(id) ==
   /\ LET d == [Current EXCEPT !.right = id]
      IN IF Current.right = "none" THEN Replace(d) ELSE Push(d)
 
-DetailStep == Row \/ Tab \/ Travel \/ (\E k \in Logs : Toggle(k))
+DetailStep == Row \/ Palette \/ Tab \/ Travel \/ (\E k \in Logs : Toggle(k))
               \/ (\E i \in {"A", "B"} : Commit(i))
 CompareSpec == Start /\ [][DetailStep]_vars
 
@@ -45,7 +49,10 @@ CommitUpdatesHistory ==
 SelectionOwnsDetail ==
   [][Row \/ Tab =>
        IF Left' = Left THEN UNCHANGED <<back, forward, Current.right, Current.log>>
-       ELSE Current' = Detail(Left')]_vars
+       ELSE Current' = [Detail(Left') EXCEPT !.tab = Current.tab]]_vars
+
+PaletteResetsDetail ==
+  [][Palette => Current' = Detail(Left') /\ (Left' = Left => UNCHANGED <<back, forward>>)]_vars
 
 ToggleUpdatesVisit ==
   [][\A k \in Logs : Toggle(k) =>

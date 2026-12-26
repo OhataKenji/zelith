@@ -215,7 +215,7 @@
 
 {#if compact}
   <div class="split sidebar-head">
-    <span>Invocations</span>
+    <h1 class="view-title">History</h1>
     <button
       type="button"
       class="button button-ghost trigger"
