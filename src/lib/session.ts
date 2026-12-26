@@ -446,7 +446,8 @@ export interface Session {
   selectModule: (key: string | null) => void;
   explainModule: () => Promise<void> | undefined;
   paletteInvocations: (workspace: string, query: string | null) => Promise<InvocationRecord[]>;
-  selectInvocation: (target: string | InvocationRow) => void;
+  selectInvocation: (id: string) => void;
+  openPaletteInvocation: (row: InvocationRow) => void;
   setInvocationFilter: (filter: InvocationFilter) => void;
   setQueryKind: (kind: QueryKind) => void;
   setBreakdown: (breakdown: Breakdown) => void;
@@ -960,7 +961,11 @@ export function createSession(
     return { ...fallback, start: day, end: day };
   }
 
-  function openInvocation(target: string | InvocationRow, launchedCommand?: BazelCommand) {
+  function openInvocation(
+    target: string | InvocationRow,
+    preserveTab: boolean,
+    launchedCommand?: BazelCommand,
+  ) {
     const ws = state.workspace;
     if (disposed || !ws) return;
     const id = typeof target === "string" ? target : target.record.id;
@@ -971,7 +976,6 @@ export function createSession(
       id,
       workspace: row?.record.workspace ?? (launchedCommand ? ws.path : undefined),
     };
-    const preserveTab = typeof target === "string" && !launchedCommand;
     present(ws, openHistoryDetail(ws.nav, filter, invocation, preserveTab), row);
   }
 
@@ -1235,7 +1239,7 @@ export function createSession(
       );
       if (disposed) return;
       applyState(result.state);
-      if (state.startFeedback === token) openInvocation(result.id, cmd);
+      if (state.startFeedback === token) openInvocation(result.id, false, cmd);
     } catch (error) {
       if (disposed) return;
       if (state.startFeedback === token) state.startFeedback = null;
@@ -1396,7 +1400,8 @@ export function createSession(
     explainModule: (): Promise<void> | undefined => state.workspace?.modules.explain(),
     paletteInvocations: (workspace, query) =>
       transport.invoke<InvocationRecord[]>(COMMANDS.paletteInvocations, { workspace, query }),
-    selectInvocation: openInvocation,
+    selectInvocation: (id) => openInvocation(id, true),
+    openPaletteInvocation: (row) => openInvocation(row, false),
     setInvocationFilter,
     setAnalyticsFilter,
     setQueryKind,
