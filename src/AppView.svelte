@@ -135,12 +135,14 @@
   } satisfies Record<Page, typeof Folders>;
 
   const filteredInvocations = $derived(filterInvocations(view.invocationRows, invocationFilter));
-  const position = $derived(filteredInvocations.findIndex(row => row.record.id === detailId));
+  let lastInvocation = $state.raw<InvocationRow["record"] | null>(null);
+  const anchor = $derived(detailId ? invocation?.record : lastInvocation);
+  const position = $derived(anchor ? filteredInvocations.findIndex(({ record }) =>
+    record.id === anchor.id && record.workspace === anchor.workspace) : -1);
   // Keep the sidebar small even when the selected day contains thousands of runs.
   const firstNeighbor = $derived(Math.max(0, Math.min(position - 20, filteredInvocations.length - 41)));
   const neighbors = $derived(filteredInvocations.slice(firstNeighbor, firstNeighbor + 41));
   const workspaceNames = $derived(invocationWorkspaceNames(filteredInvocations));
-  let lastInvocation = $state<string | null>(null);
   let listRange = $state.raw<{ start: number; end: number } | null>(null);
   let pendingScroll: number | null = null;
   let timeline = $state<HTMLDivElement>();
@@ -156,15 +158,14 @@
   });
   $effect(() => {
     if (detailId) {
-      lastInvocation = detailId;
+      lastInvocation = invocation?.record ?? null;
       pendingScroll ??= 0;
       if (sidebarList && !sidebar?.hidden && position >= 0)
         sidebarList.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+      return;
     }
-  });
-  $effect(() => {
     // A palette pin can move when the full list arrives. Restore only once.
-    if (!timeline || !lastInvocation || pendingScroll === null || view.historyLoading) return;
+    if (!timeline || position < 0 || pendingScroll === null || view.historyLoading) return;
     const row = timeline.querySelector('[aria-current="true"]');
     if (!row) return;
     timeline.scrollTop = pendingScroll;
@@ -358,11 +359,11 @@
 <svelte:window onkeydowncapture={onFocusKeydown} onkeydown={onWindowKeydown} />
 
 {#snippet invocationRow(row: InvocationRow)}
-  {@const { record, zelithOwnedInvocation } = row}
+  {@const { record } = row}
   {@const startedAt = new Date(record.startedAt ?? NaN)}
   {@const status = rowStatus(row)}
-  {@const active = detailId === record.id}
-  {@const workspace = zelithOwnedInvocation?.workspace ?? record.workspace}
+  {@const active = row === filteredInvocations[position]}
+  {@const workspace = record.workspace}
   <li>
     <button
       class="selectable invocation-row"
@@ -670,7 +671,7 @@
                   <InvocationFilters history workspace={st.workspace} value={invocationFilter}
                     onchange={session.setInvocationFilter} />
                   <InvocationList rows={filteredInvocations} {workspaceNames} filter={invocationFilter} bind:range={listRange}
-                    loading={view.historyLoading} unavailable={!!view.invocationsError} selectedId={lastInvocation}
+                    loading={view.historyLoading} unavailable={!!view.invocationsError} selected={position}
                     onselect={openDetail} onkeydown={rowKeydown} />
                 </div>
               </div>

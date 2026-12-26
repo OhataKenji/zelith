@@ -77,8 +77,12 @@ ListStaysList == [][id = None /\ (Navigate \/ (\E m \in Modes : Filter(m)) \/
     (\E i \in Ids, k \in Kinds : Update(i,k))) => id' = None]_vars
 ChartSelection == [][\A m \in Modes : ChartDay(m) =>
     id' = None /\ anchor' = None /\ ~expanded']_vars
-RestoreRow == [][/\ List /\ id # None => anchor' = id /\ UNCHANGED expanded
-                 /\ \A i \in Visible(rows,mode) : Open(i) => UNCHANGED expanded]_vars
+FocusedRow == IF anchor \in Visible(rows,mode) THEN anchor ELSE None
+RestoreRow ==
+  [][/\ List /\ id # None =>
+         /\ FocusedRow' = (IF id \in Visible(rows,mode) THEN id ELSE None)
+         /\ UNCHANGED expanded
+     /\ \A i \in Visible(rows,mode) : Open(i) => UNCHANGED expanded]_vars
 KeepLaunchFilter == [][\A i \in Ids : Start(i) /\ rows[i] = "missing" /\ ~mode.day /\
                        mode.status \in {"all","running"} /\ mode.cmd \in {"all","core"} => mode' = mode]_vars
 KeepPinned == [][page /\ page' /\ rows' # rows /\ id \in Ids /\ mode.status # "running" /\
