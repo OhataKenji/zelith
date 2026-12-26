@@ -29,19 +29,16 @@ Init ==
   /\ history = Default
   /\ analytics = Default
 
-SetStatus(s) ==
-  /\ status' = s
-  /\ history' = IF s = "all" THEN history ELSE [history EXCEPT !.result = "all"]
+SetStatusOrResult ==
+  /\ status' \in Statuses
+  /\ \E r \in Results :
+       /\ status' = "all" \/ r = "all"
+       /\ history' = [history EXCEPT !.result = r]
   /\ UNCHANGED analytics
 
 SetCommands(c) ==
   /\ history' = [history EXCEPT !.commands = c]
   /\ UNCHANGED <<status, analytics>>
-
-SetResult(r) ==
-  /\ history' = [history EXCEPT !.result = r]
-  /\ status' = IF r = "all" THEN status ELSE "all"
-  /\ UNCHANGED analytics
 
 ChangeScope(f, updated) ==
   \/ \E r \in Roots : updated = [f EXCEPT !.root = r]
@@ -71,9 +68,8 @@ ResetWorkspace ==
   /\ analytics' = Default
 
 Next ==
-  \/ \E s \in Statuses : SetStatus(s)
+  \/ SetStatusOrResult
   \/ \E c \in CommandScopes : SetCommands(c)
-  \/ \E r \in Results : SetResult(r)
   \/ /\ ChangeScope(history, history')
      /\ UNCHANGED <<status, analytics>>
   \/ /\ ChangeScope(analytics, analytics')
@@ -108,7 +104,7 @@ ClearDayPreservesOthers ==
   [][ClearDay => UNCHANGED <<status, history.commands, history.result, history.root, history.workspace>>]_vars
 
 StatusOrResultPreservesOthers ==
-  [][((\E s \in Statuses : SetStatus(s)) \/ (\E r \in Results : SetResult(r))) =>
+  [][SetStatusOrResult =>
        UNCHANGED <<history.commands, history.day, history.root, history.workspace>>]_vars
 
 CommandsPreservesOthers ==
