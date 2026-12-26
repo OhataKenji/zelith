@@ -214,7 +214,7 @@ impl Receipt {
         }
         let event =
             bep::BuildEvent::decode(any.value.as_slice()).map_err(|_| fail(ErrorKind::Invalid))?;
-        let mut event = redact(event);
+        let event = redact(event);
         if event.encoded_len() > FRAME_LIMIT {
             return Err(fail(ErrorKind::Invalid));
         }
@@ -227,9 +227,9 @@ impl Receipt {
             ..
         } = &mut self.sink
         {
-            save_tool_logs(&mut event, dir);
             let writer = writer.as_mut().expect("only finalization takes the writer");
             writer.write_all(&event.encode_length_delimited_to_vec())?;
+            save_tool_logs(&event, dir);
             save_test_log(test_summary_log(&event), dir, test_logs_bytes);
         }
         let save_facts = matches!(event.payload, Some(Payload::Started(_)))
@@ -579,8 +579,8 @@ fn read_local_test_log(uri: &str, max_bytes: usize) -> io::Result<(String, bool)
     Ok((text, truncated))
 }
 
-fn save_tool_logs(event: &mut bep::BuildEvent, dir: &Dir) {
-    let Some(Payload::BuildToolLogs(logs)) = &mut event.payload else {
+fn save_tool_logs(event: &bep::BuildEvent, dir: &Dir) {
+    let Some(Payload::BuildToolLogs(logs)) = &event.payload else {
         return;
     };
     let uri = |name: &str| {
@@ -599,8 +599,6 @@ fn save_tool_logs(event: &mut bep::BuildEvent, dir: &Dir) {
     {
         log::warn!("Could not copy execution log: {:?}", e.kind());
     }
-    // Never embed the unmasked log or its reference in the saved BEP.
-    logs.log.retain(|log| log.name != EXECUTION_LOG);
 }
 
 #[tracing::instrument(target = "zelith::operations", name = "bes.save.profile", skip_all)]
@@ -931,18 +929,22 @@ mod tests {
         let open = || artifact(&f.data, &f.ws, &f.stream.invocation_id, EXECUTION_LOG);
         let mut event = tool_log_event(EXECUTION_LOG, &source);
         event.last_message = false;
-        receipt.append(&f.ordered(2, event)).unwrap();
+        receipt.append(&f.ordered(2, event.clone())).unwrap();
         assert!(open().is_err());
         std::fs::remove_file(source).unwrap();
         receipt.append(&f.ordered(3, f.finished())).unwrap();
         receipt.finish().unwrap();
+        let bytes = recorded_bep(&f);
+        let mut frames = bytes.as_slice();
+        assert_eq!(next_event(&mut frames), f.started());
+        assert_eq!(next_event(&mut frames), event);
         let mut bytes = Vec::new();
         open().unwrap().read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes, b"original");
     }
 
     #[test]
-    fn remote_and_inline_execution_logs_stay_out_of_history() {
+    fn remote_and_inline_execution_logs_stay_in_the_bep_only() {
         let f = Fixture::new();
         let mut receipt = receipt_with_result(&f);
         let logs = bep::BuildToolLogs {
@@ -963,16 +965,14 @@ mod tests {
             last_message: true,
             ..Default::default()
         };
-        receipt.append(&f.ordered(3, event)).unwrap();
+        receipt.append(&f.ordered(3, event.clone())).unwrap();
         receipt.finish().unwrap();
         assert!(artifact(&f.data, &f.ws, &f.stream.invocation_id, EXECUTION_LOG).is_err());
         let bytes = recorded_bep(&f);
         let mut frames = bytes.as_slice();
         next_event(&mut frames);
         next_event(&mut frames);
-        assert!(
-            matches!(next_event(&mut frames).payload, Some(Payload::BuildToolLogs(logs)) if logs.log.is_empty())
-        );
+        assert_eq!(next_event(&mut frames), event);
     }
 
     #[test]
