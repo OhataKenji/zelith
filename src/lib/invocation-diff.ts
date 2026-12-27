@@ -1,6 +1,6 @@
 import DiffMatchPatch from "diff-match-patch";
 import { summarizeRunners, testName } from "./invocation.ts";
-import type { InvocationDetail, InvocationRecord, SpawnChange } from "./types.ts";
+import type { ExecutionLogComparison, InvocationDetail, InvocationRecord } from "./types.ts";
 import { quoteShellArgument } from "./invocation/options.ts";
 
 export type ComparisonInvocation = Pick<InvocationDetail, "record" | "bep">;
@@ -119,16 +119,11 @@ function comparisonRow(
   return { label, left: leftText, right: rightText, leftParts, rightParts, status };
 }
 
-export function lostCacheHit(change: SpawnChange): boolean {
-  return change.rightHit === true && change.leftHit === false;
-}
-
-export function spawnArguments(change: SpawnChange): ComparisonRow {
-  return comparisonRow(
-    "Arguments",
-    change.leftArgs.length ? change.leftArgs : "—",
-    change.rightArgs.length ? change.rightArgs : "—",
-  );
+export function executionLogRows([left, right]: ExecutionLogComparison): ComparisonRow[] {
+  return [
+    comparisonRow("Spawns", left.spawns || EMPTY, right.spawns || EMPTY),
+    comparisonRow("Files", left.files || EMPTY, right.files || EMPTY),
+  ].filter((row) => row.status === "changed");
 }
 
 const formatDate = (value: number) => new Date(value).toLocaleString();

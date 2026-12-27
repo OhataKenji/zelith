@@ -1,11 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  comparisonLabels,
-  comparisonRows,
-  lostCacheHit,
-  spawnArguments,
-} from "../src/lib/invocation-diff.ts";
+import { comparisonLabels, comparisonRows, executionLogRows } from "../src/lib/invocation-diff.ts";
 import type {
   ComparisonInvocation,
   ComparisonPart,
@@ -52,29 +47,32 @@ function changedText(parts: ComparisonPart[]): string {
   return text(parts.filter((part) => part.changed));
 }
 
-const spawn = {
-  mnemonic: "CppCompile",
-  target: "//app:server",
-  output: "server.o",
-  leftHit: false,
-  rightHit: true,
-  inputs: [],
-  leftArgs: ["cc", "-O2", "server file.cc"],
-  rightArgs: ["cc", "-O1", "server file.cc"],
-};
-
-test("a lost cache hit requires a hit on the right and execution on the left", () => {
-  assert.equal(lostCacheHit(spawn), true);
-  assert.equal(lostCacheHit({ ...spawn, leftHit: null }), false);
-  assert.equal(lostCacheHit({ ...spawn, rightHit: null }), false);
-  assert.equal(lostCacheHit({ ...spawn, leftHit: true, rightHit: false }), false);
+test("execution logs show only changed categories with inline differences", () => {
+  const rows = executionLogRows([
+    { spawns: '"CppCompile" "//app:server"  ["cc", "-O2"]', files: '"server.cc"  abcd' },
+    { spawns: '"CppCompile" "//app:server"  ["cc", "-O1"]', files: '"server.cc"  abcd' },
+  ]);
+  assert.deepEqual(
+    rows.map((row) => row.label),
+    ["Spawns"],
+  );
+  assert.equal(changedText(rows[0].leftParts), "2");
+  assert.equal(changedText(rows[0].rightParts), "1");
 });
 
-test("spawn arguments highlight the change and keep argument boundaries", () => {
-  const diff = spawnArguments(spawn);
-  assert.equal(diff.left, "cc\n-O2\n'server file.cc'");
-  assert.equal(changedText(diff.leftParts), "2");
-  assert.equal(changedText(diff.rightParts), "1");
+test("execution logs show a dash for an empty side", () => {
+  const [files] = executionLogRows([
+    { spawns: "", files: "" },
+    { spawns: "", files: '"server.cc"  abcd' },
+  ]);
+  assert.equal(files.label, "Files");
+  assert.equal(files.left, "—");
+  assert.equal(files.right, '"server.cc"  abcd');
+});
+
+test("matching normalized execution logs have no differences", () => {
+  const log = { spawns: "", files: '"server.cc"  abcd' };
+  assert.deepEqual(executionLogRows([log, log]), []);
 });
 
 test("maps each facet to its record or BEP source", () => {

@@ -12,14 +12,14 @@ pub use database::*;
 use database::{Store, fail, id};
 use std::path::Path;
 
-/// Compare the saved compact logs of two completed attempts visible in History.
+/// Return normalized text in the same order as the invocation columns.
 #[tracing::instrument(target = "zelith::operations", name = "execution_logs.read", skip_all)]
 pub fn compare_saved_execution_logs(
     data: &Path,
     ws: &Path,
     left_id: &str,
     right_id: &str,
-) -> Result<crate::execution_log::Comparison, String> {
+) -> Result<[crate::execution_log::NormalizedLog; 2], String> {
     let open = |id, side| {
         artifact(data, ws, id, events::EXECUTION_LOG).map_err(|error| match error.kind() {
             std::io::ErrorKind::NotFound => {
@@ -28,7 +28,12 @@ pub fn compare_saved_execution_logs(
             _ => format!("Cannot read the {side} execution log: {error}"),
         })
     };
-    crate::execution_log::compare(open(left_id, "left")?, open(right_id, "right")?)
+    let left = open(left_id, "left")?;
+    let right = open(right_id, "right")?;
+    Ok([
+        crate::execution_log::normalize(left)?,
+        crate::execution_log::normalize(right)?,
+    ])
 }
 
 #[derive(Clone, Copy)]

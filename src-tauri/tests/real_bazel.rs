@@ -47,16 +47,11 @@ async fn compact_execution_logs_survive_source_reuse() {
         snapshots.push((id, bytes));
     }
     fs::remove_file(source).unwrap();
-    let comparison =
+    let [left, right] =
         zelith_lib::compare_saved_execution_logs(&f.data, &f.ws, &snapshots[1].0, &snapshots[0].0)
             .unwrap();
-    let test = comparison
-        .changes
-        .iter()
-        .find(|change| change.mnemonic == "TestRunner")
-        .expect("changed test arguments");
-    assert!(test.left_args.iter().any(|arg| arg == "zelith-prod-two"));
-    assert!(test.right_args.iter().any(|arg| arg == "zelith-dev-one"));
+    assert!(left.spawns.contains("zelith-prod-two"));
+    assert!(right.spawns.contains("zelith-dev-one"));
     for (id, expected) in snapshots {
         let mut actual = Vec::new();
         zelith_lib::open_invocation_artifact(&f.data, &f.ws, &id, name)

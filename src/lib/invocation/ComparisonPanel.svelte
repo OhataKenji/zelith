@@ -5,6 +5,7 @@
   import {
     comparisonLabels,
     comparisonRows,
+    executionLogRows,
     type ComparisonInvocation,
   } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
@@ -12,7 +13,6 @@
   import type { ExecutionLogComparison, InvocationDetail, InvocationRecord } from "../types";
   import ComparisonRow from "./ComparisonRow.svelte";
   import ComparisonSection from "./ComparisonSection.svelte";
-  import ExecutionLogRows from "./ExecutionLogRows.svelte";
   import Notice from "../Notice.svelte";
   import SearchInput from "../SearchInput.svelte";
 
@@ -199,7 +199,11 @@
       })}
         <tr><td colspan="3"><span role="status">Comparing execution logs…</span></td></tr>
       {:then result}
-        <ExecutionLogRows {result} />
+        {#each executionLogRows(result) as row (row.label)}
+          <ComparisonRow {row} />
+        {:else}
+          <tr><td colspan="3" class="dim">No differences in normalized execution logs.</td></tr>
+        {/each}
       {:catch error}
         <tr><td colspan="3"><Notice tone="error">{String(error)}</Notice></td></tr>
       {/await}

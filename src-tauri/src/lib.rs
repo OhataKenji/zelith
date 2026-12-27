@@ -526,7 +526,7 @@ async fn compare_execution_logs(
     left_id: String,
     right_id: String,
     request_id: uuid::Uuid,
-) -> Result<execution_log::Comparison, String> {
+) -> Result<[execution_log::NormalizedLog; 2], String> {
     let (data, ws, left_id) = saved_invocation_scope(&app, core.inner(), &workspace, &left_id)?;
     let span = tracing::Span::current();
     tauri::async_runtime::spawn_blocking(move || {

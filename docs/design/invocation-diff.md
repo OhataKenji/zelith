@@ -14,7 +14,7 @@ _Status: Draft_
 - 差の原因推定と、取るべき action の提示
 - cache miss の原因の断定
 - target/test の結果を configuration 単位で対応付けること
-- phase/profile の比較と、ログの diff
+- phase/profile の比較と、コンソールログの diff
 - Git の状態や commit など、比較のための追加収集
 - 実装の細部はコードレビューで扱う
 
@@ -75,13 +75,14 @@ Command options、Startup options、Execution log は最初は閉じておき、
 
 ### Execution log
 
-両方の invocation が確定してから Execution log を開くと、Rust が保存済みの [compact execution log](https://bazel.build/remote/cache-remote#comparing-the-execution-logs) を読み、差分だけを返す。比較相手の変更時と Execution log を閉じたときに結果を破棄する。オプションの開閉ではログを読み直さない。ログがない場合や読み込めない場合も他の項目は比較できる。
+両方の invocation が確定し、Execution log を開いたときだけ、保存済みの [compact execution log](https://bazel.build/remote/cache-remote#comparing-the-execution-logs) を読み込む。
+Rust が各ログを独立に次のテキストに変換する。Compare は既存の文字列 diff で、差がある行だけを表示する。
 
-- 一覧では処理名と出力ファイル名の横に左右のキャッシュ結果を並べる。行を開くと、ターゲット、出力パス、引数と入力の差分を確認できる。
-- target label、mnemonic、辞書順で最初の出力パスが一致する spawn を対応付ける。出力がない場合と、候補が複数ある場合は件数だけ示す。
-- cache hit、引数列、通常ファイルの入力パスと digest を比較する。ディレクトリ、symlink、runfiles tree の中身や環境変数は比較しない。
-- 左だけ、右だけの記録は区別する。Bazel の persistent action cache にヒットした場合など、spawn がログに現れないことがある。絞り込みは右で cache hit、左で cache hit がなかったものだけを残す。
-- 片側の展開後のサイズが 64 MiB を超える場合や、入力の展開や表示に必要な量が上限を超える場合は、比較を中止してエラーを表示する。
+- **Spawns** は mnemonic、target label、cache hit、exit code、引数列を記録する。引数の順序と境界、同じ spawn の実行回数を保つ。
+- **Files** は通常ファイルのパスと digest を記録する。別の ID で繰り返し記録された同一のファイルは一度だけ表示する。
+
+それぞれを辞書順に並べ、ログ内の ID と記録順を無視する。spawn とファイルの対応関係、環境変数、時刻、ディレクトリや symlink の中身は比較しない。
+片側の展開後のサイズが 64 MiB、1 レコードが 4 MiB、または重複を除く前の表示用テキストが 4 MiB を超えると比較を中止する。ログを読み込めない場合も他の項目は比較できる。
 
 ### 状態と寿命
 

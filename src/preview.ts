@@ -562,46 +562,15 @@ export function installPreview(): void {
       const { workspace } = wsEntry(payload?.workspace);
       const { record: left } = getInvocation(workspace, payload?.leftId);
       const { record: right } = getInvocation(workspace, payload?.rightId);
-      if (left.id === right.id) return { changes: [], skipped: 0 };
-      // Illustrative spawns for the two captured test runs.
       if (left.cmd !== "test" || right.cmd !== "test") {
         throw new Error("The preview has execution logs for test invocations only.");
       }
-      const newer = left.startedAt > right.startedAt;
-      const args = (updated: boolean) => ["python3", updated ? "-OO" : "-O", "dispatch/quote.py"];
-      return {
-        skipped: 0,
-        changes: [
-          {
-            target: "//dispatch:dispatch_lib",
-            mnemonic: "PyCompile",
-            output:
-              "bazel-out/darwin_arm64-fastbuild/bin/dispatch/__pycache__/quote.cpython-312.pyc",
-            leftHit: false,
-            rightHit: false,
-            inputs: [
-              {
-                path: "dispatch/quote.py",
-                left: newer ? "de8244cd" : "ab42ac01",
-                right: newer ? "ab42ac01" : "de8244cd",
-              },
-            ],
-            leftArgs: args(newer),
-            rightArgs: args(!newer),
-          },
-          {
-            target: "//dispatch:quote_contract_test",
-            mnemonic: "TestRunner",
-            output:
-              "bazel-out/darwin_arm64-fastbuild/testlogs/dispatch/quote_contract_test/test.log",
-            leftHit: newer ? false : null,
-            rightHit: newer ? null : false,
-            inputs: [],
-            leftArgs: [],
-            rightArgs: [],
-          },
-        ],
-      };
+      // Illustrative normalized logs for the two captured test runs.
+      const log = (updated: boolean) => ({
+        spawns: `"PyCompile" "//dispatch:dispatch_lib"  cache_hit=false exit_code=0  ["python3", "${updated ? "-OO" : "-O"}", "dispatch/quote.py"]`,
+        files: `"dispatch/quote.py"  ${updated ? "de8244cd" : "ab42ac01"}`,
+      });
+      return [log(left.startedAt > right.startedAt), log(right.startedAt > left.startedAt)];
     },
     get_invocation: (payload) => {
       const workspace = String(payload?.workspace ?? "");

@@ -184,11 +184,11 @@ ComparisonMountedOnlyOnCompareTab ==
 
 ReadyBaseline == compare = "ready" => baseline = compareTarget
 
-\* Each section opens independently. ViewRequest handles replies after
-\* the execution log await block is replaced or removed.
-ExecutionLogRequest(open) ==
+\* Each normalized log is represented by its source workspace and invocation.
+\* ViewRequest handles replies after closing the section or changing the pair.
+ExecutionLogInputs(open) ==
   IF "executionLog" \in open /\ compare = "ready" /\ compareTarget \notin running
-  THEN <<ws, selected, compareTarget>>
+  THEN [left |-> <<ws, selected>>, right |-> <<ws, compareTarget>>]
   ELSE None
 
 ExecutionLogPair ==
@@ -196,8 +196,8 @@ ExecutionLogPair ==
     IF /\ "executionLog" \in open /\ page = "history" /\ tab = "compare"
        /\ detail = "ready" /\ compare = "ready"
        /\ {selected, baseline} \subseteq (Inv \ running)
-    THEN ExecutionLogRequest(open) = <<ws, selected, baseline>>
-    ELSE ExecutionLogRequest(open) = None
+    THEN ExecutionLogInputs(open) = [left |-> <<ws, selected>>, right |-> <<ws, baseline>>]
+    ELSE ExecutionLogInputs(open) = None
 
 RestoreSavedBaseline ==
   [][compare = "idle" /\ baseline # None /\ compare' = "loading" =>
