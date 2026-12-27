@@ -225,6 +225,8 @@ mod tests {
         server.abort();
         let request = request.unwrap().unwrap();
         assert!(request.contains("console.read"));
+        assert!(request.contains("store.lock.wait"));
+        assert!(request.contains("store.lock.hold"));
         request
     }
 
@@ -260,7 +262,9 @@ mod tests {
             tracing::error!(target: "zelith::operations", "private-token");
             // Arguments and returned errors must not become span fields.
             let private = std::path::Path::new("private-token");
-            assert!(crate::store::read_record(private, private, "private-token").is_err());
+            let tmp = tempfile::tempdir().unwrap();
+            let data = tmp.path().join(private);
+            assert!(crate::store::read_record(&data, &data, "private-token").is_err());
             assert!(
                 crate::console::read(
                     &crate::state::Core::new(),

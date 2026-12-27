@@ -5,7 +5,8 @@ VARIABLES readers, walReady, target, phase, owner, disk, writes
 vars == <<readers, walReady, target, phase, owner, disk, writes>>
 
 \* src-tauri/src/store/database.rs: Store::connect takes static ACCESS before
-\* inspecting *any* root. _access lives in Store through the caller's SQL.
+\* inspecting *any* root. Only Analytics may release the guard during SQL.
+\* All closes hold the guard so WAL deletion cannot race with a file check.
 \* Each client can request a read or a write. Only a current WAL database
 \* without a rollback journal admits a direct read. Other opens use the
 \* durable path, including first reads that require initialization.
@@ -19,7 +20,8 @@ RejectBeforeSync == {"orphan", "empty", "tooOld", "newer"}
 Pending == {"multiple", "last"}
 DiskKinds == RejectBeforeSync \cup Pending \cup {"absent", "current"}
 Stages == Pending \cup {"initial"}
-Holding == Stages \cup {"inspect", "read", "synchronous", "commit", "configure", "use"}
+Active == Stages \cup {"inspect", "read", "synchronous", "commit", "configure", "use"}
+Holding == Active \cup {"closing", "cleanup"}
 Final == {"ok", "error"}
 Databases == {d \in Roots : disk[d] \notin {"absent", "empty", "orphan"}}
 Init == /\ readers \in SUBSET Clients
@@ -65,17 +67,27 @@ Advance(c) ==
 Commit(c,d) == /\ phase[c] = "commit"
                /\ disk' = [disk EXCEPT ![d] = "current"] /\ SetPhase(c,"configure")
                /\ UNCHANGED <<owner, writes>>
-Finish(c,p) == SetPhase(c,p) /\ owner' = "none"
-Use(c,d) == /\ phase[c] \in {"read", "use"} /\ Finish(c,"ok")
+Use(c,d) == /\ phase[c] \in {"read", "use"} /\ SetPhase(c,"closing")
             /\ writes' = IF c \in readers THEN writes ELSE [writes EXCEPT ![d] = @ \cup {c}]
-            /\ UNCHANGED disk
-Fail(c) == /\ phase[c] \in Holding /\ Finish(c,"error") /\ UNCHANGED <<disk, writes>>
+            /\ UNCHANGED <<disk, owner>>
+\* A direct reader may instead run Analytics. The read transaction ends
+\* before taking ACCESS again to close, including on a query error.
+BeginAnalytics(c) == /\ phase[c] = "read" /\ SetPhase(c,"aggregate")
+                     /\ owner' = "none" /\ UNCHANGED <<disk, writes>>
+EndAnalytics(c) == /\ phase[c] = "aggregate" /\ owner = "none"
+                   /\ owner' = c /\ (SetPhase(c,"closing") \/ SetPhase(c,"cleanup"))
+                   /\ UNCHANGED <<disk, writes>>
+Fail(c) == /\ phase[c] \in Active /\ SetPhase(c,"cleanup") /\ UNCHANGED <<owner, disk, writes>>
+\* On an error, close any connection opened before the failure.
+Release(c) == /\ phase[c] \in {"closing", "cleanup"}
+              /\ SetPhase(c, IF phase[c] = "closing" THEN "ok" ELSE "error")
+              /\ owner' = "none" /\ UNCHANGED <<disk, writes>>
 Proceed(c,d) == OpenReader(c,d) \/ Inspect(c,d) \/ Prepare(c,d)
-             \/ Advance(c) \/ Commit(c,d) \/ Use(c,d)
+             \/ Advance(c) \/ Commit(c,d) \/ Use(c,d) \/ BeginAnalytics(c) \/ Release(c)
 \* SQLite can leave the mode unchanged. Failures before WAL setup leave
 \* readiness intact. A later sync failure can fail from "use" before SQL.
 Step(c) == /\ UNCHANGED <<target,readers>>
-           /\ (Acquire(c) \/ (owner = c /\ (Proceed(c,target[c]) \/ Fail(c))))
+           /\ (Acquire(c) \/ EndAnalytics(c) \/ (owner = c /\ (Proceed(c,target[c]) \/ Fail(c))))
            /\ IF phase[c] = "configure" /\ phase'[c] = "use"
               THEN walReady' \in {walReady, walReady \cup {target[c]}}
               ELSE UNCHANGED walReady
@@ -86,10 +98,19 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 ReaderSafety ==
     /\ walReady \subseteq Databases
     /\ \A c \in Clients :
-        /\ (phase[c] = "read" => Direct(c,target[c]))
+        /\ (phase[c] \in {"read", "aggregate"} => Direct(c,target[c]))
         /\ (c \in readers => c \notin writes[target[c]])
 GuardLifetime == {c \in Clients : phase[c] \in Holding} =
                  (IF owner = "none" THEN {} ELSE {owner})
+UnlockOrder == [][\A c \in Clients :
+    owner = c /\ owner' # c => <<phase[c], phase'[c]>> \in
+        {<<"read", "aggregate">>, <<"closing", "ok">>, <<"cleanup", "error">>}]_vars
+\* A same-root writer can advance through successful close without taking
+\* a step of the aggregate, provided no other client owns ACCESS.
+WriterDuringAnalytics == \A r \in readers, w \in Clients \ readers :
+    phase[r] = "aggregate" /\ target[r] = target[w] /\ owner \in {"none", w}
+    /\ phase[w] \notin (Final \cup {"cleanup"})
+    => ENABLED (Step(w) /\ phase'[w] # "cleanup")
 VersionBeforeSync == \A c \in Clients :
     phase[c] = "synchronous" => disk[target[c]] # "newer"
 MustReject(c) == phase[c] = "inspect" /\ disk[target[c]] \in RejectBeforeSync
@@ -99,14 +120,14 @@ CanProceed == \A c \in Clients :
     phase[c] \in Holding /\ ~MustReject(c)
     => ENABLED Proceed(c,target[c])
 OnlyCurrentUse == \A c \in Clients :
-    phase[c] \in {"configure", "use", "ok"} => disk[target[c]] = "current"
+    phase[c] \in {"configure", "use", "closing", "ok"} => disk[target[c]] = "current"
 CommittedExactlyOnce == \A d \in Roots :
-    writes[d] = {c \in Clients \ readers : target[c] = d /\ phase[c] = "ok"}
+    writes[d] = {c \in Clients \ readers : target[c] = d /\ phase[c] \in {"closing", "ok"}}
 \* Start at the first missing stage and apply each remaining stage in order.
 UpgradeOrder == [][\A c \in Clients :
     LET p == phase[c]
         q == phase'[c]
-    IN q # "error" =>
+    IN q # "cleanup" =>
         IF p = "synchronous" THEN <<disk[target[c]], q>> \in
             {<<"empty","initial">>, <<"multiple","multiple">>,
              <<"last","last">>, <<"current","configure">>}
@@ -119,10 +140,10 @@ AtomicSchemaChange == [][\A d \in Roots : disk'[d] # disk[d] =>
         \/ phase[c] = "commit" /\ disk[d] \in (Pending \cup {"empty"})
            /\ disk'[d] = "current" /\ phase'[c] = "configure")]_vars
 FailedUpgradeRollsBack == [][\A c \in Clients :
-    phase[c] \in (Stages \cup {"commit"}) /\ phase'[c] = "error"
+    phase[c] \in (Stages \cup {"commit"}) /\ phase'[c] = "cleanup"
     => UNCHANGED <<disk, writes>>]_vars
 RefuseInvalid == [][\A c \in Clients :
-    MustReject(c) => phase'[c] = "error" /\ UNCHANGED disk]_vars
+    MustReject(c) => phase'[c] = "cleanup" /\ UNCHANGED disk]_vars
 \* Finite non-recurring clients, assuming local operations eventually step.
 AllReleased == <>(Done /\ owner = "none")
 =============================================================================

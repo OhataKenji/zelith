@@ -1,5 +1,5 @@
-//! File access beneath an owned directory. Every child is opened relative to a
-//! directory FD, without following links; special files never reach a reader.
+//! File access beneath an owned directory. Look up children relative to a
+//! directory FD without following links. Special files never reach a reader.
 //! rustix borrows directory descriptors and returns owned file descriptors.
 use rustix::fs::{self as rustix_fs, AtFlags, Mode, OFlags};
 use std::ffi::{CString, OsStr};
@@ -157,13 +157,35 @@ impl Dir {
         Ok(file)
     }
 
-    pub(super) fn exists(&self, child: &str) -> io::Result<bool> {
+    fn stat(&self, child: &str) -> io::Result<Option<rustix_fs::Stat>> {
         let child = name(OsStr::new(child))?;
         match rustix_fs::statat(&self.fd, &child, AtFlags::SYMLINK_NOFOLLOW) {
-            Ok(_) => Ok(true),
-            Err(rustix::io::Errno::NOENT) => Ok(false),
+            Ok(stat) => Ok(Some(stat)),
+            Err(rustix::io::Errno::NOENT) => Ok(None),
             Err(error) => Err(io::Error::from(error)),
         }
+    }
+
+    pub(super) fn exists(&self, child: &str) -> io::Result<bool> {
+        Ok(self.stat(child)?.is_some())
+    }
+
+    /// Check the database or a sidecar without opening it. Closing a separate
+    /// file descriptor can release another SQLite connection's POSIX locks.
+    pub(super) fn database_file(&self, child: &str) -> io::Result<Option<u64>> {
+        let Some(stat) = self.stat(child)? else {
+            return Ok(None);
+        };
+        if stat.st_uid != rustix::process::geteuid().as_raw()
+            || !rustix_fs::FileType::from_raw_mode(stat.st_mode).is_file()
+            || stat.st_nlink != 1
+            || stat.st_mode & 0o400 == 0
+            || stat.st_mode & 0o077 != 0
+        {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let len = u64::try_from(stat.st_size).map_err(|_| io::ErrorKind::InvalidData)?;
+        Ok(Some(len))
     }
 
     pub(super) fn rename(&self, from: &str, to: &str) -> io::Result<()> {
@@ -214,6 +236,20 @@ mod tests {
     }
 
     #[test]
+    fn database_files_must_be_private_and_readable() -> io::Result<()> {
+        let fixture = Fixture::new();
+        assert_eq!(fixture.dir.database_file("db")?, None);
+        let db = fixture.dir.file("db", true)?;
+        db.set_len(42)?;
+        assert_eq!(fixture.dir.database_file("db")?, Some(42));
+        db.set_permissions(fs::Permissions::from_mode(0o640))?;
+        assert!(fixture.dir.database_file("db").is_err());
+        db.set_permissions(fs::Permissions::from_mode(0o200))?;
+        assert!(fixture.dir.database_file("db").is_err());
+        Ok(())
+    }
+
+    #[test]
     fn rejects_symlinked_directory_and_file_and_detects_dangling_link() {
         let fixture = Fixture::new();
         fs::create_dir(fixture.root.join("real-dir")).unwrap();
@@ -226,11 +262,12 @@ mod tests {
         assert!(Dir::existing_root(&fixture.root.join("linked-dir")).is_err());
         assert!(fixture.dir.artifact("linked-file").is_err());
         assert!(fixture.dir.exists("dangling").unwrap());
+        assert!(fixture.dir.database_file("dangling").is_err());
         assert!(!fixture.dir.exists("missing").unwrap());
     }
 
     #[test]
-    fn rejects_traversal_hard_links_and_fifo_files() {
+    fn rejects_traversal_and_hard_links() {
         let fixture = Fixture::new();
         assert!(fixture.dir.child("../outside", false).is_err());
         assert!(fixture.dir.file("nested/name", false).is_err());
@@ -243,7 +280,12 @@ mod tests {
         .unwrap();
         assert!(fixture.dir.artifact("one-link").is_err());
         assert!(fixture.dir.artifact("two-links").is_err());
+        assert!(fixture.dir.database_file("one-link").is_err());
+    }
 
+    #[test]
+    fn rejects_fifo_files() {
+        let fixture = Fixture::new();
         assert!(
             std::process::Command::new("mkfifo")
                 .arg(fixture.root.join("pipe"))
@@ -252,5 +294,6 @@ mod tests {
                 .success()
         );
         assert!(fixture.dir.file("pipe", false).is_err());
+        assert!(fixture.dir.database_file("pipe").is_err());
     }
 }

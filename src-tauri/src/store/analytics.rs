@@ -172,7 +172,7 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
     use rusqlite::OptionalExtension;
 
     let ws = super::database::workspace_path(ws)?;
-    let mut store = Store::read(data)?;
+    let mut store = Store::analytics(data)?;
     let tx = store.conn.transaction()?;
     let DateRange { today, start, end } = date_range(&tx, &filter)?;
     let span: f64 = tx.query_row(
@@ -625,6 +625,40 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.root);
         }
+    }
+
+    #[test]
+    fn bes_can_save_during_analytics_without_changing_its_snapshot() {
+        fn count(conn: &Connection) -> i64 {
+            conn.query_row("SELECT count(*) FROM invocation", [], |r| r.get(0))
+                .unwrap()
+        }
+
+        let f = crate::store::events::test_support::Fixture::new();
+        drop(Store::open(&f.data).unwrap());
+        let (send, receive) = std::sync::mpsc::channel();
+        let save = || {
+            f.complete();
+            let _ = send.send(());
+        };
+        let saved = std::thread::scope(|scope| {
+            // Drop the reader before joining the writer, even on timeout.
+            let mut reader = Store::analytics(&f.data).unwrap();
+            let tx = reader.conn.transaction().unwrap();
+            assert_eq!(count(&tx), 0);
+            scope.spawn(save);
+            let saved = receive.recv_timeout(std::time::Duration::from_secs(10));
+            assert_eq!(count(&tx), 0);
+            saved
+        });
+        saved.expect("BES must commit before Analytics releases its snapshot");
+
+        let filter = Filter {
+            start: Some("1969-12-31".into()),
+            end: Some("1970-01-02".into()),
+            ..Filter::default()
+        };
+        assert_eq!(total(&query(&f.data, &f.ws, filter).unwrap()), 1);
     }
 
     #[test]

@@ -133,38 +133,94 @@ pub(super) fn workspace_path(ws: &Path) -> Result<PathBuf, StoreError> {
     Ok(ws.canonicalize().unwrap_or_else(|_| ws.to_path_buf()))
 }
 
-pub(super) struct Store {
-    pub(super) conn: Connection,
-    root: Dir,
-    _access: std::sync::MutexGuard<'static, ()>,
+struct Access {
+    // Both outcomes own the guard. A poisoned lock must still serialize
+    // SQLite close without panicking in Drop.
+    guard: std::sync::LockResult<std::sync::MutexGuard<'static, ()>>,
+    _hold: tracing::Span,
 }
+
+impl Access {
+    fn lock(request: &'static str) -> Self {
+        static ACCESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let guard = tracing::info_span!(target: "zelith::operations", "store.lock.wait", request)
+            .in_scope(|| ACCESS.lock());
+        Self {
+            guard,
+            _hold: tracing::info_span!(target: "zelith::operations", "store.lock.hold", request),
+        }
+    }
+}
+
+enum Request {
+    Read,
+    Analytics,
+    Write,
+}
+
+pub(super) struct Store {
+    // Fields drop in order. Close SQLite before the creation FD and unlock last.
+    pub(super) conn: Connection,
+    _created: Option<File>,
+    root: Dir,
+    access: Option<Access>,
+}
+
+impl Drop for Store {
+    fn drop(&mut self) {
+        // The last SQLite close can unlink WAL files during another opener's checks.
+        self.access.get_or_insert_with(|| Access::lock("close"));
+    }
+}
+
 impl Store {
     pub(super) fn open(data: &Path) -> Result<Self, StoreError> {
-        Self::connect(data, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        Self::connect(data, Request::Write)
     }
 
     pub(super) fn read(data: &Path) -> Result<Self, StoreError> {
-        Self::connect(data, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        Self::connect(data, Request::Read)
     }
 
-    fn connect(data: &Path, mode: OpenFlags) -> Result<Self, StoreError> {
-        static ACCESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let access = ACCESS.lock().expect("store access lock poisoned");
-        let (root, conn) = if mode == OpenFlags::SQLITE_OPEN_READ_ONLY
-            && let Some(reader) = Self::current_reader(data)?
-        {
-            reader
+    pub(super) fn analytics(data: &Path) -> Result<Self, StoreError> {
+        Self::connect(data, Request::Analytics)
+    }
+
+    fn connect(data: &Path, request: Request) -> Result<Self, StoreError> {
+        let read = !matches!(request, Request::Write);
+        let access = Access::lock(if read { "read" } else { "write" });
+        if access.guard.is_err() {
+            return Err(fail(ErrorKind::Io));
+        }
+        if read && let Some((root, conn)) = Self::current_reader(data)? {
+            // Analytics keeps all its queries in a single read transaction.
+            return Ok(Self {
+                conn,
+                root,
+                _created: None,
+                access: (!matches!(request, Request::Analytics)).then_some(access),
+            });
+        }
+        // Initialization and migration require the same durable path as writes.
+        let root = Dir::root(data)?;
+        let created = if database_exists(&root)? {
+            None
         } else {
-            // Initialization and migration require the same durable path as writes.
-            let root = Dir::root(data)?;
-            let exists = database_exists(&root)?;
-            let conn = Self::connection(&root, OpenFlags::SQLITE_OPEN_READ_WRITE, exists)?;
-            (root, conn)
+            Some(root.file("zelith.db", true)?)
         };
+        let mut conn = Self::connection(&root, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        super::migration::prepare(&mut conn, created.is_some())?;
+        // Journal mode persists. Set it only after version checks and migrations.
+        conn.execute_batch("PRAGMA journal_mode=WAL;")?;
+        if let Some(db) = &created {
+            db.sync_all()?;
+            root.sync()?;
+        }
         Ok(Self {
             conn,
             root,
-            _access: access,
+            _created: created,
+            access: Some(access),
         })
     }
 
@@ -179,7 +235,7 @@ impl Store {
         if !exists || root.exists("zelith.db-journal")? {
             return Ok(None);
         }
-        let conn = Self::connection(&root, OpenFlags::SQLITE_OPEN_READ_ONLY, exists)?;
+        let conn = Self::connection(&root, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         // Only the writer may migrate a released schema or enable WAL.
         if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?
             != super::migration::CURRENT
@@ -190,27 +246,13 @@ impl Store {
         Ok(Some((root, conn)))
     }
 
-    fn connection(root: &Dir, mode: OpenFlags, exists: bool) -> Result<Connection, StoreError> {
-        let db = root.file("zelith.db", !exists)?;
-        if exists && db.metadata()?.len() == 0 {
-            return Err(fail(ErrorKind::Corrupt));
-        }
-        let mut conn = Connection::open_with_flags(
+    fn connection(root: &Dir, mode: OpenFlags) -> Result<Connection, StoreError> {
+        let conn = Connection::open_with_flags(
             root.path().join("zelith.db"),
             mode | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
         conn.busy_timeout(Duration::from_secs(2))?;
         conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")?;
-        if mode == OpenFlags::SQLITE_OPEN_READ_ONLY {
-            return Ok(conn);
-        }
-        super::migration::prepare(&mut conn, !exists)?;
-        // Changing the journal mode persists, so only do it after version checks and migrations.
-        conn.execute_batch("PRAGMA journal_mode=WAL;")?;
-        if !exists {
-            db.sync_all()?;
-            root.sync()?;
-        }
         Ok(conn)
     }
 
@@ -228,17 +270,16 @@ impl Store {
 
 /// Check every existing sidecar before opening or creating the database.
 fn database_exists(root: &Dir) -> Result<bool, StoreError> {
-    let exists = root.exists("zelith.db")?;
+    let size = root.database_file("zelith.db")?;
+    if size == Some(0) {
+        return Err(fail(ErrorKind::Corrupt));
+    }
     for name in ["zelith.db-wal", "zelith.db-shm", "zelith.db-journal"] {
-        if !root.exists(name)? {
-            continue;
-        }
-        if !exists {
+        if root.database_file(name)?.is_some() && size.is_none() {
             return Err(fail(ErrorKind::Corrupt));
         }
-        root.file(name, false)?;
     }
-    Ok(exists)
+    Ok(size.is_some())
 }
 
 const RECORD_COLS: &str = "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path,w.root_relpath";
@@ -936,6 +977,7 @@ mod tests {
     #[track_caller]
     fn assert_rejected(data: &Path, expected: ErrorKind) {
         assert_eq!(Store::read(data).err().unwrap().kind, expected);
+        assert_eq!(Store::analytics(data).err().unwrap().kind, expected);
         assert_eq!(Store::open(data).err().unwrap().kind, expected);
     }
 
@@ -1663,6 +1705,7 @@ mod tests {
     fn read_history_repeatedly(f: &Fixture) {
         for _ in 0..10 {
             assert_eq!(list(&f.data, &f.ws, &[]).unwrap().len(), 1);
+            super::super::analytics::query(&f.data, &f.ws, Default::default()).unwrap();
         }
     }
 }

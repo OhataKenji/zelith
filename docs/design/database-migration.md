@@ -30,15 +30,16 @@ Zelith v0.3.0 以降の利用者が、途中のリリースを飛ばして更新
 
 ## Overview
 
-履歴表示と集計は `Store::read` を使う。[Workspace 登録](../../src-tauri/src/lib.rs)とビルドイベント受信は `Store::open` を使う。
-どちらも `Store::connect` を経由し、最初の DB アクセスで必要な移行を行う。
+履歴表示は `Store::read`、集計は `Store::analytics`、[Workspace 登録](../../src-tauri/src/lib.rs)とビルドイベント受信は `Store::open` を使う。
+いずれも `Store::connect` を経由し、最初の DB アクセスで必要な移行を行う。
 起動時の Workspace 登録は保存に失敗しても続行する。後続の読み書きでも必要な移行を試みる。
 
 ```mermaid
 flowchart LR
   Open[Store::open] --> Connect[Store::connect]
   Read[Store::read] --> Connect
-  Connect -->|"Store::read かつ読み取り専用接続を使える"| F
+  Analytics[Store::analytics] --> Connect
+  Connect -->|履歴表示または集計で読み取り専用接続を使える| F
   Connect -->|読み書き接続を使う| B{ファイルと版の確認}
   B -->|新規| C[v3 を作成]
   B -->|v3 / v4| D[未適用の差分を適用]
@@ -53,8 +54,15 @@ flowchart LR
 
 ### 変更を一か所にまとめる
 
-`Store::connect` がファイル検査と接続設定をまとめる。`Store::read` は、DB が現行版で WAL を使い、ロールバックジャーナルがなければ、読み取り専用接続を使う。
+`Store::connect` がファイル検査と接続設定をまとめる。履歴表示と集計では、DB が現行版で WAL を使い、ロールバックジャーナルがなければ、読み取り専用接続を使う。
 読み書き接続が必要な場合は、同じロックの下で接続し、[migration::prepare](../../src-tauri/src/store/migration.rs) で DB の作成や移行を行う。
+
+Analytics は読み取り専用の WAL 接続で集計する間だけロックを解放する。
+最後の接続を閉じると SQLite が WAL ファイルを削除することがあるため、接続を閉じる前に再びロックを取る。
+これで別の接続のファイル検査と削除が重ならない。
+既存の DB と補助ファイルは、ディレクトリを基準に `fstatat` でリンクをたどらずに検査する。
+検査用にファイルを開いて閉じると、[別の接続が保持する POSIX ロックを解除するおそれがある](https://www.sqlite.org/howtocorrupt.html#_posix_advisory_locks_canceled_by_a_separate_thread_doing_close_)。
+
 `MIGRATIONS` に DB の版番号と SQL の組を v3 から順に登録する。末尾の版番号が最新版になる。
 新規作成では v3 の初期定義からすべて実行する。既存 DB では、現在の版より新しい SQL だけを登録順に実行する。
 次の変更では [SQL ファイル](../../src-tauri/src/store/migrations/)を追加し、`(6, include_str!("migrations/006.sql"))` のように末尾に登録する。配布済みの SQL は変更しない。

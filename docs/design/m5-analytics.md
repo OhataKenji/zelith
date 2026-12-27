@@ -44,6 +44,8 @@ index用のUnix ms範囲は前後のcalendar日まで広く取り、同じSQLの
 タイムゾーンと期間と表示を一致させ、OS設定変更はworkspaceを開き直したときに反映する。
 
 日別集計とランキングは SQLite で計算する。記録のない日は 0 件とする。
+両方を同じ読み取りトランザクションで集計する。[WAL の読み取り専用接続](./database-migration.md#変更を一か所にまとめる)では、集計中も BES が履歴を保存できる。
+最初の読み取り後に確定した履歴は次の集計に反映する。
 `invocation(workspace_id, started_at_ms DESC, id)` にindexを置き、途中切詰め、事前集計表、cache、OLAPは使わない。
 percentileは昇順列に対するnearest-rankとし、対象がない日・引数は0とする。
 経過時間は `finished_at_ms - started_at_ms` とし、終了時刻がないrecordは件数と結果には含め、
