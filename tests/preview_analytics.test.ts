@@ -292,6 +292,24 @@ test("workspace selection limits records to the chosen workspace", () => {
   );
 });
 
+test("All workspaces combines worktrees in the same repository", () => {
+  const run = { ...DEMO, rootRelpath: "app", cmd: "test", commandArguments: "//:a" };
+  const records = [
+    { ...run, repository: "org/shared", finishedAt: NOW + 100 },
+    { ...run, repository: "org/shared", workspace: "/feature", finishedAt: NOW + 400 },
+    { ...run, workspace: "/other", finishedAt: NOW + 300 },
+  ];
+  const all = previewAnalytics(records, { ...PERIOD, workspaceId: "*" }, NOW, "/demo");
+  assert.equal(all.days[0].count, 3);
+  assert.deepEqual(
+    all.commandArgumentRanking.map((row) => [row.repository, row.totalMs]),
+    [
+      ["org/shared", 500],
+      ["/other", 300],
+    ],
+  );
+});
+
 test("previewAnalytics averages analysis and execution phases independently per invocation", () => {
   const result = previewAnalytics(
     [
