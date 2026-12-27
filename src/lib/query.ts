@@ -7,12 +7,8 @@ export type QueryKind = "query" | "cquery" | "aquery";
 export type ResultView = "raw" | "graph" | "table";
 export type OutputFormat = "build" | "label" | "graph" | "transitions" | "jsonproto";
 
-export function outputFormatFor(
-  kind: QueryKind,
-  view: ResultView,
-  transitions: boolean,
-): OutputFormat {
-  if (kind === "query") return view === "graph" ? "graph" : "label";
+export function outputFormatFor(kind: QueryKind, transitions: boolean): OutputFormat {
+  if (kind === "query") return "label";
   if (kind === "cquery") return transitions ? "transitions" : "label";
   return "jsonproto";
 }
@@ -1002,25 +998,26 @@ export interface Transport {
   invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
 }
 
-/**
- * Execution state pushed to the view on every change: whether a run is in
- * flight, the last error, and the current result. The controller owns the
- * in-flight run; the view only renders this state.
- */
-export interface QueryState {
-  running: boolean;
+interface QueryReply {
   error: string | null;
   result: QueryOutput | null;
 }
 
+/** A successful label reply stays visible while the graph runs. */
+export interface QueryState extends QueryReply {
+  running: boolean;
+  graph: QueryReply | null;
+}
+
 /** The state before any run: nothing in flight, no results. */
 export function emptyQueryState(): QueryState {
-  return { running: false, error: null, result: null };
+  return { running: false, error: null, result: null, graph: null };
 }
 
 type QueryControllerState =
-  | { phase: "idle" | "running" | "draining" | "disposed" }
-  | { phase: "ready"; result: QueryOutput }
+  | { phase: "idle" | "draining" | "disposed" }
+  | { phase: "running"; result?: QueryOutput }
+  | { phase: "ready"; result: QueryOutput; graph?: QueryReply }
   | { phase: "failed"; error: string };
 
 interface QueryController {
@@ -1056,7 +1053,8 @@ export function createQuery(
     changed({
       running: inFlight(),
       error: next.phase === "failed" ? next.error : null,
-      result: next.phase === "ready" ? next.result : null,
+      result: "result" in next ? (next.result ?? null) : null,
+      graph: next.phase === "ready" ? (next.graph ?? null) : null,
     });
   }
   function select(args: QueryInputs) {
@@ -1080,8 +1078,26 @@ export function createQuery(
       );
       return;
     }
-    if (state.phase !== "running") release(result);
-    update(state.phase === "running" ? { phase: "ready", result } : { phase: "idle" });
+    if (state.phase !== "running") {
+      release(result);
+      update({ phase: "idle" });
+      return;
+    }
+    if (args.kind !== "query" || result.exitCode !== 0) {
+      update({ phase: "ready", result });
+      return;
+    }
+
+    // The workspace has one Bazel slot. Start DOT only after labels succeed.
+    update({ phase: "running", result });
+    let graph: QueryReply;
+    try {
+      const request = { workspace, ...args, output: "graph" };
+      graph = { result: await t.invoke<QueryOutput>(COMMANDS.runQuery, { request }), error: null };
+    } catch (error) {
+      graph = { result: null, error: String(error) };
+    }
+    update(state.phase === "running" ? { phase: "ready", result, graph } : { phase: "idle" });
   }
 
   function dispose() {

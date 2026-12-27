@@ -75,7 +75,7 @@
   let buildFlags = $state("");
   let transitions = $state(false);
   let resultView = $state<ResultView>("raw");
-  const outputFormat = $derived(outputFormatFor(kind, resultView, transitions));
+  const outputFormat = $derived(outputFormatFor(kind, transitions));
   const kinds: QueryKind[] = ["query", "cquery", "aquery"];
   let feedback = $state("");
   let fbTimer: ReturnType<typeof setTimeout> | undefined;
@@ -129,7 +129,7 @@
   const command = $derived(
     code === null && !serialized.ok
       ? `(serialize error) ${serialized.error}`
-      : commandLine(request),
+      : commandLine(resultView === "graph" ? { ...request, output: "graph" } : request),
   );
   const valid = $derived(
     code === null ? builderOk && errors.size === 0 : codeValid(code.draft),
@@ -140,7 +140,6 @@
   );
 
   $effect.pre(() => {
-    // Table and Raw share an invocation for cquery and aquery.
     const next = request;
     untrack(() => controller.select(next));
   });
@@ -160,8 +159,12 @@
           : command === "" ? "check option quoting and escapes" : null)),
   );
 
-  // Input changes clear the displayed result.
-  const stored = $derived(qstate.result);
+  // A failed first call applies to both views. Only Graph waits for the second.
+  const current = $derived(resultView === "graph" && qstate.result?.exitCode === 0
+    ? qstate.graph
+    : qstate);
+  const stored = $derived(current?.result);
+  const waiting = $derived(qstate.running && !stored);
   const failedOutput = $derived.by(() => {
     if (!stored) return null;
     if (stored.exitCode !== 0)
@@ -184,16 +187,15 @@
   const rawShown = $derived(rawLines.slice(0, RAW_LINE_CAP));
   const rawMore = $derived(rawLines.length - rawShown.length);
   const resultCount = $derived.by(() => {
-    if (!stored || failedOutput || qstate.running) return "";
+    if (!stored || failedOutput) return "";
     if (resultView === "table" && kind === "cquery")
       return `${rows.length} configured target${rows.length === 1 ? "" : "s"}`;
     if (resultView !== "raw") return "";
     return `${rawLines.length} ${kind === "query" ? "target" : "line"}${rawLines.length === 1 ? "" : "s"}`;
   });
-  // A successful graph invocation can still drop nodes (`--graph:node_limit`); bazel
-  // only says so on stderr.
+  // Bazel can report graph warnings on stderr even when the query succeeds.
   const graphWarn = $derived.by(() => {
-    if (resultView !== "graph" || !stored || failedOutput || qstate.running)
+    if (resultView !== "graph" || !stored || failedOutput)
       return null;
     const lines = stored.stderrTail
       .split("\n")
@@ -491,10 +493,10 @@
       </div>
       <span class="push caption">{resultCount}</span>
     </div>
-    {#if qstate.error}
-      <Notice tone="error">{qstate.error}</Notice>
+    {#if current?.error}
+      <Notice tone="error">{current?.error}</Notice>
     {/if}
-    {#if failedOutput && !qstate.running}
+    {#if failedOutput}
       <Notice tone="error">
         <p>{failedOutput.summary}</p>
         {#if failedOutput.tail}
@@ -505,7 +507,7 @@
     {#if graphWarn && !stored?.truncated}
       <Notice tone="warning"><pre>{graphWarn}</pre></Notice>
     {/if}
-    {#if stored && !failedOutput && !qstate.running &&
+    {#if stored && !failedOutput &&
       (resultView === "raw" ? stored.stdoutTruncated : stored.truncated)}
       <Notice tone={resultView === "graph" ? "error" : "warning"}>
         {#if resultView === "raw"}Showing a truncated preview of the output.{:else if resultView === "graph"}Bazel truncated the graph output — it
@@ -516,7 +518,7 @@
       <Notice tone="error">{graph.error}</Notice>
     {/if}
     <div class="scroll-x">
-      {#if qstate.running}
+      {#if waiting}
         <p class="query-empty" role="status">Running…</p>
       {:else if stored && !failedOutput}
         {#if resultView === "raw"}
@@ -646,9 +648,9 @@
         {:else}
           <p class="query-empty" role="status">Rendering graph…</p>
         {/if}
-      {:else if busyReason && !failedOutput && !qstate.error}
+      {:else if busyReason && !failedOutput && !current?.error}
         <p class="query-empty">Waiting — {busyReason}.</p>
-      {:else if !failedOutput && !qstate.error}
+      {:else if !failedOutput && !current?.error}
         <p class="query-empty">Select Run to fetch results.</p>
       {/if}
     </div>
