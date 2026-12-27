@@ -73,11 +73,11 @@ v0.6.0 では、SQLite が `ALTER TABLE` で `repo_url` を追加した際の空
 
 ### いつ変更を確定するか
 
-1. 既存のプロセス内ロックとファイル検査を維持する。新規作成は本体と補助ファイルがすべて存在しない場合に限る。既存の空ファイルや版 0 は拒否する。
+1. 初期化時はプロセス内でロックを取り、ファイルを再確認する。新規作成は本体と補助ファイルがすべて存在しない場合に限る。既存の空ファイルや版 0 は拒否する。
 2. [user_version](https://www.sqlite.org/pragma.html#pragma_user_version) を読む。既存の v3 未満は非対応として拒否し、未来版は `NewerSchema` で拒否する。未知の構文を破損と誤認しないよう、スキーマを読み込むことがある `synchronous=FULL` は版の確認後に設定する。現行版は移行用の書き込みロックを取らない。
 3. 新規・移行時は [BEGIN IMMEDIATE](https://www.sqlite.org/lang_transaction.html#deferred_immediate_and_exclusive_transactions) で書き込み権を取る。取得後に版を読み直す。別の接続が移行済みなら再適用しない。
 4. 新規なら初期定義を作り、未適用の差分を順に実行する。版番号の更新まで同じトランザクションで確定する。途中で失敗したら全差分を取り消す。
-5. 接続の `foreign_keys=ON`、`trusted_schema=OFF`、`synchronous=FULL` はトランザクション前に設定する。永続化される [WAL 設定](https://www.sqlite.org/pragma.html#pragma_journal_mode) は版の確認と必要な移行に成功した後、トランザクション外で行う。新規作成時の同期処理は維持する。
+5. 接続の `foreign_keys=ON`、`trusted_schema=OFF`、`synchronous=FULL` はトランザクション前に設定する。永続化される [WAL 設定](https://www.sqlite.org/pragma.html#pragma_journal_mode) は版の確認と必要な移行に成功した後、トランザクション外で行う。
 
 未対応の旧版は `UnsupportedSchema` で拒否し、破損や SQLite 形式でないファイルを示す `Corrupt` と区別する。
 移行 SQL の実行中に SQLite が汎用エラー（`SQLITE_ERROR`）を返した場合は、失敗した移行先の版を表示する。

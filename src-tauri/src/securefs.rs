@@ -9,6 +9,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+pub(super) const SIDECARS: [&str; 3] = ["zelith.db-wal", "zelith.db-shm", "zelith.db-journal"];
+
 #[derive(Debug)]
 pub(super) struct Dir {
     fd: File,
@@ -173,7 +175,22 @@ impl Dir {
     /// Check the database or a sidecar without opening it. Closing a separate
     /// file descriptor can release another SQLite connection's POSIX locks.
     pub(super) fn database_file(&self, child: &str) -> io::Result<Option<u64>> {
-        let Some(stat) = self.stat(child)? else {
+        let stat = self.stat(child)?;
+        self.check_database_file(child, stat)
+    }
+
+    fn check_database_file(
+        &self,
+        child: &str,
+        stat: Option<rustix_fs::Stat>,
+    ) -> io::Result<Option<u64>> {
+        // SQLite can unlink a sidecar during statat. Check the name again
+        // once, validating any replacement exactly like the original.
+        let stat = match stat {
+            Some(s) if s.st_nlink == 0 && SIDECARS.contains(&child) => self.stat(child)?,
+            other => other,
+        };
+        let Some(stat) = stat else {
             return Ok(None);
         };
         if stat.st_uid != rustix::process::geteuid().as_raw()
@@ -233,6 +250,21 @@ mod tests {
         assert!(!parent.exists());
         let created = Dir::root(&root).unwrap();
         assert_eq!(Dir::existing_root(&root).unwrap().path(), created.path());
+    }
+
+    #[test]
+    fn unlinked_sidecar_requires_a_fresh_check_of_its_name() -> io::Result<()> {
+        let f = Fixture::new();
+        let name = "zelith.db-shm";
+        let file = f.dir.file(name, true)?;
+        fs::remove_file(f.root.join(name))?;
+        let stale = rustix_fs::fstat(&file)?;
+        assert_eq!(stale.st_nlink, 0);
+        assert_eq!(f.dir.check_database_file(name, Some(stale))?, None);
+        symlink("missing", f.root.join(name))?;
+        let error = f.dir.check_database_file(name, Some(stale)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        Ok(())
     }
 
     #[test]
