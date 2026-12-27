@@ -628,6 +628,40 @@ mod tests {
     }
 
     #[test]
+    fn bes_can_save_during_analytics_without_changing_its_snapshot() {
+        fn count(conn: &Connection) -> i64 {
+            conn.query_row("SELECT count(*) FROM invocation", [], |r| r.get(0))
+                .unwrap()
+        }
+
+        let f = crate::store::events::test_support::Fixture::new();
+        drop(Store::open(&f.data).unwrap());
+        let (send, receive) = std::sync::mpsc::channel();
+        let save = || {
+            f.complete();
+            let _ = send.send(());
+        };
+        let saved = std::thread::scope(|scope| {
+            // Drop the reader before joining the writer, even on timeout.
+            let mut reader = Store::read(&f.data).unwrap();
+            let tx = reader.conn.transaction().unwrap();
+            assert_eq!(count(&tx), 0);
+            scope.spawn(save);
+            let saved = receive.recv_timeout(std::time::Duration::from_secs(10));
+            assert_eq!(count(&tx), 0);
+            saved
+        });
+        saved.expect("BES must commit before Analytics releases its snapshot");
+
+        let filter = Filter {
+            start: Some("1969-12-31".into()),
+            end: Some("1970-01-02".into()),
+            ..Filter::default()
+        };
+        assert_eq!(total(&query(&f.data, &f.ws, filter).unwrap()), 1);
+    }
+
+    #[test]
     fn counts_follow_workspace_range_command_and_outcome() {
         let f = Fixture::new();
         f.insert("2026-03-07 00:00:00", "build", Some(0));

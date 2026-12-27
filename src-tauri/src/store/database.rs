@@ -1,4 +1,4 @@
-use super::securefs::Dir;
+use super::securefs::{Dir, SIDECARS};
 use crate::workspace::GitMetadata;
 use rusqlite::{Connection, OpenFlags, params};
 use serde::{Deserialize, Serialize};
@@ -136,8 +136,8 @@ pub(super) fn workspace_path(ws: &Path) -> Result<PathBuf, StoreError> {
 pub(super) struct Store {
     pub(super) conn: Connection,
     root: Dir,
-    _access: std::sync::MutexGuard<'static, ()>,
 }
+
 impl Store {
     pub(super) fn open(data: &Path) -> Result<Self, StoreError> {
         Self::connect(data, OpenFlags::SQLITE_OPEN_READ_WRITE)
@@ -148,69 +148,67 @@ impl Store {
     }
 
     fn connect(data: &Path, mode: OpenFlags) -> Result<Self, StoreError> {
-        static ACCESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let access = ACCESS.lock().expect("store access lock poisoned");
-        let (root, conn) = if mode == OpenFlags::SQLITE_OPEN_READ_ONLY
-            && let Some(reader) = Self::current_reader(data)?
-        {
-            reader
+        let root = if mode == OpenFlags::SQLITE_OPEN_READ_ONLY {
+            match Dir::existing_root(data) {
+                Ok(root) => root,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Self::initialize(data),
+                Err(e) => return Err(e.into()),
+            }
         } else {
-            // Initialization and migration require the same durable path as writes.
-            let root = Dir::root(data)?;
-            let exists = database_exists(&root)?;
-            let conn = Self::connection(&root, OpenFlags::SQLITE_OPEN_READ_WRITE, exists)?;
-            (root, conn)
+            Dir::root(data)?
         };
-        Ok(Self {
-            conn,
-            root,
-            _access: access,
-        })
+        if let Some(conn) = Self::current(&root, mode)? {
+            return Ok(Self { conn, root });
+        }
+        Self::initialize(data)
     }
 
-    /// None requests initialization under the same access guard.
-    fn current_reader(data: &Path) -> Result<Option<(Dir, Connection)>, StoreError> {
-        let root = match Dir::existing_root(data) {
-            Ok(root) => root,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e.into()),
-        };
-        let exists = database_exists(&root)?;
-        if !exists || root.exists("zelith.db-journal")? {
+    fn current(root: &Dir, mode: OpenFlags) -> Result<Option<Connection>, StoreError> {
+        // Another opener may still be creating the database. Recheck under INIT.
+        if !matches!(root.database_file("zelith.db")?, Some(1..)) || check_sidecars(root)? {
             return Ok(None);
         }
-        let conn = Self::connection(&root, OpenFlags::SQLITE_OPEN_READ_ONLY, exists)?;
-        // Only the writer may migrate a released schema or enable WAL.
+        let conn = Self::connection(root, mode)?;
         if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?
             != super::migration::CURRENT
             || conn.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))? != "wal"
         {
             return Ok(None);
         }
-        Ok(Some((root, conn)))
+        if mode == OpenFlags::SQLITE_OPEN_READ_WRITE {
+            conn.execute_batch("PRAGMA synchronous=FULL;")?;
+        }
+        Ok(Some(conn))
     }
 
-    fn connection(root: &Dir, mode: OpenFlags, exists: bool) -> Result<Connection, StoreError> {
-        let db = root.file("zelith.db", !exists)?;
-        if exists && db.metadata()?.len() == 0 {
+    fn initialize(data: &Path) -> Result<Self, StoreError> {
+        static INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = tracing::info_span!(target: "zelith::operations", "store.lock.wait")
+            .in_scope(|| INIT.lock().expect("store initialization lock poisoned"));
+        let _hold = tracing::info_span!(target: "zelith::operations", "store.lock.hold").entered();
+        let root = Dir::root(data)?;
+        let size = root.database_file("zelith.db")?;
+        if size == Some(0) {
             return Err(fail(ErrorKind::Corrupt));
         }
-        let mut conn = Connection::open_with_flags(
+        if size.is_none() {
+            create_database_file(&root)?;
+        } else {
+            check_sidecars(&root)?;
+        }
+        let mut conn = Self::connection(&root, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        super::migration::prepare(&mut conn, size.is_none())?;
+        conn.execute_batch("PRAGMA journal_mode=WAL;")?;
+        Ok(Self { conn, root })
+    }
+
+    fn connection(root: &Dir, mode: OpenFlags) -> Result<Connection, StoreError> {
+        let conn = Connection::open_with_flags(
             root.path().join("zelith.db"),
             mode | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
         conn.busy_timeout(Duration::from_secs(2))?;
         conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")?;
-        if mode == OpenFlags::SQLITE_OPEN_READ_ONLY {
-            return Ok(conn);
-        }
-        super::migration::prepare(&mut conn, !exists)?;
-        // Changing the journal mode persists, so only do it after version checks and migrations.
-        conn.execute_batch("PRAGMA journal_mode=WAL;")?;
-        if !exists {
-            db.sync_all()?;
-            root.sync()?;
-        }
         Ok(conn)
     }
 
@@ -226,19 +224,27 @@ impl Store {
     }
 }
 
-/// Check every existing sidecar before opening or creating the database.
-fn database_exists(root: &Dir) -> Result<bool, StoreError> {
-    let exists = root.exists("zelith.db")?;
-    for name in ["zelith.db-wal", "zelith.db-shm", "zelith.db-journal"] {
-        if !root.exists(name)? {
-            continue;
-        }
-        if !exists {
+fn create_database_file(root: &Dir) -> Result<(), StoreError> {
+    for name in SIDECARS {
+        if root.exists(name)? {
             return Err(fail(ErrorKind::Corrupt));
         }
-        root.file(name, false)?;
     }
-    Ok(exists)
+    // Close the creation FD before SQLite takes any POSIX locks.
+    root.file("zelith.db", true)?.sync_all()?;
+    root.sync()?;
+    Ok(())
+}
+
+/// Validate all sidecars and report whether a rollback journal is present.
+fn check_sidecars(root: &Dir) -> Result<bool, StoreError> {
+    let mut journal = false;
+    for name in SIDECARS {
+        if root.database_file(name)?.is_some() && name == "zelith.db-journal" {
+            journal = true;
+        }
+    }
+    Ok(journal)
 }
 
 const RECORD_COLS: &str = "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path,w.root_relpath";
@@ -427,15 +433,16 @@ pub(crate) fn list_history(
     use super::analytics::{self, COMMAND_RESULT, DATE_RANGE};
     let ws = workspace_path(ws)?;
     let path = ws.as_os_str().as_bytes();
-    let store = Store::read(data)?;
+    let mut store = Store::read(data)?;
+    // Diagnostics and history must describe the same committed rows.
+    let tx = store.conn.transaction()?;
     let mut recorded = Vec::new();
     if !diagnostics.is_empty() {
         let ids = serde_json::to_string(diagnostics).expect("serialize diagnostic IDs");
         let sql = "SELECT id FROM invocation WHERE workspace_id=(
                        SELECT id FROM workspace WHERE canonical_path=?1
                    ) AND id IN (SELECT value FROM json_each(?2))";
-        recorded = store
-            .conn
+        recorded = tx
             .prepare(sql)?
             .query_map(params![path, ids], |row| row.get(0))?
             .collect::<Result<_, _>>()?;
@@ -443,16 +450,15 @@ pub(crate) fn list_history(
     let pins = live.iter().chain(selected.iter()).collect::<Vec<_>>();
     let pins = serde_json::to_string(&pins).expect("serialize pinned invocation IDs");
     let Some((filter, status)) = filter else {
-        let records = store
-            .conn
+        let records = tx
             .prepare(&list_sql(""))?
             .query_map(params![path, pins], row_record)?
             .collect::<Result<_, _>>()?;
         return Ok((records, recorded));
     };
     let failed = status == "failed";
-    let dates = analytics::date_range(&store.conn, filter)?;
-    let (from, until) = analytics::bounds(&store.conn, &dates.start, &dates.end)?;
+    let dates = analytics::date_range(&tx, filter)?;
+    let (from, until) = analytics::bounds(&tx, &dates.start, &dates.end)?;
     // Keep the date predicate in WHEN so SQLite skips local-time conversion
     // for unrelated commands and records outside the timestamp bounds.
     let sql = list_sql(&format!(
@@ -466,8 +472,7 @@ pub(crate) fn list_history(
              WHEN {DATE_RANGE} THEN 1
          END"
     ));
-    let records = store
-        .conn
+    let records = tx
         .prepare(&sql)?
         .query_map(
             rusqlite::named_params! {
@@ -1588,6 +1593,53 @@ mod tests {
             ErrorKind::Missing
         );
     }
+
+    #[test]
+    fn concurrent_first_saves_keep_both_invocations() {
+        let first = Fixture::new();
+        let mut second = Fixture::new();
+        second.data = first.data.clone();
+        second.ws = first.ws.clone();
+        let start = std::sync::Barrier::new(2);
+        let save = |f: &Fixture| {
+            start.wait();
+            f.complete();
+        };
+        std::thread::scope(|scope| {
+            scope.spawn(|| save(&first));
+            save(&second);
+        });
+
+        for f in [&first, &second] {
+            let saved = read_record(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
+            assert_eq!(saved.exit_code, Some(0));
+        }
+    }
+
+    #[test]
+    fn history_reads_committed_rows_while_a_writer_is_active() {
+        let f = Fixture::new();
+        f.complete();
+        let (send, receive) = std::sync::mpsc::channel();
+        let read = || {
+            let _ = send.send(list(&f.data, &f.ws, &[]).unwrap());
+        };
+        let observed = std::thread::scope(|scope| {
+            let mut writer = Store::open(&f.data).unwrap();
+            let tx = writer
+                .conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .unwrap();
+            tx.execute("UPDATE invocation SET exit_code=1", []).unwrap();
+            scope.spawn(read);
+            let rows = receive.recv_timeout(Duration::from_secs(10));
+            tx.commit().unwrap();
+            rows
+        });
+        assert_eq!(observed.unwrap()[0].exit_code, Some(0));
+        assert_eq!(list(&f.data, &f.ws, &[]).unwrap()[0].exit_code, Some(1));
+    }
+
     #[test]
     fn first_read_initializes_storage_and_later_reads_use_read_only_connections() {
         let f = Fixture::new();
@@ -1663,6 +1715,7 @@ mod tests {
     fn read_history_repeatedly(f: &Fixture) {
         for _ in 0..10 {
             assert_eq!(list(&f.data, &f.ws, &[]).unwrap().len(), 1);
+            super::super::analytics::query(&f.data, &f.ws, Default::default()).unwrap();
         }
     }
 }
