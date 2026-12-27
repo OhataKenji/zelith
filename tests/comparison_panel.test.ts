@@ -50,10 +50,19 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
     assert.match(inputTag(html), /placeholder="[^"]+"/);
   });
 
-  await t.test("starts on Invocation details and offers an Execution log view", () => {
-    const html = output();
-    assert.match(html, /<button[^>]*aria-pressed="true"[^>]*>Invocation details<\/button>/);
-    assert.match(html, /<button[^>]*aria-pressed="false"[^>]*>Execution log<\/button>/);
+  await t.test("shows the command and results with options and execution log collapsed", () => {
+    const html = output({ left: detail({ cmd: "build" }) });
+    assert.match(html, /<code>build<\/code>/);
+    assert.ok(html.includes("Spawn cache hits"));
+    const closed = [...html.matchAll(/<button[^>]*aria-expanded="false"[^>]*>(.*?)<\/button>/gs)];
+    assert.deepEqual(
+      closed.map((match) => match[1].replace(/<[^>]*>/g, "").trim()),
+      ["Command options", "Startup options", "Execution log"],
+    );
+    assert.doesNotMatch(
+      html,
+      /Explicit command options|Effective startup options|Comparing execution logs/,
+    );
   });
 
   await t.test("renders the table without a separate horizontal scroll container", () => {
@@ -91,26 +100,8 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
     assert.doesNotMatch(inputTag(html), /\bdisabled\b/);
   });
 
-  await t.test("escapes option values in the rendered HTML", () => {
-    const html = output({
-      left: detail(
-        {},
-        {
-          status: "ok",
-          data: {
-            targets: [],
-            tests: [],
-            truncated: false,
-            options: {
-              startupOptions: [],
-              explicitStartupOptions: [],
-              cmdLine: ["<script>alert(1)</script>"],
-              explicitCmdLine: [],
-            },
-          },
-        },
-      ),
-    });
+  await t.test("escapes command arguments in the rendered HTML", () => {
+    const html = output({ left: detail({ commandArguments: "<script>alert(1)</script>" }) });
     assert.doesNotMatch(html, /<script>alert/);
     assert.match(html, /&lt;script>alert\(1\)&lt;\/script>/);
   });

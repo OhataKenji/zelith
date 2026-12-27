@@ -6,7 +6,11 @@ import {
   lostCacheHit,
   spawnArguments,
 } from "../src/lib/invocation-diff.ts";
-import type { ComparisonInvocation, ComparisonPart } from "../src/lib/invocation-diff.ts";
+import type {
+  ComparisonInvocation,
+  ComparisonPart,
+  ComparisonRow,
+} from "../src/lib/invocation-diff.ts";
 import type { Bep, InvocationRecord, Section } from "../src/lib/types.ts";
 
 function invocation(
@@ -30,8 +34,12 @@ function options(overrides: Partial<NonNullable<Bep["options"]>> = {}) {
   };
 }
 
+function allRows({ summary, commandOptions, startupOptions }: ReturnType<typeof comparisonRows>) {
+  return [...summary, ...commandOptions, ...startupOptions];
+}
+
 function row(rows: ReturnType<typeof comparisonRows>, label: string) {
-  const found = rows.find((candidate) => candidate.label === label);
+  const found = allRows(rows).find((candidate) => candidate.label === label);
   assert.ok(found, `missing row ${label}`);
   return found;
 }
@@ -87,34 +95,37 @@ test("maps each facet to its record or BEP source", () => {
     }),
   );
   const rows = comparisonRows(detail, structuredClone(detail));
-  assert.deepEqual(
-    rows.map((candidate) => [candidate.label, candidate.left, candidate.right]),
-    [
-      ["Duration", "1.500s", "1.500s"],
-      ["Spawn cache hits", "Not recorded", "Not recorded"],
-      ["Exit code", "0", "0"],
-      ["Invocation ID", "run", "run"],
-      ["Command", "build", "build"],
-      ["Command arguments", "//app:all", "//app:all"],
-      ["Workspace", "Not recorded", "Not recorded"],
-      ["Start date", new Date(1000).toLocaleString(), new Date(1000).toLocaleString()],
-      ["Explicit command options", "--cmd-explicit", "--cmd-explicit"],
-      ["Effective command options", "--cmd-full", "--cmd-full"],
-      ["Explicit startup options", "--startup-explicit", "--startup-explicit"],
-      ["Effective startup options", "--startup-full", "--startup-full"],
-    ],
-  );
+  function cells(section: ComparisonRow[]) {
+    return section.map(({ label, left, right }) => [label, left, right]);
+  }
+  assert.deepEqual(cells(rows.summary), [
+    ["Command", "build", "build"],
+    ["Command arguments", "//app:all", "//app:all"],
+    ["Workspace", "Not recorded", "Not recorded"],
+    ["Start date", new Date(1000).toLocaleString(), new Date(1000).toLocaleString()],
+    ["Duration", "1.500s", "1.500s"],
+    ["Spawn cache hits", "Not recorded", "Not recorded"],
+    ["Exit code", "0", "0"],
+  ]);
+  assert.deepEqual(cells(rows.commandOptions), [
+    ["Explicit command options", "--cmd-explicit", "--cmd-explicit"],
+    ["Effective command options", "--cmd-full", "--cmd-full"],
+  ]);
+  assert.deepEqual(cells(rows.startupOptions), [
+    ["Explicit startup options", "--startup-explicit", "--startup-explicit"],
+    ["Effective startup options", "--startup-full", "--startup-full"],
+  ]);
   assert.equal(row(rows, "Spawn cache hits").status, "unknown");
   assert.equal(row(rows, "Workspace").status, "unknown");
   assert.ok(
-    rows
+    allRows(rows)
       .filter(
         (candidate) => candidate.label !== "Spawn cache hits" && candidate.label !== "Workspace",
       )
       .every((candidate) => candidate.status === "same"),
   );
   assert.ok(
-    rows.every(
+    allRows(rows).every(
       (candidate) =>
         candidate.leftParts.every((part) => !part.changed) &&
         candidate.rightParts.every((part) => !part.changed),

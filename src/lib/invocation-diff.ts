@@ -19,6 +19,12 @@ export interface ComparisonRow {
   status: "same" | "changed" | "unknown";
 }
 
+interface ComparisonRows {
+  summary: ComparisonRow[];
+  commandOptions: ComparisonRow[];
+  startupOptions: ComparisonRow[];
+}
+
 type Value = string | number | string[] | undefined;
 type Cell = Value | null;
 type Facet = (invocation: ComparisonInvocation) => Value;
@@ -93,16 +99,6 @@ function display(value: Cell, format?: Format): string {
   return value;
 }
 
-function row(
-  label: string,
-  facet: Facet,
-  left: ComparisonInvocation | null,
-  right: ComparisonInvocation | null,
-  format?: Format,
-): ComparisonRow {
-  return comparisonRow(label, left && facet(left), right && facet(right), format);
-}
-
 function comparisonRow(
   label: string,
   leftValue: Cell,
@@ -163,40 +159,37 @@ function testSummary(invocation: ComparisonInvocation): string | undefined {
 export function comparisonRows(
   left: ComparisonInvocation | null,
   right: ComparisonInvocation | null,
-): ComparisonRow[] {
+): ComparisonRows {
+  function row(label: string, facet: Facet, format?: Format): ComparisonRow {
+    return comparisonRow(label, left && facet(left), right && facet(right), format);
+  }
+
   const hasTests =
     (left !== null && testSummary(left) !== undefined) ||
     (right !== null && testSummary(right) !== undefined);
-  return [
-    row("Duration", (invocation) => duration(invocation.record), left, right, formatDuration),
-    row("Spawn cache hits", spawnCacheHits, left, right),
-    row("Exit code", (invocation) => invocation.record.exitCode, left, right),
-    ...(hasTests ? [row("Tests", testSummary, left, right)] : []),
-    row("Invocation ID", (invocation) => invocation.record.id, left, right),
-    row("Command", (invocation) => invocation.record.cmd, left, right),
-    row("Command arguments", (invocation) => invocation.record.commandArguments, left, right),
-    row("Workspace", (invocation) => invocation.record.workspace, left, right),
-    row("Start date", (invocation) => invocation.record.startedAt, left, right, formatDate),
-    row(
-      "Explicit command options",
-      (invocation) => bepOptions(invocation)?.explicitCmdLine,
-      left,
-      right,
-    ),
-    row("Effective command options", (invocation) => bepOptions(invocation)?.cmdLine, left, right),
-    row(
-      "Explicit startup options",
-      (invocation) => bepOptions(invocation)?.explicitStartupOptions,
-      left,
-      right,
-    ),
-    row(
-      "Effective startup options",
-      (invocation) => bepOptions(invocation)?.startupOptions,
-      left,
-      right,
-    ),
-  ];
+  return {
+    summary: [
+      row("Command", (invocation) => invocation.record.cmd),
+      row("Command arguments", (invocation) => invocation.record.commandArguments),
+      row("Workspace", (invocation) => invocation.record.workspace),
+      row("Start date", (invocation) => invocation.record.startedAt, formatDate),
+      row("Duration", (invocation) => duration(invocation.record), formatDuration),
+      row("Spawn cache hits", spawnCacheHits),
+      row("Exit code", (invocation) => invocation.record.exitCode),
+      ...(hasTests ? [row("Tests", testSummary)] : []),
+    ],
+    commandOptions: [
+      row("Explicit command options", (invocation) => bepOptions(invocation)?.explicitCmdLine),
+      row("Effective command options", (invocation) => bepOptions(invocation)?.cmdLine),
+    ],
+    startupOptions: [
+      row(
+        "Explicit startup options",
+        (invocation) => bepOptions(invocation)?.explicitStartupOptions,
+      ),
+      row("Effective startup options", (invocation) => bepOptions(invocation)?.startupOptions),
+    ],
+  };
 }
 
 /** The combobox uses its display label as both row key and lookup key. */

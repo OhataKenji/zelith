@@ -11,6 +11,7 @@
   import { createIndex, labelTarget } from "../search";
   import type { ExecutionLogComparison, InvocationDetail, InvocationRecord } from "../types";
   import ComparisonRow from "./ComparisonRow.svelte";
+  import ComparisonSection from "./ComparisonSection.svelte";
   import ExecutionLogRows from "./ExecutionLogRows.svelte";
   import Notice from "../Notice.svelte";
   import SearchInput from "../SearchInput.svelte";
@@ -36,7 +37,6 @@
   } = $props();
 
   let input = $state("");
-  let showExecutionLog = $state(false);
   type Comparison =
     | { kind: "idle" }
     | { kind: "loading" }
@@ -130,12 +130,7 @@
 <table class="compare-table" aria-label="Invocation comparison">
   <thead>
     <tr>
-      <td>
-        <div class="sub-switch wrap" role="group" aria-label="Comparison view">
-          <button type="button" aria-pressed={!showExecutionLog} onclick={() => showExecutionLog = false}>Invocation details</button>
-          <button type="button" aria-pressed={showExecutionLog} onclick={() => showExecutionLog = true}>Execution log</button>
-        </div>
-      </td>
+      <td></td>
       <th scope="col">
         Current invocation
         {#if leftLoading}
@@ -146,6 +141,8 @@
           <p class="label flush">
             Comparison is available after the invocation finishes.
           </p>
+        {:else if left}
+          <p class="caption mono flush">{left.record.id}</p>
         {/if}
         {#if left && left.bep.status !== "ok"}
           <Notice tone={sectionNoticeTone(left.bep)}>{sectionMessage(left.bep)}</Notice>
@@ -166,6 +163,9 @@
             placeholder="Search recent invocations or paste an invocation ID…"
           />
         </form>
+        {#if right && input !== right.record.id}
+          <p class="caption mono flush">{right.record.id}</p>
+        {/if}
         {#if comparison.kind === "loading"}
           <p class="label flush" role="status">Loading…</p>
         {:else if comparison.kind === "failed" && comparison.error}
@@ -183,11 +183,14 @@
     </tr>
   </thead>
   <tbody>
-    {#if !showExecutionLog}
-      {#each rows as row (row.label)}
-        <ComparisonRow {row} />
-      {/each}
-    {:else if leftReady && left && rightReady && right}
+    {#each rows.summary as row (row.label)}
+      <ComparisonRow {row} />
+    {/each}
+  </tbody>
+  <ComparisonSection label="Command options" rows={rows.commandOptions} />
+  <ComparisonSection label="Startup options" rows={rows.startupOptions} />
+  <ComparisonSection label="Execution log">
+    {#if leftReady && left && rightReady && right}
       {#await invoke<ExecutionLogComparison>(COMMANDS.compareExecutionLogs, {
         workspace,
         leftId: left.record.id,
@@ -203,5 +206,5 @@
     {:else if comparison.kind === "ready" && !right}
       <tr><td colspan="3" class="dim">Choose an invocation to compare execution logs.</td></tr>
     {/if}
-  </tbody>
+  </ComparisonSection>
 </table>

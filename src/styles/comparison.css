@@ -11,8 +11,12 @@
   text-align: left;
 }
 
-.compare-table .sub-switch button {
-  white-space: nowrap;
+.compare-table th[scope="rowgroup"] {
+  background: var(--sidebar);
+}
+
+.compare-table th[scope="rowgroup"] button {
+  font-weight: 600;
 }
 
 .compare-table .table-link {
