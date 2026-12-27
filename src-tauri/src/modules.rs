@@ -44,8 +44,6 @@ const GRAPH_ARGS: &[&str] = &[
 pub struct ExtensionUsage {
     pub key: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub unexpanded: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub used_repos: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unused_repos: Option<Vec<String>>,
@@ -78,8 +76,8 @@ pub struct ModuleNode {
     pub required_by: Vec<String>,
     /// Child module keys, sorted and deduplicated.
     pub dependencies: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub extension_usages: Option<Vec<ExtensionUsage>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extension_usages: Vec<ExtensionUsage>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -286,7 +284,8 @@ struct RawNode {
     key: String,
     name: Option<String>,
     version: Option<String>,
-    extension_usages: Option<Vec<ExtensionUsage>>,
+    #[serde(default)]
+    extension_usages: Vec<ExtensionUsage>,
     #[serde(default)]
     dependencies: Vec<RawNode>,
     #[serde(default)]
@@ -315,7 +314,7 @@ fn observe_node<'a>(
             direct: false,
             required_by: Vec::new(),
             dependencies: Vec::new(),
-            extension_usages: None,
+            extension_usages: Vec::new(),
         }
     });
     if let Some(name) = &node.name {
@@ -324,10 +323,12 @@ fn observe_node<'a>(
     if let Some(version) = &node.version {
         module.version = normalize_version(version);
     }
-    if node.extension_usages.is_some() && (!node.unexpanded || module.extension_usages.is_none()) {
+    // A later stub must not replace a full list of extension usages.
+    let stub = node.unexpanded && !module.extension_usages.is_empty();
+    if !stub && !node.extension_usages.is_empty() {
         module.extension_usages.clone_from(&node.extension_usages);
     }
-    // The root occupies one slot but is excluded only at projection.
+    // The root occupies one slot in addition to the dependency limit.
     if nodes.len() > MAX_MODULES + 1 {
         return Err(format!("bazel mod graph exceeds {MAX_MODULES} modules"));
     }
@@ -535,17 +536,20 @@ mod tests {
                     "unused_repos": ["jq_linux_s390x"]
                 }]},
                 {"key": "other@1", "dependencies": [
-                    {"key": "build_tools@_", "unexpanded": true, "extensionUsages": []}
+                    {"key": "build_tools@_", "unexpanded": true, "extensionUsages": [
+                        {"key": "@@build_tools+//:extensions.bzl%tools"}
+                    ]}
                 ]}
             ]
         });
         let snapshot = parse_mod_graph(&serde_json::to_vec(&graph).unwrap()).unwrap();
         let json = serde_json::to_value(snapshot).unwrap();
-        assert_eq!(json["root"]["extensionUsages"], graph["extensionUsages"]);
-        assert_eq!(
-            json["modules"][0]["extensionUsages"],
-            graph["dependencies"][0]["extensionUsages"]
-        );
+        let root_usage = &json["root"]["extensionUsages"][0];
+        assert_eq!(root_usage["key"], "@@build_tools+//:extensions.bzl%tools");
+        assert_eq!(root_usage["used_repos"][0], "jq_linux_arm64");
+        let usage = &json["modules"][0]["extensionUsages"][0];
+        assert_eq!(usage["used_repos"][0], "jq_linux_amd64");
+        assert_eq!(usage["unused_repos"][0], "jq_linux_s390x");
         assert!(json["modules"][1].get("extensionUsages").is_none());
     }
 

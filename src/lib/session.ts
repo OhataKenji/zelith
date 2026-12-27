@@ -23,7 +23,7 @@ import {
   type InvocationTab,
 } from "./invocation.ts";
 import type { PackageContents } from "./model.ts";
-import { createModules, findModule, type Modules } from "./modules.ts";
+import { createModules, type Modules } from "./modules.ts";
 import type { QueryKind, QueryOutput } from "./query.ts";
 import type { Page } from "./pages.ts";
 import { isExternalTarget, targetError, traceparent } from "./target.ts";
@@ -343,7 +343,7 @@ export type SessionView = ReturnType<typeof sessionView>;
 function missingModule(state: SessionState) {
   const ws = state.workspace;
   const modules = ws?.modules.state;
-  return ws?.nav.page === "modules" && modules?.snapshot && !modules.selectedKey
+  return ws?.nav.page === "modules" && modules?.snapshot && !modules.selected
     ? ws.nav.pages.modules.key
     : null;
 }
@@ -995,18 +995,13 @@ export function createSession(
     visit(
       ws,
       destination.page === "modules" && ws.modules.state.snapshot
-        ? { ...destination, key: ws.modules.state.selectedKey }
+        ? { ...destination, key: ws.modules.state.selected?.key ?? null }
         : destination,
     );
   }
 
   function visit(ws: Workspace, destination: Destination, pin?: InvocationRow) {
     present(ws, push(ws.nav, destination), pin);
-  }
-
-  function presentModule(ws: Workspace, key: string | null) {
-    const exists = findModule(ws.modules.state.snapshot, key);
-    ws.modules.select(exists ? key : null);
   }
 
   function present(ws: Workspace, next: Navigation, pin?: InvocationRow) {
@@ -1032,7 +1027,7 @@ export function createSession(
         loadTarget();
         return;
       case "modules":
-        presentModule(ws, destination.key);
+        ws.modules.select(destination.key);
         break;
       case "history":
         presentHistory(ws, previous, pin);

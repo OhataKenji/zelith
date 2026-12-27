@@ -399,7 +399,6 @@
         "extensionUsages": [
           {
             "key": "@@build_tools+//:extensions.bzl%tools",
-            "unexpanded": false,
             "unused_repos": ["jq_linux_s390x"],
             "used_repos": ["jq_linux_amd64"]
           }
@@ -1320,7 +1319,6 @@
       "extensionUsages": [
         {
           "key": "@@build_tools+//:extensions.bzl%tools",
-          "unexpanded": true,
           "used_repos": ["jq_linux_arm64"]
         }
       ],

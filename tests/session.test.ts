@@ -1781,9 +1781,9 @@ test("Back restores module keys without loading the graph and reports vanished k
   h.session.selectModule(node.key);
   h.session.selectModule(node.key);
   h.session.navigate("back");
-  assert.equal(h.view.modules?.selectedKey, null);
+  assert.equal(h.view.modules?.selected, null);
   h.session.navigate("forward");
-  assert.equal(h.view.modules?.selectedKey, node.key);
+  assert.equal(h.view.modules?.selected, node);
   const opened = h.session.openWorkspace(OTHER, { include: ["//..."] });
   pendingRequest(h, "open_workspace").reply.resolve({
     workspace: OTHER,
@@ -1791,7 +1791,7 @@ test("Back restores module keys without loading the graph and reports vanished k
   });
   await opened;
   h.session.navigate("back");
-  assert.equal(h.view.modules?.selectedKey, null);
+  assert.equal(h.view.modules?.selected, null);
   assert.equal(h.view.missingModule, null);
   assert.equal(requestCount(h, "get_modules"), 1);
   h.session.navigate("back");
@@ -1799,7 +1799,7 @@ test("Back restores module keys without loading the graph and reports vanished k
   h.session.navigate("forward");
   lastPendingRequest(h, "get_modules").reply.resolve({ ...MODULES_SNAPSHOT, modules: [node] });
   await restored;
-  assert.equal(h.view.modules?.selectedKey, node.key);
+  assert.equal(h.view.modules?.selected, node);
   const reload = h.session.loadModules();
   lastPendingRequest(h, "get_modules").reply.resolve(MODULES_SNAPSHOT);
   await reload;
@@ -1809,7 +1809,7 @@ test("Back restores module keys without loading the graph and reports vanished k
   h.session.showPage("workspace");
   h.session.showPage("modules");
   assert.equal(h.view.missingModule, null);
-  assert.equal(h.view.modules?.selectedKey, null);
+  assert.equal(h.view.modules?.selected, null);
   assert.equal(requestCount(h, "get_modules"), 3);
 });
 

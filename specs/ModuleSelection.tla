@@ -1,6 +1,7 @@
 --------------------------- MODULE ModuleSelection --------------------------
 \* Graph loads include the root and the set of keys with used repositories.
-\* A detail reply (value or error) belongs to the key and the initiating tab.
+\* A detail reply belongs to the selection that started it. A selection change
+\* invalidates the reply but leaves the in-flight request in its slot.
 CONSTANT Keys
 Tabs == {"dependencies", "extensions"}
 Empty == [t \in Tabs |-> "none"]
@@ -13,8 +14,7 @@ Init == /\ desired = "none" /\ graph = {} /\ used = {} /\ selected = "none"
         /\ phase = "idle" /\ requested = "none" /\ changed = FALSE
         /\ tab = "dependencies" /\ details = Empty
 Select(k) == /\ phase # "disposed" /\ desired # k
-             /\ desired' = k /\ selected' = Resolve(k, graph) /\ UNCHANGED <<graph, used>>
-             /\ phase' = IF phase \in Tabs THEN "draining" ELSE phase
+             /\ desired' = k /\ selected' = Resolve(k, graph) /\ UNCHANGED <<phase, graph, used>>
              /\ tab' = "dependencies" /\ details' = Empty /\ changed' = TRUE /\ UNCHANGED requested
 Switch == /\ phase # "disposed" /\ selected \in graph /\ tab' \in Tabs \ {tab}
           /\ UNCHANGED <<phase, view, requested, details, changed>>
@@ -23,8 +23,8 @@ Read == /\ phase = "idle" /\ selected \in graph
         /\ IF tab = "extensions" THEN selected \in used ELSE selected # "root"
         /\ phase' = tab /\ requested' = selected /\ changed' = FALSE
         /\ details' = [details EXCEPT ![tab] = "none"] /\ UNCHANGED <<view, tab>>
-Reply == /\ phase \in Tabs \cup {"draining"} /\ phase' = "idle"
-         /\ details' = IF phase = "draining" THEN details ELSE [details EXCEPT ![phase] = requested]
+Reply == /\ phase \in Tabs /\ phase' = "idle"
+         /\ details' = IF changed THEN details ELSE [details EXCEPT ![phase] = requested]
          /\ requested' = "none" /\ UNCHANGED <<view, tab, changed>>
 
 Load == /\ phase = "idle" /\ phase' = "loading"
@@ -49,6 +49,7 @@ Eligible == /\ details.dependencies # "root"
             /\ (phase = "dependencies" => requested \in Keys)
             /\ (phase = "extensions" => requested \in used)
 KeepGraphOnFailure == [][LoadFailed => UNCHANGED <<graph, used, selected, details>>]_vars
-SlotHeld == [][phase = "draining" /\ phase' # "disposed" => phase' \in {"idle","draining"}]_vars
+SlotHeld == [][(phase \in Tabs /\ phase' \notin {"idle","disposed"}) =>
+               UNCHANGED <<phase, requested>>]_vars
 TabKeepsSelection == [][Switch => UNCHANGED <<selected, details>>]_vars
 =============================================================================

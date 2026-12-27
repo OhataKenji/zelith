@@ -1,17 +1,17 @@
 <script lang="ts">
   import { CaretRight, PuzzlePiece } from "phosphor-svelte";
   import type { ModulesState } from "./modules";
-  import type { ExtensionUsage, ModuleRepo } from "./types";
+  import type { ModuleRepo } from "./types";
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
 
-  let { usages, view, disabled, onrepos }: {
-    usages: ExtensionUsage[];
+  let { view, disabled, onrepos }: {
     view: ModulesState;
     disabled: boolean;
     onrepos: () => void;
   } = $props();
 
+  const usages = $derived(view.selected?.extensionUsages ?? []);
   const names = $derived(usages.flatMap((usage) => usage.used_repos ?? []));
   $effect(() => {
     if (names.length && !disabled && view.repos === null) onrepos();

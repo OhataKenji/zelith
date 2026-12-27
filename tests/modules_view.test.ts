@@ -75,7 +75,7 @@ test("module page and browser preview", async (t) => {
 
   await t.test("unnamed workspaces keep the root key as the label", () => {
     const root = { ...snapshot.root, name: "", version: "" };
-    const html = output({ snapshot: { ...snapshot, root }, selectedKey: root.key });
+    const html = output({ snapshot: { ...snapshot, root }, selected: root });
     assert.match(html, /&lt;root><\/button>/);
     assert.match(html, /&lt;root><\/h2>/);
   });
@@ -83,7 +83,7 @@ test("module page and browser preview", async (t) => {
   await t.test("partial results show the module tree and explanation with their warnings", () => {
     const html = output({
       snapshot: { ...snapshot, warning: "Graph extension failed" },
-      selectedKey: module.key,
+      selected: module,
       explanation: { text: "<root> -> dependency@1", warning: "Explain extension failed" },
     });
     const [main, aside] = html.split("</main>");
@@ -102,22 +102,15 @@ test("module page and browser preview", async (t) => {
   });
 
   await t.test("inspector links to the root, including a cycle back to root", () => {
-    const cyclic = {
-      ...snapshot,
-      root: { ...snapshot.root, key: "workspace@1", name: "my_project", version: "1.2.3" },
-      modules: snapshot.modules.map((node) =>
-        node.key === module.key
-          ? {
-              ...node,
-              requiredBy: ["workspace@1"],
-              dependencies: [...node.dependencies, "workspace@1"],
-            }
-          : node,
-      ),
+    const root = { ...snapshot.root, key: "workspace@1", name: "my_project", version: "1.2.3" };
+    const selected = {
+      ...module,
+      requiredBy: [root.key],
+      dependencies: [...module.dependencies, root.key],
     };
     const html = output({
-      snapshot: cyclic,
-      selectedKey: module.key,
+      snapshot: { ...snapshot, root, modules: [selected] },
+      selected,
       explanation: { text: "<script>example</script>", warning: null },
     });
     const aside = html.match(/<\/main>\s*(<aside[\s\S]*?<\/aside>)/)?.[1];
@@ -131,7 +124,7 @@ test("module page and browser preview", async (t) => {
     "root inspector and extension rows use the captured Bazel names and rule",
     async () => {
       const { root } = snapshot;
-      const aside = output({ snapshot, selectedKey: root.key }).split("</main>")[1];
+      const aside = output({ snapshot, selected: root }).split("</main>")[1];
       assert.match(aside, /parcel_desk@0.1.0/);
       assert.match(aside, /Extensions/);
       assert.doesNotMatch(aside, /Explain/);
@@ -143,8 +136,11 @@ test("module page and browser preview", async (t) => {
       function panel(result: ModulesState["repos"], usages = root.extensionUsages) {
         return render(Extensions, {
           props: {
-            usages,
-            view: { ...emptyModulesState(), repos: result },
+            view: {
+              ...emptyModulesState(),
+              selected: { ...root, extensionUsages: usages },
+              repos: result,
+            },
             disabled: false,
             onrepos: () => {},
           },

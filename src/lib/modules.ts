@@ -5,15 +5,6 @@ import type { ModuleExplanation, ModuleNode, ModuleRepo, ModulesSnapshot } from 
 
 export type ModuleDepth = "all" | "direct" | "transitive";
 
-export function findModule(
-  snapshot: ModulesSnapshot | null,
-  key: string | null,
-): ModuleNode | undefined {
-  return snapshot?.root.key === key
-    ? snapshot.root
-    : snapshot?.modules.find((node) => node.key === key);
-}
-
 function filterModules(
   { root, modules }: ModulesSnapshot,
   query: string,
@@ -29,7 +20,6 @@ function filterModules(
 }
 
 interface ModuleRow {
-  key: string;
   node: ModuleNode;
   path: string;
   level: number;
@@ -57,7 +47,7 @@ export function moduleRows(
     const path = JSON.stringify(branch);
     // The root starts open. Its toggle closes it, all other toggles open rows.
     const open = !cycle && (key === root.key ? !toggled.has(path) : toggled.has(path));
-    rows.push({ key, node, path, level: ancestors.length, cycle, open });
+    rows.push({ node, path, level: ancestors.length, cycle, open });
     if (open) {
       for (const child of node.dependencies) visit(child, branch);
     }
@@ -71,21 +61,25 @@ type Result<T> = T | { error: string } | null;
 
 export interface ModulesState {
   snapshot: ModulesSnapshot | null;
-  selectedKey: string | null;
-  busy: "load" | "explain" | "repos" | null;
+  selected: ModuleNode | null;
+  busy: "load" | "explanation" | "repos" | null;
   loadError: string | null;
   explanation: Result<ModuleExplanation>;
   repos: Result<ModuleRepo[]>;
 }
 
+function selection(snapshot: ModulesSnapshot | null, key: string | null) {
+  const selected =
+    snapshot?.root.key === key ? snapshot.root : snapshot?.modules.find((node) => node.key === key);
+  return { selected: selected ?? null, explanation: null, repos: null };
+}
+
 export function emptyModulesState(): ModulesState {
   return {
     snapshot: null,
-    selectedKey: null,
     busy: null,
     loadError: null,
-    explanation: null,
-    repos: null,
+    ...selection(null, null),
   };
 }
 
@@ -123,30 +117,29 @@ export function createModules(
     update({ busy: "load", loadError: null });
     try {
       const snapshot = await transport.invoke<ModulesSnapshot>(COMMANDS.getModules, { workspace });
-      const selectedKey = findModule(snapshot, desiredKey())?.key ?? null;
-      update({ busy: null, snapshot, selectedKey, explanation: null, repos: null });
+      update({ busy: null, snapshot, ...selection(snapshot, desiredKey()) });
     } catch (error) {
       update({ busy: null, loadError: String(error) });
     }
   }
 
   function select(key: string | null) {
-    if (key !== state.selectedKey) update({ selectedKey: key, explanation: null, repos: null });
+    const next = selection(state.snapshot, key);
+    if (next.selected !== state.selected) update(next);
   }
 
-  async function readDetail(kind: "explain" | "repos") {
-    const moduleKey = state.selectedKey;
+  async function readDetail(kind: "explanation" | "repos") {
+    const moduleKey = state.selected?.key;
     if (!moduleKey || !canRun()) return;
-    if (kind === "explain" && moduleKey === state.snapshot?.root.key) return;
-    const field = kind === "explain" ? "explanation" : "repos";
-    update({ busy: kind, [field]: null });
+    if (kind === "explanation" && moduleKey === state.snapshot?.root.key) return;
+    update({ busy: kind, [kind]: null });
     // Selection is the only change possible while busy. Even A → B → A replaces this state.
     const owner = state;
     const args = { workspace, moduleKey };
     let result;
     try {
       result =
-        kind === "explain"
+        kind === "explanation"
           ? await transport.invoke<ModuleExplanation>(COMMANDS.explainModule, args)
           : await transport.invoke<ModuleRepo[]>(COMMANDS.getModuleRepos, {
               ...args,
@@ -155,13 +148,13 @@ export function createModules(
     } catch (error) {
       result = { error: String(error) };
     }
-    update(state === owner ? { busy: null, [field]: result } : { busy: null });
+    update(state === owner ? { busy: null, [kind]: result } : { busy: null });
   }
 
   return {
     load,
     select,
-    explain: () => readDetail("explain"),
+    explain: () => readDetail("explanation"),
     loadRepos: () => readDetail("repos"),
     get state(): ModulesState {
       return state;

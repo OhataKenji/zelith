@@ -57,7 +57,7 @@ function harness(available = true) {
     () => {},
   );
   return {
-    load: () => controller.load(() => controller.state.selectedKey),
+    load: () => controller.load(() => controller.state.selected?.key ?? null),
     select: controller.select,
     explain: controller.explain,
     loadRepos: controller.loadRepos,
@@ -80,52 +80,46 @@ test("opening and browsing are local; Bazel must be available for an explicit re
   assert.deepEqual(h.calls, []);
 });
 
+async function loadedModules() {
+  const h = harness();
+  const load = h.load();
+  h.succeed(snapshot);
+  await load;
+  return h;
+}
+
+test("only one graph load runs at a time", async () => {
+  const h = harness();
+  const load = h.load();
+  assert.equal(h.state.busy, "load");
+  await h.load();
+  h.succeed(snapshot);
+  await load;
+  assert.deepEqual(h.calls, [{ command: "get_modules", args: { workspace } }]);
+});
+
 for (const outcome of ["success", "error"]) {
-  test(`busy explain discards a stale ${outcome} without queuing another command`, async () => {
-    const h = harness();
-    const load = h.load();
-    assert.equal(h.state.busy, "load");
-    await h.load();
-    h.succeed(snapshot);
-    await load;
-    h.select(a.key);
-    assert.deepEqual(h.calls, [{ command: "get_modules", args: { workspace } }]);
-
-    const explain = h.explain();
-    h.select(b.key);
-    await h.explain();
-    await h.load();
-    assert.equal(h.state.busy, "explain");
-    if (outcome === "error") h.fail();
-    else h.succeed(partialExplanation);
-    await explain;
-    assert.equal(h.state.selectedKey, b.key);
-    assert.equal(h.state.busy, null);
-    assert.equal(h.state.explanation, null);
-    assert.deepEqual(h.calls.slice(1), [
-      { command: "explain_module", args: { workspace, moduleKey: a.key } },
-    ]);
-  });
-
-  test(`returning to the original module still discards a late ${outcome}`, async () => {
-    const h = harness();
-    h.select(a.key);
-    const pending = h.explain();
-    h.select(b.key);
-    h.select(a.key);
-    assert.equal(h.state.busy, "explain");
-    await h.load();
-    await h.explain();
-    if (outcome === "error") h.fail();
-    else h.succeed(partialExplanation);
-    await pending;
-    assert.equal(h.state.selectedKey, a.key);
-    assert.equal(h.state.busy, null);
-    assert.equal(h.state.explanation, null);
-    assert.deepEqual(h.calls, [
-      { command: "explain_module", args: { workspace, moduleKey: a.key } },
-    ]);
-  });
+  for (const path of [[b], [b, a]]) {
+    const keys = [a, ...path].map((node) => node.key).join(" → ");
+    test(`${keys} discards a late ${outcome}`, async () => {
+      const h = await loadedModules();
+      h.select(a.key);
+      const pending = h.explain();
+      for (const node of path) h.select(node.key);
+      assert.equal(h.state.busy, "explanation");
+      await h.load();
+      await h.explain();
+      if (outcome === "error") h.fail();
+      else h.succeed(partialExplanation);
+      await pending;
+      assert.equal(h.state.selected, path.at(-1));
+      assert.equal(h.state.busy, null);
+      assert.equal(h.state.explanation, null);
+      assert.deepEqual(h.calls.slice(1), [
+        { command: "explain_module", args: { workspace, moduleKey: a.key } },
+      ]);
+    });
+  }
 }
 
 test("loads can be retried, failed refreshes preserve the last good snapshot", async () => {
@@ -146,10 +140,7 @@ test("loads can be retried, failed refreshes preserve the last good snapshot", a
 });
 
 test("refresh clears explanations without re-explaining, preserving only an existing selection", async () => {
-  const h = harness();
-  const initial = h.load();
-  h.succeed(snapshot);
-  await initial;
+  const h = await loadedModules();
   for (const modules of [[a, b], [b]]) {
     h.select(a.key);
     const explain = h.explain();
@@ -160,16 +151,13 @@ test("refresh clears explanations without re-explaining, preserving only an exis
     h.succeed({ ...snapshot, modules });
     await refresh;
     assert.equal(h.state.explanation, null);
-    assert.equal(h.state.selectedKey, modules.includes(a) ? a.key : null);
+    assert.equal(h.state.selected, modules.includes(a) ? a : null);
   }
   assert.equal(h.calls.length, 5);
 });
 
 test("a failed explanation can be retried, but returning to a selection does not restore a cache", async () => {
-  const h = harness();
-  const load = h.load();
-  h.succeed(snapshot);
-  await load;
+  const h = await loadedModules();
   h.select(b.key);
   const first = h.explain();
   h.fail();
@@ -187,14 +175,11 @@ test("a failed explanation can be retried, but returning to a selection does not
 });
 
 test("explain stores the partial result without an error", async () => {
-  const h = harness();
-  const load = h.load();
-  h.succeed(snapshot);
-  await load;
+  const h = await loadedModules();
   h.select(a.key);
   const pending = h.explain();
   h.select(a.key);
-  assert.equal(h.state.busy, "explain");
+  assert.equal(h.state.busy, "explanation");
   assert.equal(h.state.snapshot, snapshot);
   h.succeed(partialExplanation);
   await pending;
@@ -232,7 +217,7 @@ test("expanding a match shows dependencies outside the filters", () => {
   const [alpha] = moduleRows(snapshot, "alpha", "direct", new Set());
   const rows = moduleRows(snapshot, "alpha", "direct", new Set([alpha.path]));
   assert.deepEqual(
-    rows.map((row) => [row.key, row.level]),
+    rows.map((row) => [row.node.key, row.level]),
     [
       [a.key, 0],
       [b.key, 1],
@@ -258,11 +243,11 @@ test("shared dependencies open independently and cycles stop at the repeated row
   expanded.add(first.path);
   const rows = moduleRows(graph, "", "all", expanded);
   assert.deepEqual(
-    rows.map((row) => row.key),
+    rows.map((row) => row.node.key),
     [snapshot.root.key, a.key, b.key, a.key, snapshot.root.key, other.key, b.key],
   );
   assert.deepEqual(
-    rows.filter((row) => row.cycle).map((row) => row.key),
+    rows.filter((row) => row.cycle).map((row) => row.node.key),
     [a.key, snapshot.root.key],
   );
   assert.equal(rows.at(-1)?.open, false);
@@ -270,16 +255,16 @@ test("shared dependencies open independently and cycles stop at the repeated row
   assert.deepEqual(moduleRows(graph, "", "all", expanded), rows);
 });
 
-test("the root collapses and exposes repositories without running explain", async () => {
+test("the root collapses", () => {
   const [root] = moduleRows(snapshot, "", "all", new Set());
   assert.deepEqual(
     moduleRows(snapshot, "", "all", new Set([root.path])).map((r) => r.node),
     [snapshot.root],
   );
-  const h = harness();
-  const initial = h.load();
-  h.succeed(snapshot);
-  await initial;
+});
+
+test("root repository reads discard stale replies, retry errors and reset on refresh", async () => {
+  const h = await loadedModules();
   h.select(snapshot.root.key);
   await h.explain();
   assert.equal(h.calls.length, 1);
@@ -305,6 +290,6 @@ test("the root collapses and exposes repositories without running explain", asyn
   const refresh = h.load();
   h.succeed(snapshot);
   await refresh;
-  assert.equal(h.state.selectedKey, snapshot.root.key);
+  assert.equal(h.state.selected, snapshot.root);
   assert.equal(h.state.repos, null);
 });
