@@ -42,7 +42,7 @@ Invocations の Compare タブでは、選択中の invocation を左に表示�
 SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲にあることと、自動選択の場合は右が選択条件を満たすことを確認する。
 `rightId` が `null` なら自動選択し、該当なしの場合だけ `null` を返す。
 
-### Overview の比較項目
+### Invocation details
 
 比較行は BuildBuddy の compare view の FACETS に合わせ、項目名と値の対応は次の通り。
 
@@ -71,9 +71,9 @@ SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲�
 - 値がない項目は「Not recorded」と表示し、その行の比較は unknown とする。空の options 配列は既知の空として扱う。
 - ビルドイベントのセクションが `ok` 以外のときは options 由来の行を比較不可とし、セクションの状態を併記する(record 由来の行は独立して比較する)。右側の request 全体の失敗は右側の error であり、欠損項目を捏造しない。
 
-### Spawns
+### Execution log
 
-両方の invocation が確定してから Spawns を開くと、Rust が保存済みの [compact execution log](https://bazel.build/remote/cache-remote#comparing-the-execution-logs) を読み、差分だけを返す。比較相手の変更や Overview への切り替えで結果を破棄する。ログがない場合や読み込めない場合も Overview は使える。
+両方の invocation が確定してから Execution log を開くと、Rust が保存済みの [compact execution log](https://bazel.build/remote/cache-remote#comparing-the-execution-logs) を読み、差分だけを返す。比較相手の変更や Invocation details への切り替えで結果を破棄する。ログがない場合や読み込めない場合も Invocation details は使える。
 
 - 一覧では処理名と出力ファイル名の横に左右のキャッシュ結果を並べる。行を開くと、ターゲット、出力パス、引数と入力の差分を確認できる。
 - target label、mnemonic、辞書順で最初の出力パスが一致する spawn を対応付ける。出力がない場合と、候補が複数ある場合は件数だけ示す。

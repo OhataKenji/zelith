@@ -187,13 +187,13 @@ ReadyBaseline == compare = "ready" => baseline = compareTarget
 \* The panel chooses its local mode independently of the visit. ViewRequest
 \* handles replies after the execution log await block is replaced or removed.
 ExecutionLogRequest(mode) ==
-  IF mode = "spawns" /\ compare = "ready" /\ compareTarget \notin running
+  IF mode = "executionLog" /\ compare = "ready" /\ compareTarget \notin running
   THEN <<ws, selected, compareTarget>>
   ELSE None
 
 ExecutionLogPair ==
-  \A mode \in {"overview", "spawns"} :
-    IF /\ mode = "spawns" /\ page = "history" /\ tab = "compare"
+  \A mode \in {"invocationDetails", "executionLog"} :
+    IF /\ mode = "executionLog" /\ page = "history" /\ tab = "compare"
        /\ detail = "ready" /\ compare = "ready"
        /\ {selected, baseline} \subseteq (Inv \ running)
     THEN ExecutionLogRequest(mode) = <<ws, selected, baseline>>
