@@ -21,8 +21,15 @@ const b = {
   dependencies: [],
 };
 const snapshot: ModulesSnapshot = {
-  rootKey: "<root>",
-  rootLabel: "<root>",
+  root: {
+    key: "<root>",
+    name: "workspace",
+    version: "1",
+    direct: false,
+    requiredBy: [],
+    dependencies: [a.key],
+    extensionUsages: [{ key: "@@tools+//:extensions.bzl%ext", used_repos: ["jq"] }],
+  },
   warning: null,
   modules: [a, b],
 };
@@ -53,6 +60,7 @@ function harness(available = true) {
     load: () => controller.load(() => controller.state.selectedKey),
     select: controller.select,
     explain: controller.explain,
+    loadRepos: controller.loadRepos,
     dispose: controller.dispose,
     calls,
     get state() {
@@ -210,10 +218,10 @@ test("disposal suppresses late callbacks and new commands", async () => {
   assert.equal(h.calls.length, 1);
 });
 
-test("the table starts with direct dependencies and searches across depths", () => {
+test("the table starts with the root expanded and searches across depths", () => {
   const roots = (query: string, depth: ModuleDepth) =>
     moduleRows(snapshot, query, depth, new Set()).map((row) => row.node);
-  assert.deepEqual(roots("", "all"), [a]);
+  assert.deepEqual(roots("", "all"), [snapshot.root, a]);
   assert.deepEqual(roots(" ALPHA@1 ", "direct"), [a]);
   assert.deepEqual(roots("alpha", "transitive"), []);
   assert.deepEqual(roots("", "transitive"), [b]);
@@ -234,22 +242,69 @@ test("expanding a match shows dependencies outside the filters", () => {
 
 test("shared dependencies open independently and cycles stop at the repeated row", () => {
   const other = { ...a, key: "other@1", name: "other" };
-  const shared = { ...b, requiredBy: [a.key, other.key], dependencies: [a.key, snapshot.rootKey] };
-  const alpha = { ...a, requiredBy: [snapshot.rootKey, shared.key] };
-  const graph = { ...snapshot, modules: [alpha, other, shared] };
-  const expanded = new Set(moduleRows(graph, "", "all", new Set()).map((row) => row.path));
-  const first = moduleRows(graph, "", "all", expanded)[1];
+  const shared = { ...b, requiredBy: [a.key, other.key], dependencies: [a.key, snapshot.root.key] };
+  const alpha = { ...a, requiredBy: [snapshot.root.key, shared.key] };
+  const graph = {
+    ...snapshot,
+    root: { ...snapshot.root, dependencies: [a.key, other.key] },
+    modules: [alpha, other, shared],
+  };
+  const expanded = new Set(
+    moduleRows(graph, "", "all", new Set())
+      .slice(1)
+      .map((row) => row.path),
+  );
+  const first = moduleRows(graph, "", "all", expanded)[2];
   expanded.add(first.path);
   const rows = moduleRows(graph, "", "all", expanded);
   assert.deepEqual(
     rows.map((row) => row.key),
-    [a.key, b.key, a.key, snapshot.rootKey, other.key, b.key],
+    [snapshot.root.key, a.key, b.key, a.key, snapshot.root.key, other.key, b.key],
   );
   assert.deepEqual(
     rows.filter((row) => row.cycle).map((row) => row.key),
-    [a.key, snapshot.rootKey],
+    [a.key, snapshot.root.key],
   );
   assert.equal(rows.at(-1)?.open, false);
-  expanded.add(rows[2].path);
+  expanded.add(rows[3].path);
   assert.deepEqual(moduleRows(graph, "", "all", expanded), rows);
+});
+
+test("the root collapses and exposes repositories without running explain", async () => {
+  const [root] = moduleRows(snapshot, "", "all", new Set());
+  assert.deepEqual(
+    moduleRows(snapshot, "", "all", new Set([root.path])).map((r) => r.node),
+    [snapshot.root],
+  );
+  const h = harness();
+  const initial = h.load();
+  h.succeed(snapshot);
+  await initial;
+  h.select(snapshot.root.key);
+  await h.explain();
+  assert.equal(h.calls.length, 1);
+  const lookup = h.loadRepos();
+  assert.equal(h.calls[1].command, "get_module_repos");
+  assert.equal(h.calls[1].args?.moduleKey, "<root>");
+  assert.ok(h.calls[1].args?.traceparent);
+  h.select(a.key);
+  h.select(snapshot.root.key);
+  await h.loadRepos();
+  assert.equal(h.calls.length, 2);
+  h.succeed([]);
+  await lookup;
+  assert.equal(h.state.repos, null);
+  const retry = h.loadRepos();
+  h.fail();
+  await retry;
+  assert.deepEqual(h.state.repos, { error: "Error: server busy" });
+  const again = h.loadRepos();
+  h.succeed([]);
+  await again;
+  assert.deepEqual(h.state.repos, []);
+  const refresh = h.load();
+  h.succeed(snapshot);
+  await refresh;
+  assert.equal(h.state.selectedKey, snapshot.root.key);
+  assert.equal(h.state.repos, null);
 });

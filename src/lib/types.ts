@@ -5,11 +5,26 @@ export interface ModuleNode {
   direct: boolean;
   requiredBy: string[];
   dependencies: string[];
+  extensionUsages?: ExtensionUsage[];
+}
+
+export interface ExtensionUsage {
+  key: string;
+  unexpanded?: boolean;
+  used_repos?: string[];
+  unused_repos?: string[];
+}
+
+export interface ModuleRepo {
+  canonicalName: string;
+  apparentName?: string;
+  originalName: string;
+  repoRuleName: string;
+  repoRuleBzlLabel?: string;
 }
 
 export interface ModulesSnapshot {
-  rootKey: string;
-  rootLabel: string;
+  root: ModuleNode;
   modules: ModuleNode[];
   warning: string | null;
 }

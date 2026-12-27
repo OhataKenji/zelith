@@ -23,7 +23,7 @@ import {
   type InvocationTab,
 } from "./invocation.ts";
 import type { PackageContents } from "./model.ts";
-import { createModules, type Modules } from "./modules.ts";
+import { createModules, findModule, type Modules } from "./modules.ts";
 import type { QueryKind, QueryOutput } from "./query.ts";
 import type { Page } from "./pages.ts";
 import { isExternalTarget, targetError, traceparent } from "./target.ts";
@@ -431,6 +431,7 @@ export interface Session {
   refresh: () => void;
   loadModules: () => Promise<void> | undefined;
   selectModule: (key: string | null) => void;
+  loadModuleRepos: () => Promise<void> | undefined;
   explainModule: () => Promise<void> | undefined;
   paletteInvocations: (workspace: string, query: string | null) => Promise<InvocationRecord[]>;
   selectInvocation: (id: string) => void;
@@ -1004,7 +1005,7 @@ export function createSession(
   }
 
   function presentModule(ws: Workspace, key: string | null) {
-    const exists = ws.modules.state.snapshot?.modules.some((node) => node.key === key);
+    const exists = findModule(ws.modules.state.snapshot, key);
     ws.modules.select(exists ? key : null);
   }
 
@@ -1369,6 +1370,7 @@ export function createSession(
     refresh: refreshSnapshot,
     loadModules,
     selectModule,
+    loadModuleRepos: (): Promise<void> | undefined => state.workspace?.modules.loadRepos(),
     explainModule: (): Promise<void> | undefined => state.workspace?.modules.explain(),
     paletteInvocations: (workspace, query) =>
       transport.invoke<InvocationRecord[]>(COMMANDS.paletteInvocations, { workspace, query }),

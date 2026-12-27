@@ -126,8 +126,14 @@ function history(
   return { saved: { Ok: records }, diagnostics };
 }
 const MODULES_SNAPSHOT: ModulesSnapshot = {
-  rootKey: "<root>",
-  rootLabel: "<root>",
+  root: {
+    key: "<root>",
+    name: "workspace",
+    version: "1",
+    direct: false,
+    requiredBy: [],
+    dependencies: [],
+  },
   warning: null,
   modules: [],
 };

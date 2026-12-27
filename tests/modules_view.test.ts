@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { invoke } from "@tauri-apps/api/core";
 import { emptyModulesState, type ModulesState } from "../src/lib/modules.ts";
-import type { AppState, ModuleExplanation, ModulesSnapshot } from "../src/lib/types.ts";
+import type { AppState, ModuleExplanation, ModuleRepo, ModulesSnapshot } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
 test("module page and browser preview", async (t) => {
@@ -29,7 +29,7 @@ test("module page and browser preview", async (t) => {
   await t.test(
     "preview rejects unopened workspaces, malformed keys and unknown modules",
     async () => {
-      for (const command of ["get_modules", "explain_module"]) {
+      for (const command of ["get_modules", "explain_module", "get_module_repos"]) {
         await assert.rejects(
           invoke(command, { workspace: "/unknown", moduleKey: module.key }),
           /workspace/i,
@@ -54,6 +54,7 @@ test("module page and browser preview", async (t) => {
         onload: () => {},
         onselect: () => {},
         onexplain: () => {},
+        onrepos: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
@@ -72,6 +73,13 @@ test("module page and browser preview", async (t) => {
     assert.match(error, /role="alert"[^>]*>[\s\S]*graph failed[\s\S]*Retry/);
   });
 
+  await t.test("unnamed workspaces keep the root key as the label", () => {
+    const root = { ...snapshot.root, name: "", version: "" };
+    const html = output({ snapshot: { ...snapshot, root }, selectedKey: root.key });
+    assert.match(html, /&lt;root><\/button>/);
+    assert.match(html, /&lt;root><\/h2>/);
+  });
+
   await t.test("partial results show the module tree and explanation with their warnings", () => {
     const html = output({
       snapshot: { ...snapshot, warning: "Graph extension failed" },
@@ -83,49 +91,92 @@ test("module page and browser preview", async (t) => {
     assert.match(main, /role="status"[^>]*>[\s\S]*Bazel returned a partial module graph/);
     assert.match(main, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Graph extension failed/);
     assert.match(main, /<table[^>]*aria-label="Module dependencies"/);
-    assert.equal(
-      main.match(/data-list-row/g)?.length,
-      snapshot.modules.filter((n) => n.direct).length,
-    );
+    assert.equal(main.match(/data-list-row/g)?.length, snapshot.root.dependencies.length + 1);
     assert.ok(main.includes(`aria-label="Expand ${module.key}"`));
     assert.ok(main.includes(`>${module.key}</button>`));
-    assert.doesNotMatch(main, /aria-expanded="true"/);
+    assert.equal(main.match(/aria-expanded="true"/g)?.length, 1);
     assert.match(main, /<button[^>]*data-list-row[^>]*aria-pressed="true"/);
     assert.match(aside, /role="status"[^>]*>[\s\S]*Bazel returned a partial explanation/);
     assert.match(aside, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Explain extension failed/);
     assert.match(aside, /<pre[^>]*>&lt;root> -> dependency@1<\/pre>/);
   });
 
+  await t.test("inspector links to the root, including a cycle back to root", () => {
+    const cyclic = {
+      ...snapshot,
+      root: { ...snapshot.root, key: "workspace@1", name: "my_project", version: "1.2.3" },
+      modules: snapshot.modules.map((node) =>
+        node.key === module.key
+          ? {
+              ...node,
+              requiredBy: ["workspace@1"],
+              dependencies: [...node.dependencies, "workspace@1"],
+            }
+          : node,
+      ),
+    };
+    const html = output({
+      snapshot: cyclic,
+      selectedKey: module.key,
+      explanation: { text: "<script>example</script>", warning: null },
+    });
+    const aside = html.match(/<\/main>\s*(<aside[\s\S]*?<\/aside>)/)?.[1];
+    assert.ok(aside);
+    assert.equal(aside.match(/>my_project@1\.2\.3<\/button>/g)?.length, 2);
+    assert.ok(aside.includes(`${module.dependencies[0]}</button>`));
+    assert.match(aside, /<pre[^>]*>&lt;script/);
+  });
+
   await t.test(
-    "inspector links to modules but never to root, including a cycle back to root",
-    () => {
-      const cyclic = {
-        ...snapshot,
-        rootKey: "workspace@1",
-        rootLabel: "workspace@1 (my_project@1.2.3)",
-        modules: snapshot.modules.map((node) =>
-          node.key === module.key
-            ? {
-                ...node,
-                requiredBy: ["workspace@1"],
-                dependencies: [...node.dependencies, "workspace@1"],
-              }
-            : node,
-        ),
-      };
-      const html = output({
-        snapshot: cyclic,
-        selectedKey: module.key,
-        explanation: { text: "<script>example</script>", warning: null },
+    "root inspector and extension rows use the captured Bazel names and rule",
+    async () => {
+      const { root } = snapshot;
+      const aside = output({ snapshot, selectedKey: root.key }).split("</main>")[1];
+      assert.match(aside, /parcel_desk@0.1.0/);
+      assert.match(aside, /Extensions/);
+      assert.doesNotMatch(aside, /Explain/);
+      const { default: Extensions } = await load("/src/lib/ModuleExtensions.svelte");
+      const repos = await invoke<ModuleRepo[]>("get_module_repos", {
+        workspace,
+        moduleKey: root.key,
       });
-      const aside = html.match(/<\/main>\s*(<aside[\s\S]*?<\/aside>)/)?.[1];
-      assert.ok(aside);
-      assert.equal(
-        aside.match(/<li[^>]*>\s*workspace@1 \(my_project@1\.2\.3\)\s*<\/li>/g)?.length,
-        2,
+      function panel(result: ModulesState["repos"], usages = root.extensionUsages) {
+        return render(Extensions, {
+          props: {
+            usages,
+            view: { ...emptyModulesState(), repos: result },
+            disabled: false,
+            onrepos: () => {},
+          },
+        }).body;
+      }
+      const html = panel(repos);
+      assert.match(html, /@@build_tools\+\/\/:extensions.bzl%tools/);
+      assert.match(
+        html,
+        /jq_linux_arm64.*@jq.*http_file.*build_tools\+\+tools\+jq_linux_arm64.*http.bzl/s,
       );
-      assert.ok(aside.includes(`${module.dependencies[0]}</button>`));
-      assert.match(aside, /<pre[^>]*>&lt;script/);
+      const error = panel({ error: "unavailable" });
+      assert.match(error, /Retry/);
+      assert.match(error, /jq_linux_arm64/);
+      assert.doesNotMatch(error, /http_file/);
+      const ambiguous = panel(repos, [
+        ...root.extensionUsages!,
+        { key: "other", used_repos: ["jq_linux_arm64"] },
+      ]);
+      assert.match(ambiguous, /Multiple matches/);
+      assert.doesNotMatch(ambiguous, /@jq|http_file/);
+      assert.doesNotMatch(panel([...repos, ...repos]), /@jq|http_file/);
+      const tools = snapshot.modules.find((n) => n.key === "build_tools@_");
+      assert.ok(tools);
+      const sub = await invoke<ModuleRepo[]>("get_module_repos", {
+        workspace,
+        moduleKey: tools.key,
+      });
+      assert.match(
+        panel(sub, tools.extensionUsages),
+        /@jq_linux_amd64.*Not imported by any module.*jq_linux_s390x/s,
+      );
     },
   );
 });

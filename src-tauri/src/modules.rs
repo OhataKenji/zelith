@@ -1,5 +1,5 @@
-//! Bzlmod `bazel mod` views: the resolved module graph and per-module MVS
-//! explanations. Commands run bounded; `MODULE.bazel` must already exist so
+//! Bzlmod `bazel mod` views: the resolved graph, extension repositories and
+//! MVS explanations. Commands run bounded; `MODULE.bazel` must already exist so
 //! Bazel never creates one, and `--lockfile_mode=off` keeps
 //! `MODULE.bazel.lock` untouched.
 
@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 /// Module resolution and extension evaluation can fetch dependencies on a
 /// cold cache. Keep a deadline that allows large workspaces to finish.
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(180);
-const GRAPH_STDOUT_CAP: usize = 16 * 1024 * 1024;
+const JSON_STDOUT_CAP: usize = 16 * 1024 * 1024;
 const EXPLAIN_STDOUT_CAP: usize = 2 * 1024 * 1024;
 const EXPLAIN_TRUNCATION_NOTE: &str = "\n\n… (output truncated at 2 MiB)";
 const MAX_GRAPH_DEPTH: usize = 60;
@@ -36,8 +36,35 @@ const GRAPH_ARGS: &[&str] = &[
     "--depth=2147483647",
     "--from=<root>",
     "--noinclude_unused",
-    "--extension_info=hidden",
+    "--extension_info=all",
 ];
+
+/// Bazel uses snake_case within each entry of `extensionUsages`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ExtensionUsage {
+    pub key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unexpanded: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub used_repos: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unused_repos: Option<Vec<String>>,
+}
+
+/// Only expose naming and rule metadata from the Repository proto. Rule
+/// attributes may include credentials and must stay out of the IPC response.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModuleRepo {
+    pub canonical_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub apparent_name: Option<String>,
+    #[serde(default)]
+    pub original_name: String,
+    pub repo_rule_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo_rule_bzl_label: Option<String>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,17 +74,18 @@ pub struct ModuleNode {
     pub version: String,
     /// `true` if this module is a direct dependency of the root module.
     pub direct: bool,
-    /// Parent module keys, sorted and deduplicated; may contain `root_key`.
+    /// Parent module keys, sorted and deduplicated; may contain the root.
     pub required_by: Vec<String>,
     /// Child module keys, sorted and deduplicated.
     pub dependencies: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extension_usages: Option<Vec<ExtensionUsage>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModulesSnapshot {
-    pub root_key: String,
-    pub root_label: String,
+    pub root: ModuleNode,
     pub modules: Vec<ModuleNode>,
     pub warning: Option<String>,
 }
@@ -101,13 +129,37 @@ impl ModulesOperation {
 
     /// The resolved module graph.
     pub fn snapshot(&self) -> Result<ModulesSnapshot, String> {
-        let out = self.run(GRAPH_ARGS, GRAPH_STDOUT_CAP)?;
+        let out = self
+            .run(GRAPH_ARGS, JSON_STDOUT_CAP)
+            .and_then(allow_partial)?;
         if out.stdout_truncated {
             return Err("bazel mod graph output exceeded 16 MiB".into());
         }
         let mut snapshot = parse_mod_graph(&out.stdout)?;
         snapshot.warning = out.failure();
         Ok(snapshot)
+    }
+
+    /// Repositories visible to this module, including their local aliases.
+    pub fn repos(&self, module_key: &str) -> Result<Vec<ModuleRepo>, String> {
+        if module_key != "<root>" {
+            validate_module_key(module_key)?;
+        }
+        let args = [
+            "mod",
+            "show_repo",
+            "--color=no",
+            "--noshow_timestamps",
+            "--lockfile_mode=off",
+            "--all_visible_repos",
+            &format!("--base_module={module_key}"),
+            "--output=streamed_jsonproto",
+        ];
+        let out = self.run(&args, JSON_STDOUT_CAP)?.require_success()?;
+        if out.stdout_truncated {
+            return Err("bazel mod show_repo output exceeded 16 MiB".into());
+        }
+        parse_repos(&out.stdout)
     }
 
     /// `bazel mod explain --verbose` output for one module key.
@@ -129,7 +181,9 @@ impl ModulesOperation {
             "--",
             module_key,
         ];
-        let out = self.run(&args, EXPLAIN_STDOUT_CAP)?;
+        let out = self
+            .run(&args, EXPLAIN_STDOUT_CAP)
+            .and_then(allow_partial)?;
         Ok(ModuleExplanation {
             text: explain_output(&out.stdout, out.stdout_truncated),
             warning: out.failure(),
@@ -140,28 +194,48 @@ impl ModulesOperation {
     /// spawn so Bazel can never recreate it.
     fn run(&self, args: &[&str], cap: usize) -> Result<bazel_output::BoundedOutput, String> {
         require_module_bazel(&self.workspace)?;
-        let out = bazel_output::run_bazel_bounded(
+        bazel_output::run_bazel_bounded(
             &self.core,
             &self.bazel,
             &self.workspace,
             args,
             Instant::now() + OPERATION_TIMEOUT,
             cap,
-        )?;
-        // Bazel can write a result before reporting extension inspection failures.
-        let partial = out.status.code() == Some(2)
-            && out.stderr().lines().any(|line| {
-                line.starts_with("ERROR: Results may be incomplete as ")
-                    && (line.ends_with(" extension failed.")
-                        || line.ends_with(" extensions failed."))
-            })
-            && !String::from_utf8_lossy(&out.stdout).trim().is_empty();
-        if partial {
-            Ok(out)
-        } else {
-            out.require_success()
+        )
+    }
+}
+
+// Graph and explain can display partial results alongside a warning.
+fn allow_partial(out: bazel_output::BoundedOutput) -> Result<bazel_output::BoundedOutput, String> {
+    let partial = out.status.code() == Some(2)
+        && out.stderr().lines().any(|line| {
+            line.starts_with("ERROR: Results may be incomplete as ")
+                && (line.ends_with(" extension failed.") || line.ends_with(" extensions failed."))
+        })
+        && !String::from_utf8_lossy(&out.stdout).trim().is_empty();
+    if partial {
+        Ok(out)
+    } else {
+        out.require_success()
+    }
+}
+
+fn parse_repos(stdout: &[u8]) -> Result<Vec<ModuleRepo>, String> {
+    let mut repos = Vec::new();
+    for row in serde_json::Deserializer::from_slice(stdout).into_iter::<ModuleRepo>() {
+        let repo = row.map_err(|e| {
+            format!(
+                "invalid bazel mod show_repo JSON at line {}, column {}",
+                e.line(),
+                e.column()
+            )
+        })?;
+        // Only extension-generated repositories carry originalName.
+        if !repo.original_name.is_empty() {
+            repos.push(repo);
         }
     }
+    Ok(repos)
 }
 
 impl Drop for ModulesOperation {
@@ -204,7 +278,7 @@ fn explain_output(stdout: &[u8], truncated: bool) -> String {
 }
 
 /// One node of `bazel mod graph --output=json`. Unknown fields (`apparentName`,
-/// verbose extras, `extensionUsages`) are ignored; `indirectDependencies` is
+/// verbose extras) are ignored; `indirectDependencies` is
 /// always empty under the fixed arguments used here.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -212,6 +286,7 @@ struct RawNode {
     key: String,
     name: Option<String>,
     version: Option<String>,
+    extension_usages: Option<Vec<ExtensionUsage>>,
     #[serde(default)]
     dependencies: Vec<RawNode>,
     #[serde(default)]
@@ -240,6 +315,7 @@ fn observe_node<'a>(
             direct: false,
             required_by: Vec::new(),
             dependencies: Vec::new(),
+            extension_usages: None,
         }
     });
     if let Some(name) = &node.name {
@@ -247,6 +323,9 @@ fn observe_node<'a>(
     }
     if let Some(version) = &node.version {
         module.version = normalize_version(version);
+    }
+    if node.extension_usages.is_some() && (!node.unexpanded || module.extension_usages.is_none()) {
+        module.extension_usages.clone_from(&node.extension_usages);
     }
     // The root occupies one slot but is excluded only at projection.
     if nodes.len() > MAX_MODULES + 1 {
@@ -264,15 +343,12 @@ fn normalize_version(version: &str) -> String {
 }
 
 /// Fold the collected relation into the snapshot. Sorted unique edges make
-/// both adjacency lists sorted for free; the root was removed above, so its
-/// edge endpoints resolve to `None` and are skipped.
+/// both adjacency lists sorted for free, including the root's dependencies.
 fn project(
     mut nodes: BTreeMap<&str, ModuleNode>,
     mut edges: Vec<(&str, &str)>,
     root_key: &str,
-    root_label: String,
 ) -> ModulesSnapshot {
-    nodes.remove(root_key);
     edges.sort_unstable();
     edges.dedup();
     for (parent, child) in edges {
@@ -281,9 +357,10 @@ fn project(
         }
         if let Some(module) = nodes.get_mut(child) {
             module.required_by.push(parent.into());
-            module.direct |= parent == root_key;
+            module.direct |= parent == root_key && child != root_key;
         }
     }
+    let root = nodes.remove(root_key).expect("graph includes the root");
     let mut modules: Vec<ModuleNode> = nodes.into_values().collect();
     modules.sort_by(|a, b| {
         b.direct
@@ -293,8 +370,7 @@ fn project(
             .then_with(|| a.key.cmp(&b.key))
     });
     ModulesSnapshot {
-        root_key: root_key.to_string(),
-        root_label,
+        root,
         modules,
         warning: None,
     }
@@ -336,22 +412,10 @@ fn parse_mod_graph(stdout: &[u8]) -> Result<ModulesSnapshot, String> {
             pending.push((child, depth + 1, true));
         }
     }
-    let root_label = match root.name.as_deref() {
-        Some(name) if !name.is_empty() => {
-            let version = root
-                .version
-                .as_deref()
-                .filter(|v| !v.is_empty())
-                .unwrap_or("_");
-            format!("{} ({name}@{version})", root.key)
-        }
-        _ => root.key.clone(),
-    };
-    Ok(project(nodes, edges, &root.key, root_label))
+    Ok(project(nodes, edges, &root.key))
 }
 
-/// Module keys travel to `bazel mod explain` as a single argv element after
-/// `--`; restrict them to characters that can never look like a flag.
+/// Module keys travel in a single argv element to `mod explain` or `show_repo`.
 fn validate_module_key(module_key: &str) -> Result<(), String> {
     let valid = !module_key.is_empty()
         && module_key.len() <= MAX_KEY_LEN
@@ -397,10 +461,18 @@ mod tests {
     }
 
     #[test]
+    fn graph_keeps_the_root_and_its_dependencies() {
+        let root = fixture().root;
+        assert_eq!(root.key, "<root>");
+        assert_eq!(root.name, "zelith_bzlmod_fixture");
+        assert_eq!(root.version, "0.0.1");
+        assert_eq!(root.dependencies, ["mod_a@_", "mod_b@_"]);
+        assert!(!root.direct);
+    }
+
+    #[test]
     fn parse_mod_graph_folds_captured_bazel_output() {
         let snap = fixture();
-        assert_eq!(snap.root_key, "<root>");
-        assert_eq!(snap.root_label, "<root> (zelith_bzlmod_fixture@0.0.1)");
         // Direct dependencies first, then name order.
         let keys: Vec<&str> = snap.modules.iter().map(|m| m.key.as_str()).collect();
         assert_eq!(keys, ["mod_a@_", "mod_b@_", "mod_c@3.0.0", "mod_e@2.0.0"]);
@@ -438,7 +510,7 @@ mod tests {
             {"key":"under@_","name":"under","version":"_","dependencies":[]}
         ]}"#;
         let snap = parse_mod_graph(json.as_bytes()).unwrap();
-        assert_eq!(snap.root_label, "<root>");
+        assert_eq!(snap.root.name, "<root>");
         let modules = snap.modules;
         assert_eq!(modules.len(), 2);
         let odd = modules.iter().find(|m| m.key == "odd@9.9").unwrap();
@@ -449,15 +521,59 @@ mod tests {
     }
 
     #[test]
-    fn parse_mod_graph_labels_root_with_fallback_version() {
-        // A named root without a usable version keeps Bazel's `name@_` shape.
-        for json in [
-            r#"{"key":"<root>","name":"demo","dependencies":[]}"#,
-            r#"{"key":"<root>","name":"demo","version":"","dependencies":[]}"#,
-        ] {
-            let snap = parse_mod_graph(json.as_bytes()).unwrap();
-            assert_eq!(snap.root_label, "<root> (demo@_)");
-        }
+    fn graph_keeps_bazel_extension_fields_per_module_across_stubs() {
+        let graph = serde_json::json!({
+            "key": "<root>",
+            "extensionUsages": [{
+                "key": "@@build_tools+//:extensions.bzl%tools",
+                "unexpanded": true, "used_repos": ["jq_linux_arm64"]
+            }],
+            "dependencies": [
+                {"key": "build_tools@_", "extensionUsages": [{
+                    "key": "@@build_tools+//:extensions.bzl%tools",
+                    "unexpanded": false, "used_repos": ["jq_linux_amd64"],
+                    "unused_repos": ["jq_linux_s390x"]
+                }]},
+                {"key": "other@1", "dependencies": [
+                    {"key": "build_tools@_", "unexpanded": true, "extensionUsages": []}
+                ]}
+            ]
+        });
+        let snapshot = parse_mod_graph(&serde_json::to_vec(&graph).unwrap()).unwrap();
+        let json = serde_json::to_value(snapshot).unwrap();
+        assert_eq!(json["root"]["extensionUsages"], graph["extensionUsages"]);
+        assert_eq!(
+            json["modules"][0]["extensionUsages"],
+            graph["dependencies"][0]["extensionUsages"]
+        );
+        assert!(json["modules"][1].get("extensionUsages").is_none());
+    }
+
+    #[test]
+    fn repos_only_return_extension_names_and_rule_metadata() {
+        let rows = br#"{"canonicalName":"build_tools+","repoRuleName":"local_repository"}
+            {"canonicalName":"build_tools++tools+jq_linux_arm64","repoRuleName":"http_file",
+             "repoRuleBzlLabel":"@@bazel_tools//tools/build_defs/repo:http.bzl",
+             "apparentName":"@jq","originalName":"jq_linux_arm64","attribute":[{"name":"url"}]}"#;
+        let json = serde_json::to_value(parse_repos(rows).unwrap()).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!([{
+                "canonicalName":"build_tools++tools+jq_linux_arm64",
+                "repoRuleName":"http_file",
+                "repoRuleBzlLabel":"@@bazel_tools//tools/build_defs/repo:http.bzl",
+                "apparentName":"@jq", "originalName":"jq_linux_arm64"
+            }])
+        );
+    }
+
+    #[test]
+    fn repos_reject_an_invalid_stream_without_echoing_data() {
+        let rows = br#"{"canonicalName":"x","repoRuleName":"rule","originalName":"x"}
+            "private data""#;
+        let err = parse_repos(rows).unwrap_err();
+        assert!(err.contains("line 2"), "{err}");
+        assert!(!err.contains("private data"));
     }
 
     #[test]
@@ -648,14 +764,38 @@ mod tests {
         fn snapshot_runs_only_mod_graph() {
             let dir = TempDir::new();
             fs::write(dir.path().join("graph.json"), GRAPH_JSON).unwrap();
-            let op = operation(&dir, "#!/bin/sh\necho \"$2\" >> calls\ncat graph.json\n");
+            let op = operation(
+                &dir,
+                "#!/bin/sh\necho \"$2\" >> calls\ncase \" $* \" in *' --extension_info=all '*) cat graph.json ;; esac\n",
+            );
             let snapshot = op.snapshot().unwrap();
-            assert_eq!(snapshot.root_key, "<root>");
+            assert_eq!(snapshot.root.key, "<root>");
             assert_eq!(snapshot.modules.len(), 4);
             assert_eq!(
                 fs::read_to_string(dir.path().join("calls")).unwrap(),
                 "graph\n"
             );
+        }
+
+        #[test]
+        fn repos_scope_the_stream_to_the_requested_module() {
+            let dir = TempDir::new();
+            let op = operation(&dir, "#!/bin/sh\nprintf '%s\\n' \"$@\" >> args\n");
+            assert!(op.repos("<root> --bad").is_err());
+            assert!(!dir.path().join("args").exists());
+            assert!(op.repos("<root>").unwrap().is_empty());
+            assert!(op.repos("build_tools@_").unwrap().is_empty());
+            let args = fs::read_to_string(dir.path().join("args")).unwrap();
+            let lines: Vec<_> = args.lines().collect();
+            assert_eq!(lines[..2], ["mod", "show_repo"]);
+            let expected = [
+                "--all_visible_repos",
+                "--output=streamed_jsonproto",
+                "--lockfile_mode=off",
+                "--base_module=<root>",
+                "--base_module=build_tools@_",
+            ];
+            assert!(expected.iter().all(|arg| lines.contains(arg)), "{args}");
         }
 
         #[test]
@@ -715,6 +855,10 @@ mod tests {
             );
             assert_eq!(
                 op.explain("mod_a@_").unwrap_err(),
+                "MODULE.bazel not found in workspace"
+            );
+            assert_eq!(
+                op.repos("<root>").unwrap_err(),
                 "MODULE.bazel not found in workspace"
             );
             assert!(!ws.join("invoked").exists(), "bazel must not be spawned");

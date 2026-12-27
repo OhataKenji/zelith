@@ -68,10 +68,12 @@ keep their state in their views.
   The first comparison updates the visit. Changing it adds a visit.
   `ComparisonPanel` owns the input and fetched data.
 - Timing loads profiles on demand without caching them in the session.
-- The selected workspace keeps the module graph, selection, and explanation across
-  page navigation. Switching workspaces discards them. Filters apply only to
-  top-level rows. Each path expands independently to show all dependencies.
-  Expansion and filters reset when you leave the Modules page.
+- The selected workspace keeps the module graph and selection across navigation.
+  The tree starts with the root expanded. Filters choose starting dependencies.
+  Each path expands independently. Expansion and filters reset on leaving Modules.
+  Extensions reads usages from the graph and loads repository rules on demand
+  for the selected module. Changing selection or refreshing the graph clears
+  both the explanation and the repository details.
 - Query input changes clear results; execution is explicit.
 - Clipboard actions use `CopyButton` with a target-specific accessible label.
   Inline and overlay placement share the same copy, success, and failure

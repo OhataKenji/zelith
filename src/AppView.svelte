@@ -741,6 +741,7 @@
             onload={session.loadModules}
             onselect={session.selectModule}
             onexplain={session.explainModule}
+            onrepos={session.loadModuleRepos}
           />
         {/key}
       {/if}
