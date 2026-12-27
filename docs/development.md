@@ -53,9 +53,6 @@ View native timings under `zelith-dev` in [Jaeger](http://localhost:16686).
 Export is debug-only and opt-in. Inputs, artifacts and inherited OTLP credentials stay local.
 Background threads use separate traces; exit may drop traces.
 
-If `bes.save.database` is slow, compare its `store.lock.wait` span with
-overlapping `store.lock.hold` spans in other traces.
-
 Each BES stream has a `bes.stream` trace. `bes.receive` includes time waiting
 for Bazel to send events and close its request stream. Its `append_ms` field
 totals the time spent waiting for event writes. `bes.save` covers the
