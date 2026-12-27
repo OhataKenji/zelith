@@ -8,7 +8,7 @@
 \* saved detail loading, BEP options state (missing, known-empty, recorded
 \* or redacted), option prefill (Zelith defaults when opening the Run dialog directly,
 \* recorded options on Re-run), user edits (including removing BES options),
-\* and execution with no hidden BES/color option injection.
+\* and execution with no hidden BES, execution log or color options.
 \* WorkspaceChange models both workspace loss (A -> null) and switch (A -> B),
 \* matching AppView's workspacePath $effect.
 
@@ -27,7 +27,9 @@ InvKinds == {"none", "live", "diagnostic", "saved"}
 RecordedFlags == {"recorded", "redacted"}
 OptionsStates == {"none", "empty"} \cup RecordedFlags
 DialogStates == {"closed", "open"}
-OpenFlagValues == {"empty", "zelith"} \cup RecordedFlags
+\* The user may remove the compact log option while keeping BES enabled.
+ZelithFlags == "besWithCompactLog"
+OpenFlagValues == {"empty", "besOnly", ZelithFlags} \cup RecordedFlags
 FlagValues == {"none"} \cup OpenFlagValues
 RerunSources == {"header", "failed_test"}
 
@@ -86,11 +88,11 @@ ClickRerun(src) ==
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
 
 \* Opening RunDialog from shortcut, palette, or Target/Package Run with options…
-\* prefills Zelith's explicit BES/color options and never carries a warning.
+\* prefills the BES, local upload, compact execution log and color options.
 OpenRunDirect ==
   /\ dialog = "closed"
   /\ dialog' = "open"
-  /\ dialogFlags' = "zelith"
+  /\ dialogFlags' = ZelithFlags
   /\ dialogNotice' = FALSE
   /\ executed' = "none"
   /\ UNCHANGED <<invKind, detailLoading, optionsState>>
@@ -98,7 +100,7 @@ OpenRunDirect ==
 \* Direct one-click Target/Package Build/Test/Run passes explicit Zelith options.
 DirectTargetRun ==
   /\ dialog = "closed"
-  /\ executed' = "zelith"
+  /\ executed' = ZelithFlags
   /\ UNCHANGED <<invKind, detailLoading, optionsState, dialog, dialogFlags, dialogNotice>>
 
 \* In the Run dialog, the user can edit or clear options and arguments (including BES options).
@@ -165,7 +167,7 @@ RedactionAllowsSubmit ==
 ExecuteMatchesSource ==
   [][executed' # "none" =>
       \/ (dialog = "open" /\ dialog' = "closed" /\ executed' = dialogFlags)
-      \/ (dialog = "closed" /\ dialog' = "closed" /\ executed' = "zelith")]_vars
+      \/ (dialog = "closed" /\ dialog' = "closed" /\ executed' = "besWithCompactLog")]_vars
 
 OpenNoticeOnlyWhenMissingOptions ==
   [][(dialog = "closed" /\ dialog' = "open" /\ dialogNotice') =>
@@ -180,7 +182,7 @@ RedactionWarningTracksInput ==
       /\ \A f \in OpenFlagValues : EditFlags(f) => (RedactionWarning' = (f = "redacted")) ]_vars
 
 OpenDirectPrefillsZelithFlagsWithoutNotice ==
-  [][(dialog = "closed" /\ dialog' = "open" /\ dialogFlags' = "zelith") => ~dialogNotice']_vars
+  [][OpenRunDirect => (dialogFlags' = "besWithCompactLog" /\ ~dialogNotice')]_vars
 
 CloseClearsTransientState ==
   [][(dialog = "open" /\ dialog' = "closed") =>

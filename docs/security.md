@@ -60,6 +60,7 @@ Private repository names can remain.
 
 ### Compact execution logs
 
+Build, Test, and Run in Zelith request a compact execution log by default.
 Zelith saves a copy of each local compact execution log that Bazel reports.
 It skips files larger than 512 MiB.
 The copy includes any passwords or tokens in command arguments or environment variables.
@@ -67,7 +68,7 @@ The copy includes any passwords or tokens in command arguments or environment va
 Zelith deletes `%workspace%/zelith_tmp_bazel_compact_exec_log.binpb.zst` as soon as it copies the file. It leaves other logs in place.
 
 - If you run builds at the same time, give each build its own log file. Otherwise, one build can overwrite another’s log before Zelith copies it.
-- To stop Bazel from writing new logs, remove `--execution_log_compact_file` from your Bazel options. Zelith keeps the copies it already has.
+- To run without a log, remove `--execution_log_compact_file` from the Run dialog and any applicable `.bazelrc` files. Zelith keeps the copies it already has.
 - To delete copies from all workspaces, quit Zelith and stop any running builds. In the [app data directory](#where-history-is-stored-and-who-can-read-it), review and delete files matching `invocations/*/attempt/*/execution_log.binpb.zst`. This also removes copies from interrupted builds.
 
 ### Redaction
