@@ -52,7 +52,7 @@
   import ModulesView from "./lib/ModulesView.svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
   import RunDialog from "./lib/RunDialog.svelte";
-  import type { BazelCommand } from "./lib/types";
+  import type { BazelCommand, TargetContext } from "./lib/types";
 
   let consoleComponent: Promise<typeof import("./lib/ConsoleView.svelte")> | undefined;
   function loadConsole() {
@@ -70,6 +70,7 @@
   const targetIndex = $derived(snap ? createIndex(snap.targets) : null);
   const selection = $derived(view.selection);
   const selectedTarget = $derived(selection?.kind === "target" ? selection.label : null);
+  const targetContext = $derived(selection?.kind === "target" ? selection.context : undefined);
   const pkg = $derived.by(() => {
     if (view.page !== "targets" || selection?.kind !== "package") return null;
     const node = tree?.byPath.get(selection.path);
@@ -340,8 +341,8 @@
     });
   }
 
-  function selectTarget(label: string) {
-    session.select({ kind: "target", label });
+  function selectTarget(label: string, context?: TargetContext) {
+    session.select({ kind: "target", label, context });
   }
 </script>
 
@@ -592,11 +593,12 @@
                   {#if detail?.status === "partial"}
                     <Notice tone="warning">Some target details could not be loaded.</Notice>
                   {/if}
-                  {#key `${selectedTarget}:${snap.meta.fetchedAt}`}
+                  {#key `${selectedTarget}:${targetContext?.root}:${targetContext?.checksum}:${snap.meta.fetchedAt}`}
                     <TargetView
                       index={snap}
                       {target}
                       {detail}
+                      context={targetContext}
                       canLoadExternal={isTauri()}
                       tabData={view.targetTabData}
                       tabError={view.targetTabError}
@@ -620,7 +622,7 @@
                   <Notice
                     tone="error"
                     onaction={() =>
-                      view.snapshotError ? session.refresh() : selectTarget(selectedTarget)}
+                      view.snapshotError ? session.refresh() : selectTarget(selectedTarget, targetContext)}
                   >
                     Could not load target details: {view.targetDetailError}
                   </Notice>

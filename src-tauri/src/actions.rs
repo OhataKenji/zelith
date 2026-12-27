@@ -301,6 +301,26 @@ impl Slot {
 }
 
 impl Request {
+    /// A scoped aquery can return the same label in several configurations.
+    /// Filter before indexing producers so links refer to the visible rows.
+    pub fn open_target(
+        self,
+        mut data: ActionGraphContainer,
+        checksum: Option<&str>,
+    ) -> Result<Page, String> {
+        if let Some(checksum) = checksum {
+            let selected = data
+                .configuration
+                .iter()
+                .find(|config| config.checksum == checksum)
+                .map(|config| config.id);
+            // Configurations without actions can be absent from the dump.
+            data.actions
+                .retain(|action| Some(action.configuration_id) == selected);
+        }
+        self.open(data)
+    }
+
     pub fn open(self, data: ActionGraphContainer) -> Result<Page, String> {
         let graph = Graph::from(data);
         let total = graph.actions.len();
@@ -473,6 +493,55 @@ mod tests {
             detail["inputs"]["paths"],
             json!([{"path":"pkg","tree":true,"producer":0},{"path":"pkg/out","tree":false,"producer":0}])
         );
+    }
+
+    #[test]
+    fn configured_actions_keep_only_selected_rows_and_reindex_producers() {
+        let graphs = Graphs::default();
+        let data = serde_json::from_value(json!({
+            "targets": [{"id": 1, "label": "//:tool"}],
+            "configuration": [
+                {"id": 9, "checksum": "def12345"},
+                {"id": 2, "checksum": "abc12345", "isTool": true}
+            ],
+            "actions": [
+                {"targetId": 1, "configurationId": 9, "mnemonic": "Target"},
+                {"targetId": 1, "configurationId": 2, "mnemonic": "Write", "outputIds": [4]},
+                {"targetId": 1, "configurationId": 2, "mnemonic": "Link", "inputDepSetIds": [5]}
+            ],
+            "artifacts": [{"id": 4, "pathFragmentId": 8}],
+            "pathFragments": [{"id": 8, "label": "tool.o"}],
+            "depSetOfFiles": [{"id": 5, "directArtifactIds": [4]}]
+        }))
+        .unwrap();
+        let page = graphs
+            .target
+            .begin()
+            .open_target(data, Some("abc12345"))
+            .unwrap();
+        assert_eq!(page.total, 2);
+        assert_eq!(page.rows[0].mnemonic, "Write");
+        assert!(page.rows[0].is_tool);
+        let graph = graphs.get(page.id).unwrap();
+        let detail = serde_json::to_value(graph.detail(1).unwrap()).unwrap();
+        assert_eq!(detail["configuration"]["checksum"], "abc12345");
+        assert_eq!(detail["inputs"]["paths"][0]["producer"], 0);
+    }
+
+    #[test]
+    fn missing_exact_checksum_never_shows_another_configurations_actions() {
+        let graphs = Graphs::default();
+        let data = serde_json::from_value(json!({
+            "configuration": [{"id": 1, "checksum": "abcd"}],
+            "actions": [{"configurationId": 1}]
+        }))
+        .unwrap();
+        let page = graphs
+            .target
+            .begin()
+            .open_target(data, Some("abc"))
+            .unwrap();
+        assert_eq!(page.total, 0);
     }
 
     #[test]

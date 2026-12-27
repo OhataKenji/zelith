@@ -60,8 +60,9 @@ a native disclosure. The model names link to the checked transition systems.
 
 ## Remount and verification boundaries
 
-`AppView` keys prompts by seed, workspace views by path, target details by label
-and snapshot time, packages by pattern, saved invocations by workspace/ID
+`AppView` keys prompts by seed, workspace views by path, target details by
+label, root, configuration checksum and snapshot time, packages by pattern,
+saved invocations by workspace/ID
 and consoles by workspace and invocation ID. Within Invocations, Timing and test
 results use workspace and invocation ID. Compare gets a fresh panel on
 travel even when both visits show the same invocation. Query and Analytics stay mounted

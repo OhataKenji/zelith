@@ -55,7 +55,9 @@ keep their state in their views.
 - Definition and its on-demand BUILD query belong to the label. Changing tabs
   or build options retires the active tab reader and discards stale replies.
 - Configured uses one `cquery` for the configuration, resolved attributes and
-  direct dependencies. Actions uses one `aquery`. See
+  direct dependencies. Actions uses one `aquery`. Both tabs use the original
+  root and the dependency's checksum when following a Direct dependencies link.
+  Back and Forward restore the visit's build options and configuration. See
   [Target loading](../docs/design/target-loading.md) for the query details.
 - The Invocations page loads saved details by invocation ID. A save notice for that ID
   refreshes the open detail. Notices during a read queue one follow-up.

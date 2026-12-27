@@ -139,6 +139,7 @@ async fn read_target(
     workspace: String,
     label: String,
     flags: String,
+    context: Option<ingest::TargetContext>,
     tab: ingest::TargetTab,
     traceparent: String,
 ) -> Result<ingest::TargetTabData, String> {
@@ -152,6 +153,7 @@ async fn read_target(
         workspace,
         label,
         flags,
+        context,
         tab,
     };
     match tauri::async_runtime::spawn_blocking(move || {

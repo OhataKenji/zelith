@@ -19,9 +19,15 @@ export interface ModuleExplanation {
   warning: string | null;
 }
 
+/** The analyzed root and exact configuration of one dependency in its graph. */
+export interface TargetContext {
+  root: string;
+  checksum: string;
+}
+
 /** The one item currently selected in the target explorer. */
 export type ExplorerSelection =
-  | { kind: "target"; label: string }
+  | { kind: "target"; label: string; context?: TargetContext }
   | { kind: "package"; path: string };
 
 /** Location attached to a build target when the core has source metadata. */
