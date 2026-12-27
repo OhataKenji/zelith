@@ -1236,10 +1236,6 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id, f.stream.invocation_id);
         assert_eq!(rows[0].root_relpath.as_deref(), Some("."));
-
-        // Compare can suggest the sibling's entire recent window for this older left ID.
-        let owner = invocation_workspace(&f.data, &sibling.ws, &rows[0].id).unwrap();
-        assert_eq!(list(&f.data, &owner, &[]).unwrap(), recent);
     }
 
     #[test]
@@ -1608,9 +1604,6 @@ mod tests {
         let owner = invocation_workspace(&f.data, &f.ws, id).unwrap();
         assert!(read_invocation(&f.data, &owner, id).is_ok());
         assert!(artifact(&f.data, &owner, id, "bep.binpb.zst").is_ok());
-        let recent = list(&f.data, &owner, &[]).unwrap();
-        assert_eq!(recent.len(), 1);
-        assert_eq!(recent[0].id, *id);
         let compare = |right| comparison_invocation(&f.data, &owner, id, Some(right), &[]);
         assert!(compare(id).is_ok());
         assert!(compare(&f.stream.invocation_id).is_err());

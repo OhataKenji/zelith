@@ -7,8 +7,7 @@ None == 0
 VARIABLES owner, root, eligible, visible, saved, result
 vars == <<owner, root, eligible, visible, saved, result>>
 
-\* Visibility is relative to the left invocation's repository.
-\* The left workspace need not appear in its recent window.
+\* Compare checks both IDs against the left invocation's repository, independently of Recent.
 Workspaces == {"left", "other"}
 Init == /\ owner \in [Rows -> Workspaces]
         /\ root \in [Workspaces -> {".", "tools", "unknown"}]
@@ -25,10 +24,6 @@ Read(id) ==
     /\ result' = IF VisiblePair(id) THEN id ELSE None
     /\ saved' = IF result' = None THEN saved ELSE result'
     /\ UNCHANGED <<owner, root, eligible, visible>>
-
-Suggestions == {i \in {1} : VisiblePair(i)}
-SuggestionScope == IF "left" \in visible /\ owner[1] \in visible
-                   THEN Suggestions = {1} ELSE Suggestions = {}
 
 Candidates == {i \in eligible : VisiblePair(i) /\ root[owner[i]] = root["left"]}
 Auto ==
