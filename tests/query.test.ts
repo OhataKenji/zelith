@@ -618,8 +618,8 @@ test("attrCandidates stays sorted and covers label-typed and scalar attrs", () =
     assert.ok(labels.includes(name), `missing ${name}`);
 });
 
-function loading(expr: string, output: "graph" | "label" = "label") {
-  return queryInputs("query", expr, output, DEFAULT_FLAGS);
+function loading(expr: string) {
+  return queryInputs("query", expr, outputFormatFor("query", false), DEFAULT_FLAGS);
 }
 const OUTPUT: QueryOutput = {
   exitCode: 0,
@@ -629,6 +629,8 @@ const OUTPUT: QueryOutput = {
   stderrTail: "",
   actions: null,
 };
+
+const GRAPH = { ...OUTPUT, stdout: "digraph {}" };
 
 function harness() {
   let state = emptyQueryState();
@@ -656,13 +658,18 @@ function harness() {
   return {
     runner,
     calls,
+    async finishQuery() {
+      calls.at(-1)!.resolve(OUTPUT);
+      await Promise.resolve();
+      calls.at(-1)!.resolve(GRAPH);
+    },
     get state() {
       return state;
     },
   };
 }
 
-test("run invokes run_query and stores the reply under the chosen view", async () => {
+test("one Run publishes labels before fetching the same query as DOT", async () => {
   const h = harness();
   const pending = h.runner.run(loading("deps(//a)"));
   assert.equal(h.state.running, true);
@@ -673,10 +680,51 @@ test("run invokes run_query and stores the reply under the chosen view", async (
     request: { workspace: "/workspace", ...loading("deps(//a)") },
   });
   h.calls[0].resolve(OUTPUT);
+  await Promise.resolve();
+  assert.equal(h.state.result, OUTPUT);
+  assert.equal(h.state.running, true);
+  assert.equal(h.state.graph, null);
+  assert.equal(h.calls[1].command, "run_query");
+  assert.deepEqual(h.calls[1].args, {
+    request: { workspace: "/workspace", ...loading("deps(//a)"), output: "graph" },
+  });
+  await h.runner.run(loading("//b"));
+  h.calls[1].resolve(GRAPH);
+  await pending;
+  h.runner.select(loading("deps(//a)"));
+  assert.equal(h.state.running, false);
+  assert.equal(h.state.result, OUTPUT);
+  assert.deepEqual(h.state.graph, { result: GRAPH, error: null });
+  assert.equal(h.calls.length, 2);
+  h.runner.select(loading("//b"));
+  assert.deepEqual(h.state, emptyQueryState());
+});
+
+test("a graph error leaves labels available", async () => {
+  const h = harness();
+  const pending = h.runner.run(loading("//a"));
+  h.calls[0].resolve(OUTPUT);
+  await Promise.resolve();
+  h.calls[1].reject(new Error("Query stopped"));
   await pending;
   assert.equal(h.state.running, false);
+  assert.equal(h.state.result, OUTPUT);
   assert.equal(h.state.error, null);
-  assert.deepEqual(h.state.result, OUTPUT);
+  assert.match(h.state.graph?.error ?? "", /stopped/);
+});
+
+test("editing while the graph runs drops both outputs and drains the slot", async () => {
+  const h = harness();
+  const pending = h.runner.run(loading("//a"));
+  h.calls[0].resolve(OUTPUT);
+  await Promise.resolve();
+  h.runner.select(loading("//b"));
+  h.runner.select(loading("//a"));
+  assert.equal(h.state.result, null);
+  assert.equal(h.state.running, true);
+  h.calls[1].resolve(GRAPH);
+  await pending;
+  assert.deepEqual(h.state, emptyQueryState());
 });
 
 test("a non-zero exitCode is stored as a result, not an error", async () => {
@@ -691,6 +739,7 @@ test("a non-zero exitCode is stored as a result, not an error", async () => {
   await pending;
   assert.equal(h.state.running, false);
   assert.equal(h.state.error, null);
+  assert.equal(h.calls.length, 1, "a failed query must not start Graph");
   assert.equal(h.state.result?.exitCode, 7);
   assert.equal(h.state.result?.stderrTail, "ERROR: no such target");
 });
@@ -707,7 +756,7 @@ test("invoke failures land in error and leave results empty", async () => {
   // Retrying clears the error once the reply lands.
   const retry = h.runner.run(loading("deps(//a)"));
   assert.equal(h.state.error, null);
-  h.calls[1].resolve(OUTPUT);
+  await h.finishQuery();
   await retry;
   assert.equal(h.state.result?.exitCode, 0);
 });
@@ -715,10 +764,10 @@ test("invoke failures land in error and leave results empty", async () => {
 test("a second invocation while one is in flight is ignored", async () => {
   const h = harness();
   const first = h.runner.run(loading("deps(//a)"));
-  const ignored = h.runner.run(loading("deps(//b)", "graph"));
+  const ignored = h.runner.run(loading("deps(//b)"));
   await ignored;
   assert.equal(h.calls.length, 1);
-  h.calls[0].resolve(OUTPUT);
+  await h.finishQuery();
   await first;
   assert.deepEqual(h.state.result, OUTPUT);
 });
@@ -726,33 +775,33 @@ test("a second invocation while one is in flight is ignored", async () => {
 test("selecting clears the result without IPC and a stale reply never displays", async () => {
   const h = harness();
   const first = h.runner.run(loading("//a"));
-  h.calls[0].resolve(OUTPUT);
+  await h.finishQuery();
   await first;
   assert.deepEqual(h.state.result, OUTPUT);
   // Editing the inputs clears the result; nothing is refetched.
-  h.runner.select(loading("//b", "graph"));
+  h.runner.select(loading("//b"));
   assert.equal(h.state.result, null);
   assert.equal(h.state.error, null);
-  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls.length, 2);
   // Inputs change again while the next run is in flight: its reply is stale.
-  const pending = h.runner.run(loading("//b", "graph"));
+  const pending = h.runner.run(loading("//b"));
   h.runner.select(loading("//a"));
-  h.calls[1].resolve({ ...OUTPUT, stdout: "digraph {}" });
+  h.calls[2].resolve(OUTPUT);
   await pending;
   assert.equal(h.state.running, false);
   assert.equal(h.state.result, null);
   // The current inputs run and display normally afterwards.
   const next = h.runner.run(loading("//a"));
-  h.calls[2].resolve(OUTPUT);
+  await h.finishQuery();
   await next;
   assert.deepEqual(h.state.result, OUTPUT);
-  assert.equal(h.calls.length, 3);
+  assert.equal(h.calls.length, 5);
 });
 
 test("editing back to the original query keeps its slot but discards its reply", async () => {
   const h = harness();
   const pending = h.runner.run(loading("deps(//a)"));
-  h.runner.select(loading("deps(//b)", "graph"));
+  h.runner.select(loading("deps(//b)"));
   h.runner.select(loading("deps(//a)"));
   assert.equal(h.state.running, true);
   await h.runner.run(loading("deps(//a)"));
@@ -763,7 +812,7 @@ test("editing back to the original query keeps its slot but discards its reply",
   assert.equal(h.state.result, null);
   assert.equal(h.state.error, null);
   const next = h.runner.run(loading("deps(//a)"));
-  h.calls[1].resolve(OUTPUT);
+  await h.finishQuery();
   await next;
   assert.deepEqual(h.state.result, OUTPUT);
 });
@@ -782,18 +831,18 @@ test("editing during an invocation discards its late error", async () => {
 test("a new invocation drops the old result even when it fails", async () => {
   const h = harness();
   const first = h.runner.run(loading("deps(//a)"));
-  h.calls[0].resolve(OUTPUT);
+  await h.finishQuery();
   await first;
   const next = h.runner.run(loading("deps(//a)"));
   assert.equal(h.state.result, null);
-  h.calls[1].reject(new Error("bazel is busy"));
+  h.calls[2].reject(new Error("bazel is busy"));
   await next;
   assert.equal(h.state.result, null);
   assert.match(h.state.error ?? "", /busy/);
   h.runner.select(loading("//changed"));
   assert.equal(h.state.error, null);
   assert.equal(h.state.result, null);
-  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls.length, 3);
 });
 
 test("dispose ignores a late failure and all further changes", async () => {
@@ -804,7 +853,7 @@ test("dispose ignores a late failure and all further changes", async () => {
   h.runner.select(loading("//changed"));
   h.calls[0].reject(new Error("late failure"));
   await pending;
-  await h.runner.run(loading("deps(//b)", "graph"));
+  await h.runner.run(loading("deps(//b)"));
   assert.equal(h.state, disposedState);
   assert.equal(h.calls.length, 1);
 });
@@ -943,53 +992,45 @@ test("configured target and transitions survive real Bazel output", () => {
   assert.ok(labels.some((row) => row.config === "null"));
 });
 
-test("graph kind invalidates equal label outputs, but cquery Table/Raw shares in-flight and stored results", async () => {
+test("changing kind invalidates labels and cquery needs only one call", async () => {
   const h = harness();
-  const req = (kind: QueryKind, view: "raw" | "table", transitions = false) =>
-    queryInputs(kind, "//a", outputFormatFor(kind, view, transitions), {
+  const req = (kind: QueryKind, transitions = false) =>
+    queryInputs(kind, "//a", outputFormatFor(kind, transitions), {
       ...DEFAULT_FLAGS,
       noImplicit: false,
     });
-  const loadingRaw = req("query", "raw");
-  const table = req("cquery", "table");
-  const raw = req("cquery", "raw");
-  assert.deepEqual(table, raw);
-  assert.deepEqual({ ...loadingRaw, kind: "cquery" }, table);
+  const loadingRaw = req("query");
+  const configured = req("cquery");
+  assert.deepEqual({ ...loadingRaw, kind: "cquery" }, configured);
   let pending = h.runner.run(loadingRaw);
-  h.calls[0].resolve(OUTPUT);
+  await h.finishQuery();
   await pending;
-  h.runner.select(table);
+  h.runner.select(configured);
   assert.equal(h.state.result, null);
   pending = h.runner.run(loadingRaw);
-  h.runner.select(table);
+  h.runner.select(configured);
   h.runner.select(loadingRaw);
-  h.calls[1].resolve(OUTPUT);
-  await pending;
-  assert.equal(h.state.result, null, "switching back does not revive a stale invocation");
-  pending = h.runner.run(table);
-  h.runner.select(raw);
   h.calls[2].resolve(OUTPUT);
   await pending;
+  assert.equal(h.state.result, null, "switching back does not revive a stale invocation");
+  pending = h.runner.run(configured);
+  h.runner.select(req("cquery"));
+  h.calls[3].resolve(OUTPUT);
+  await pending;
   assert.equal(h.state.result, OUTPUT);
-  h.runner.select(table);
+  h.runner.select(configured);
   assert.equal(h.state.result, OUTPUT);
-  h.runner.select(req("cquery", "table", true));
+  h.runner.select(req("cquery", true));
   assert.equal(h.state.result, null);
-  assert.equal(h.calls.length, 3, "switching views never executes a query");
+  assert.equal(h.calls.length, 4);
 });
 
 test("aquery Table and Raw share one in-flight invocation and its result", async () => {
   const h = harness();
-  const table = queryInputs(
-    "aquery",
-    "//a",
-    outputFormatFor("aquery", "table", false),
-    DEFAULT_FLAGS,
-  );
-  const raw = queryInputs("aquery", "//a", outputFormatFor("aquery", "raw", false), DEFAULT_FLAGS);
-  assert.equal(table.output, "jsonproto");
-  const pending = h.runner.run(table);
-  h.runner.select(raw);
+  const request = queryInputs("aquery", "//a", outputFormatFor("aquery", false), DEFAULT_FLAGS);
+  assert.equal(request.output, "jsonproto");
+  const pending = h.runner.run(request);
+  h.runner.select({ ...request });
   const result: QueryOutput = {
     ...OUTPUT,
     stdout: "{}",
@@ -998,7 +1039,7 @@ test("aquery Table and Raw share one in-flight invocation and its result", async
   h.calls[0].resolve(result);
   await pending;
   assert.equal(h.state.result, result);
-  h.runner.select(table);
+  h.runner.select(request);
   assert.equal(h.state.result, result);
   assert.equal(h.calls.length, 1);
   h.runner.dispose();

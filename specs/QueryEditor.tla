@@ -38,6 +38,8 @@ Next == (EditorStep /\ UNCHANGED <<options,buildFlags>>)
         \/ (\E v \in {"A","B"} : LoadExample(v))
         \/ (\E o \in Options : Toggle(o)) \/ (\E f \in {"blank","args"} : EditFlags(f))
 Spec == Init /\ [][Next]_vars
+Request == <<kind, IF draft = "none" THEN tree ELSE draft, options, buildFlags>>
+ViewKeepsRequest == [][kind' = kind /\ view' # view => UNCHANGED Request]_vars
 ValidEditor == tree \in Texts /\ draft \in Texts \cup {"none"} /\ view \in Views(kind)
                /\ (error => draft = "bad")
 FailedConversionPreservesBoth == [][ToBuilder /\ draft = "bad" => UNCHANGED <<tree,draft>>]_vars

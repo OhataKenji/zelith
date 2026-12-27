@@ -1,7 +1,7 @@
 # Zelith 設計: query editor
 
 _OhataKenji_
-_Last update: 2026/12/20_
+_Last update: 2026/12/28_
 _Status: Draft_
 
 ## Goal
@@ -54,15 +54,15 @@ undo/redo も持たない。間違えた式は選び直すか Code で直す。
 
 Builder と Code は serialize/parse で往復する。
 結果は Raw(label 出力)と Graph(DOT の有向グラフ)の二つの見方で示す。
-一回の `bazel query` は一つの `--output` しか持てないため、二つの見方は別の呼び出しで取得する。
+Run を1回押すと、同じ式と flag で `bazel query` を2回呼び出す。先に Raw を表示し、続けて Graph を取得する。
 
 ```mermaid
 flowchart LR
     AST["式ノードの木<br/>(call / binary / target)"] -->|serialize| Q["query 文字列"]
     CODE["Code 編集"] -->|parse| AST
     Q --> CMD["bazel query 'expr'<br/>--noimplicit_deps --notool_deps"]
-    CMD -->|Raw 選択時| LBL["--output=label<br/>1行1label"] --> RAW["Raw 表示"]
-    CMD -->|Graph 選択時| DOT["--output=graph<br/>DOT"] --> GRAPH["Graph 表示"]
+    CMD --> LBL["--output=label<br/>1行1label"] --> RAW["Raw 表示"]
+    LBL -->|成功時| DOT["--output=graph<br/>DOT"] --> GRAPH["Graph 表示"]
 ```
 
 ## Detailed Design
@@ -131,7 +131,6 @@ serialize は AST から query 文字列を作る純粋関数とする。
 欄エラーがあっても serialize は試み、失敗する場合はその旨を command の欄に出す。
 生成式そのものの表示は持たず、command 表示が式を内包する。
 エラーがある間は Run と Copy command を無効にする。
-式・flag・出力形式を変更すると結果と実行エラーを消す。
 Code モードには欄エラーがないため、式が空の間だけ Run と Copy command を無効にする。
 
 ### Builder ⇄ Code の往復
@@ -169,23 +168,23 @@ workspace を切り替えると入力と結果を消す。
 `--keep_going` は付けない。部分結果を知る手段がないため、早く失敗して式を直させる方が扱いやすい。
 
 query が非0終了した場合は、結果欄に exit code と stderr の末尾を表示する。
-結果は一件だけ保持し、新しい実行を始めると前回結果を消す。非0終了も結果として表示する。
-式・flag・出力形式を変更すると結果と実行エラーを消す。実行中に変更した場合は、その実行の遅れた応答も表示しない。
+新しい実行を始めるか、式や flag を変更すると、両方の結果と実行エラーを消す。
+実行中に入力が変わった場合は、届いた応答を破棄する。まだ Graph を実行していなければ開始しない。
 
 ### 結果の見方
 
-結果は Raw と Graph の二つの見方だけを提供する。
-実行は現在選択中の出力形式で行い、結果は一件だけ保持する。
-出力形式を切り替えたら結果を消し、次の Run を待つ。前の形式に戻しても結果は復元しない。
+Raw と Graph は再実行せずに切り替えられる。コマンドのプレビューとコピーは選択中の表示に対応する。
+Raw の取得に失敗した場合は Graph を実行せず、両方にエラーを表示する。
+Graph の取得に失敗しても Raw はそのまま読める。
 
 - **Raw**：`--output=label` の1行1label テキスト。件数の多い結果の表示は保証範囲に含めない
 - **Graph**：`--output=graph` の DOT を Graphviz で描画し、SVG を `<img>` の blob URL で表示する。v1 では rule class や target の詳細は出さない
 
-「Copy output」は現在の見方の出力をコピーする(Raw なら label 一覧、Graph なら DOT テキスト)。
+Raw の「Copy output」は label 一覧をコピーする。
 
 Graph は `--nograph:factored` を付けて target とノードを1対1に保つ。
 既定の factored 出力は同値の target を一つのノードに併合するため、個々の target に対応付けられない。
-ノード数は `--graph:node_limit` で切り詰められ得る。切り詰めは stderr の WARNING として結果欄に出す。
+`--graph:node_limit` はノードのラベルの長さを制限する。Bazel が stderr に出した WARNING は Graph の結果欄に表示する。
 
 実装ではレイアウトを Graphviz(`@viz-js/viz` の wasm)に任せ、自前のレイアウトは持たない。
 レイアウトは同期 API なので Web Worker で実行し、30秒を超えたら worker を terminate して失敗として出す。
@@ -231,7 +230,7 @@ attribute 名(`attr` の `name`、`labels` の `attr_name`)は静的な候補リ
 - Graph の見通しは Graphviz に委ねる。大きな結果での見やすさは自前で制御しない
 - `set`・`let`・`$name` を含む式は Code では実行できるが Builder には戻せない
 - `cquery`・`aquery` で使えない関数や型制約は今回の catalog に表れない。別モードの設計とする
-- `aquery` には `--output=graph` がない。Graph は `query`・`cquery` のみの見方とする
+- `aquery` には `--output=graph` がない。Graph は `query` のみの見方とする
 
 ## Security Concerns
 
@@ -255,7 +254,8 @@ query と結果には workspace の構造情報が含まれるが、local のま
 - kind selector の切替：`deps`→`rdeps` で `expr` が保たれ `universe` に既定値が入ること、`deps`→`somepath` で `expr` が `from` に移ること、`intersect`→`union` で左右が保たれること
 - Code の parse：括弧、左結合、`^`/`+`/`-` が AST に戻ること。`set`・`let`・`$name` を含む式が Builder に戻らないこと
 - flag の組み合わせで生成 command が変わること
-- 実行経路：検証エラー中の Run 無効、非0終了の表示、同時実行の拒否、式・flag・出力形式の変更時の結果消去、変更後・dispose 後の応答破棄、出力形式を切り替えても Run まで実行されないこと
+- 実行経路：検証エラー中の Run 無効、非0終了の表示、同時実行の拒否、式・flag の変更時の結果消去、変更後・dispose 後の応答破棄
+- Run 1回で Raw と Graph を順に取得し、切り替えで再実行しないこと。Graph の取得中や失敗後も Raw を読めること
 - 空の式にも target 入力欄があり、入力を全削除しても同じ欄で編集を続けられること
 - **smoke**：Bazel 8.7以上の小さな repo で catalog 全16関数を実行し、signature・既定値・受理可否を確かめる
 - **smoke**：`--nograph:factored`・`--graph:node_limit` の flag 組と、SVG の `<img>` 表示を実機で確かめる
