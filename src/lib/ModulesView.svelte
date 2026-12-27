@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { ArrowClockwise } from "phosphor-svelte";
+  import { ArrowClockwise, CaretDown, CaretRight } from "phosphor-svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import { rowKeydown } from "./focus";
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
-  import { filterModules, type ModuleDepth, type ModulesState } from "./modules";
+  import { moduleRows, type ModuleDepth, type ModulesState } from "./modules";
 
   let {
     view,
@@ -21,11 +22,17 @@
     onexplain: () => void;
   } = $props();
 
+  const expanded = new SvelteSet<string>();
   let depth = $state<ModuleDepth>("all");
   let query = $state("");
   const snapshot = $derived(view.snapshot);
   const selected = $derived(snapshot?.modules.find((node) => node.key === view.selectedKey));
+  const rows = $derived(snapshot ? moduleRows(snapshot, query, depth, expanded) : []);
   const disabled = $derived(!bazelAvailable || view.busy !== null);
+
+  function toggle(path: string) {
+    if (!expanded.delete(path)) expanded.add(path);
+  }
 </script>
 
 {#snippet bazelWarning(subject: "module graph" | "explanation", output: string)}
@@ -114,35 +121,63 @@
           <option value="transitive">Transitive</option>
         </select>
       </div>
-      <table class="lens-table">
-        <thead><tr><th>Module</th><th>Depth</th><th>Required by</th></tr></thead>
-        <tbody>
-          {#each filterModules(snapshot.modules, query, depth) as node (node.key)}
-            <tr
-              class="selectable"
-              class:selected={node.key === view.selectedKey}
-              onclick={(e) => {
-                if (!(e.target as HTMLElement).closest("button")) onselect(node.key);
-              }}
-            >
-              <td>
-                <button
-                  type="button"
-                  class="table-link mono"
-                  data-list-row
-                  onkeydown={rowKeydown}
-                  aria-pressed={node.key === view.selectedKey}
-                  onclick={() => onselect(node.key)}
-                >{node.key}</button>
-              </td>
-              <td>{node.direct ? "direct" : "transitive"}</td>
-              <td>{node.requiredBy.length}</td>
-            </tr>
-          {:else}
-            <tr><td colspan="3" class="dim">No modules to display.</td></tr>
-          {/each}
-        </tbody>
-      </table>
+      <div class="scroll-x">
+        <table class="lens-table" aria-label="Module dependencies">
+          <thead>
+            <tr><th>Module</th><th>From root</th><th>Dependencies</th><th>Required by</th></tr>
+          </thead>
+          <tbody>
+            {#each rows as row (row.path)}
+              {const node = $derived(row.node)}
+              {const expandable = $derived(!row.cycle && node?.dependencies.length)}
+              <tr
+                class={{ selectable: !!node, selected: row.key === view.selectedKey }}
+                onclick={(event) => {
+                  if ((event.target as Element).closest("button")) return;
+                  if (expandable) toggle(row.path);
+                  else if (node) onselect(row.key);
+                }}
+              >
+                <td>
+                  <div class="row dense branch" style:--level={row.level}>
+                    {#if expandable}
+                      <button
+                        type="button"
+                        class="button button-ghost caret"
+                        aria-expanded={row.open}
+                        aria-label="{row.open ? 'Collapse' : 'Expand'} {row.key}"
+                        onclick={() => toggle(row.path)}
+                      >
+                        {#if row.open}<CaretDown size={12} />{:else}<CaretRight size={12} />{/if}
+                      </button>
+                    {:else}
+                      <span class="caret"></span>
+                    {/if}
+                    {#if node}
+                      <button
+                        type="button"
+                        class="table-link mono"
+                        data-list-row
+                        aria-pressed={row.key === view.selectedKey}
+                        onkeydown={rowKeydown}
+                        onclick={() => onselect(row.key)}
+                      >{row.key}</button>
+                    {:else}
+                      <span class="mono">{snapshot.rootLabel}</span>
+                    {/if}
+                    {#if row.cycle}<span class="caption">Cycle</span>{/if}
+                  </div>
+                </td>
+                <td class="dim">{node ? (node.direct ? "direct" : "transitive") : "root"}</td>
+                <td>{node?.dependencies.length ?? "—"}</td>
+                <td>{node?.requiredBy.length ?? "—"}</td>
+              </tr>
+            {:else}
+              <tr><td colspan="4" class="dim">No modules to display.</td></tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
   </div>
 </main>
@@ -186,6 +221,34 @@
 {/if}
 
 <style>
+  .branch {
+    position: relative;
+    padding-left: calc(var(--level) * 24px);
+  }
+  .branch::before {
+    content: "";
+    position: absolute;
+    inset: -10px auto -10px 12px;
+    width: calc(var(--level) * 24px);
+    background: repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 24px);
+    pointer-events: none;
+  }
+  .caret {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--muted-foreground);
+  }
+  th {
+    white-space: nowrap;
+  }
+  th:first-child {
+    width: 100%;
+  }
+  .caret[aria-expanded="true"] {
+    color: var(--primary);
+  }
   .module-filters {
     margin-bottom: 12px;
   }

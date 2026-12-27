@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createModules, filterModules } from "../src/lib/modules.ts";
+import { createModules, moduleRows, type ModuleDepth } from "../src/lib/modules.ts";
 import type { ModuleExplanation, ModulesSnapshot } from "../src/lib/types.ts";
 
 const workspace = "/demo";
@@ -210,9 +210,46 @@ test("disposal suppresses late callbacks and new commands", async () => {
   assert.equal(h.calls.length, 1);
 });
 
-test("module filters combine text and depth", () => {
-  assert.deepEqual(filterModules(snapshot.modules, " ALPHA@1 ", "direct"), [a]);
-  assert.deepEqual(filterModules(snapshot.modules, "alpha", "transitive"), []);
-  assert.deepEqual(filterModules(snapshot.modules, "", "transitive"), [b]);
-  assert.deepEqual(filterModules(snapshot.modules, "2", "all"), [b]);
+test("the table starts with direct dependencies and searches across depths", () => {
+  const roots = (query: string, depth: ModuleDepth) =>
+    moduleRows(snapshot, query, depth, new Set()).map((row) => row.node);
+  assert.deepEqual(roots("", "all"), [a]);
+  assert.deepEqual(roots(" ALPHA@1 ", "direct"), [a]);
+  assert.deepEqual(roots("alpha", "transitive"), []);
+  assert.deepEqual(roots("", "transitive"), [b]);
+  assert.deepEqual(roots("2", "all"), [b]);
+});
+
+test("expanding a match shows dependencies outside the filters", () => {
+  const [alpha] = moduleRows(snapshot, "alpha", "direct", new Set());
+  const rows = moduleRows(snapshot, "alpha", "direct", new Set([alpha.path]));
+  assert.deepEqual(
+    rows.map((row) => [row.key, row.level]),
+    [
+      [a.key, 0],
+      [b.key, 1],
+    ],
+  );
+});
+
+test("shared dependencies open independently and cycles stop at the repeated row", () => {
+  const other = { ...a, key: "other@1", name: "other" };
+  const shared = { ...b, requiredBy: [a.key, other.key], dependencies: [a.key, snapshot.rootKey] };
+  const alpha = { ...a, requiredBy: [snapshot.rootKey, shared.key] };
+  const graph = { ...snapshot, modules: [alpha, other, shared] };
+  const expanded = new Set(moduleRows(graph, "", "all", new Set()).map((row) => row.path));
+  const first = moduleRows(graph, "", "all", expanded)[1];
+  expanded.add(first.path);
+  const rows = moduleRows(graph, "", "all", expanded);
+  assert.deepEqual(
+    rows.map((row) => row.key),
+    [a.key, b.key, a.key, snapshot.rootKey, other.key, b.key],
+  );
+  assert.deepEqual(
+    rows.filter((row) => row.cycle).map((row) => row.key),
+    [a.key, snapshot.rootKey],
+  );
+  assert.equal(rows.at(-1)?.open, false);
+  expanded.add(rows[2].path);
+  assert.deepEqual(moduleRows(graph, "", "all", expanded), rows);
 });
