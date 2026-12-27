@@ -26,7 +26,7 @@ import type { PackageContents } from "./model.ts";
 import { createModules, type Modules } from "./modules.ts";
 import type { QueryKind, QueryOutput } from "./query.ts";
 import type { Page } from "./pages.ts";
-import { isExternalTarget, targetError } from "./target.ts";
+import { isExternalTarget, targetError, traceparent } from "./target.ts";
 import type {
   AppState,
   BazelCommand,
@@ -37,14 +37,10 @@ import type {
   OpenWorkspaceResult,
   ZelithOwnedInvocation,
   ProcessDiagnostic,
-  ConfiguredRule,
-  ConfiguredDep,
-  ActionPage,
   TargetDetail,
   TargetIndex,
   TargetLoad,
   TargetTabData,
-  TargetReadStep,
   TargetScope,
   TargetTab,
   TestKey,
@@ -510,36 +506,24 @@ export function createSession(
     return current() && next.phase === "ready";
   }
 
-  /** Configured stages its three `read_target` steps so a stale context
-   * stops between them; leaving the targets page aborts without recording
-   * an error and the next visit restarts the read. */
   async function readTabData(
     ws: Workspace,
-    target: TargetReaders,
+    slot: Reader<TargetTabData>,
     args: { workspace: string; label: string },
     current: () => boolean,
   ) {
-    const tab = ws.nav.pages.targets.tab;
-    const slot = target.tabData;
     if (slot.state.phase !== "empty") return;
-    const active = () => current() && state.page === "targets";
-    const flags = ws.targetFlags;
-    const load = <T>(step: TargetReadStep) => {
-      if (!active()) throw new Error("Target selection changed");
-      return transport.invoke<T>(COMMANDS.readTarget, { ...args, flags, step });
-    };
+    const { tab } = ws.nav.pages.targets;
     await read(
       slot,
-      async (): Promise<TargetTabData> => {
-        if (tab === "actions") {
-          return { actions: await load<ActionPage>("actions") };
-        }
-        const rule = await load<ConfiguredRule>("configuration");
-        const deps = await load<ConfiguredDep[]>("transitions");
-        const outputs = await load<string[]>("outputs");
-        return { configured: { ...rule, outputs, deps } };
-      },
-      active,
+      () =>
+        transport.invoke<TargetTabData>(COMMANDS.readTarget, {
+          ...args,
+          tab,
+          flags: ws.targetFlags,
+          traceparent: traceparent(),
+        }),
+      () => current() && state.page === "targets",
       (data) => {
         if ("actions" in data) release(data.actions.id);
       },
@@ -552,9 +536,7 @@ export function createSession(
 
   /**
    * The selected target's reads: static detail once per selection, then only
-   * the active BUILD or tab read while the targets page is showing. Tab
-   * and option changes replace `ws.target`, so every awaited step re-checks
-   * that its reader is still current before scheduling another read.
+   * the active BUILD or tab read while the targets page is showing.
    */
   function loadTarget() {
     const ws = state.workspace;
@@ -602,7 +584,7 @@ export function createSession(
       }
       if (state.page !== "targets") return;
       const { tab, showBuild } = ws.nav.pages.targets;
-      if (tab !== "definition") await readTabData(ws, target, args, current);
+      if (tab !== "definition") await readTabData(ws, target.tabData, args, current);
       else if (showBuild) await readBuild(ws, target.build, args.label);
     } finally {
       ws.targetBusy = false;

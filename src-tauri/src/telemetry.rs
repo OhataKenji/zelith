@@ -12,6 +12,21 @@ use tauri::Manager;
 use tracing_subscriber::Layer;
 use tracing_subscriber::layer::SubscriberExt;
 
+/// Join the inspector's related IPC calls without recording labels or flags.
+pub fn ipc_span(traceparent: String) -> tracing::Span {
+    use opentelemetry::propagation::TextMapPropagator;
+    use opentelemetry_sdk::propagation::TraceContextPropagator;
+    use tracing_opentelemetry::OpenTelemetrySpanExt;
+
+    let span = tracing::Span::current();
+    if !span.is_disabled() {
+        let carrier = std::collections::HashMap::from([("traceparent".to_string(), traceparent)]);
+        let parent = TraceContextPropagator::new().extract(&carrier);
+        let _ = span.set_parent(parent);
+    }
+    span
+}
+
 const EXPORT_TIMEOUT: Duration = Duration::from_millis(750);
 
 #[derive(Debug)]

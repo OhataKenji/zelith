@@ -6,7 +6,6 @@ import { canSend, createSession, emptyView, type Transport } from "../src/lib/se
 import type { Page } from "../src/lib/pages.ts";
 import type {
   AppState,
-  ConfiguredTarget,
   InvocationDetail,
   InvocationHistory,
   InvocationRecord,
@@ -14,11 +13,9 @@ import type {
   OpenWorkspaceResult,
   ZelithOwnedInvocation,
   ProcessDiagnostic,
-  ActionPage,
   TargetDetail,
   TargetIndex,
   TargetTabData,
-  TargetReadStep,
   WorkspaceState,
 } from "../src/lib/types.ts";
 
@@ -147,26 +144,25 @@ function targetDetail(label: string): TargetDetail {
   return { target, ruleDoc: null, attributes: [], ruleOutput: [], status: "ok" };
 }
 
-const RULE = {
-  configuration: {
-    id: 1,
-    mnemonic: "k8-fastbuild",
-    platformName: "k8",
-    checksum: "0123456789abcdef",
-    isTool: false,
-    fragments: [],
-    fragmentOptions: [],
+const CONFIGURATION = {
+  mnemonic: "k8-fastbuild",
+  checksum: "0123456789abcdef".repeat(4),
+  isTool: false,
+};
+const CONFIGURED_DATA = {
+  configured: {
+    inputs: [{ label: "//lib:input", ...CONFIGURATION }],
+    configuration: {
+      ...CONFIGURATION,
+      id: 1,
+      platformName: "k8",
+      fragments: [],
+      fragmentOptions: [],
+    },
+    attributes: [{ name: "stamp", value: -1, type: "int", doc: null }],
   },
-  attributes: [{ name: "stamp", value: -1, type: "int", doc: null }],
-};
-const CONFIGURED: ConfiguredTarget = {
-  ...RULE,
-  outputs: ["bazel-out/k8-fastbuild/bin/app/first"],
-  deps: [{ attribute: "deps", label: "//app:second", transition: "NoTransition", destination: "" }],
-};
-const ACTIONS: ActionPage = { id: 12, total: 0, rows: [] };
-const CONFIGURED_DATA: TargetTabData = { configured: CONFIGURED };
-const ACTIONS_DATA: TargetTabData = { actions: ACTIONS };
+} satisfies TargetTabData;
+const ACTIONS_DATA = { actions: { id: 12, total: 0, rows: [] } } satisfies TargetTabData;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -274,50 +270,22 @@ function requestCount(h: ReturnType<typeof harness>, command: string) {
   return h.pending.filter((call) => call.command === command).length;
 }
 
-function tabRequests(h: ReturnType<typeof harness>, tab: "configured" | "actions") {
-  return h.pending.filter((call) => {
-    if (call.command !== "read_target") return false;
-    const step = call.args?.step;
-    return tab === "actions" ? step === "actions" : step !== "actions";
-  });
-}
-
-function readRequests(h: ReturnType<typeof harness>) {
-  return h.pending.filter((call) => call.command === "read_target");
-}
-
-function pendingRead(h: ReturnType<typeof harness>, step: TargetReadStep) {
-  const request = readRequests(h).find((call) => call.args?.step === step);
-  assert.ok(request, `No read_target(${step}) request is pending.`);
+function lastRead(h: ReturnType<typeof harness>, tab: "configured" | "actions") {
+  const request = lastPendingRequest(h, "read_target");
+  assert.equal(request.args?.tab, tab);
   return request;
 }
 
-function lastRead(h: ReturnType<typeof harness>, step: TargetReadStep) {
-  const request = readRequests(h)
-    .filter((call) => call.args?.step === step)
-    .at(-1);
-  assert.ok(request, `No read_target(${step}) request is pending.`);
-  return request;
-}
-
-/** Resolve the pending Actions step and let the session publish it. */
-async function resolveActions(h: ReturnType<typeof harness>) {
-  lastRead(h, "actions").reply.resolve(ACTIONS);
+async function resolveActions(h: ReturnType<typeof harness>, id = ACTIONS_DATA.actions.id) {
+  lastRead(h, "actions").reply.resolve({ actions: { ...ACTIONS_DATA.actions, id } });
   await settle();
 }
 
-/** Walk the Configured tab's three staged steps to the committed aggregate. */
 async function resolveConfigured(h: ReturnType<typeof harness>) {
-  lastRead(h, "configuration").reply.resolve(RULE);
-  await settle();
-  lastRead(h, "transitions").reply.resolve(CONFIGURED.deps);
-  await settle();
-  lastRead(h, "outputs").reply.resolve(CONFIGURED.outputs);
+  lastRead(h, "configured").reply.resolve(CONFIGURED_DATA);
   await settle();
 }
 
-/** Apply flags; the tab reload's first read reaches the transport
- * synchronously, so one settle publishes it. */
 async function applyFlags(h: ReturnType<typeof harness>, flags: string) {
   h.session.applyTargetFlags(flags);
   await settle();
@@ -1441,8 +1409,7 @@ test("scope change invalidates stale target results and readers name the workspa
   assert.equal(h.view.snapshot?.targets.length, 0);
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
   assert.equal(h.view.targetDetail, null);
-  assert.equal(tabRequests(h, "configured").length, 0);
-  assert.equal(tabRequests(h, "actions").length, 0);
+  assert.equal(requestCount(h, "read_target"), 0);
 });
 
 test("late history/detail replies cannot populate another workspace", async () => {
@@ -2242,16 +2209,14 @@ test("rapid target selection queues the newest target without concurrent detail 
   await settle();
   assert.equal(h.view.targetDetail, null);
   // The stale detail never launches tab reads for the old context.
-  assert.equal(tabRequests(h, "configured").length, 0);
-  assert.equal(tabRequests(h, "actions").length, 0);
+  assert.equal(requestCount(h, "read_target"), 0);
   const latest = lastPendingRequest(h, "get_target_detail");
   assert.equal(latest.args?.label, "//app:first");
   latest.reply.resolve(targetDetail("//app:first"));
   await settle();
   // Definition is the default tab: the static detail alone is enough and no
   // configured/actions read runs until its tab activates.
-  assert.equal(tabRequests(h, "configured").length, 0);
-  assert.equal(tabRequests(h, "actions").length, 0);
+  assert.equal(requestCount(h, "read_target"), 0);
   assert.deepEqual(h.view.targetDetail, targetDetail("//app:first"));
   assert.equal(requestCount(h, "get_target_detail"), 2);
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
@@ -2272,8 +2237,7 @@ test("a package selection issues no target reads and drops the in-flight detail"
   assert.equal(h.view.targetDetail, null);
   assert.equal(h.view.targetDetailError, null);
   assert.equal(requestCount(h, "get_target_detail"), 1);
-  assert.equal(tabRequests(h, "configured").length, 0);
-  assert.equal(tabRequests(h, "actions").length, 0);
+  assert.equal(requestCount(h, "read_target"), 0);
 });
 
 test("BUILD queries a quoted external label once and retries a failed read", async () => {
@@ -2334,7 +2298,7 @@ test("a late BUILD reply cannot replace a new target", async () => {
   assert.deepEqual(h.view.targetBuild, { phase: "loading", value: null });
 });
 
-test("definition loads only static detail; each tab requests only its own data", async () => {
+test("Definition loads static detail and each other tab uses one read_target request", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -2344,29 +2308,27 @@ test("definition loads only static detail; each tab requests only its own data",
   await settle();
   assert.equal(h.view.targetDetail?.target.label, "//app:first");
   assert.equal(h.view.targetTab, "definition");
-  assert.equal(tabRequests(h, "configured").length, 0);
-  assert.equal(tabRequests(h, "actions").length, 0);
+  assert.equal(requestCount(h, "read_target"), 0);
 
-  // The Configured tab stages its three reads, carrying the applied flags.
   h.session.setTargetTab("configured");
   await settle();
-  const configured = pendingRead(h, "configuration");
+  const configured = lastRead(h, "configured");
   assert.equal(configured.args?.workspace, WS);
   assert.equal(configured.args?.label, "//app:first");
   assert.equal(configured.args?.flags, "");
+  assert.ok(configured.args?.traceparent);
   await resolveConfigured(h);
   assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
-  assert.equal(tabRequests(h, "actions").length, 0);
+  assert.equal(requestCount(h, "read_target"), 1);
 
-  // The Actions tab replaces the tab reader and issues its own read.
   h.session.setTargetTab("actions");
   await settle();
-  const actions = pendingRead(h, "actions");
+  const actions = lastRead(h, "actions");
   assert.equal(actions.args?.label, "//app:first");
   assert.equal(actions.args?.flags, "");
   await resolveActions(h);
   assert.deepEqual(h.view.targetTabData, ACTIONS_DATA);
-  assert.equal(tabRequests(h, "configured").length, 3);
+  assert.equal(requestCount(h, "read_target"), 2);
 });
 
 test("discarded and late Actions results release only their own native graph", async () => {
@@ -2383,17 +2345,15 @@ test("discarded and late Actions results release only their own native graph", a
   await applyFlags(h, "--config=opt");
   const released = () =>
     h.pending.filter((r) => r.command === "release_actions").map((r) => r.args?.id);
-  assert.deepEqual(released(), [ACTIONS.id]);
+  assert.deepEqual(released(), [ACTIONS_DATA.actions.id]);
   h.session.setTargetTab("definition");
-  lastRead(h, "actions").reply.resolve({ ...ACTIONS, id: 13 });
-  await settle();
-  assert.deepEqual(released(), [ACTIONS.id, 13]);
+  await resolveActions(h, 13);
+  assert.deepEqual(released(), [ACTIONS_DATA.actions.id, 13]);
   h.session.setTargetTab("actions");
   await settle();
-  lastRead(h, "actions").reply.resolve({ ...ACTIONS, id: 14 });
-  await settle();
+  await resolveActions(h, 14);
   h.session.dispose();
-  assert.deepEqual(released(), [ACTIONS.id, 13, 14]);
+  assert.deepEqual(released(), [ACTIONS_DATA.actions.id, 13, 14]);
 });
 
 test("applyTargetFlags reloads the active tab, even for unchanged flags", async () => {
@@ -2415,14 +2375,13 @@ test("applyTargetFlags reloads the active tab, even for unchanged flags", async 
   assert.equal(reloaded.args?.flags, "");
   await resolveActions(h);
 
-  // New flags reach the next read; the configured reader is untouched until
-  // its tab activates.
+  // New flags reach the next Actions read.
   await applyFlags(h, "--config=opt");
   const flagged = lastRead(h, "actions");
   assert.equal(flagged.args?.flags, "--config=opt");
   await resolveActions(h);
   assert.equal(h.view.targetFlags, "--config=opt");
-  assert.equal(tabRequests(h, "configured").length, 0);
+  assert.equal(requestCount(h, "read_target"), 3);
 });
 
 test("flags stored on Definition reach the next tab when it opens", async () => {
@@ -2436,11 +2395,10 @@ test("flags stored on Definition reach the next tab when it opens", async () => 
   // Applying flags on Definition issues no tab read by itself.
   await applyFlags(h, "--config=opt");
   assert.equal(h.view.targetFlags, "--config=opt");
-  assert.equal(tabRequests(h, "configured").length, 0);
-  assert.equal(tabRequests(h, "actions").length, 0);
+  assert.equal(requestCount(h, "read_target"), 0);
   h.session.setTargetTab("configured");
   await settle();
-  const configured = pendingRead(h, "configuration");
+  const configured = lastRead(h, "configured");
   assert.equal(configured.args?.flags, "--config=opt");
   await resolveConfigured(h);
   assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
@@ -2469,7 +2427,7 @@ test("tab and flags survive refresh and reselection but reset on workspace switc
   await settle();
   lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
-  const refetched = lastRead(h, "configuration");
+  const refetched = lastRead(h, "configured");
   assert.equal(refetched.args?.flags, "--config=opt");
   await resolveConfigured(h);
   assert.equal(h.view.targetTab, "configured");
@@ -2477,11 +2435,11 @@ test("tab and flags survive refresh and reselection but reset on workspace switc
 
   // Reselecting the same target preserves prefs without new reads.
   const details = requestCount(h, "get_target_detail");
-  const configuredReads = tabRequests(h, "configured").length;
+  const configuredReads = requestCount(h, "read_target");
   h.session.select({ kind: "target", label: "//app:first" });
   await settle();
   assert.equal(requestCount(h, "get_target_detail"), details);
-  assert.equal(tabRequests(h, "configured").length, configuredReads);
+  assert.equal(requestCount(h, "read_target"), configuredReads);
   assert.equal(h.view.targetTab, "configured");
   assert.equal(h.view.targetFlags, "--config=opt");
 
@@ -2509,13 +2467,13 @@ test("a stale tab reply after a tab or flag change is dropped", async () => {
   await settle();
   h.session.setTargetTab("configured");
   await settle();
-  const stale = pendingRead(h, "configuration");
+  const stale = lastRead(h, "configured");
   assert.equal(stale.args?.flags, "");
 
   // Switching tabs orphans the in-flight read; its reply cannot land.
   h.session.setTargetTab("actions");
   await applyFlags(h, "--config=opt");
-  stale.reply.resolve(RULE);
+  stale.reply.resolve(CONFIGURED_DATA);
   await settle();
   // The stale configured reply never reached the shared tab data slot; the
   // actions read is still in flight.
@@ -2528,7 +2486,7 @@ test("a stale tab reply after a tab or flag change is dropped", async () => {
   // Returning to Configured issues a fresh read under the applied flags.
   h.session.setTargetTab("configured");
   await settle();
-  const fresh = lastRead(h, "configuration");
+  const fresh = lastRead(h, "configured");
   assert.equal(fresh.args?.flags, "--config=opt");
   await resolveConfigured(h);
   assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
@@ -2550,12 +2508,12 @@ test("reselecting a target resumes a tab read deferred on another page", async (
   h.session.showPage("query");
   detailReq.reply.resolve(targetDetail("//app:second"));
   await settle();
-  assert.equal(tabRequests(h, "configured").length, 0);
+  assert.equal(requestCount(h, "read_target"), 0);
 
   // Reselecting the same target kicks the deferred read with stored flags.
   h.session.select({ kind: "target", label: "//app:second" });
   await settle();
-  const configured = pendingRead(h, "configuration");
+  const configured = lastRead(h, "configured");
   assert.equal(configured.args?.label, "//app:second");
   assert.equal(configured.args?.flags, "--config=opt");
   await resolveConfigured(h);
@@ -2573,8 +2531,7 @@ test("a failed detail read blocks tab reads; reselecting retries it", async () =
   assert.match(h.view.targetDetailError ?? "", /detail failed/);
   h.session.setTargetTab("configured");
   await settle();
-  assert.equal(tabRequests(h, "configured").length, 0);
-  assert.equal(tabRequests(h, "actions").length, 0);
+  assert.equal(requestCount(h, "read_target"), 0);
   h.session.select({ kind: "target", label: "//app:first" });
   await settle();
   const retry = lastPendingRequest(h, "get_target_detail");
@@ -2587,65 +2544,25 @@ test("a failed detail read blocks tab reads; reselecting retries it", async () =
   assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
 });
 
-test("configured steps carry flags and label and stop on reselection", async () => {
+test("leaving Targets discards a late configured result and returning reloads it", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
   h.session.select({ kind: "target", label: "//app:first" });
-  await settle();
   pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
   await settle();
   h.session.setTargetTab("configured");
-  await settle();
-  // configuration -> transitions -> outputs, each under flags.
-  pendingRead(h, "configuration").reply.resolve(RULE);
-  await settle();
-  const transitions = pendingRead(h, "transitions");
-  assert.equal(transitions.args?.flags, "");
-  assert.equal(transitions.args?.label, "//app:first");
-  // Reselecting another target orphans the staged read before outputs.
-  h.session.select({ kind: "target", label: "//app:second" });
-  await settle();
-  transitions.reply.resolve([]);
-  await settle();
-  lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:second"));
-  await settle();
-  assert.equal(h.view.targetTab, "definition");
-  assert.equal(
-    readRequests(h).some((call) => call.args?.label === "//app:second"),
-    false,
-  );
-  // The orphaned read issued configuration + transitions but never outputs.
-  assert.equal(readRequests(h).filter((call) => call.args?.label === "//app:first").length, 2);
-});
-
-test("leaving the targets page mid-read aborts before the next step and resumes", async () => {
-  const h = harness();
-  await initReady(h);
-  await loadSnapshot(h);
-  h.session.select({ kind: "target", label: "//app:first" });
-  await settle();
-  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
-  await settle();
-  h.session.setTargetTab("configured");
-  await settle();
-  pendingRead(h, "configuration").reply.resolve(RULE);
-  await settle();
-  const transitions = pendingRead(h, "transitions");
-  // Leaving the page aborts the staged read at the next step boundary.
   h.session.showPage("query");
-  transitions.reply.resolve([]);
-  await settle();
-  assert.equal(readRequests(h).filter((call) => call.args?.step === "outputs").length, 0);
+  await resolveConfigured(h);
   assert.equal(h.view.targetTabData, null);
-  // Returning restarts the tab read from the first step.
+
   h.session.showPage("targets");
-  await settle();
+  assert.equal(requestCount(h, "read_target"), 2);
   await resolveConfigured(h);
   assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
 });
 
-test("a managed flag fails the first read; reset recovers with default flags", async () => {
+test("a managed flag fails the configured read and resetting to defaults recovers", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -2662,24 +2579,17 @@ test("a managed flag fails the first read; reset recovers with default flags", a
   // applied flags before spawning Bazel, and the value still persists.
   h.session.applyTargetFlags("--output=files");
   await settle();
-  const failed = lastRead(h, "configuration");
+  const failed = lastRead(h, "configured");
   assert.equal(failed.args?.flags, "--output=files");
   failed.reply.reject(new Error("build options must not override query options"));
   await settle();
   assert.equal(h.view.targetFlags, "--output=files");
   assert.equal(h.view.targetTabData, null);
   assert.match(h.view.targetTabError ?? "", /override query options/);
-  // Only the configuration step ran under the bad flags; the staged
-  // transitions and outputs reads were never issued.
-  const flagged = readRequests(h).filter((call) => call.args?.flags === "--output=files");
-  assert.equal(flagged.length, 1);
-  assert.equal(flagged[0].args?.step, "configuration");
 
-  // Reset issues a fresh configuration read under default flags, and the
-  // recovered aggregate clears the error.
   h.session.applyTargetFlags("");
   await settle();
-  const retry = lastRead(h, "configuration");
+  const retry = lastRead(h, "configured");
   assert.equal(retry.args?.flags, "");
   await resolveConfigured(h);
   assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);

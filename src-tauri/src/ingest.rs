@@ -30,6 +30,16 @@ enum Outcome<T> {
     Failed(IngestError),
 }
 
+impl<T> Outcome<T> {
+    /// Inspector tabs require a successful Bazel exit.
+    fn complete(self) -> Result<T, String> {
+        match self {
+            Self::Ok(value) => Ok(value),
+            Self::Failed(error) | Self::Partial(_, error) => Err(error.summary),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IngestError {
@@ -102,25 +112,21 @@ pub fn target_detail(
     snapshot::select_detail(query, status, label).ok_or_else(|| "target rule not found".to_string())
 }
 
-/// Which single inspector read a `read_target` call performs. Each variant
-/// is one Bazel process; the frontend stages the Configured tab's three
-/// reads so a tab, option, or selection change can stop between them.
+pub struct TargetRequest {
+    pub workspace: String,
+    pub label: String,
+    pub flags: String,
+    pub tab: TargetTab,
+}
+
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum TargetRead {
-    /// `cquery --output=proto` `config(label, target)` summary.
-    Configuration,
-    /// `cquery --output=transitions` `config(label, target)` dependency rows.
-    Transitions,
-    /// `cquery --output=files` `config(label, target)` outputs.
-    Outputs,
-    /// `aquery` action list for the quoted label.
+pub enum TargetTab {
+    Configured,
     Actions,
 }
 
-impl TargetRead {
-    /// Each cquery asks about the selected target's configuration; actions
-    /// quotes the label for aquery.
+impl TargetTab {
     fn command(
         self,
         label: &str,
@@ -137,85 +143,67 @@ impl TargetRead {
                     "--include_file_write_contents",
                 ],
             ),
-            Self::Configuration => (
+            Self::Configured => (
                 crate::query::QueryKind::Cquery,
-                &["--output=proto", "--proto:include_configurations"],
+                &[
+                    "--output=proto",
+                    "--proto:include_configurations",
+                    "--transitions=lite",
+                ],
             ),
-            Self::Transitions => (
-                crate::query::QueryKind::Cquery,
-                &["--output=transitions", "--transitions=lite"],
-            ),
-            Self::Outputs => (crate::query::QueryKind::Cquery, &["--output=files"]),
         };
         let label = crate::scope::cquery_target(label)?;
-        let expr = if matches!(self, Self::Actions) {
-            format!("\"{label}\"")
-        } else {
-            format!("config(\"{label}\", target)")
+        let expr = match self {
+            Self::Configured => format!(r#"config("{label}", target)"#),
+            Self::Actions => format!(r#""{label}""#),
         };
         let mut args = crate::query::build_flags(kind, flags)?;
         args.extend(managed.iter().map(|s| (*s).to_owned()));
         args.extend(["--".into(), expr.clone()]);
         Ok((args, kind.as_str(), expr))
     }
-
-    /// Parse this step's result into its bare payload.
-    fn parse(self, input: impl std::io::BufRead) -> Result<ParsedRead, String> {
-        let data = match self {
-            Self::Configuration => {
-                configured::parse_configuration(input).map(TargetReadData::Configuration)
-            }
-            Self::Transitions => {
-                configured::parse_transitions(input).map(TargetReadData::Transitions)
-            }
-            Self::Outputs => configured::parse_output_paths(input).map(TargetReadData::Outputs),
-            Self::Actions => return actions::parse(input).map(ParsedRead::Actions),
-        }?;
-        Ok(ParsedRead::Ready(data))
-    }
 }
 
-enum ParsedRead {
-    Ready(TargetReadData),
-    Actions(actions::ActionGraphContainer),
-}
-
-/// Each inspector read returns the bare payload of the requested step.
 #[derive(Serialize)]
-#[serde(untagged)]
-pub enum TargetReadData {
-    Configuration(configured::ConfiguredRule),
-    Transitions(Vec<configured::ConfiguredDep>),
-    Outputs(Vec<String>),
+#[serde(rename_all = "lowercase")]
+pub enum TargetTabData {
+    Configured(configured::ConfiguredTarget),
     Actions(actions::Page),
 }
 
-/// One inspector read for the selected target under the applied build
-/// options: a single `cquery`/`aquery` process per call. Definition never
-/// reaches this command.
 #[tracing::instrument(target = "zelith::operations", name = "target.read", skip_all)]
 pub fn read_target(
     app: AppHandle,
-    request: actions::Request,
+    request: Option<actions::Request>,
     core: Arc<Core>,
-    ws: &str,
-    label: &str,
-    flags: &str,
-    step: TargetRead,
-) -> Result<TargetReadData, String> {
-    let (args, cmd, expr) = step.command(label, flags)?;
-    match fetch(
-        &core,
-        spawn_read(&core, ws, cmd, &expr, args),
-        || core.emit(&app),
-        move |input| step.parse(input),
-        |_| false,
-    ) {
-        Outcome::Ok(data) | Outcome::Partial(data, _) => match data {
-            ParsedRead::Ready(data) => Ok(data),
-            ParsedRead::Actions(data) => request.open(data).map(TargetReadData::Actions),
-        },
-        Outcome::Failed(error) => Err(error.summary),
+    target: TargetRequest,
+) -> Result<TargetTabData, String> {
+    let TargetRequest {
+        workspace,
+        label,
+        flags,
+        tab,
+    } = target;
+    let (args, cmd, expr) = tab.command(&label, &flags)?;
+    let process = spawn_read(&core, &workspace, cmd, &expr, args);
+    let emit = || core.emit(&app);
+    match tab {
+        TargetTab::Configured => fetch(
+            &core,
+            process,
+            emit,
+            configured::parse_configuration,
+            |_| false,
+        )
+        .complete()
+        .map(TargetTabData::Configured),
+        TargetTab::Actions => {
+            let data = fetch(&core, process, emit, actions::parse, |_| false).complete()?;
+            request
+                .ok_or("Missing action request")?
+                .open(data)
+                .map(TargetTabData::Actions)
+        }
     }
 }
 
@@ -237,7 +225,7 @@ fn query_args(query: &str, output: &str) -> Vec<String> {
 struct ReadProcess {
     child: Child,
     id: String,
-    output: Option<NamedTempFile>,
+    output: NamedTempFile,
 }
 
 fn spawn_read(
@@ -248,63 +236,31 @@ fn spawn_read(
     mut args: Vec<String>,
 ) -> Result<ReadProcess, String> {
     let output = route_output(&mut args)?;
-    let stdout = if output.is_some() {
-        Stdio::null()
-    } else {
-        Stdio::piped()
-    };
-    let (child, id) = runner::spawn_query(core, ws, cmd, expr, &args, stdout)?;
+    let (child, id) = runner::spawn_query(core, ws, cmd, expr, &args, Stdio::null())?;
     Ok(ReadProcess { child, id, output })
 }
 
 /// Keep target lists and binary results out of BEP progress logs.
-fn route_output(args: &mut Vec<String>) -> Result<Option<NamedTempFile>, String> {
+fn route_output(args: &mut Vec<String>) -> Result<NamedTempFile, String> {
     let end = args
         .iter()
         .position(|arg| arg == "--")
         .unwrap_or(args.len());
-    if !args[..end]
-        .iter()
-        .any(|arg| matches!(arg.as_str(), "--output=proto" | "--output=label_kind"))
-    {
-        return Ok(None);
-    }
     let file = NamedTempFile::new().map_err(|e| format!("cannot create query output: {e}"))?;
     let path = file
         .path()
         .to_str()
         .ok_or("query output path is not UTF-8")?;
     args.insert(end, format!("--output_file={path}"));
-    Ok(Some(file))
+    Ok(file)
 }
 
-fn read_result<T: Send + 'static>(
-    core: &Core,
-    id: &str,
-    child: &mut Child,
-    output: Option<NamedTempFile>,
-    parse: impl FnOnce(BufReader<Box<dyn Read>>) -> Result<T, String> + Send + 'static,
-) -> Result<(i32, Result<T, String>), String> {
-    if let Some(file) = output {
-        let exit = runner::wait_query(core, id, child)?;
-        return Ok((exit, parse(BufReader::new(Box::new(file)))));
-    }
-    let stdout = child.stdout.take().expect("stdout piped");
-    let handle = thread::spawn(move || parse(BufReader::new(Box::new(stdout))));
-    let exit = runner::wait_query(core, id, child)?;
-    let parsed = handle
-        .join()
-        .unwrap_or_else(|_| Err("query output parser failed".to_string()));
-    Ok((exit, parsed))
-}
-
-/// Stream stdout while Bazel runs. Read output files only after it exits.
 #[tracing::instrument(target = "zelith::operations", name = "bazel.query", skip_all)]
-fn fetch<T: Send + 'static>(
+fn fetch<T>(
     core: &Core,
     spawned: Result<ReadProcess, String>,
     emit: impl Fn(),
-    parse: impl FnOnce(BufReader<Box<dyn Read>>) -> Result<T, String> + Send + 'static,
+    parse: impl FnOnce(BufReader<NamedTempFile>) -> Result<T, String>,
     has_data: impl Fn(&T) -> bool,
 ) -> Outcome<T> {
     let ReadProcess {
@@ -328,7 +284,7 @@ fn fetch<T: Send + 'static>(
     emit();
     let mut stderr = child.stderr.take().expect("stderr piped");
     let stderr_handle = thread::spawn(move || capture_stderr_tail(&mut stderr));
-    let (exit, parsed) = match read_result(core, &id, &mut child, output, parse) {
+    let exit = match runner::wait_query(core, &id, &mut child) {
         Ok(result) => result,
         Err(summary) => {
             return Outcome::Failed(IngestError {
@@ -340,7 +296,7 @@ fn fetch<T: Send + 'static>(
     let stderr_bytes = stderr_handle.join().unwrap_or_default();
     let stderr_tail = String::from_utf8_lossy(&stderr_bytes);
     let code = (exit >= 0).then_some(exit);
-    let data = match parsed {
+    let data = match parse(BufReader::new(output)) {
         Ok(data) => data,
         Err(parse_error) => {
             // A nonzero Bazel exit can truncate output, so the parser error
@@ -707,46 +663,38 @@ exit "$code"
     }
 
     #[test]
-    fn only_binary_inspector_reads_get_a_file_before_the_expression() {
-        for step in [TargetRead::Configuration, TargetRead::Actions] {
-            let (mut args, _, expr) = step.command("//app:t", "--config=opt").unwrap();
-            let file = route_output(&mut args).unwrap().unwrap();
+    fn inspector_reads_write_to_a_file_before_the_expression() {
+        for tab in [TargetTab::Configured, TargetTab::Actions] {
+            let (mut args, _, expr) = tab.command("//app:t", "--config=opt").unwrap();
+            let file = route_output(&mut args).unwrap();
             let flag = format!("--output_file={}", file.path().display());
             assert!(args.ends_with(&[flag, "--".into(), expr]));
-        }
-        for step in [TargetRead::Transitions, TargetRead::Outputs] {
-            let (mut args, _, _) = step.command("//app:t", "").unwrap();
-            assert!(route_output(&mut args).unwrap().is_none());
         }
     }
 
     #[test]
-    fn read_command_scopes_every_cquery_step_to_the_target_configuration() {
-        let managed = [
-            (
-                TargetRead::Configuration,
-                &["--output=proto", "--proto:include_configurations"][..],
-            ),
-            (
-                TargetRead::Transitions,
-                &["--output=transitions", "--transitions=lite"][..],
-            ),
-            (TargetRead::Outputs, &["--output=files"][..]),
-        ];
-        for (step, options) in managed {
-            let (args, kind, expr) = step.command("//app:t", "--config=opt").unwrap();
-            assert_eq!(kind, "cquery");
-            assert_eq!(expr, "config(\"//app:t\", target)");
-            let mut expected = vec!["--config=opt"];
-            expected.extend(options.iter().copied());
-            expected.extend(["--", "config(\"//app:t\", target)"]);
-            assert_eq!(args, expected);
-        }
+    fn configured_reads_target_and_inputs_in_one_cquery() {
+        let (args, kind, expr) = TargetTab::Configured
+            .command("//app:t", "--config=opt")
+            .unwrap();
+        assert_eq!(kind, "cquery");
+        assert_eq!(expr, r#"config("//app:t", target)"#);
+        assert_eq!(
+            args,
+            [
+                "--config=opt",
+                "--output=proto",
+                "--proto:include_configurations",
+                "--transitions=lite",
+                "--",
+                &expr,
+            ]
+        );
     }
 
     #[test]
     fn read_command_quotes_the_label_for_aquery() {
-        let (args, kind, expr) = TargetRead::Actions
+        let (args, kind, expr) = TargetTab::Actions
             .command("//app:t", "--config=opt")
             .unwrap();
         assert_eq!(kind, "aquery");
@@ -768,48 +716,23 @@ exit "$code"
 
     #[test]
     fn read_command_rejects_managed_flag_overrides_before_launching() {
-        // build_flags runs inside command(), so an --output or managed
-        // option override can never reach a phase.
-        for step in [
-            TargetRead::Configuration,
-            TargetRead::Transitions,
-            TargetRead::Outputs,
-            TargetRead::Actions,
-        ] {
-            assert!(step.command("//app:t", "--output=files").is_err());
+        for tab in [TargetTab::Configured, TargetTab::Actions] {
+            assert!(tab.command("//app:t", "--output=files").is_err());
         }
     }
 
     #[test]
-    fn read_data_keeps_its_untagged_wire_shapes() {
-        // Each step serializes as its bare payload — no phase tag.
+    fn inspector_results_use_the_requested_tab_as_the_key() {
+        let data = TargetTabData::Configured(configured::ConfiguredTarget {
+            configuration: None,
+            inputs: vec![],
+            attributes: vec![],
+        });
         assert_eq!(
-            serde_json::to_value(TargetReadData::Configuration(configured::ConfiguredRule {
-                configuration: None,
-                attributes: vec![]
-            }))
-            .unwrap(),
-            serde_json::json!({"configuration": null, "attributes": []})
+            serde_json::to_value(data).unwrap(),
+            serde_json::json!({"configured": {
+                "configuration": null, "inputs": [], "attributes": []
+            }})
         );
-        assert_eq!(
-            serde_json::to_value(TargetReadData::Transitions(vec![])).unwrap(),
-            serde_json::json!([])
-        );
-        assert_eq!(
-            serde_json::to_value(TargetReadData::Outputs(vec![])).unwrap(),
-            serde_json::json!([])
-        );
-    }
-
-    #[test]
-    fn target_read_deserializes_lowercase_steps() {
-        for json in [
-            "\"configuration\"",
-            "\"transitions\"",
-            "\"outputs\"",
-            "\"actions\"",
-        ] {
-            serde_json::from_str::<TargetRead>(json).unwrap();
-        }
     }
 }
