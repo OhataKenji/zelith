@@ -57,7 +57,11 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
     const closed = [...html.matchAll(/<button[^>]*aria-expanded="false"[^>]*>(.*?)<\/button>/gs)];
     assert.deepEqual(
       closed.map((match) => match[1].replace(/<[^>]*>/g, "").trim()),
-      ["Command options", "Startup options", "Execution log"],
+      [
+        "Command options",
+        "Startup options",
+        "Execution log Environment variables may contain secrets.",
+      ],
     );
     assert.doesNotMatch(
       html,

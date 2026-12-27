@@ -76,14 +76,12 @@ Command options、Startup options、Execution log は最初は閉じておき、
 ### Execution log
 
 両方の invocation が確定し、Execution log を開いたときだけ、保存済みの [compact execution log](https://bazel.build/remote/cache-remote#comparing-the-execution-logs) を読み込む。
-Rust が各ログを独立に次のテキストに変換する。変更行とその前後 3 行を残し、左右に共通する残りの区間を `…` で示す。
-前後の範囲が重なる場合は一度だけ表示する。Compare は既存の文字列 diff で変更箇所を強調する。
+Rust は [Bazel 9.3.1 の ExecLogEntry](../../src-tauri/proto/bazel/src/main/protobuf/spawn.proto) が定義する全 9 種類のレコードを、全フィールドを含む 1 行ずつの JSON に変換する。
+ログ内の数値 ID とその参照は、同じ内容なら左右で同じ番号になるように振り直す。入力の一覧は参照先に一度だけ記録し、各 spawn には展開しない。
+レコードは辞書順に並べ、重複と配列内の順序を保つ。invocation ID、時刻、環境変数の値も差分に含む。
 
-- **Spawns** は mnemonic、target label、cache hit、exit code、引数列を記録する。引数の順序と境界、同じ spawn の実行回数を保つ。
-- **Files** は通常ファイルのパスと digest を記録する。別の ID で繰り返し記録された同一のファイルは一度だけ表示する。
-
-それぞれを辞書順に並べ、ログ内の ID と記録順を無視する。spawn とファイルの対応関係、環境変数、時刻、ディレクトリや symlink の中身は比較しない。
-片側の展開後のサイズが 64 MiB、1 レコードが 4 MiB、または重複を除く前の表示用テキストが 4 MiB を超えると比較を中止する。ログを読み込めない場合も他の項目は比較できる。
+変更行とその前後 3 行を残し、左右に共通する残りの区間を `…` で示す。重なる範囲は一度だけ表示する。Compare は既存の文字列 diff で変更箇所を強調する。
+片側の展開後のサイズが 64 MiB、1 レコードが 4 MiB、または省略前の JSON が 4 MiB を超えると比較を中止する。ログを読み込めない場合も他の項目は比較できる。
 
 ### 状態と寿命
 

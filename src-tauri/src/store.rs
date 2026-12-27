@@ -19,7 +19,7 @@ pub fn compare_saved_execution_logs(
     ws: &Path,
     left_id: &str,
     right_id: &str,
-) -> Result<[crate::execution_log::NormalizedLog; 2], String> {
+) -> Result<[String; 2], String> {
     let open = |id, side| {
         artifact(data, ws, id, events::EXECUTION_LOG).map_err(|error| match error.kind() {
             std::io::ErrorKind::NotFound => {

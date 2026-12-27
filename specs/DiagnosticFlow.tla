@@ -1,5 +1,5 @@
 ---------------------------- MODULE DiagnosticFlow ----------------------------
-EXTENDS Integers
+EXTENDS Integers, FiniteSets
 
 \* One History visit owns the last successful right ID. CompareNavigation
 \* checks the visit sequence. Interaction handles replies after unmount.
@@ -201,13 +201,26 @@ ExecutionLogPair ==
     THEN ExecutionLogInputs(open) = [left |-> <<ws, selected>>, right |-> <<ws, baseline>>]
     ELSE ExecutionLogInputs(open) = None
 
-\* Nine lines cover two edits with seven unchanged lines between them,
-\* the shortest interior run with a hidden line.
+\* Each value represents one record's full content after resolving its
+\* references. Rank in the shared set models a common ID for both logs.
+ExecutionLogReferences ==
+  LET ids == 1..2
+  IN \A left, right \in [ids -> 1..3] :
+    LET contents == {left[i] : i \in ids} \cup {right[i] : i \in ids}
+        ref(value) == 1 + Cardinality({v \in contents : v < value})
+    IN \A i, j \in ids : (ref(left[i]) = ref(right[j])) <=> (left[i] = right[j])
+
+\* Positions in the merged JSON lines distinguish repeated records. Nine
+\* positions allow seven unchanged lines between edits, enough for a gap.
 ExecutionLogContext ==
   LET lines == 1..9
   IN \A edits \in SUBSET lines :
     LET shown == lines \cap UNION {(i-3)..(i+3) : i \in edits}
     IN /\ edits \subseteq shown
+       /\ \A leftOnly \in SUBSET edits :
+            LET left == shown \ (edits \ leftOnly)
+                right == shown \ leftOnly
+            IN IF edits = {} THEN left = {} /\ right = {} ELSE left # right
        /\ \A i \in lines \ edits :
             (i \in shown) <=> (\E j \in edits : i <= j+3 /\ j <= i+3)
 

@@ -52,9 +52,18 @@ fn main() {
     tonic_prost_build::configure()
         .compile_with_config(
             config,
-            &["proto/bes.proto", &bazel_bep, &bazel_query, &spawn],
+            &["proto/bes.proto", &bazel_bep, &bazel_query],
             &includes,
         )
         .expect("compile Bazel protocols");
+    // Generate serializable Timestamp and Duration types only for execution logs.
+    tonic_prost_build::Config::new()
+        .protoc_executable(protoc_bin_vendored::protoc_bin_path().expect("bundled protoc"))
+        .compile_well_known_types()
+        .type_attribute(".", "#[derive(serde::Serialize)]")
+        .btree_map(["."])
+        .include_file("execution_protos.rs")
+        .compile_protos(&[spawn], &includes)
+        .expect("compile execution log protocol");
     tauri_build::build()
 }

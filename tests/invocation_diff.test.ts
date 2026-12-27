@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { comparisonLabels, comparisonRows, executionLogRows } from "../src/lib/invocation-diff.ts";
+import { comparisonLabels, comparisonRows, executionLogRow } from "../src/lib/invocation-diff.ts";
 import type {
   ComparisonInvocation,
   ComparisonPart,
@@ -47,32 +47,28 @@ function changedText(parts: ComparisonPart[]): string {
   return text(parts.filter((part) => part.changed));
 }
 
-test("execution logs show only changed categories with inline differences", () => {
-  const rows = executionLogRows([
-    { spawns: '"CppCompile" "//app:server"  ["cc", "-O2"]', files: '"server.cc"  abcd' },
-    { spawns: '"CppCompile" "//app:server"  ["cc", "-O1"]', files: '"server.cc"  abcd' },
-  ]);
-  assert.deepEqual(
-    rows.map((row) => row.label),
-    ["Spawns"],
-  );
-  assert.equal(changedText(rows[0].leftParts), "2");
-  assert.equal(changedText(rows[0].rightParts), "1");
+test("execution logs highlight inline changes and retain their context", () => {
+  const left = '…\n{"Spawn":{"env_vars":[{"name":"MODE","value":"prod"}]},"id":0}';
+  const right = '…\n{"Spawn":{"env_vars":[{"name":"MODE","value":"dev"}]},"id":0}';
+  const entries = executionLogRow([left, right]);
+  assert.ok(entries);
+  assert.equal(entries.label, "Entries");
+  assert.equal(text(entries.leftParts), left);
+  assert.equal(text(entries.rightParts), right);
+  assert.equal(changedText(entries.leftParts), "prod");
+  assert.equal(changedText(entries.rightParts), "dev");
 });
 
 test("execution logs show a dash for an empty side", () => {
-  const [files] = executionLogRows([
-    { spawns: "", files: "" },
-    { spawns: "", files: '"server.cc"  abcd' },
-  ]);
-  assert.equal(files.label, "Files");
-  assert.equal(files.left, "—");
-  assert.equal(files.right, '"server.cc"  abcd');
+  const right = '{"File":{"path":"server.cc"},"id":1}';
+  const entries = executionLogRow(["", right]);
+  assert.ok(entries);
+  assert.equal(entries.left, "—");
+  assert.equal(entries.right, right);
 });
 
-test("matching normalized execution logs have no differences", () => {
-  const log = { spawns: "", files: '"server.cc"  abcd' };
-  assert.deepEqual(executionLogRows([log, log]), []);
+test("matching execution logs have no visible entries", () => {
+  assert.equal(executionLogRow(["", ""]), null);
 });
 
 test("maps each facet to its record or BEP source", () => {

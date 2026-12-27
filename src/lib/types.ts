@@ -347,9 +347,4 @@ export interface InvocationDetail {
   bep: Section<Bep>;
 }
 
-export interface NormalizedExecutionLog {
-  spawns: string;
-  files: string;
-}
-
-export type ExecutionLogComparison = [NormalizedExecutionLog, NormalizedExecutionLog];
+export type ExecutionLogComparison = [string, string];

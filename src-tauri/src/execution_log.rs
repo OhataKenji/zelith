@@ -1,19 +1,63 @@
 //! Render compact execution logs as stable text for the ordinary comparison rows.
-use crate::protocol::generated::tools::protos::{ExecLogEntry, exec_log_entry::Type};
+use crate::protocol::execution::tools::protos::{
+    ExecLogEntry,
+    exec_log_entry::{Type, output},
+};
 use prost::Message;
 use serde::Serialize;
-use std::io::Read;
+use std::{collections::HashMap, io::Read};
 
 const INVALID: &str = "Invalid or unsupported compact execution log.";
 const TOO_LARGE: &str = "Execution log is too large to compare.";
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
-pub struct NormalizedLog {
-    pub spawns: String,
-    pub files: String,
+#[derive(Serialize)]
+struct Record {
+    #[serde(flatten)]
+    payload: Type,
+    id: u32,
 }
 
-fn normalize(input: impl Read) -> Result<NormalizedLog, &'static str> {
+// Bazel only references earlier entries. Keep shared inputs as references
+// instead of expanding the same tree once per spawn.
+fn remap_references(payload: &mut Type, ids: &HashMap<u32, u32>) -> Result<(), &'static str> {
+    let resolve = |id: &mut u32| {
+        if *id != 0 {
+            *id = *ids.get(id).ok_or(INVALID)?;
+        }
+        Ok(())
+    };
+    match payload {
+        Type::InputSet(set) => set
+            .input_ids
+            .iter_mut()
+            .chain(&mut set.transitive_set_ids)
+            .try_for_each(resolve),
+        Type::SymlinkEntrySet(set) => set
+            .direct_entries
+            .values_mut()
+            .chain(&mut set.transitive_set_ids)
+            .try_for_each(resolve),
+        Type::RunfilesTree(tree) => {
+            resolve(&mut tree.input_set_id)?;
+            resolve(&mut tree.symlinks_id)?;
+            resolve(&mut tree.root_symlinks_id)
+        }
+        Type::Spawn(spawn) => {
+            resolve(&mut spawn.input_set_id)?;
+            resolve(&mut spawn.tool_set_id)?;
+            spawn
+                .outputs
+                .iter_mut()
+                .try_for_each(|item| match &mut item.r#type {
+                    Some(output::Type::OutputId(id)) => resolve(id),
+                    _ => Ok(()),
+                })
+        }
+        _ => Ok(()),
+    }
+}
+
+fn normalize(input: impl Read, shared: &mut HashMap<Vec<u8>, u32>) -> Result<String, &'static str> {
     const LIMIT: u64 = 64 * 1024 * 1024;
     let mut decoder = zstd::Decoder::new(input).map_err(|_| INVALID)?;
     decoder.window_log_max(23).map_err(|_| INVALID)?;
@@ -29,10 +73,8 @@ fn normalize(input: impl Read) -> Result<NormalizedLog, &'static str> {
         return Err(INVALID);
     }
 
-    // IDs and input sets describe storage within one log. Compare flat records
-    // independently, without expanding a shared input set for every spawn.
-    let mut spawns = Vec::new();
-    let mut files = Vec::new();
+    let mut ids = HashMap::new();
+    let mut lines = Vec::new();
     let mut remaining = 4 * 1024 * 1024usize;
     let mut data = bytes.as_slice();
     while !data.is_empty() {
@@ -42,31 +84,27 @@ fn normalize(input: impl Read) -> Result<NormalizedLog, &'static str> {
         }
         let frame = data.split_off(..size).ok_or(INVALID)?;
         let entry = ExecLogEntry::decode(frame).map_err(|_| INVALID)?;
-        let (lines, line) = match entry.r#type.ok_or(INVALID)? {
-            Type::Spawn(s) => (
-                &mut spawns,
-                format!(
-                    "{:?} {:?}  cache_hit={} exit_code={}  {:?}",
-                    s.mnemonic, s.target_label, s.cache_hit, s.exit_code, s.args
-                ),
-            ),
-            Type::File(f) => {
-                let hash = f.digest.map_or_else(|| "empty".into(), |d| d.hash);
-                (&mut files, format!("{:?}  {}", f.path, hash.escape_debug()))
-            }
-            _ => continue,
+        let mut payload = entry.r#type.ok_or(INVALID)?;
+        remap_references(&mut payload, &ids)?;
+
+        // Give identical payloads the same number across both logs.
+        // Zero denotes an entry without an ID.
+        let id = if entry.id == 0 {
+            0
+        } else {
+            let next = u32::try_from(shared.len() + 1).map_err(|_| TOO_LARGE)?;
+            let key = serde_json::to_vec(&payload).map_err(|_| INVALID)?;
+            *shared.entry(key).or_insert(next)
         };
+        if entry.id != 0 && ids.insert(entry.id, id).is_some() {
+            return Err(INVALID);
+        }
+        let line = serde_json::to_string(&Record { payload, id }).map_err(|_| INVALID)?;
         remaining = remaining.checked_sub(line.len() + 1).ok_or(TOO_LARGE)?;
         lines.push(line);
     }
-    spawns.sort_unstable();
-    files.sort_unstable();
-    // Bazel may record the same file under multiple IDs. Repeated spawns count.
-    files.dedup();
-    Ok(NormalizedLog {
-        spawns: spawns.join("\n"),
-        files: files.join("\n"),
-    })
+    lines.sort_unstable();
+    Ok(lines.join("\n"))
 }
 
 // Both inputs are sorted, so a single merge finds the unchanged runs even
@@ -111,20 +149,23 @@ fn context(left: &str, right: &str) -> (String, String) {
     (left_out.join("\n"), right_out.join("\n"))
 }
 
-pub(crate) fn compare(left: impl Read, right: impl Read) -> Result<[NormalizedLog; 2], String> {
-    let mut left = normalize(left)?;
-    let mut right = normalize(right)?;
-    (left.spawns, right.spawns) = context(&left.spawns, &right.spawns);
-    (left.files, right.files) = context(&left.files, &right.files);
+pub(crate) fn compare(left: impl Read, right: impl Read) -> Result<[String; 2], String> {
+    let mut shared = HashMap::new();
+    let left = normalize(left, &mut shared)?;
+    let right = normalize(right, &mut shared)?;
+    let (left, right) = context(&left, &right);
     Ok([left, right])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::generated::tools::protos::{
-        Digest,
-        exec_log_entry::{File, InputSet, Spawn},
+    use crate::protocol::execution::tools::protos::{
+        Digest, EnvironmentVariable, SpawnMetrics,
+        exec_log_entry::{
+            Directory, File, InputSet, Invocation, Output, RunfilesTree, Spawn, SymlinkAction,
+            SymlinkEntrySet, UnresolvedSymlink,
+        },
     };
 
     #[test]
@@ -184,6 +225,7 @@ mod tests {
         let left = log([
             (1, file("a")),
             (2, file("b")),
+            (3, file("a")),
             (0, a.clone()),
             (0, b.clone()),
             (0, a.clone()),
@@ -196,12 +238,107 @@ mod tests {
             (0, b),
             (4, file("a")),
         ]);
-        let result = normalize(&left[..]).unwrap();
-        assert_eq!(result, normalize(&right[..]).unwrap());
-        assert_eq!(result.files, "\"a\"  abc\n\"b\"  abc");
-        assert_eq!(result.spawns.lines().count(), 3);
-        assert!(result.spawns.contains(r#"["a b", "c"]"#));
-        assert!(result.spawns.contains(r#"["c", "a b"]"#));
+        assert_eq!(compare(&left[..], &right[..]).unwrap(), ["", ""]);
+        let result = normalize(&right[..], &mut HashMap::new()).unwrap();
+        assert_eq!(result.lines().count(), 6);
+        assert!(result.contains(r#"["a b","c"]"#));
+        assert!(result.contains(r#"["c","a b"]"#));
+    }
+
+    #[test]
+    fn compares_all_entry_kinds_and_remaps_references_by_content() {
+        let sample = |id, input| {
+            log([
+                (
+                    0,
+                    Type::Invocation(Invocation {
+                        id: "run".into(),
+                        ..Default::default()
+                    }),
+                ),
+                (id, file("a")),
+                (id + 1, Type::Directory(Directory::default())),
+                (
+                    id + 2,
+                    Type::UnresolvedSymlink(UnresolvedSymlink::default()),
+                ),
+                (
+                    id + 3,
+                    Type::InputSet(InputSet {
+                        input_ids: vec![input],
+                        ..Default::default()
+                    }),
+                ),
+                (
+                    id + 4,
+                    Type::SymlinkEntrySet(SymlinkEntrySet {
+                        direct_entries: [("link".into(), id)].into(),
+                        ..Default::default()
+                    }),
+                ),
+                (
+                    id + 5,
+                    Type::RunfilesTree(RunfilesTree {
+                        input_set_id: id + 3,
+                        symlinks_id: id + 4,
+                        root_symlinks_id: id + 4,
+                        ..Default::default()
+                    }),
+                ),
+                (0, Type::SymlinkAction(SymlinkAction::default())),
+                (
+                    0,
+                    Type::Spawn(Spawn {
+                        input_set_id: id + 3,
+                        tool_set_id: id + 3,
+                        outputs: vec![Output {
+                            r#type: Some(output::Type::OutputId(id + 1)),
+                        }],
+                        ..Default::default()
+                    }),
+                ),
+            ])
+        };
+        let left = sample(1, 1);
+        assert_eq!(
+            normalize(&left[..], &mut HashMap::new())
+                .unwrap()
+                .lines()
+                .count(),
+            9
+        );
+        assert_eq!(compare(&left[..], &sample(11, 11)[..]).unwrap(), ["", ""]);
+        let [a, b] = compare(&left[..], &sample(11, 13)[..]).unwrap();
+        assert_ne!(a, b);
+        assert!(a.contains(r#""input_ids":[1]"#));
+        assert!(b.contains(r#""input_ids":[3]"#));
+    }
+
+    #[test]
+    fn detects_changes_in_environment_or_metrics_alone() {
+        let sample = |value: &str, input_bytes| {
+            log([(
+                0,
+                Type::Spawn(Spawn {
+                    env_vars: vec![EnvironmentVariable {
+                        name: "MODE".into(),
+                        value: value.into(),
+                    }],
+                    metrics: Some(SpawnMetrics {
+                        input_bytes,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+            )])
+        };
+        let left = sample("dev", 1);
+        for right in [sample("prod", 1), sample("dev", 2)] {
+            let [a, b] = compare(&left[..], &right[..]).unwrap();
+            assert_ne!(a, b);
+            assert!(a.contains(r#""env_vars":[{"name":"MODE","value":"dev"}]"#));
+            assert!(a.contains(r#""input_bytes":1"#));
+        }
     }
 
     #[test]
@@ -214,9 +351,8 @@ mod tests {
         let bytes = log(files
             .chain([(1001, set)])
             .chain((0..2501).map(|_| (0, spawn(1001, &["cc"])))));
-        let result = normalize(&bytes[..]).unwrap();
-        assert_eq!(result.files.lines().count(), 1000);
-        assert_eq!(result.spawns.lines().count(), 2501);
+        let result = normalize(&bytes[..], &mut HashMap::new()).unwrap();
+        assert_eq!(result.lines().count(), 3502);
     }
 
     #[test]
@@ -241,7 +377,8 @@ mod tests {
     #[test]
     fn incomplete_data_never_looks_like_an_empty_diff() {
         let truncated = zstd::encode_all(&[8, 1, 2][..], 1).unwrap();
-        assert_eq!(normalize(&truncated[..]), Err(INVALID));
-        assert_eq!(normalize(&log([])[..]), Err(INVALID));
+        for bytes in [truncated, log([]), log([(0, spawn(9, &[]))])] {
+            assert_eq!(normalize(&bytes[..], &mut HashMap::new()), Err(INVALID));
+        }
     }
 }

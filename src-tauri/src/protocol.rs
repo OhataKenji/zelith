@@ -5,6 +5,11 @@ pub mod generated {
     include!(concat!(env!("OUT_DIR"), "/bazel_protos.rs"));
 }
 
+#[allow(clippy::all, clippy::too_many_lines, dead_code)]
+pub mod execution {
+    include!(concat!(env!("OUT_DIR"), "/execution_protos.rs"));
+}
+
 pub mod bes {
     pub use super::generated::google::devtools::build::v1::*;
 }

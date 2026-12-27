@@ -565,22 +565,19 @@ export function installPreview(): void {
       if (left.cmd !== "test" || right.cmd !== "test") {
         throw new Error("The preview has execution logs for test invocations only.");
       }
-      // Illustrative normalized logs for the two captured test runs.
-      const log = (updated: boolean) => ({
-        spawns: `"PyCompile" "//dispatch:dispatch_lib"  cache_hit=false exit_code=0  ["python3", "${updated ? "-OO" : "-O"}", "dispatch/quote.py"]`,
-        files: [
+      if (left.id === right.id) return ["", ""];
+      // Abbreviated JSON entries from two illustrative test logs.
+      const log = (mode: string) =>
+        [
           "…",
-          '"dispatch/labels.py"  9937d303',
-          '"dispatch/manifest.py"  937b7a8b',
-          '"dispatch/order.py"  741df9b6',
-          `"dispatch/quote.py"  ${updated ? "de8244cd" : "ab42ac01"}`,
-          '"dispatch/rates.py"  e3948a25',
-          '"dispatch/route.py"  f4aeca11',
-          '"dispatch/tax.py"  b39f02c8',
-          "…",
-        ].join("\n"),
-      });
-      return [log(left.startedAt > right.startedAt), log(right.startedAt > left.startedAt)];
+          '{"File":{"path":"dispatch/quote.py","digest":{"hash":"de8244cd","size_bytes":123,"hash_function_name":""}},"id":2}',
+          '{"InputSet":{"input_ids":[2],"transitive_set_ids":[]},"id":3}',
+          '{"Invocation":{"hash_function_name":"SHA-256","workspace_runfiles_directory":"_main","sibling_repository_layout":false,"id":""},"id":0}',
+          `{"Spawn":{"args":["python3","dispatch/quote.py"],"env_vars":[{"name":"MODE","value":"${mode}"}],"input_set_id":3,"mnemonic":"PyCompile"},"id":0}`,
+        ].join("\n");
+      return left.startedAt > right.startedAt
+        ? [log("prod"), log("dev")]
+        : [log("dev"), log("prod")];
     },
     get_invocation: (payload) => {
       const workspace = String(payload?.workspace ?? "");

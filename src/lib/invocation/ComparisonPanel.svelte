@@ -5,7 +5,7 @@
   import {
     comparisonLabels,
     comparisonRows,
-    executionLogRows,
+    executionLogRow,
     type ComparisonInvocation,
   } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
@@ -189,7 +189,7 @@
   </tbody>
   <ComparisonSection label="Command options" rows={rows.commandOptions} />
   <ComparisonSection label="Startup options" rows={rows.startupOptions} />
-  <ComparisonSection label="Execution log">
+  <ComparisonSection label="Execution log" hint="Environment variables may contain secrets.">
     {#if leftReady && left && rightReady && right}
       {#await invoke<ExecutionLogComparison>(COMMANDS.compareExecutionLogs, {
         workspace,
@@ -199,11 +199,12 @@
       })}
         <tr><td colspan="3"><span role="status">Comparing execution logs…</span></td></tr>
       {:then result}
-        {#each executionLogRows(result) as row (row.label)}
+        {const row = $derived(executionLogRow(result))}
+        {#if row}
           <ComparisonRow {row} />
         {:else}
           <tr><td colspan="3" class="dim">No differences in normalized execution logs.</td></tr>
-        {/each}
+        {/if}
       {:catch error}
         <tr><td colspan="3"><Notice tone="error">{String(error)}</Notice></td></tr>
       {/await}

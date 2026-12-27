@@ -63,7 +63,7 @@ Private repository names can remain.
 Zelith saves a copy of each local compact execution log that Bazel reports.
 It skips files larger than 512 MiB.
 The copy includes any passwords or tokens in command arguments or environment variables.
-Opening Execution log in Compare can display unredacted arguments and file paths, including unchanged ones. Check them before sharing screenshots.
+Opening Execution log in Compare can display unredacted environment variables, arguments, and file paths, including unchanged ones. Check them before sharing screenshots.
 
 Zelith deletes `%workspace%/zelith_tmp_bazel_compact_exec_log.binpb.zst` as soon as it copies the file. It leaves other logs in place.
 

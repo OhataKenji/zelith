@@ -119,11 +119,8 @@ function comparisonRow(
   return { label, left: leftText, right: rightText, leftParts, rightParts, status };
 }
 
-export function executionLogRows([left, right]: ExecutionLogComparison): ComparisonRow[] {
-  return [
-    comparisonRow("Spawns", left.spawns || EMPTY, right.spawns || EMPTY),
-    comparisonRow("Files", left.files || EMPTY, right.files || EMPTY),
-  ].filter((row) => row.status === "changed");
+export function executionLogRow([left, right]: ExecutionLogComparison): ComparisonRow | null {
+  return left === right ? null : comparisonRow("Entries", left || EMPTY, right || EMPTY);
 }
 
 const formatDate = (value: number) => new Date(value).toLocaleString();

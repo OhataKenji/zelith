@@ -4,8 +4,9 @@
   import type { ComparisonRow as Row } from "../invocation-diff";
   import ComparisonRow from "./ComparisonRow.svelte";
 
-  let { label, rows = [], children }: {
+  let { label, hint, rows = [], children }: {
     label: string;
+    hint?: string;
     rows?: Row[];
     children?: Snippet;
   } = $props();
@@ -19,6 +20,7 @@
       <button type="button" class="table-link row full" aria-expanded={open} onclick={() => open = !open}>
         {#if open}<CaretDown />{:else}<CaretRight />{/if}
         {label}
+        {#if hint}<span class="caption">{hint}</span>{/if}
         {#if rows.some(row => row.status === "changed")}<span class="caption">Changed</span>{/if}
       </button>
     </th>
