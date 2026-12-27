@@ -29,8 +29,10 @@ export interface InvocationRow {
 
 export type HistoryStatus = "all" | "failed" | "running";
 
+export const ALL_WORKSPACES = { id: "*", path: null } as const;
+
 export interface InvocationFilter extends Omit<AnalyticsFilter, "workspaceId"> {
-  workspace: DailyAnalytics["workspaces"][number] | null;
+  workspace: DailyAnalytics["workspaces"][number] | typeof ALL_WORKSPACES | null;
   status: HistoryStatus;
 }
 
@@ -134,7 +136,7 @@ export function matchesInvocationFilter(
   range = dateRange(filter),
 ): boolean {
   const { record, zelithOwnedInvocation, diagnostic } = row;
-  if (filter.workspace && filter.workspace.path !== record.workspace) return false;
+  if (filter.workspace?.path && filter.workspace.path !== record.workspace) return false;
   if (filter.outcome && (diagnostic || zelithOwnedInvocation === record)) return false;
   if (!matchesRecord(record, filter, range)) return false;
   if (filter.status === "all") return true;

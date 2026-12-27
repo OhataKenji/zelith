@@ -328,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn comparison_rejects_a_saved_right_log_outside_the_workspace() {
+    fn comparison_uses_the_left_invocations_repository_even_from_another_workspace() {
         use crate::store::{compare_saved_execution_logs, events::test_support::Fixture};
 
         let left = Fixture::new();
@@ -342,7 +342,8 @@ mod tests {
         let a = &left.stream.invocation_id;
         let b = &right.stream.invocation_id;
         assert!(compare_saved_execution_logs(&left.data, &left.ws, a, a).is_ok());
-        assert!(compare_saved_execution_logs(&left.data, &right.ws, b, b).is_ok());
+        assert!(compare_saved_execution_logs(&left.data, &left.ws, b, b).is_ok());
+        assert!(compare_saved_execution_logs(&left.data, &left.ws, b, a).is_err());
         assert!(compare_saved_execution_logs(&left.data, &left.ws, a, b).is_err());
     }
 

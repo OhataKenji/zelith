@@ -27,18 +27,20 @@ Request(s) ==
 
 \* setInvocationFilter and setPage replace only the History reader. Retired
 \* replies are indistinguishable, so keep one representative per list.
-Replace(show, p) ==
+Replace(show, p, currentRows) ==
     /\ failed' = FALSE
     /\ visible' = show /\ pin' = p
     /\ stale' = stale \cup (Busy \cap {H})
     /\ outstanding' = [outstanding EXCEPT ![H] = IF show THEN 1 ELSE 0]
     /\ queued' = queued \ {H}
-    /\ UNCHANGED rows
-Filter == Replace(visible, pin)
-Navigate == Replace(~visible, pin)
+    /\ rows' = [rows EXCEPT ![H] = currentRows]
+Filter == Replace(visible, pin, rows[H])
+\* Changing scope drops saved results. A palette selection may supply a new pin.
+ChangeScope(p) == Replace(TRUE, p, None)
+Navigate == Replace(~visible, pin, rows[H])
 \* A palette row replaces the pin. An ID-only lookup clears it.
-Open(p) == Replace(TRUE, p)
-Reopen == Filter \/ Navigate \/ (\E p \in Results \cup {None} : Open(p))
+Open(p) == Replace(TRUE, p, rows[H])
+Reopen == Filter \/ Navigate \/ (\E p \in Results \cup {None} : Open(p) \/ ChangeScope(p))
 SwitchWorkspace == /\ visible' = FALSE /\ outstanding' = Idle /\ queued' = {}
                    /\ rows' = Empty /\ pin' = None /\ failed' = FALSE
                    /\ stale' = stale \cup Busy
@@ -77,6 +79,7 @@ ServeQueued == [][\A s \in queued : Complete(s) => s \in Busy']_vars
 Slot(s) == <<outstanding[s], s \in queued, rows[s], s \in stale>>
 Restart == [][/\ Reopen => ((H \in Busy') = visible' /\ H \notin queued'
                             /\ (H \in Busy => H \in stale'))
+              /\ \A p \in Results \cup {None} : ChangeScope(p) => (rows'[H] = None /\ pin' = p)
               /\ Reply(H, "retry") => H \in Busy'
               /\ SwitchWorkspace => (rows' = Empty /\ pin' = None /\ Busy \subseteq stale')]_vars
 Independent == [][/\ Reopen => UNCHANGED Slot(R)

@@ -12,16 +12,17 @@ pub use database::*;
 use database::{Store, fail, id};
 use std::path::Path;
 
-/// Return changed records and their context in invocation column order.
+/// Compare both logs in the left invocation's repository, even in All workspaces.
 #[tracing::instrument(target = "zelith::operations", name = "execution_logs.read", skip_all)]
 pub fn compare_saved_execution_logs(
     data: &Path,
-    ws: &Path,
+    current: &Path,
     left_id: &str,
     right_id: &str,
 ) -> Result<[String; 2], String> {
+    let ws = invocation_workspace(data, current, left_id).map_err(|e| e.to_string())?;
     let open = |id, side| {
-        artifact(data, ws, id, events::EXECUTION_LOG).map_err(|error| match error.kind() {
+        artifact(data, &ws, id, events::EXECUTION_LOG).map_err(|error| match error.kind() {
             std::io::ErrorKind::NotFound => {
                 format!("No saved execution log for the {side} invocation.")
             }

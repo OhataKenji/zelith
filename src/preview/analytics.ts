@@ -7,6 +7,7 @@ type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt" | "rootR
   commandArguments: string;
   startedAt: number;
   workspace: string;
+  repository?: string;
   spawnCacheHits?: number;
   spawnTotal?: number;
   analysisMs?: number;
@@ -203,10 +204,17 @@ function dailyAnalytics(
   }));
 }
 
+function compare(a: string | null, b: string | null) {
+  if (a === b) return 0;
+  return b === null || (a !== null && a < b) ? -1 : 1;
+}
+
 function rankCommandArguments(
   invocations: readonly AnalyticsRecord[],
+  allWorkspaces: boolean,
 ): DailyAnalytics["commandArgumentRanking"] {
   type Group = {
+    repository?: string;
     rootRelpath: string | null;
     commandArguments: string;
     invocations: number;
@@ -216,8 +224,10 @@ function rankCommandArguments(
   for (const inv of invocations) {
     if (!inv.commandArguments) continue;
     const rootRelpath = inv.rootRelpath ?? null;
-    const key = JSON.stringify([inv.commandArguments, rootRelpath]);
+    const group = allWorkspaces ? { repository: inv.repository ?? inv.workspace } : {};
+    const key = JSON.stringify([inv.commandArguments, rootRelpath, group.repository]);
     const slot: Group = commandArgumentRanking.get(key) ?? {
+      ...group,
       rootRelpath,
       commandArguments: inv.commandArguments,
       invocations: 0,
@@ -228,17 +238,14 @@ function rankCommandArguments(
     if (elapsed !== null) slot.durations.push(elapsed);
     commandArgumentRanking.set(key, slot);
   }
-  function compare(a: string | null, b: string | null) {
-    if (a === b) return 0;
-    return b === null || (a !== null && a < b) ? -1 : 1;
-  }
   return [...commandArgumentRanking.values()]
     .map(({ durations, ...row }) => ({ ...row, ...timing(durations) }))
     .sort(
       (a, b) =>
         b.totalMs - a.totalMs ||
         compare(a.commandArguments, b.commandArguments) ||
-        compare(a.rootRelpath, b.rootRelpath),
+        compare(a.rootRelpath, b.rootRelpath) ||
+        compare(a.repository ?? null, b.repository ?? null),
     )
     .slice(0, 10);
 }
@@ -248,6 +255,7 @@ export function previewAnalytics(
   records: readonly AnalyticsRecord[],
   requested: Partial<AnalyticsFilter>,
   now: number,
+  currentWorkspace?: string,
 ): Omit<DailyAnalytics, "filter"> & { filter: ResolvedFilter } {
   const { filter, first, spanDays } = resolveFilter(requested, now);
   const roots = new Map<string, string | null>();
@@ -255,13 +263,14 @@ export function previewAnalytics(
     roots.set(workspace, rootRelpath ?? null);
   }
   const workspaces = Array.from(roots, ([path, rootRelpath]) => ({ id: path, path, rootRelpath }));
-  if (filter.workspaceId != null && !workspaces.some((w) => w.id === filter.workspaceId)) {
+  const selected = filter.workspaceId ?? currentWorkspace;
+  if (filter.workspaceId != null && filter.workspaceId !== "*" && !roots.has(filter.workspaceId)) {
     throw new Error("invalid analytics filter");
   }
   const ranking = { ...filter, commandArguments: null };
   const invocations = records.filter(
     (inv) =>
-      (filter.workspaceId == null || filter.workspaceId === inv.workspace) &&
+      (selected == null || selected === "*" || inv.workspace === selected) &&
       matchesRecord(inv, ranking, filter),
   );
   return {
@@ -269,7 +278,7 @@ export function previewAnalytics(
     today: dayString(new Date(now)),
     days: dailyAnalytics(invocations, filter, first, spanDays),
     // The ranking intentionally ignores the selected arguments.
-    commandArgumentRanking: rankCommandArguments(invocations),
+    commandArgumentRanking: rankCommandArguments(invocations, filter.workspaceId === "*"),
     workspaces,
   };
 }

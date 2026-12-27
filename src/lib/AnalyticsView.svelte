@@ -38,6 +38,7 @@
     void controller.load(analyticsQuery(value));
   });
   const data = $derived(view.data);
+  const allWorkspaces = $derived(data?.filter.workspaceId === "*");
   const max = $derived(Math.max(1, ...(data?.days.map((d) => d.count) ?? [])));
   const maxTotal = $derived(
     Math.max(1, ...(data?.days.map((d) => d.totalMs) ?? [])),
@@ -73,7 +74,9 @@
         color: `var(--${colors[kind]})`,
       }));
     }
-    return (data?.workspaces ?? []).map((w, index) => ({
+    if (!data) return [];
+    const counted = new Set(data.days.flatMap(day => Object.keys(day.workspaceCounts)));
+    return data.workspaces.filter(w => counted.has(w.id)).map((w, index) => ({
       key: w.id,
       label: w.path,
       color: `hsl(${(index * 137.508) % 360} 60% 50%)`,
@@ -393,6 +396,7 @@
             <tr>
               <th>Command arguments</th>
               <th>Git-relative path</th>
+              {#if allWorkspaces}<th>Repository</th>{/if}
               <th>Invocations</th>
               <th>Total</th>
               <th>p50</th>
@@ -401,18 +405,23 @@
           </thead>
           <tbody>
             {#each data.commandArgumentRanking as t}
-              {@const choice = commandArgumentChoice(value, t)}
-              <tr class:active={choice.active}>
+              {@const choice = allWorkspaces ? null : commandArgumentChoice(value, t)}
+              <tr class:active={choice?.active}>
                 <td>
-                  <button type="button" class="table-link mono"
-                    aria-label={`${t.commandArguments} (${t.rootRelpath ?? "Unknown"})`}
-                    disabled={view.loading}
-                    aria-pressed={choice.active}
-                    onclick={() => onchange(choice.next)}>
-                    {t.commandArguments}
-                  </button>
+                  {#if choice}
+                    <button type="button" class="table-link mono"
+                      aria-label={`${t.commandArguments} (${t.rootRelpath ?? "Unknown"})`}
+                      disabled={view.loading}
+                      aria-pressed={choice.active}
+                      onclick={() => onchange(choice.next)}>
+                      {t.commandArguments}
+                    </button>
+                  {:else}
+                    <span class="mono">{t.commandArguments}</span>
+                  {/if}
                 </td>
                 <td class="dim">{t.rootRelpath ?? "—"}</td>
+                {#if allWorkspaces}<td class="dim">{t.repository}</td>{/if}
                 <td>{t.invocations}</td>
                 <td>{fmtMs(t.totalMs)}</td>
                 <td>{fmtMs(t.p50Ms)}</td>
@@ -491,11 +500,11 @@
     white-space: nowrap;
   }
 
-  .command-arguments tr > :nth-child(-n + 2) {
+  .command-arguments tr > :nth-last-child(n + 5) {
     text-align: left;
   }
 
-  .command-arguments td:nth-child(-n + 2) {
+  .command-arguments td:nth-last-child(n + 5) {
     white-space: normal;
     overflow-wrap: anywhere;
   }

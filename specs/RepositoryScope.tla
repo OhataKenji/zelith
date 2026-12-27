@@ -5,7 +5,10 @@ CONSTANT Paths, Repos, None
 VARIABLES registry, observed, owner, complete, read
 vars == <<registry, observed, owner, complete, read>>
 SealedArtifacts == {"profile", "executionLog"}
-Queries == {"record", "pinned", "analytics", "events"} \cup SealedArtifacts
+ByInvocation == {"events", "testLog", "profile", "comparison"}
+\* Analytics, History and pins share one predicate on canonical paths at read time.
+Repository == {"record", "recent", "palette", "repository", "executionLog"}
+Queries == Repository \cup ByInvocation \cup {"*"} \cup Paths
 Init == /\ registry = [p \in Paths |-> None] /\ observed = {}
         /\ owner = None /\ complete = FALSE /\ read = [path |-> None, query |-> "idle", result |-> FALSE]
 Register(p, repo) ==
@@ -17,8 +20,12 @@ Seal == /\ ~complete /\ complete' = TRUE /\ UNCHANGED <<registry, observed, owne
 Visible(p) ==
     IF p \notin observed \/ owner = None THEN FALSE
     ELSE owner = p \/ (registry[p] # None /\ registry[p] = registry[owner])
-Select(p, q) == /\ read' = [path |-> p, query |-> q,
-                            result |-> Visible(p) /\ (q \notin SealedArtifacts \/ complete)]
+Select(p, q) == /\ read' = [path |-> IF q \in ByInvocation THEN owner ELSE p, query |-> q,
+                            result |-> p \in observed /\ owner \in observed /\
+                                (CASE q \in Repository -> Visible(p)
+                                   [] q \in ByInvocation -> TRUE
+                                   [] OTHER -> q \in {"*", owner}) /\
+                                (q \notin SealedArtifacts \/ complete)]
                 /\ UNCHANGED <<registry, observed, owner, complete>>
 Next == \/ \E p \in Paths, r \in Repos \cup {None} : Register(p, r)
         \/ \E p \in Paths : Attribute(p)
@@ -34,11 +41,15 @@ ReadContract ==
     [][\A p \in Paths, q \in Queries : Select(p,q) =>
         /\ (read'.result => p \in observed /\ owner \in observed)
         /\ (read'.result /\ q \in SealedArtifacts => complete)
-        /\ (owner \in Paths /\ p # owner /\ read'.result =>
+        /\ (q \in Repository /\ owner \in Paths /\ p # owner /\ read'.result =>
                 registry[p] \in Repos /\ registry[p] = registry[owner])
-        /\ (owner = p /\ (q \notin SealedArtifacts \/ complete) => read'.result)]_vars
+        /\ (q \in Repository /\ owner = p /\ (q \notin SealedArtifacts \/ complete) => read'.result)]_vars
 SharedRecordsVisible ==
-    [][\A p \in Paths, q \in Queries : Select(p,q) /\ p \in observed /\ owner \in observed
+    [][\A p \in Paths, q \in Queries : Select(p,q) /\ q \in Repository /\ p \in observed /\ owner \in observed
          /\ registry[p] \in Repos /\ registry[p] = registry[owner]
          /\ (q \notin SealedArtifacts \/ complete) => read'.result]_vars
+ExplicitScope ==
+    [][\A p \in Paths, q \in Queries \ Repository : Select(p,q) /\ p \in observed /\ owner \in observed =>
+        /\ (q \in ByInvocation => read'.path = owner)
+        /\ read'.result = ((q \notin Paths \/ q = owner) /\ (q # "profile" \/ complete))]_vars
 ====

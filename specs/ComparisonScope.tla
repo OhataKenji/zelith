@@ -7,7 +7,7 @@ None == 0
 VARIABLES owner, root, eligible, visible, saved, result
 vars == <<owner, root, eligible, visible, saved, result>>
 
-\* RepositoryScope determines History visibility per workspace.
+\* Compare checks both IDs against the left invocation's repository, independently of Recent.
 Workspaces == {"left", "other"}
 Init == /\ owner \in [Rows -> Workspaces]
         /\ root \in [Workspaces -> {".", "tools", "unknown"}]

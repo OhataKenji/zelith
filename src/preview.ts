@@ -145,8 +145,10 @@ function writeConsole(workspace: string, id: string, data: unknown) {
   return data.length;
 }
 
-function getInvocation(workspace: string, id: unknown) {
-  const record = records.find((inv) => inv.id === id && inv.workspace === workspace);
+function getInvocation(id: unknown, workspace?: string) {
+  const record = records.find(
+    (inv) => inv.id === id && (workspace === undefined || inv.workspace === workspace),
+  );
   if (!record) throw new Error("Preview invocation not found");
   const item = captured.get(record.id);
   return {
@@ -499,11 +501,11 @@ export function installPreview(): void {
     list_history: (payload) => {
       const filter = payload?.filter as AnalyticsFilter;
       const range = dateRange(filter);
-      const scoped = records.filter((r) => r.workspace === payload?.workspace);
+      const selected = filter.workspaceId ?? payload?.workspace;
+      const scoped = records.filter((r) => selected === "*" || r.workspace === selected);
       const matches = scoped
         .filter(
           (r) =>
-            (!filter.workspaceId || filter.workspaceId === r.workspace) &&
             matchesRecord(r, filter, range) &&
             payload?.status !== "running" &&
             (payload?.status !== "failed" ||
@@ -536,10 +538,10 @@ export function installPreview(): void {
     write_console: (payload) =>
       writeConsole(String(payload?.workspace ?? ""), String(payload?.id), payload?.data),
     get_comparison: (payload) => {
-      const { workspace } = wsEntry(payload?.workspace);
-      const { record: left } = getInvocation(workspace, payload?.leftId);
+      wsEntry(payload?.workspace);
+      const { record: left } = getInvocation(payload?.leftId);
       const comparison = (id: unknown) => {
-        const { record, bep } = getInvocation(workspace, id);
+        const { record, bep } = getInvocation(id, left.workspace);
         return { record, bep };
       };
       if (payload?.rightId != null) return comparison(payload.rightId);
@@ -548,7 +550,7 @@ export function installPreview(): void {
         .toSorted((a, b) => b.startedAt - a.startedAt || a.id.localeCompare(b.id))
         .find(
           (record) =>
-            record.workspace === workspace &&
+            record.workspace === left.workspace &&
             (record.rootRelpath ?? null) === (left.rootRelpath ?? null) &&
             record.startedAt < left.startedAt &&
             record.cmd === left.cmd &&
@@ -559,9 +561,9 @@ export function installPreview(): void {
       return previous ? comparison(previous.id) : null;
     },
     compare_execution_logs: (payload): ExecutionLogComparison => {
-      const { workspace } = wsEntry(payload?.workspace);
-      const { record: left } = getInvocation(workspace, payload?.leftId);
-      const { record: right } = getInvocation(workspace, payload?.rightId);
+      wsEntry(payload?.workspace);
+      const { record: left } = getInvocation(payload?.leftId);
+      const { record: right } = getInvocation(payload?.rightId, left.workspace);
       if (left.cmd !== "test" || right.cmd !== "test") {
         throw new Error("The preview has execution logs for test invocations only.");
       }
@@ -580,16 +582,14 @@ export function installPreview(): void {
         : [log("dev"), log("prod")];
     },
     get_invocation: (payload) => {
-      const workspace = String(payload?.workspace ?? "");
-      wsEntry(workspace);
-      return getInvocation(workspace, payload?.id);
+      wsEntry(payload?.workspace);
+      return getInvocation(payload?.id);
     },
     // Same-origin stand-in for the native perfetto:// scheme; vite.config.ts
     // serves or bundles the fixture traces and verified Perfetto assets.
     prepare_invocation_timing: (payload) => {
-      const workspace = String(payload?.workspace ?? "");
-      wsEntry(workspace);
-      const record = records.find((inv) => inv.id === payload?.id && inv.workspace === workspace);
+      wsEntry(payload?.workspace);
+      const record = records.find((inv) => inv.id === payload?.id);
       const item = record && captured.get(record.id);
       // Mirrors the native missing-profile error so the viewer words it the same.
       if (!item) throw new Error("No saved timing profile is available for this invocation.");
@@ -602,10 +602,8 @@ export function installPreview(): void {
       ).href;
     },
     get_test_log: (payload) => {
-      const workspace = String(payload?.workspace ?? "");
-      wsEntry(workspace);
-      const record = records.find((inv) => inv.id === payload?.id && inv.workspace === workspace);
-      if (!record) throw new Error("Preview invocation not found");
+      wsEntry(payload?.workspace);
+      const { record } = getInvocation(payload?.id);
       const entry = captured
         .get(record.id)
         ?.testLogs?.find(
@@ -616,13 +614,8 @@ export function installPreview(): void {
     },
     // The app sends this command with the AnalyticsFilter shape.
     get_analytics: (payload) => {
-      const workspace = String(payload?.workspace ?? "");
-      wsEntry(workspace);
-      return previewAnalytics(
-        analyticsSamples.filter((inv) => inv.workspace === workspace),
-        (payload?.filter ?? {}) as Partial<AnalyticsFilter>,
-        NOW,
-      );
+      const { workspace } = wsEntry(payload?.workspace);
+      return previewAnalytics(analyticsSamples, payload?.filter ?? {}, NOW, workspace);
     },
     list_workspaces: () => structuredClone(candidates()),
     open_workspace: (payload) => {

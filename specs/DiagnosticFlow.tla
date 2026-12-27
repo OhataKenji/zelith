@@ -186,20 +186,22 @@ ComparisonMountedOnlyOnCompareTab ==
 
 ReadyBaseline == compare = "ready" => baseline = compareTarget
 
-\* Each normalized log is represented by its source workspace and invocation.
-\* ViewRequest handles replies after closing the section or changing the pair.
-ExecutionLogInputs(open) ==
+\* Both reads use the left invocation's owner, which may differ from ws.
+\* ComparisonScope checks repository visibility. ViewRequest retires replies.
+ExecutionLogInputs(open, owner) ==
   IF "executionLog" \in open /\ compare = "ready" /\ compareTarget \notin running
-  THEN [left |-> <<ws, selected>>, right |-> <<ws, compareTarget>>]
+  THEN LET scope == owner[selected]
+       IN [left |-> <<scope, selected>>, right |-> <<scope, compareTarget>>]
   ELSE None
 
 ExecutionLogPair ==
-  \A open \in SUBSET {"commandOptions", "startupOptions", "executionLog"} :
+  \A owner \in [Inv -> Ws], open \in SUBSET {"commandOptions", "startupOptions", "executionLog"} :
     IF /\ "executionLog" \in open /\ page = "history" /\ tab = "compare"
        /\ detail = "ready" /\ compare = "ready"
        /\ {selected, baseline} \subseteq (Inv \ running)
-    THEN ExecutionLogInputs(open) = [left |-> <<ws, selected>>, right |-> <<ws, baseline>>]
-    ELSE ExecutionLogInputs(open) = None
+    THEN ExecutionLogInputs(open, owner) =
+           [left |-> <<owner[selected], selected>>, right |-> <<owner[selected], baseline>>]
+    ELSE ExecutionLogInputs(open, owner) = None
 
 \* Each value represents one record's full content after resolving its
 \* references. Rank in the shared set models a common ID for both logs.

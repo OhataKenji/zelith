@@ -451,7 +451,7 @@ async fn palette_invocations(
     .map_err(|_| "invocation search worker failed".to_string())?
 }
 
-/// Aggregate only a registered workspace; caller cannot name a DB or root.
+/// A registered workspace anchors the query. The app supplies the database.
 #[tauri::command]
 async fn get_analytics(
     app: AppHandle,
@@ -483,6 +483,7 @@ async fn get_invocation(
 ) -> Result<InvocationDetail, String> {
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let ws = store::invocation_workspace(&data, &ws, &id).map_err(|e| e.to_string())?;
         detail::invocation_detail(&data, &ws, &id).map_err(|e| e.to_string())
     })
     .await
@@ -504,6 +505,7 @@ async fn get_comparison(
         state.invocations.keys().cloned().collect()
     };
     tauri::async_runtime::spawn_blocking(move || {
+        let ws = store::invocation_workspace(&data, &ws, &left_id).map_err(|e| e.to_string())?;
         store::comparison_invocation(&data, &ws, &left_id, right_id.as_deref(), &live)
             .map(|record| record.map(|r| detail::record_detail(r).into_comparison()))
             .map_err(|e| e.to_string())
@@ -558,6 +560,7 @@ async fn prepare_invocation_timing(
     // supersede this one while the artifact is still opening.
     let token = pending.begin();
     let file = tauri::async_runtime::spawn_blocking(move || {
+        let ws = store::invocation_workspace(&data, &ws, &id).map_err(|e| e.to_string())?;
         profile::open(&data, &ws, &id).map_err(|e| match e.kind() {
             io::ErrorKind::NotFound => {
                 "No saved timing profile is available for this invocation.".to_string()
@@ -593,6 +596,7 @@ async fn get_test_log(
 ) -> Result<detail::Section<String>, String> {
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let ws = store::invocation_workspace(&data, &ws, &id).map_err(|e| e.to_string())?;
         detail::invocation_test_log(
             &data,
             &ws,

@@ -275,6 +275,11 @@ test("workspace selection limits records to the chosen workspace", () => {
     selected.commandArgumentRanking.map((row) => row.commandArguments),
     ["//:b"],
   );
+  const everywhere = previewAnalytics(records, { ...PERIOD, workspaceId: "*" }, NOW, "/one");
+  assert.equal(everywhere.days[0].count, 2);
+  assert.deepEqual(everywhere.workspaces, all.workspaces);
+  const current = previewAnalytics(records, PERIOD, NOW, "/one");
+  assert.deepEqual(current.days[0].workspaceCounts, { "/one": 1 });
   const byArguments = previewAnalytics(records, { ...PERIOD, commandArguments: "//:a" }, NOW);
   assert.deepEqual(byArguments.days[0].workspaceCounts, { "/one": 1 });
   const mistyped = previewAnalytics(records, { ...PERIOD, cmd: "test" }, NOW);
@@ -284,6 +289,24 @@ test("workspace selection limits records to the chosen workspace", () => {
   assert.throws(
     () => previewAnalytics(records, { ...PERIOD, workspaceId: "/missing" }, NOW),
     /invalid analytics filter/,
+  );
+});
+
+test("All workspaces combines worktrees in the same repository", () => {
+  const run = { ...DEMO, rootRelpath: "app", cmd: "test", commandArguments: "//:a" };
+  const records = [
+    { ...run, repository: "org/shared", finishedAt: NOW + 100 },
+    { ...run, repository: "org/shared", workspace: "/feature", finishedAt: NOW + 400 },
+    { ...run, workspace: "/other", finishedAt: NOW + 300 },
+  ];
+  const all = previewAnalytics(records, { ...PERIOD, workspaceId: "*" }, NOW, "/demo");
+  assert.equal(all.days[0].count, 3);
+  assert.deepEqual(
+    all.commandArgumentRanking.map((row) => [row.repository, row.totalMs]),
+    [
+      ["org/shared", 500],
+      ["/other", 300],
+    ],
   );
 });
 

@@ -1,4 +1,4 @@
-import { DEFAULT_FILTER, filterInvocations } from "../src/lib/invocation.ts";
+import { ALL_WORKSPACES, DEFAULT_FILTER, filterInvocations } from "../src/lib/invocation.ts";
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
@@ -928,7 +928,7 @@ test("Git-relative path follows the owner of live, diagnostic and saved rows", a
   assert.equal(h.view.state?.workspace, WS);
 });
 
-test("Running shows same-origin owners before BEP and reconciles their records by id", async () => {
+test("Running scopes live owners before BEP and reconciles their records by id", async () => {
   const sibling = owned("b-run", OTHER, { startedAt: 5 });
   const local = owned("a-run", WS);
   const unrelated = owned("c-run", THIRD);
@@ -968,6 +968,25 @@ test("Running shows same-origin owners before BEP and reconciles their records b
   assert.equal(h.view.invocation?.record, record);
   assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
   assert.equal(requestCount(h, "get_invocation"), 1);
+
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, workspace: ALL_WORKSPACES });
+  assert.ok(h.view.invocationRows.some((row) => row.record.id === unrelated.id));
+  assert.ok(!h.view.paletteRows.some((row) => row.record.id === unrelated.id));
+  h.session.selectInvocation(unrelated.id);
+  assert.equal(h.view.state?.workspace, WS);
+  h.session.stop(unrelated.id);
+  assert.deepEqual(lastPendingRequest(h, "stop_invocation").args, {
+    workspace: THIRD,
+    id: unrelated.id,
+  });
+  h.session.setInvocationFilter({
+    ...DEFAULT_FILTER,
+    workspace: { path: THIRD, id: "third", rootRelpath: null },
+  });
+  await loadMatches(h, [], [diagnostic(unrelated.id)]);
+  assert.deepEqual(h.view.invocationRows, [
+    { record: unrelated, zelithOwnedInvocation: unrelated },
+  ]);
 });
 
 test("stopping a sibling build while opening Compare keeps late saved data with its owner", async () => {
@@ -3273,6 +3292,26 @@ test("Invocations and Analytics keep separate filters until the workspace change
   assert.deepEqual(h.view.invocationFilter, DEFAULT_FILTER);
   h.session.navigate("back");
   assert.deepEqual(h.view.invocationFilter, { ...analytics, start: day, end: day });
+});
+
+test("leaving All workspaces drops foreign history and ignores its late detail", async () => {
+  const h = harness(Promise.resolve(READY), "analytics");
+  await initReady(h);
+  h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, workspace: ALL_WORKSPACES });
+  h.session.openHistoryDay("2026-11-01");
+  assert.partialDeepStrictEqual(pendingRequest(h, "list_history").args, {
+    filter: { workspaceId: "*", start: "2026-11-01", end: "2026-11-01" },
+  });
+  const record = { ...OTHER_RECORD, startedAt: new Date(2026, 10, 1, 12).getTime() };
+  await loadMatches(h, [record]);
+  h.session.selectInvocation(record.id);
+  const detail = pendingRequest(h, "get_invocation");
+  h.session.setInvocationFilter(DEFAULT_FILTER);
+  detail.reply.resolve({ ...COMPLETED, record });
+  await settle();
+  assert.deepEqual(h.view.invocationRows, []);
+  assert.equal(h.view.selectedInvocationId, null);
+  assert.equal(h.view.detail, null);
 });
 
 test("a chart day lists the longest build first without opening it", async () => {
