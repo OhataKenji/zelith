@@ -30,7 +30,7 @@ import type {
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
 import { dateRange, matchesRecord, recordedOutcome } from "./lib/invocation";
 import type { AnalyticsFilter } from "./lib/analytics";
-import { matchesWorkspace, previewAnalytics, sampleActivity } from "./preview/analytics.ts";
+import { previewAnalytics, sampleActivity } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
 import { capturedRecord, findReplay, type CapturedInvocation } from "./preview/history.ts";
@@ -501,10 +501,8 @@ export function installPreview(): void {
     list_history: (payload) => {
       const filter = payload?.filter as AnalyticsFilter;
       const range = dateRange(filter);
-      const { workspace } = wsEntry(payload?.workspace);
-      const scoped = records.filter((r) =>
-        matchesWorkspace(r.workspace, filter.workspaceId, workspace),
-      );
+      const selected = filter.workspaceId ?? payload?.workspace;
+      const scoped = records.filter((r) => selected === "*" || r.workspace === selected);
       const matches = scoped
         .filter(
           (r) =>
@@ -539,6 +537,10 @@ export function installPreview(): void {
     resize_console: () => {},
     write_console: (payload) =>
       writeConsole(String(payload?.workspace ?? ""), String(payload?.id), payload?.data),
+    comparison_history: (payload) => {
+      const { record } = getInvocation(payload?.id);
+      return records.filter((r) => r.workspace === record.workspace).slice(0, 100);
+    },
     get_comparison: (payload) => {
       wsEntry(payload?.workspace);
       const { record: left } = getInvocation(payload?.leftId);
@@ -584,8 +586,7 @@ export function installPreview(): void {
     },
     get_test_log: (payload) => {
       wsEntry(payload?.workspace);
-      const record = records.find((inv) => inv.id === payload?.id);
-      if (!record) throw new Error("Preview invocation not found");
+      const { record } = getInvocation(payload?.id);
       const entry = captured
         .get(record.id)
         ?.testLogs?.find(
@@ -596,14 +597,8 @@ export function installPreview(): void {
     },
     // The app sends this command with the AnalyticsFilter shape.
     get_analytics: (payload) => {
-      const workspace = String(payload?.workspace ?? "");
-      wsEntry(workspace);
-      return previewAnalytics(
-        analyticsSamples,
-        (payload?.filter ?? {}) as Partial<AnalyticsFilter>,
-        NOW,
-        workspace,
-      );
+      const { workspace } = wsEntry(payload?.workspace);
+      return previewAnalytics(analyticsSamples, payload?.filter ?? {}, NOW, workspace);
     },
     list_workspaces: () => structuredClone(candidates()),
     open_workspace: (payload) => {

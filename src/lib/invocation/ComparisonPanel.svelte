@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { onDestroy } from "svelte";
+  import { getAbortSignal, onDestroy } from "svelte";
   import { COMMANDS } from "../commands";
   import {
     comparisonLabels,
@@ -34,6 +34,7 @@
   } = $props();
 
   let input = $state("");
+  let suggestions = $state.raw<readonly InvocationRecord[]>([]);
   type Comparison =
     | { kind: "idle" }
     | { kind: "loading" }
@@ -55,7 +56,7 @@
   const historyCandidates = $derived.by(() => {
     const running = new Set(runningIds);
     const byLabel = new Map<string, string>();
-    const candidates = history.filter((rec) => rec.id !== left?.record.id && !running.has(rec.id));
+    const candidates = suggestions.filter((rec) => rec.id !== left?.record.id && !running.has(rec.id));
     const labels = comparisonLabels(candidates);
     const targets = candidates.map((rec, index) => {
       const label = labels[index];
@@ -116,6 +117,16 @@
     const id = input.trim();
     if (id) void loadComparison(id);
   }
+
+  $effect(() => {
+    if (!leftReady || !left) return;
+    // Refresh with Recent, but always use the left invocation's repository.
+    void history;
+    const signal = getAbortSignal();
+    void invoke<InvocationRecord[]>(COMMANDS.comparisonHistory, { workspace, id: left.record.id })
+      .catch(() => [])
+      .then(records => { if (!signal.aborted) suggestions = records; });
+  });
 
   $effect(() => {
     if (!leftReady || comparison.kind !== "idle") return;

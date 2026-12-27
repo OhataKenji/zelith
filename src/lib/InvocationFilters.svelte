@@ -3,7 +3,7 @@
   import { SlidersHorizontal } from "phosphor-svelte";
   import { OUTCOMES, analyticsDateError, type DailyAnalytics } from "./analytics";
   import { COMMANDS } from "./commands";
-  import { DEFAULT_FILTER, dateRange, type InvocationFilter } from "./invocation";
+  import { ALL_WORKSPACES, DEFAULT_FILTER, dateRange, type InvocationFilter } from "./invocation";
 
   let {
     value,
@@ -67,14 +67,9 @@
   let loading = $state(false);
   let loadError = $state(false);
   const options = $derived(compact ? candidates : workspaces);
-  const selected = $derived(value.workspace === "*" ? null : value.workspace);
+  const choices = $derived([ALL_WORKSPACES, ...options.filter(w => hasRepository || w.path !== workspace)]);
   const defaultLabel = $derived(hasRepository ? "Current repository" : workspace);
-  const workspaceLabel = $derived(value.workspace === "*" ? "All workspaces" : selected?.path ?? defaultLabel);
-  const workspaceValue = $derived(value.workspace === "*" ? "*" : selected?.id ?? "");
-
-  function selectWorkspace(id: string) {
-    patch({ workspace: id === "*" ? "*" : options.find(w => w.id === id) ?? null });
-  }
+  const workspaceLabel = $derived(value.workspace ? value.workspace.path ?? "All workspaces" : defaultLabel);
   // A Git-relative path can never be "/". The empty value means Unknown.
   const allRoots = "/";
   const rootLabel = $derived(value.rootRelpath === null ? undefined : value.rootRelpath || "Unknown");
@@ -173,17 +168,14 @@
         </select>
       </label>
     {/if}
-    <label class:wide={compact}>Workspace <select title={workspaceLabel} class="field" aria-label="Workspace path" value={workspaceValue}
-      onchange={(e) => selectWorkspace(e.currentTarget.value)}>
-      <option value="*">All workspaces</option>
+    <label class:wide={compact}>Workspace <select title={workspaceLabel} class="field" aria-label="Workspace path" value={value.workspace?.id ?? ""}
+      onchange={(e) => patch({workspace:choices.find(w => w.id === e.currentTarget.value) ?? null})}>
       <option value="">{defaultLabel}</option>
-      {#if selected && !options.some(w => w.id === selected?.id)}
-        <option value={selected.id}>{selected.path}</option>
+      {#if value.workspace?.path && !options.some(w => w.id === value.workspace?.id)}
+        <option value={value.workspace.id}>{value.workspace.path}</option>
       {/if}
-      {#each options as option (option.id)}
-        {#if hasRepository || option.path !== workspace}
-          <option value={option.id}>{option.path}</option>
-        {/if}
+      {#each choices as option (option.id)}
+        <option value={option.id}>{option.path ?? "All workspaces"}</option>
       {/each}
     </select></label>
     <label>Command

@@ -35,17 +35,12 @@ Git ルートの `repo/` と、その配下の `app/`、`tools/` にそれぞれ
 
 ## Overview
 
-Invocations と Analytics はそれぞれ **Workspace** 欄で閲覧範囲を選ぶ。
+Invocations と Analytics の **Workspace** は **Current repository** を既定とする。
+選択中の Workspace に `repo_url` がある場合は、その値が完全に一致する他の Workspace の記録も含める。
+不明なら選択中の Workspace だけが対象なので、既定の欄にはそのパスを表示する。
 
-| 選択肢                     | 対象                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------- |
-| Current repository（既定） | 開いている Workspace と、Git の `origin` の取得 URL（`repo_url`）が完全に一致する Workspace |
-| All workspaces             | 同じ `zelith.db` に記録された全 Workspace。取得 URL が不明なものも含む                      |
-| 個別のパス                 | その Workspace だけ。別のリポジトリのパスも選べる                                           |
-
-開いている Workspace の取得 URL が不明なら、既定の対象はその Workspace だけで、Current repository の位置にそのパスを表示する。
-**Git-relative path** は Git の作業ツリーのルートから Bazel ルートまでの相対パスを指す。
-別の作業ツリーにある同じ相対パスの Bazel ルートには、それぞれ別の Workspace が対応する。
+**All workspaces** ではローカルに保存した全 Workspace を対象にする。別のリポジトリのパスも個別に選べる。
+**Git-relative path**（Git ルートからの相対パス）でも絞り込める。各画面は条件を別々に持つ。
 
 ```mermaid
 flowchart LR
@@ -55,7 +50,7 @@ flowchart LR
   A -->|選んだ日と集計条件| H
 ```
 
-絞り込みを変えても実行先は変わらない。Recent と Quick Open は開いている Workspace の既定範囲を使う。
+絞り込みを変えても実行先は変わらない。Recent と Quick Open は既定範囲を使う。
 
 ## Detailed Design
 

@@ -7,7 +7,8 @@ None == 0
 VARIABLES owner, root, eligible, visible, saved, result
 vars == <<owner, root, eligible, visible, saved, result>>
 
-\* RepositoryScope determines History visibility per workspace.
+\* Visibility is relative to the left invocation's repository.
+\* The left workspace need not appear in its recent window.
 Workspaces == {"left", "other"}
 Init == /\ owner \in [Rows -> Workspaces]
         /\ root \in [Workspaces -> {".", "tools", "unknown"}]
@@ -24,6 +25,10 @@ Read(id) ==
     /\ result' = IF VisiblePair(id) THEN id ELSE None
     /\ saved' = IF result' = None THEN saved ELSE result'
     /\ UNCHANGED <<owner, root, eligible, visible>>
+
+Suggestions == {i \in {1} : VisiblePair(i)}
+SuggestionScope == IF "left" \in visible /\ owner[1] \in visible
+                   THEN Suggestions = {1} ELSE Suggestions = {}
 
 Candidates == {i \in eligible : VisiblePair(i) /\ root[owner[i]] = root["left"]}
 Auto ==

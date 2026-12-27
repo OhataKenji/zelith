@@ -1,4 +1,4 @@
-import { DEFAULT_FILTER, filterInvocations } from "../src/lib/invocation.ts";
+import { ALL_WORKSPACES, DEFAULT_FILTER, filterInvocations } from "../src/lib/invocation.ts";
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
@@ -928,7 +928,7 @@ test("Git-relative path follows the owner of live, diagnostic and saved rows", a
   assert.equal(h.view.state?.workspace, WS);
 });
 
-test("Running shows same-origin owners before BEP and reconciles their records by id", async () => {
+test("Running scopes live owners before BEP and reconciles their records by id", async () => {
   const sibling = owned("b-run", OTHER, { startedAt: 5 });
   const local = owned("a-run", WS);
   const unrelated = owned("c-run", THIRD);
@@ -968,41 +968,25 @@ test("Running shows same-origin owners before BEP and reconciles their records b
   assert.equal(h.view.invocation?.record, record);
   assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
   assert.equal(requestCount(h, "get_invocation"), 1);
-});
 
-test("all workspaces includes unrelated live owners without changing Recent or the launch workspace", async () => {
-  const foreign = owned("foreign", OTHER);
-  const local = owned("local", WS);
-  const state = coreState({
-    workspaces: [wsEntry(WS), wsEntry(OTHER)],
-    invocations: [foreign, local],
-  });
-  const h = harness(Promise.resolve(state), "history");
-  await initReady(h);
-  await loadHistory(h, []);
-  assert.deepEqual(
-    h.view.invocationRows.map((row) => row.record.id),
-    ["local"],
-  );
-  h.session.setInvocationFilter({ ...DEFAULT_FILTER, workspace: "*" });
-  assert.deepEqual(
-    h.view.invocationRows.map((row) => row.record.id),
-    ["foreign", "local"],
-  );
-  assert.deepEqual(
-    h.view.paletteRows.map((row) => row.record.id),
-    ["local"],
-  );
-  h.session.selectInvocation(foreign.id);
+  h.session.setInvocationFilter({ ...DEFAULT_FILTER, workspace: ALL_WORKSPACES });
+  assert.ok(h.view.invocationRows.some((row) => row.record.id === unrelated.id));
+  assert.ok(!h.view.paletteRows.some((row) => row.record.id === unrelated.id));
+  h.session.selectInvocation(unrelated.id);
   assert.equal(h.view.state?.workspace, WS);
-  h.session.stop(foreign.id);
-  assert.deepEqual(pendingRequest(h, "stop_invocation").args, { workspace: OTHER, id: foreign.id });
+  h.session.stop(unrelated.id);
+  assert.deepEqual(lastPendingRequest(h, "stop_invocation").args, {
+    workspace: THIRD,
+    id: unrelated.id,
+  });
   h.session.setInvocationFilter({
     ...DEFAULT_FILTER,
-    workspace: { path: OTHER, id: "other", rootRelpath: null },
+    workspace: { path: THIRD, id: "third", rootRelpath: null },
   });
-  await loadMatches(h, [], [diagnostic(foreign.id)]);
-  assert.deepEqual(h.view.invocationRows, [{ record: foreign, zelithOwnedInvocation: foreign }]);
+  await loadMatches(h, [], [diagnostic(unrelated.id)]);
+  assert.deepEqual(h.view.invocationRows, [
+    { record: unrelated, zelithOwnedInvocation: unrelated },
+  ]);
 });
 
 test("stopping a sibling build while opening Compare keeps late saved data with its owner", async () => {
@@ -3310,31 +3294,24 @@ test("Invocations and Analytics keep separate filters until the workspace change
   assert.deepEqual(h.view.invocationFilter, { ...analytics, start: day, end: day });
 });
 
-test("global day drilldown opens foreign details and rejects stale rows on return to the repository", async () => {
+test("leaving All workspaces drops foreign history and ignores its late detail", async () => {
   const h = harness(Promise.resolve(READY), "analytics");
   await initReady(h);
-  h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, workspace: "*" });
-  const day = "2026-11-01";
-  const startedAt = new Date(2026, 10, 1, 12).getTime();
-  const record = { ...OTHER_RECORD, startedAt };
-  h.session.openHistoryDay(day);
+  h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, workspace: ALL_WORKSPACES });
+  h.session.openHistoryDay("2026-11-01");
   assert.partialDeepStrictEqual(pendingRequest(h, "list_history").args, {
-    workspace: WS,
-    filter: { start: day, end: day, workspaceId: "*" },
+    filter: { workspaceId: "*", start: "2026-11-01", end: "2026-11-01" },
   });
+  const record = { ...OTHER_RECORD, startedAt: new Date(2026, 10, 1, 12).getTime() };
   await loadMatches(h, [record]);
   h.session.selectInvocation(record.id);
   const detail = pendingRequest(h, "get_invocation");
-  assert.deepEqual(detail.args, { workspace: WS, id: record.id });
   h.session.setInvocationFilter(DEFAULT_FILTER);
+  detail.reply.resolve({ ...COMPLETED, record });
+  await settle();
   assert.deepEqual(h.view.invocationRows, []);
   assert.equal(h.view.selectedInvocationId, null);
-  detail.reply.resolve({ ...COMPLETED, record });
-  lastPendingRequest(h, "list_history").reply.reject(new Error("unavailable"));
-  await settle();
   assert.equal(h.view.detail, null);
-  assert.deepEqual(h.view.invocationRows, []);
-  assert.equal(h.view.state?.workspace, WS);
 });
 
 test("a chart day lists the longest build first without opening it", async () => {
