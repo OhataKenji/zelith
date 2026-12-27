@@ -1,3 +1,9 @@
+/** W3C trace context for one inspector read. */
+export function traceparent(): string {
+  const id = () => crypto.randomUUID().replaceAll("-", "");
+  return `00-${id()}-${id().slice(0, 16)}-01`;
+}
+
 /** External rules can be inspected without adding them to the workspace index. */
 export function isExternalTarget(label: string): boolean {
   return /^@@?[A-Za-z0-9._+~-]+\/\/[^:]*:.+$/u.test(label);

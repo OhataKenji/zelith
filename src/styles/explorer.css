@@ -292,7 +292,7 @@ button.chip:is(:hover, :focus-visible) {
   color: var(--muted-foreground);
 }
 
-/* Configured target tab: shared flags bar, config summary, outputs, deps. */
+/* Target inspector */
 .flag-bar {
   gap: 8px;
   font-size: 11.5px;
@@ -330,8 +330,14 @@ button.chip:is(:hover, :focus-visible) {
   padding: 8px 10px;
 }
 
+.configuration {
+  gap: 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .config-options {
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 .config-options summary {

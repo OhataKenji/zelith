@@ -52,19 +52,11 @@ keep their state in their views.
   For 4–36 hex digits or hyphens, Quick Open also searches saved IDs across
   the repository and shows individual ID matches first. Selecting an older
   match pins it in Invocations.
-- Target reads have two lifetimes: static detail once per selection, then one
-  tab reader for the active target detail tab (configured or actions) under the
-  workspace's applied build options; Definition loads BUILD on demand with a separate query cached for the selection. The UI
-  stages the Configured tab's three `read_target` steps — configuration,
-  transitions, outputs — each a `config(label, target)` cquery scoped to the
-  selected target's own configuration, so a tab, option, or
-  selection change can stop between them; each step is one Bazel process and
-  Bazel's default output-base lock applies per process, never across them. Applied
-  options persist verbatim; `read_target` rejects malformed or reserved
-  options before spawning Bazel and the diagnostic surfaces as the tab
-  error. Tab and option changes replace the tab reader, so
-  stale replies cannot land. Other workspaces do not wait. History notifications
-  coalesce into one follow-up.
+- Definition and its on-demand BUILD query belong to the label. Changing tabs
+  or build options retires the active tab reader and discards stale replies.
+- Configured uses one `cquery` for the configuration, resolved attributes and
+  direct dependencies. Actions uses one `aquery`. See
+  [Target loading](../docs/design/target-loading.md) for the query details.
 - The Invocations page loads saved details by invocation ID. A save notice for that ID
   refreshes the open detail. Notices during a read queue one follow-up.
   Returning to the detail always refreshes it to recover missed notices.

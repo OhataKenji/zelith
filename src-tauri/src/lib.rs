@@ -131,25 +131,31 @@ async fn get_target_detail(
     }
 }
 
-/// One inspector read step (configuration, transitions, outputs, or
-/// actions) for `label` in `workspace`, resolved under the applied build
-/// options. Each call runs at most one Bazel process.
+/// Each inspector tab runs one Bazel process.
 #[tauri::command]
 #[tracing::instrument(target = "zelith::operations", name = "target.read.request", skip_all)]
 async fn read_target(
     app: AppHandle,
-    core: State<'_, Arc<Core>>,
     workspace: String,
     label: String,
     flags: String,
-    step: ingest::TargetRead,
-) -> Result<ingest::TargetReadData, String> {
-    let core = core.inner().clone();
+    tab: ingest::TargetTab,
+    traceparent: String,
+) -> Result<ingest::TargetTabData, String> {
+    let span = telemetry::ipc_span(traceparent);
+    let core = app.state::<Arc<Core>>().inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
-    let request = app.state::<actions::Graphs>().target.begin();
+    let request = matches!(tab, ingest::TargetTab::Actions)
+        .then(|| app.state::<actions::Graphs>().target.begin());
+    let target = ingest::TargetRequest {
+        workspace,
+        label,
+        flags,
+        tab,
+    };
     match tauri::async_runtime::spawn_blocking(move || {
-        ingest::read_target(app, request, core, &workspace, &label, &flags, step)
+        span.in_scope(|| ingest::read_target(app, request, core, target))
     })
     .await
     {

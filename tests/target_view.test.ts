@@ -39,7 +39,13 @@ const DETAIL: TargetDetail = {
   ruleOutput: [],
   status: "ok",
 };
+const NORMAL = { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef0123", isTool: false };
+const EXEC = { mnemonic: "k8-opt-exec", checksum: "a1b2c3def5678", isTool: true };
 const CONFIGURED: ConfiguredTarget = {
+  inputs: [
+    { label: HELPER.label, ...NORMAL },
+    { label: "//tools:protoc", ...EXEC },
+  ],
   configuration: {
     id: 1,
     mnemonic: "k8-fastbuild",
@@ -50,20 +56,6 @@ const CONFIGURED: ConfiguredTarget = {
     fragmentOptions: [],
   },
   attributes: [{ name: "stamp", value: -1, type: "int", doc: null }],
-  outputs: [
-    "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar",
-    "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar",
-  ],
-  deps: [
-    { attribute: "deps", label: "//app/lib:helper", transition: "NoTransition", destination: "" },
-    { attribute: "tools", label: "//tools:protoc", transition: "exec", destination: "a1b2c3d" },
-    {
-      attribute: "$toolchain",
-      label: "@bazel_tools//tools/cpp:toolchain",
-      transition: "(null transition)",
-      destination: "",
-    },
-  ],
 };
 
 function makeAction(overrides: Partial<CapturedAction> = {}): CapturedAction {
@@ -167,7 +159,7 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /id="target-tab-actions"[^>]*aria-selected="false"/);
     assert.match(html, />Attributes</);
     assert.doesNotMatch(html, /class="[^"]*\baction-summary\b[^"]*"/);
-    assert.doesNotMatch(html, /Direct deps &amp; transitions/);
+    assert.doesNotMatch(html, /Direct dependencies/);
 
     const configured = view({ tab: "configured" });
     assert.match(configured, /id="target-tab-configured"[^>]*aria-selected="true"/);
@@ -195,7 +187,7 @@ test("TargetView renders target details", async (t) => {
     assert.doesNotMatch(html, /<dt>/);
     assert.match(html, />Rule outputs<\/h2>.*?>None</s);
     assert.doesNotMatch(html, /flag-bar/);
-    assert.doesNotMatch(html, /Direct deps &amp; transitions/);
+    assert.doesNotMatch(html, /Direct dependencies/);
   });
 
   await t.test("keeps out and outs attributes separate from rule output labels", () => {
@@ -546,39 +538,25 @@ test("TargetView renders target details", async (t) => {
     assert.doesNotMatch(custom, /flag-warning/);
   });
 
-  await t.test("configured shows mnemonic, hash, outputs, and deps", () => {
-    const html = view({ tab: "configured", tabData: { configured: CONFIGURED } });
-    assert.match(html, /k8-fastbuild/);
-    assert.ok(html.includes("0123456789ab"));
-    assert.match(html, /title="Copy configuration checksum 0123456789abcdef0123"/);
-    assert.match(html, /aria-label="Copy configuration checksum 0123456789abcdef0123"/);
-    assert.match(html, /Platform.*?>k8</s);
-    assert.doesNotMatch(html, /Show defaults/);
-    assert.match(html, /<dt>stamp.*?>-1</s);
-    assert.match(html, /Resolved Outputs \(2\)/);
-    assert.match(html, /Direct deps &amp; transitions \(3\)/);
-    assert.ok(
-      html.includes('title="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"'),
-    );
-    assert.ok(html.includes(">bazel-out/k8-fastbuild/bin/app/lib/libparser.jar</span>"));
-    // Each output gets a copy button named by its full path.
-    assert.ok(
-      html.includes(
-        'aria-label="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"',
-      ),
-    );
-    assert.ok(
-      html.includes(
-        'aria-label="Copy output path bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar"',
-      ),
-    );
-    assert.match(html, /<button[^>]*title="\/\/app\/lib:helper"[^>]*>\s*<span>:helper<\/span>/);
-    assert.match(html, /<button[^>]*title="@bazel_tools\/\/tools\/cpp:toolchain"/);
-    assert.match(
-      html,
-      /tools\s+<span[^>]*title="\/\/tools:protoc"[^>]*>\/\/tools:protoc<\/span>\s*<\/dt>\s*<dd>exec → a1b2c3d<\/dd>/,
-    );
-  });
+  await t.test(
+    "configured shows the configuration, resolved values and direct dependencies",
+    () => {
+      const html = view({ tab: "configured", tabData: { configured: CONFIGURED } });
+      assert.match(html, /k8-fastbuild/);
+      assert.ok(html.includes("0123456789ab"));
+      assert.match(html, /title="Copy configuration checksum 0123456789abcdef0123"/);
+      assert.match(html, /aria-label="Copy configuration checksum 0123456789abcdef0123"/);
+      assert.match(html, /Platform.*?>k8</s);
+      assert.doesNotMatch(html, /Show defaults/);
+      assert.match(html, /<dt>stamp.*?>-1</s);
+      assert.match(html, /Direct dependencies \(2\)/);
+      assert.match(html, /<button[^>]*title="\/\/app\/lib:helper"[^>]*>\s*<span>:helper<\/span>/);
+      assert.match(html, /\/\/tools:protoc.*?k8-opt-exec.*?a1b2c3d exec/s);
+      assert.doesNotMatch(html, /Outputs|Transitions|Providers/);
+      assert.match(html, /<summary>Configuration details<\/summary>/);
+      assert.doesNotMatch(html, /<select/);
+    },
+  );
 
   await t.test(
     "configured values reuse documentation by name, independent of attribute position",
@@ -594,7 +572,7 @@ test("TargetView renders target details", async (t) => {
               value: 0,
               type: "int",
               doc: "Choose stamping.",
-              explicitlySpecified: false,
+              explicitlySpecified: true,
             },
           ],
         },
@@ -612,13 +590,15 @@ test("TargetView renders target details", async (t) => {
       tabData: {
         configured: {
           ...CONFIGURED,
-          outputs: Array.from({ length: 12 }, (_, i) => `path${i}`),
-          deps: Array.from({ length: 205 }, () => CONFIGURED.deps[0]!),
+          inputs: Array.from({ length: 205 }, (_, i) => ({
+            ...NORMAL,
+            label: `//lib:d${i}`,
+          })),
         },
       },
     });
-    assert.match(html, /Resolved Outputs \(12\).*?\+2 more/s);
-    assert.match(html, /transitions \(205\).*?\+185 more/s);
+    assert.match(html, /Direct dependencies \(205\).*?d19.*?\+185 more/s);
+    assert.doesNotMatch(html, /d20</);
   });
 
   await t.test("configured loading, error, and empty states", () => {
@@ -632,14 +612,13 @@ test("TargetView renders target details", async (t) => {
       tabData: {
         configured: {
           configuration: null,
-          outputs: [],
+          inputs: [],
           attributes: [],
-          deps: [],
         },
       },
     });
     assert.match(empty, /No configuration/);
-    assert.match(empty, /Resolved Outputs \(0\)/);
+    assert.match(empty, /Direct dependencies \(0\)/);
     assert.match(empty, />None</);
   });
 

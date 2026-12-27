@@ -5,6 +5,7 @@
   import type { SessionView } from "./session";
   import type {
     BazelCommand,
+    ConfiguredTarget,
     TargetDetail,
     TargetAttribute,
     TargetIndex,
@@ -116,16 +117,17 @@
   {#each parts as part}<span class="build-{part.color}">{part.text}</span>{/each}
 {/snippet}
 
-{#snippet targetLabel(value: string, pkg: string)}
-  {@const target = targets.get(value)}
-  {#if target || (canLoadExternal && isExternalTarget(value))}
+{#snippet targetLabel(value: string)}
+  {const rule = $derived(targets.get(value))}
+  {#if rule || (canLoadExternal && isExternalTarget(value))}
     <button class="chip" title={value} onclick={() => onselect(value)}>
-      <span>{displayLabel(value, pkg)}</span>
-      {#if target}<small>{target.ruleClass}</small>{/if}
+      <span>{displayLabel(value, target.pkg)}</span>
+      {#if rule}<small>{rule.ruleClass}</small>{/if}
       <ArrowRight size={14} />
     </button>
-  {:else}<span class="chip" title={value}>{displayLabel(value, pkg)}</span
-    >{/if}
+  {:else}
+    <span class="chip" title={value}>{displayLabel(value, target.pkg)}</span>
+  {/if}
 {/snippet}
 
 {#snippet documentation(id: string, text: string, open: boolean)}
@@ -135,9 +137,9 @@
 {/snippet}
 
 {#snippet attributes(rows: TargetAttribute[])}
-  {@const defaults = tab === "definition" && detail?.attributes.some((attr) => !attr.explicitlySpecified)}
+  {@const defaults = rows.some((attr) => definitions.get(attr.name)?.explicitlySpecified === false)}
   {@const visible = Array.from(rows.entries()).filter(([, attr]) =>
-    !defaults || showDefaults || definitions.get(attr.name)?.explicitlySpecified
+    showDefaults || definitions.get(attr.name)?.explicitlySpecified !== false
   )}
   <div class="row target-section-head">
     <h2 class="caption grow">Attributes</h2>
@@ -191,7 +193,7 @@
   <div class="chips">
     {#each expanded.has(group) ? values : values.slice(0, 16) as item}
       {#if "label" in item}
-        {@render targetLabel(item.label, target.pkg)}
+        {@render targetLabel(item.label)}
       {:else}
         {@const path = item.file}
         {@const caption = displayPath(path, target.pkg)}
@@ -207,6 +209,68 @@
     {/each}
     {@render more(group, values.length, 16)}
   </div>
+{/snippet}
+
+{#snippet configuredTarget(data: ConfiguredTarget)}
+  {const config = $derived(data.configuration)}
+  {#if config}
+    <div class="row wrap configuration">
+      <span class="caption">Configuration</span>
+      <code>{config.mnemonic}</code>
+      <CopyButton class="chip mono" text={config.checksum} caption={config.checksum.slice(0, 12)}
+        label={`Copy configuration checksum ${config.checksum}`} />
+    </div>
+  {:else}
+    <p class="dim">No configuration</p>
+  {/if}
+
+  {@render attributes(data.attributes)}
+
+  <h2 class="caption target-section-head">Direct dependencies ({data.inputs.length})</h2>
+  {#if data.inputs.length}
+    <dl class="properties mono card relations configured-deps">
+      {#each expanded.has("dependencies") ? data.inputs : data.inputs.slice(0, 20) as input}
+        <dt class="chips">{@render targetLabel(input.label)}</dt>
+        <dd>{input.mnemonic} <small>{input.checksum.slice(0, 7)}{input.isTool ? " exec" : ""}</small></dd>
+      {/each}
+    </dl>
+    {@render more("dependencies", data.inputs.length, 20)}
+  {:else}
+    <p class="dim">None</p>
+  {/if}
+
+  {#if config}
+    <details class="config-options">
+      <summary>Configuration details</summary>
+      <dl class="properties mono card relations">
+        <dt>Platform</dt>
+        <dd>{config.platformName || "None"}</dd>
+        <dt>Exec configuration</dt>
+        <dd>{String(config.isTool)}</dd>
+      </dl>
+      {#each config.fragments as fragment}
+        <details>
+          <summary>{fragment.name}</summary>
+          {#each fragment.fragmentOptionNames as name}
+            <code>{name}</code>
+          {:else}
+            <span class="dim">None</span>
+          {/each}
+        </details>
+      {/each}
+      {#each config.fragmentOptions as group}
+        <details>
+          <summary>{group.name} ({group.options.length})</summary>
+          <dl class="properties mono card relations">
+            {#each group.options as option}
+              <dt>{option.name}</dt>
+              <dd>{option.value ?? "None"}</dd>
+            {/each}
+          </dl>
+        </details>
+      {/each}
+    </details>
+  {/if}
 {/snippet}
 
 {#snippet help(name: string, controls: string)}
@@ -367,79 +431,7 @@
         {:else if configured === null}
           <p class="dim">Loading configuration…</p>
         {:else}
-          <h2 class="caption target-section-head">Configuration</h2>
-          {#if configured.configuration}
-            {@const config = configured.configuration}
-            <dl class="properties mono card relations">
-              <dt>Mnemonic</dt>
-              <dd><span class="chip">{config.mnemonic}</span></dd>
-              <dt>Platform</dt>
-              <dd>{config.platformName || "None"}</dd>
-              <dt>Exec configuration</dt>
-              <dd>{String(config.isTool)}</dd>
-              <dt>Checksum</dt>
-              <dd>
-                <div class="chips">
-                  <CopyButton
-                    class="chip"
-                    text={config.checksum}
-                    caption={config.checksum.slice(0, 12)}
-                    label={`Copy configuration checksum ${config.checksum}`}
-                  />
-                </div>
-              </dd>
-            </dl>
-            {#if config.fragments.length || config.fragmentOptions.length}
-              <details class="config-options">
-                <summary>Configuration fragments and options</summary>
-                {#each config.fragments as fragment}
-                  <details>
-                    <summary>{fragment.name}</summary>
-                    {#each fragment.fragmentOptionNames as name}
-                      <code>{name}</code>
-                    {:else}
-                      <span class="dim">None</span>
-                    {/each}
-                  </details>
-                {/each}
-                {#each config.fragmentOptions as group}
-                  <details>
-                    <summary>{group.name} ({group.options.length})</summary>
-                    <dl class="properties mono card relations">
-                      {#each group.options as option}
-                        <dt>{option.name}</dt>
-                        <dd>{option.value ?? "None"}</dd>
-                      {/each}
-                    </dl>
-                  </details>
-                {/each}
-              </details>
-            {/if}
-          {:else}
-            <p class="dim">No configuration</p>
-          {/if}
-          {@render attributes(configured.attributes)}
-          <h2 class="caption target-section-head">Resolved Outputs ({configured.outputs.length})</h2>
-          <div class="chips card target-outputs">
-            {#each expanded.has("outputs") ? configured.outputs : configured.outputs.slice(0, 10) as path}
-              <CopyButton class="chip" text={path} caption={path} label={`Copy output path ${path}`} />
-            {:else}
-              <span class="dim">None</span>
-            {/each}
-            {@render more("outputs", configured.outputs.length, 10)}
-          </div>
-          <h2 class="caption target-section-head">Direct deps &amp; transitions ({configured.deps.length})</h2>
-          {#if configured.deps.length}
-            <dl class="properties mono card relations configured-deps">
-              {#each expanded.has("transitions") ? configured.deps : configured.deps.slice(0, 20) as dep}
-                <dt class="chips">{dep.attribute} {@render targetLabel(dep.label, target.pkg)}</dt>
-                <dd>{dep.destination ? `${dep.transition} → ${dep.destination}` : dep.transition}</dd>
-              {/each}
-            </dl>
-            {@render more("transitions", configured.deps.length, 20)}
-          {:else}
-            <p class="dim">None</p>
-          {/if}
+          {@render configuredTarget(configured)}
         {/if}
       {:else}
         <ActionsSection actions={actions} error={tabError} showHeading={false} />

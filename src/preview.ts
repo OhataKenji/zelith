@@ -22,6 +22,7 @@ import type {
   Target,
   ActionPage,
   TargetDetail,
+  TargetTabData,
   TargetIndex,
   TargetInput,
   WorkspaceInfo,
@@ -47,7 +48,6 @@ interface WorkspaceCapture {
   explanations: Record<string, string>;
   attributeTypes: Record<string, string>;
   actions: CapturedAction[];
-  outputs: Record<string, string[]>;
   transitions: Record<string, { label: string; transition: string | null }[]>;
 }
 
@@ -371,6 +371,20 @@ function previewTarget(label: string) {
   };
 }
 
+function previewConfiguration(label: string) {
+  const config = ownerConfig(label);
+  return {
+    configuration: config ? { ...config, id: 1, fragments: [], fragmentOptions: [] } : null,
+    attributes: previewTarget(label).attributes,
+    inputs: (capture.transitions[label] ?? []).flatMap((dep) => {
+      const depConfig = ownerConfig(dep.label);
+      return depConfig && capture.targets.some((target) => target.label === dep.label)
+        ? [{ label: dep.label, ...depConfig }]
+        : [];
+    }),
+  };
+}
+
 function previewBuild(label: string): QueryOutput {
   const { target, attributes } = previewTarget(label);
   const lines = [`${target.ruleClass}(`, `    name = ${JSON.stringify(target.name)},`];
@@ -460,34 +474,18 @@ export function installPreview(): void {
     action_page: (args) => previewPage(Number(args?.id), Number(args?.offset)),
     action_detail: (args) => previewDetail(Number(args?.id), Number(args?.index)),
     release_actions: (args) => releaseActions(Number(args?.id)),
-    read_target: (payload) => {
+    read_target: (payload): TargetTabData => {
       wsEntry(payload?.workspace);
       const label = String(payload?.label);
       if (!SNAPSHOT.targets.some((item) => item.label === label)) {
         throw new Error("Target not found");
       }
-      const step = payload?.step;
-      if (step === "actions") {
+      if (payload?.tab === "actions") {
         const matched = capture.actions.filter((a) => a.owner === label);
-        return previewActions(matched);
+        return { actions: previewActions(matched) };
       }
-      if (step === "outputs") return capture.outputs[label] ?? [];
-      if (step === "configuration") {
-        const config = ownerConfig(label);
-        return {
-          configuration: config ? { ...config, id: 1, fragments: [], fragmentOptions: [] } : null,
-          attributes: [],
-        };
-      }
-      if (step === "transitions") {
-        return (capture.transitions[label] ?? []).map(({ label, transition }) => ({
-          label,
-          attribute: "",
-          transition: transition ?? "",
-          destination: "",
-        }));
-      }
-      throw new Error("Unknown target read step");
+      if (payload?.tab === "configured") return { configured: previewConfiguration(label) };
+      throw new Error("Unknown target tab");
     },
     palette_invocations: (payload) =>
       records

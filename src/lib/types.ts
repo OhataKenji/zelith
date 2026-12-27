@@ -132,8 +132,12 @@ export interface ActionDetail {
  * configured-target reads under the applied build options. */
 export type TargetTab = "definition" | "configured" | "actions";
 
-/** One cquery result and its referenced configuration. */
-export interface ConfiguredRule {
+export type ConfigurationSummary = Pick<ActionConfiguration, "checksum" | "mnemonic" | "isTool">;
+export type ConfiguredInput = ConfigurationSummary & { label: string };
+
+/** A single cquery result with its resolved attributes and direct inputs. */
+export interface ConfiguredTarget {
+  inputs: ConfiguredInput[];
   configuration:
     | (ActionConfiguration & {
         id: number;
@@ -147,23 +151,8 @@ export interface ConfiguredRule {
   attributes: TargetAttribute[];
 }
 
-export interface ConfiguredDep {
-  attribute: string;
-  label: string;
-  transition: string;
-  destination: string;
-}
-
-export interface ConfiguredTarget extends ConfiguredRule {
-  outputs: string[];
-  deps: ConfiguredDep[];
-}
-
 /** Each result has exactly one key, `configured` or `actions`, identifying the tab that produced it. */
 export type TargetTabData = { configured: ConfiguredTarget } | { actions: ActionPage };
-
-/** One inspector read; each step runs one Bazel command. */
-export type TargetReadStep = "configuration" | "transitions" | "outputs" | "actions";
 
 /** A user-facing summary for a failed core operation. */
 export interface IngestError {
