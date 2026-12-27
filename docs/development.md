@@ -53,13 +53,8 @@ View native timings under `zelith-dev` in [Jaeger](http://localhost:16686).
 Export is debug-only and opt-in. Inputs, artifacts and inherited OTLP credentials stay local.
 Background threads use separate traces; exit may drop traces.
 
-To see whether Analytics delays a history save, compare `analytics.query`
-and `bes.save.database`. For the process-wide store mutex, `store.lock.wait`
-measures acquisition and `store.lock.hold` measures time under the guard.
-The `request` field identifies a read, write or close. For a read-only WAL
-connection, Analytics runs its transaction between the `read` and `close`
-spans. Other operations, including initialization and migration, hold the
-mutex through SQLite close. SQLite lock waits are part of the database work.
+If `bes.save.database` is slow, compare its `store.lock.wait` span with
+overlapping `store.lock.hold` spans in other traces.
 
 Each BES stream has a `bes.stream` trace. `bes.receive` includes time waiting
 for Bazel to send events and close its request stream. Its `append_ms` field
