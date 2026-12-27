@@ -12,7 +12,6 @@
     active = true,
     workspace,
     workspaces = [],
-    hasRepository,
   }: {
     value: InvocationFilter;
     onchange: (next: InvocationFilter) => void;
@@ -20,7 +19,6 @@
     active?: boolean;
     workspace: string;
     workspaces?: DailyAnalytics["workspaces"];
-    hasRepository: boolean;
   } = $props();
   const statuses = { all: "All", failed: "Failed", running: "Running" } as const;
   const commands = ["build", "test", "run", "query", "cquery", "aquery"];
@@ -67,11 +65,8 @@
   let loading = $state(false);
   let loadError = $state(false);
   const options = $derived(compact ? candidates : workspaces);
-  const choices = $derived([ALL_WORKSPACES, ...options.filter(w => hasRepository || w.path !== workspace)]);
-  const defaultLabel = $derived(hasRepository ? "Current repository" : workspace);
-  const workspaceLabel = $derived(value.workspace ? value.workspace.path ?? "All workspaces" : defaultLabel);
-  // A ranking row can select the open path even when it is the default.
-  const workspaceValue = $derived(!hasRepository && value.workspace?.path === workspace ? "" : value.workspace?.id ?? "");
+  const choices = $derived([ALL_WORKSPACES, ...options]);
+  const workspaceLabel = $derived(value.workspace ? value.workspace.path ?? "All workspaces" : "Current repository");
   // A Git-relative path can never be "/". The empty value means Unknown.
   const allRoots = "/";
   const rootLabel = $derived(value.rootRelpath === null ? undefined : value.rootRelpath || "Unknown");
@@ -85,7 +80,7 @@
   const changes = $derived([
     hasDates,
     value.rootRelpath !== null,
-    workspaceValue !== "",
+    value.workspace !== null,
     value.cmd !== null,
     value.outcome !== null,
     value.commandArguments !== null,
@@ -170,10 +165,10 @@
         </select>
       </label>
     {/if}
-    <label class:wide={compact}>Workspace <select title={workspaceLabel} class="field" aria-label="Workspace path" value={workspaceValue}
+    <label class:wide={compact}>Workspace <select title={workspaceLabel} class="field" aria-label="Workspace path" value={value.workspace?.id ?? ""}
       onchange={(e) => patch({workspace:choices.find(w => w.id === e.currentTarget.value) ?? null})}>
-      <option value="">{defaultLabel}</option>
-      {#if workspaceValue && value.workspace?.path && !options.some(w => w.id === value.workspace?.id)}
+      <option value="">Current repository</option>
+      {#if value.workspace?.path && !options.some(w => w.id === value.workspace?.id)}
         <option value={value.workspace.id}>{value.workspace.path}</option>
       {/if}
       {#each choices as option (option.id)}

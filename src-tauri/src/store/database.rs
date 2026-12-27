@@ -147,22 +147,6 @@ impl Store {
         Self::connect(data, OpenFlags::SQLITE_OPEN_READ_ONLY)
     }
 
-    // A saved path identifies the original checkout even if it is now a symlink.
-    // Only resolve aliases for paths the store has never seen.
-    pub(super) fn read_workspace(data: &Path, ws: &Path) -> Result<(Self, PathBuf), StoreError> {
-        let store = Self::read(data)?;
-        let known = store
-            .conn
-            .prepare("SELECT 1 FROM workspace WHERE canonical_path=?1")?
-            .exists([ws.as_os_str().as_bytes()])?;
-        let path = if known {
-            ws.to_path_buf()
-        } else {
-            workspace_path(ws)?
-        };
-        Ok((store, path))
-    }
-
     fn connect(data: &Path, mode: OpenFlags) -> Result<Self, StoreError> {
         static ACCESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let access = ACCESS.lock().expect("store access lock poisoned");
@@ -292,7 +276,8 @@ pub(crate) fn invocation_workspace(
     ws: &Path,
     id: &str,
 ) -> Result<PathBuf, StoreError> {
-    let (store, ws) = Store::read_workspace(data, ws)?;
+    let ws = workspace_path(ws)?;
+    let store = Store::read(data)?;
     let path: Vec<u8> = store.conn.query_row(
         "SELECT w.canonical_path FROM invocation r JOIN workspace w ON w.id=r.workspace_id
          JOIN workspace current ON current.canonical_path=?1 WHERE r.id=?2",
@@ -307,7 +292,8 @@ pub fn read_record(
     ws: &Path,
     invocation_id: &str,
 ) -> Result<InvocationRecord, StoreError> {
-    let (store, ws) = Store::read_workspace(data, ws)?;
+    let ws = workspace_path(ws)?;
+    let store = Store::read(data)?;
     Ok(store.conn.query_row(
         &format!("SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id=?2"),
         params![ws.as_os_str().as_bytes(), id(invocation_id)?],
@@ -354,7 +340,8 @@ pub(crate) fn read_invocation(
     ws: &Path,
     invocation_id: &str,
 ) -> Result<SavedInvocation, StoreError> {
-    let (store, ws) = Store::read_workspace(data, ws)?;
+    let ws = workspace_path(ws)?;
+    let store = Store::read(data)?;
     Ok(store.conn.query_row(
         &format!("SELECT {RECORD_COLS},{ATTEMPT_COLS} {WORKSPACE_SCOPE} AND r.id=?2"),
         params![ws.as_os_str().as_bytes(), id(invocation_id)?],
@@ -374,9 +361,10 @@ pub(crate) fn comparison_invocation(
 ) -> Result<Option<SavedInvocation>, StoreError> {
     use rusqlite::OptionalExtension;
 
-    let (store, ws) = Store::read_workspace(data, ws)?;
+    let ws = workspace_path(ws)?;
     let path = ws.as_os_str().as_bytes();
     let left_id = id(left_id)?;
+    let store = Store::read(data)?;
     let pair = format!(
         "WITH visible AS (SELECT {RECORD_COLS},{ATTEMPT_COLS} {WORKSPACE_SCOPE})
          SELECT r.* FROM visible a JOIN visible r WHERE a.id=?2"
@@ -412,7 +400,8 @@ pub fn palette_invocations(
     ws: &Path,
     id_fragment: Option<&str>,
 ) -> Result<Vec<InvocationRecord>, StoreError> {
-    let (store, ws) = Store::read_workspace(data, ws)?;
+    let ws = workspace_path(ws)?;
+    let store = Store::read(data)?;
     let limit = if id_fragment.is_some() { 8 } else { 200 };
     Ok(store
         .conn
@@ -456,8 +445,9 @@ pub(crate) fn list_history(
     diagnostics: &[String],
 ) -> Result<(Vec<InvocationRecord>, Vec<String>), StoreError> {
     use super::analytics::{self, COMMAND_RESULT, DATE_RANGE};
-    let (store, ws) = Store::read_workspace(data, ws)?;
+    let ws = workspace_path(ws)?;
     let path = ws.as_os_str().as_bytes();
+    let store = Store::read(data)?;
     let mut recorded = Vec::new();
     if !diagnostics.is_empty() {
         let ids = serde_json::to_string(diagnostics).expect("serialize diagnostic IDs");
@@ -597,8 +587,9 @@ fn attempt_dir(
     invocation_id: &str,
     require_complete: bool,
 ) -> Result<Dir, StoreError> {
+    let ws = workspace_path(ws)?;
     let invocation_id = id(invocation_id)?;
-    let (store, ws) = Store::read_workspace(data, ws)?;
+    let store = Store::read(data)?;
     let (attempt, complete): (i64, bool) = store.conn.query_row(
         &format!("SELECT {ATTEMPT_COLS} {WORKSPACE_SCOPE} AND r.id=?2"),
         params![ws.as_os_str().as_bytes(), &invocation_id],
@@ -1236,10 +1227,6 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id, f.stream.invocation_id);
         assert_eq!(rows[0].root_relpath.as_deref(), Some("."));
-
-        // Compare can suggest the sibling's entire recent window for this older left ID.
-        let owner = invocation_workspace(&f.data, &sibling.ws, &rows[0].id).unwrap();
-        assert_eq!(list(&f.data, &owner, &[]).unwrap(), recent);
     }
 
     #[test]
@@ -1572,7 +1559,7 @@ mod tests {
     }
 
     #[test]
-    fn different_repo_invocations_stay_invisible() {
+    fn cross_repository_reads_require_the_recorded_workspace() {
         let (f, _sibling) = shared_repo_pair();
         let mut other = Fixture::new();
         other.data = f.data.clone();
@@ -1595,24 +1582,12 @@ mod tests {
         );
         assert!(artifact(&f.data, &f.ws, &other_id, "bep.binpb.zst").is_err());
         assert!(crate::detail::invocation_detail(&f.data, &f.ws, &other_id).is_err());
-    }
 
-    #[test]
-    fn saved_reads_keep_the_original_owner_when_a_checkout_becomes_a_symlink() {
-        let (f, other) = shared_repo_pair();
-        refresh_workspace(&f.data, &other.ws, &GitMetadata::default()).unwrap();
-        fs::rename(&other.ws, other.root.join("old")).unwrap();
-        symlink(&f.ws, &other.ws).unwrap();
-
-        let id = &other.stream.invocation_id;
-        let owner = invocation_workspace(&f.data, &f.ws, id).unwrap();
-        assert!(read_invocation(&f.data, &owner, id).is_ok());
-        assert!(artifact(&f.data, &owner, id, "bep.binpb.zst").is_ok());
-        let recent = list(&f.data, &owner, &[]).unwrap();
-        assert_eq!(recent.len(), 1);
-        assert_eq!(recent[0].id, *id);
-        let compare = |right| comparison_invocation(&f.data, &owner, id, Some(right), &[]);
-        assert!(compare(id).is_ok());
+        let owner = invocation_workspace(&f.data, &f.ws, &other_id).unwrap();
+        crate::detail::invocation_detail(&f.data, &owner, &other_id).unwrap();
+        artifact(&f.data, &owner, &other_id, "bep.binpb.zst").unwrap();
+        let compare = |right| comparison_invocation(&f.data, &owner, &other_id, Some(right), &[]);
+        assert!(compare(&other_id).is_ok());
         assert!(compare(&f.stream.invocation_id).is_err());
     }
 

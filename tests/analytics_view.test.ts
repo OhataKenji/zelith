@@ -35,7 +35,6 @@ test("Analytics and Invocations offer shared workspace filters", async (t) => {
           onbreakdownchange: () => {},
           onchange: () => {},
           workspace: "/workspace",
-          hasRepository: true,
           active: true,
           invocations: [],
         },
@@ -62,7 +61,6 @@ test("Analytics and Invocations offer shared workspace filters", async (t) => {
       const html = render(Filters, {
         props: {
           workspace: "/main/app",
-          hasRepository: false,
           value: { ...DEFAULT_FILTER, rootRelpath: "app", workspace },
           workspaces: [
             { id: "1", path: "/main/app", rootRelpath: "app" },
@@ -82,10 +80,7 @@ test("Analytics and Invocations offer shared workspace filters", async (t) => {
       assert.match(roots, />\.<\/option>/);
       assert.match(roots, /selected=""[^>]*>app<\/option>/);
       const choices = tag(html, /<select[^>]*aria-label="Workspace path"[\s\S]*?<\/select>/);
-      // Without an origin the default is the open path, shown once.
-      assert.equal(choices.match(/<option/g)?.length, 6);
-      assert.doesNotMatch(choices, /Current repository/);
-      assert.match(choices, /value=""[^>]*>\/main\/app<\/option>/);
+      assert.equal(choices.match(/<option/g)?.length, 7);
       assert.match(choices, /selected=""[^>]*>\/main<\/option>/);
       assert.match(choices, /\/unknown/);
       assert.match(choices, /\/main\/app/);
@@ -111,7 +106,6 @@ test("Analytics and Invocations offer shared workspace filters", async (t) => {
             props: {
               compact: true,
               workspace: "/workspace",
-              hasRepository: true,
               value: { ...DEFAULT_FILTER, cmd, start: day, end: day },
               onchange: () => {},
             },

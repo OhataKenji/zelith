@@ -44,6 +44,9 @@
   // Target links navigate only when the shown record belongs to the
   // workspace whose snapshot is loaded.
   const sameWorkspace = $derived(Boolean(shown?.workspace && shown.workspace === view.state?.workspace));
+  const useRecent = $derived(!view.invocationFilter.workspace || sameWorkspace ||
+    (view.state?.repositoryGroup !== undefined && view.core?.workspaces.some(
+      w => w.workspace === shown?.workspace && w.repositoryGroup === view.state?.repositoryGroup)));
   const targetIndex = $derived(sameWorkspace && view.core?.bazel ? view.snapshot : null);
   const rerunCandidate = $derived(rerunArgs(shown));
   const canRerun = $derived(
@@ -132,7 +135,7 @@
             leftError={view.detailError}
             workspace={view.state?.workspace ?? ""}
             runningIds={view.core?.invocations.map((entry) => entry.id) ?? []}
-            history={view.invocations}
+            history={useRecent ? view.invocations : []}
             targetId={view.compareTargetId}
             oncompare={oncompare?.bind(null, view.compareOwner)}
           />

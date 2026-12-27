@@ -37,7 +37,7 @@ Git ルートの `repo/` と、その配下の `app/`、`tools/` にそれぞれ
 
 Invocations と Analytics の **Workspace** は **Current repository** を既定とする。
 選択中の Workspace に `repo_url` がある場合は、その値が完全に一致する他の Workspace の記録も含める。
-不明なら選択中の Workspace だけが対象なので、既定の欄にはそのパスを表示する。
+不明なら選択中の Workspace だけが対象になる。
 
 **All workspaces** ではローカルに保存した全 Workspace を対象にする。別のリポジトリのパスも個別に選べる。
 **Git-relative path**（Git ルートからの相対パス）でも絞り込める。各画面は条件を別々に持つ。

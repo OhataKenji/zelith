@@ -16,9 +16,8 @@
   import type { Breakdown } from "./navigation";
   import type { InvocationRecord } from "./types";
 
-  let { workspace, hasRepository, active, invocations, value, onchange, breakdown, onbreakdownchange, onselectday }: {
+  let { workspace, active, invocations, value, onchange, breakdown, onbreakdownchange, onselectday }: {
     workspace: string;
-    hasRepository: boolean;
     active: boolean;
     invocations: InvocationRecord[];
     value: InvocationFilter;
@@ -253,8 +252,7 @@
       Reset filters
     </button>
   </header>
-  <InvocationFilters bind:this={filters} {active} {value} {workspace} {onchange}
-    workspaces={data?.workspaces} {hasRepository} />
+  <InvocationFilters bind:this={filters} {active} {value} {workspace} {onchange} workspaces={data?.workspaces ?? []} />
   {#if view.loading}<p role="status">Loading…</p>{/if}
   {#if view.error}<Notice tone="error">
       Unable to load analytics: {view.error}

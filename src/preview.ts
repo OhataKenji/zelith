@@ -84,7 +84,6 @@ const state: AppState = {
   workspaces: [
     {
       workspace: WORKSPACE,
-      repositoryGroup: 0,
       rootRelpath: ".",
       scope: { include: ["//..."] },
     },
@@ -537,10 +536,6 @@ export function installPreview(): void {
     resize_console: () => {},
     write_console: (payload) =>
       writeConsole(String(payload?.workspace ?? ""), String(payload?.id), payload?.data),
-    comparison_history: (payload) => {
-      const { record } = getInvocation(payload?.id);
-      return records.filter((r) => r.workspace === record.workspace).slice(0, 100);
-    },
     get_comparison: (payload) => {
       wsEntry(payload?.workspace);
       const { record: left } = getInvocation(payload?.leftId);
