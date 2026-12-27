@@ -37,7 +37,7 @@ export interface DailyAnalytics {
     executionMs: number;
   }>;
   commandArgumentRanking: Array<{
-    workspaceId?: string;
+    repository?: string;
     rootRelpath: string | null;
     commandArguments: string;
     invocations: number;

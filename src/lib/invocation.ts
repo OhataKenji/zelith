@@ -63,21 +63,13 @@ export function matchesRoot(
 export function commandArgumentChoice(
   filter: InvocationFilter,
   row: Pick<DailyAnalytics["commandArgumentRanking"][number], "commandArguments" | "rootRelpath">,
-  owner?: DailyAnalytics["workspaces"][number],
 ): { active: boolean; next: InvocationFilter } {
   const rootRelpath = row.rootRelpath ?? "";
   const active =
-    !owner &&
-    filter.commandArguments === row.commandArguments &&
-    filter.rootRelpath === rootRelpath;
+    filter.commandArguments === row.commandArguments && filter.rootRelpath === rootRelpath;
   return {
     active,
-    next: {
-      ...filter,
-      workspace: owner ?? filter.workspace,
-      rootRelpath,
-      commandArguments: active ? null : row.commandArguments,
-    },
+    next: { ...filter, rootRelpath, commandArguments: active ? null : row.commandArguments },
   };
 }
 

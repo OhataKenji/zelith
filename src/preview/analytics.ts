@@ -7,6 +7,7 @@ type AnalyticsRecord = Pick<InvocationRecord, "exitCode" | "finishedAt" | "rootR
   commandArguments: string;
   startedAt: number;
   workspace: string;
+  repository?: string;
   spawnCacheHits?: number;
   spawnTotal?: number;
   analysisMs?: number;
@@ -210,10 +211,10 @@ function compare(a: string | null, b: string | null) {
 
 function rankCommandArguments(
   invocations: readonly AnalyticsRecord[],
-  splitWorkspace = false,
+  allWorkspaces: boolean,
 ): DailyAnalytics["commandArgumentRanking"] {
   type Group = {
-    workspaceId?: string;
+    repository?: string;
     rootRelpath: string | null;
     commandArguments: string;
     invocations: number;
@@ -223,10 +224,10 @@ function rankCommandArguments(
   for (const inv of invocations) {
     if (!inv.commandArguments) continue;
     const rootRelpath = inv.rootRelpath ?? null;
-    const owner = splitWorkspace ? { workspaceId: inv.workspace } : {};
-    const key = JSON.stringify([inv.commandArguments, rootRelpath, owner]);
+    const group = allWorkspaces ? { repository: inv.repository ?? inv.workspace } : {};
+    const key = JSON.stringify([inv.commandArguments, rootRelpath, group.repository]);
     const slot: Group = commandArgumentRanking.get(key) ?? {
-      ...owner,
+      ...group,
       rootRelpath,
       commandArguments: inv.commandArguments,
       invocations: 0,
@@ -244,7 +245,7 @@ function rankCommandArguments(
         b.totalMs - a.totalMs ||
         compare(a.commandArguments, b.commandArguments) ||
         compare(a.rootRelpath, b.rootRelpath) ||
-        compare(a.workspaceId ?? null, b.workspaceId ?? null),
+        compare(a.repository ?? null, b.repository ?? null),
     )
     .slice(0, 10);
 }

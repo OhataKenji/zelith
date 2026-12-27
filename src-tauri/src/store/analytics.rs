@@ -53,9 +53,9 @@ pub struct Day {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandArgumentDuration {
-    /// Only All workspaces separates equal arguments and roots by workspace.
+    /// A display name, never the Git remote URL.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub workspace_id: Option<String>,
+    pub repository: Option<String>,
     pub command_arguments: String,
     pub root_relpath: Option<String>,
     pub invocations: i64,
@@ -362,7 +362,7 @@ fn aggregate(
                     p50_ms: r.get(3)?,
                     p95_ms: r.get(4)?,
                     root_relpath: r.get(5)?,
-                    workspace_id: r.get(6)?,
+                    repository: repository_label(r.get_ref(6)?),
                 })
             },
         )?
@@ -425,13 +425,29 @@ fn days_sql() -> String {
     )
 }
 
+// SQLite keeps Git origins (TEXT) distinct from local paths (BLOB).
+fn repository_label(key: rusqlite::types::ValueRef<'_>) -> Option<String> {
+    use rusqlite::types::ValueRef;
+    match key {
+        ValueRef::Text(bytes) => {
+            let origin = String::from_utf8_lossy(bytes);
+            let path = url::Url::parse(&origin)
+                .map(|url| url.path().to_owned())
+                .unwrap_or_else(|_| origin.rsplit(':').next().unwrap().to_owned());
+            Some(path.trim_matches('/').trim_end_matches(".git").to_owned())
+        }
+        ValueRef::Blob(path) => Some(String::from_utf8_lossy(path).into_owned()),
+        _ => None,
+    }
+}
+
 // The ranking ignores :command_arguments. Untimed rows count as invocations but sort
 // after all timed rows, so COUNT(ms) keeps them out of both percentiles.
 fn command_argument_ranking_sql() -> String {
     format!(
         "WITH matched AS (
             SELECT target_pattern AS command_arguments,root_relpath,
-                CASE WHEN :selected_workspace='*' THEN r.workspace_id END AS ranked_workspace,
+                CASE WHEN :selected_workspace='*' THEN COALESCE(w.repo_url,w.canonical_path) END AS repository,
                 MAX(finished_at_ms - started_at_ms,0) AS ms
             {FILTERED_INVOCATIONS} AND {ROOT} AND {COMMAND_RESULT} AND {DATE_RANGE}
                 AND target_pattern<>''
@@ -441,14 +457,14 @@ fn command_argument_ranking_sql() -> String {
                 ROW_NUMBER() OVER (bucket ORDER BY ms NULLS LAST) AS rn,
                 COUNT(ms) OVER bucket AS n
             FROM matched
-            WINDOW bucket AS (PARTITION BY ranked_workspace,command_arguments,root_relpath)
+            WINDOW bucket AS (PARTITION BY repository,command_arguments,root_relpath)
         )
         SELECT command_arguments,COUNT(*),COALESCE(SUM(ms),0) AS total_ms,
             COALESCE(MAX(CASE WHEN rn=(n*50+99)/100 THEN ms END),0),
             COALESCE(MAX(CASE WHEN rn=(n*95+99)/100 THEN ms END),0),
-            root_relpath,ranked_workspace
-        FROM ranked GROUP BY ranked_workspace,command_arguments,root_relpath
-        ORDER BY total_ms DESC,command_arguments,root_relpath NULLS LAST,ranked_workspace
+            root_relpath,repository
+        FROM ranked GROUP BY repository,command_arguments,root_relpath
+        ORDER BY total_ms DESC,command_arguments,root_relpath NULLS LAST,repository
         LIMIT {RANKING_LIMIT}"
     )
 }
@@ -1372,27 +1388,6 @@ mod tests {
     }
 
     #[test]
-    fn global_ranking_separates_identical_arguments_and_roots_by_workspace() {
-        let f = grouped();
-        let result = f.query(Filter {
-            workspace_id: Some("*".into()),
-            ..f.filter()
-        });
-        let rows: Vec<_> = result
-            .command_argument_ranking
-            .iter()
-            .filter(|r| r.command_arguments == "//a:x" && r.root_relpath.as_deref() == Some("app"))
-            .map(|r| (r.workspace_id.as_deref(), r.total_ms))
-            .collect();
-        let other = f.ws_id(&f.root.join("other-repo"));
-        let here = f.ws_id(&f.ws);
-        assert_eq!(
-            rows,
-            [(Some(other.as_str()), 5000), (Some(here.as_str()), 100)]
-        );
-    }
-
-    #[test]
     fn repo_url_scopes_daily_aggregates() {
         let f = grouped();
         let result = f.query(f.filter());
@@ -1445,6 +1440,23 @@ mod tests {
                 ("//a:x", Some("app"), 2, 900, 100, 800),
                 ("//a:x", Some("tools"), 1, 900, 900, 900),
                 ("//b:y", Some("app"), 1, 200, 200, 200),
+            ]
+        );
+
+        let mut all = f.filter();
+        all.workspace_id = Some("*".into());
+        let result = f.query(all);
+        let rows: Vec<_> = result
+            .command_argument_ranking
+            .iter()
+            .filter(|r| r.command_arguments == "//a:x" && r.root_relpath.as_deref() == Some("app"))
+            .map(|r| (r.repository.as_deref(), r.total_ms, r.p95_ms))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (Some("org/other"), 5000, 5000),
+                (Some("org/shared"), 900, 800)
             ]
         );
     }
@@ -1601,7 +1613,7 @@ mod tests {
 
         let start = f.noon_ms();
         f.insert_ms(&f.ws, start, Some(start + 100), Some(0), "//a:x");
-        f.insert_ms(&other, start, Some(start + 900), Some(0), "//b:y");
+        f.insert_ms(&other, start, Some(start + 900), Some(0), "//a:x");
 
         let result = f.query(f.filter());
         assert_eq!(result.workspaces.len(), 2);
@@ -1612,6 +1624,10 @@ mod tests {
         assert_eq!(total(&from_other), 1);
         let day = from_other.days.iter().find(|day| day.count > 0).unwrap();
         assert_eq!(day.total_ms, 900);
+
+        let mut all = f.filter();
+        all.workspace_id = Some("*".into());
+        assert_eq!(f.query(all).command_argument_ranking.len(), 2);
     }
 
     #[test]

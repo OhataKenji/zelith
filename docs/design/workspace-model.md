@@ -78,8 +78,9 @@ Git-relative path と Workspace はどちらからでも選べる。片方を変
 両方の条件に一致する記録に絞ってから、件数制限や集計を行う。一致する記録がなければ 0 件になる。
 
 Analytics のランキングは、Bazel ルートの相対パスとコマンド引数（ターゲットパターンまたはクエリ式、`target_pattern`）の組で集計する。
-All workspaces ではさらに `workspace.id` ごとに分ける。異なるリポジトリの同名のターゲットが同じ行に入るのを防ぐ。
-行を選ぶと、そのルートと引数で絞る。All workspaces ではその行の Workspace も選ぶ。
+All workspaces ではさらに `repo_url` ごとに分ける。URL が同じ worktree はまとめ、URL が不明なら Workspace ごとに分ける。
+Repository 列にはリポジトリのパスを表示する。URL が不明なら Workspace のパスを表示する。
+All workspaces のランキングは表示専用とする。ほかの範囲では行を選ぶとルートと引数で絞る。
 
 ### Compare
 
@@ -97,7 +98,7 @@ All workspaces ではさらに `workspace.id` ごとに分ける。異なるリ�
 origin を変更すると、過去の実行も更新後の URL で分類される。
 一時的な Git エラーで `repo_url` が `NULL` になると、再取得まで他の Workspace の Current repository から外れる。All workspaces と個別のパスでは参照できる。
 
-Current repository では、相対パスが不明な記録は引数が同じなら同じ行にまとまる。実行元を区別するには個別のパスを選ぶ。
+同じリポジトリで相対パスが不明な記録は、引数が同じなら同じ行にまとまる。実行元を区別するには個別のパスを選ぶ。
 
 ランキングと自動比較は引数をそのまま使う。同じ Workspace の `a/` と `b/` で実行した `bazel test :test` は[区別できない](https://github.com/OhataKenji/zelith/issues/540)。
 
@@ -121,4 +122,4 @@ SSH のユーザー名は許容し、`git@github.com:org/repo.git` と `ssh://gi
 3. 同じ URL で相対パスが不明な 2 つの Workspace から `//:test` を 1 回ずつ実行すると、既定は 5 件、`app` は 2 件になる。ランキングの `—` の行を選ぶと Unknown の 2 件に絞られる。
 4. URL 不明の Workspace では既定で自身の 1 件だけが見える。
 5. ルート `tools` と実行元 `feature/app` はどちらから選んでも 0 件になる。片方を解除すると 1 件に戻る。
-6. 最初の 5 件だけの状態で All workspaces を選ぶ。日別は合計 5 件、ランキングは 5 行になる。日付を選ぶと同じ範囲の Invocations が開く。`other/app` の詳細を開いても実行先は変わらない。
+6. 最初の 5 件だけの状態で All workspaces を選ぶ。日別は合計 5 件、ランキングは `main/app` と `feature/app` がまとまって 4 行になる。日付を選ぶと同じ範囲の Invocations が開く。`other/app` の詳細を開いても実行先は変わらない。

@@ -1,10 +1,5 @@
 import { test } from "node:test";
-import {
-  ALL_WORKSPACES,
-  DEFAULT_FILTER,
-  analyticsQuery,
-  commandArgumentChoice,
-} from "../src/lib/invocation.ts";
+import { DEFAULT_FILTER, analyticsQuery, commandArgumentChoice } from "../src/lib/invocation.ts";
 import assert from "node:assert/strict";
 import {
   analyticsDateError,
@@ -253,16 +248,4 @@ test("an unknown ranking row selects only unknown roots without choosing a works
   const repeat = commandArgumentChoice({ ...choice.next, workspace }, row);
   assert.equal(repeat.active, true);
   assert.deepEqual(repeat.next, { ...DEFAULT_FILTER, rootRelpath: "", workspace });
-});
-
-test("selecting a global ranking row narrows identical arguments to its workspace", () => {
-  const owner = { id: "2", path: "/other/app", rootRelpath: "app" };
-  const row = { rootRelpath: "app", commandArguments: "//:test" };
-  const filter = { ...DEFAULT_FILTER, ...row, workspace: ALL_WORKSPACES };
-  const choice = commandArgumentChoice(filter, row, owner);
-  assert.equal(choice.active, false);
-  assert.deepEqual(choice.next, { ...filter, workspace: owner });
-  const repeat = commandArgumentChoice(choice.next, row);
-  assert.equal(repeat.active, true);
-  assert.deepEqual(repeat.next, { ...filter, workspace: owner, commandArguments: null });
 });
