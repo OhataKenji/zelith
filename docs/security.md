@@ -61,7 +61,6 @@ Private repository names can remain.
 ### Compact execution logs
 
 Build, Test, and Run in Zelith request a compact execution log by default.
-Re-run uses the recorded options.
 Zelith saves a copy of each local compact execution log that Bazel reports.
 It skips files larger than 512 MiB.
 The copy includes any passwords or tokens in command arguments or environment variables.
