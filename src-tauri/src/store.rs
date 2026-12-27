@@ -12,7 +12,7 @@ pub use database::*;
 use database::{Store, fail, id};
 use std::path::Path;
 
-/// Return normalized text in the same order as the invocation columns.
+/// Return changed records and their context in invocation column order.
 #[tracing::instrument(target = "zelith::operations", name = "execution_logs.read", skip_all)]
 pub fn compare_saved_execution_logs(
     data: &Path,
@@ -28,12 +28,7 @@ pub fn compare_saved_execution_logs(
             _ => format!("Cannot read the {side} execution log: {error}"),
         })
     };
-    let left = open(left_id, "left")?;
-    let right = open(right_id, "right")?;
-    Ok([
-        crate::execution_log::normalize(left)?,
-        crate::execution_log::normalize(right)?,
-    ])
+    crate::execution_log::compare(open(left_id, "left")?, open(right_id, "right")?)
 }
 
 #[derive(Clone, Copy)]

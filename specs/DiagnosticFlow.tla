@@ -1,4 +1,6 @@
 ---------------------------- MODULE DiagnosticFlow ----------------------------
+EXTENDS Integers
+
 \* One History visit owns the last successful right ID. CompareNavigation
 \* checks the visit sequence. Interaction handles replies after unmount.
 CONSTANTS Ws, Inv
@@ -198,6 +200,16 @@ ExecutionLogPair ==
        /\ {selected, baseline} \subseteq (Inv \ running)
     THEN ExecutionLogInputs(open) = [left |-> <<ws, selected>>, right |-> <<ws, baseline>>]
     ELSE ExecutionLogInputs(open) = None
+
+\* Nine lines cover two edits with seven unchanged lines between them,
+\* the shortest interior run with a hidden line.
+ExecutionLogContext ==
+  LET lines == 1..9
+  IN \A edits \in SUBSET lines :
+    LET shown == lines \cap UNION {(i-3)..(i+3) : i \in edits}
+    IN /\ edits \subseteq shown
+       /\ \A i \in lines \ edits :
+            (i \in shown) <=> (\E j \in edits : i <= j+3 /\ j <= i+3)
 
 RestoreSavedBaseline ==
   [][compare = "idle" /\ baseline # None /\ compare' = "loading" =>

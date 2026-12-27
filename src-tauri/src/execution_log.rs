@@ -13,7 +13,7 @@ pub struct NormalizedLog {
     pub files: String,
 }
 
-pub(crate) fn normalize(input: impl Read) -> Result<NormalizedLog, &'static str> {
+fn normalize(input: impl Read) -> Result<NormalizedLog, &'static str> {
     const LIMIT: u64 = 64 * 1024 * 1024;
     let mut decoder = zstd::Decoder::new(input).map_err(|_| INVALID)?;
     decoder.window_log_max(23).map_err(|_| INVALID)?;
@@ -69,6 +69,56 @@ pub(crate) fn normalize(input: impl Read) -> Result<NormalizedLog, &'static str>
     })
 }
 
+// Both inputs are sorted, so a single merge finds the unchanged runs even
+// when a line was added or removed on just one side.
+fn context(left: &str, right: &str) -> (String, String) {
+    const CONTEXT: usize = 3;
+    if left == right {
+        return (String::new(), String::new());
+    }
+    let mut a = left.lines().peekable();
+    let mut b = right.lines().peekable();
+    let (mut left_out, mut right_out) = (Vec::new(), Vec::new());
+    let mut common = Vec::new();
+    loop {
+        while a.peek().is_some() && a.peek() == b.peek() {
+            common.extend(a.next());
+            b.next();
+        }
+        let head = if left_out.is_empty() && right_out.is_empty() {
+            0
+        } else {
+            CONTEXT
+        };
+        let tail = if a.peek().is_none() && b.peek().is_none() {
+            0
+        } else {
+            CONTEXT
+        };
+        if common.len() > head + tail {
+            common.splice(head..common.len() - tail, ["…"]);
+        }
+        left_out.extend_from_slice(&common);
+        right_out.append(&mut common);
+        match (a.peek(), b.peek()) {
+            (Some(x), Some(y)) if x < y => left_out.extend(a.next()),
+            (Some(_), Some(_)) => right_out.extend(b.next()),
+            _ => break,
+        }
+    }
+    left_out.extend(a);
+    right_out.extend(b);
+    (left_out.join("\n"), right_out.join("\n"))
+}
+
+pub(crate) fn compare(left: impl Read, right: impl Read) -> Result<[NormalizedLog; 2], String> {
+    let mut left = normalize(left)?;
+    let mut right = normalize(right)?;
+    (left.spawns, right.spawns) = context(&left.spawns, &right.spawns);
+    (left.files, right.files) = context(&left.files, &right.files);
+    Ok([left, right])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,6 +126,25 @@ mod tests {
         Digest,
         exec_log_entry::{File, InputSet, Spawn},
     };
+
+    #[test]
+    fn keeps_three_lines_around_changes_and_marks_gaps_on_both_sides() {
+        let (left, right) = context(
+            "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm\nn\no\np\nq",
+            "a\nb\nc\nd\nf\ng\nh\ni\nj\nk\nl\nmm\nn\no\np\nq",
+        );
+        assert_eq!(left, "…\nb\nc\nd\ne\nf\ng\nh\n…\nj\nk\nl\nm\nn\no\np\n…");
+        assert_eq!(right, "…\nb\nc\nd\nf\ng\nh\n…\nj\nk\nl\nmm\nn\no\np\n…");
+    }
+
+    #[test]
+    fn touching_contexts_share_lines_and_keep_duplicate_additions() {
+        let left = "a\nb\nc\nd\ne\nf\ng\ng";
+        let right = "b\nc\nd\ne\nf\ng";
+        assert_eq!(context(left, right), (left.into(), right.into()));
+        assert_eq!(context("", right), (String::new(), right.into()));
+        assert_eq!(context(left, left), (String::new(), String::new()));
+    }
 
     fn log(entries: impl IntoIterator<Item = (u32, Type)>) -> Vec<u8> {
         let mut bytes = Vec::new();

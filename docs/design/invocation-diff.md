@@ -76,7 +76,8 @@ Command options、Startup options、Execution log は最初は閉じておき、
 ### Execution log
 
 両方の invocation が確定し、Execution log を開いたときだけ、保存済みの [compact execution log](https://bazel.build/remote/cache-remote#comparing-the-execution-logs) を読み込む。
-Rust が各ログを独立に次のテキストに変換する。Compare は既存の文字列 diff で、差がある行だけを表示する。
+Rust が各ログを独立に次のテキストに変換する。変更行とその前後 3 行を残し、左右に共通する残りの区間を `…` で示す。
+前後の範囲が重なる場合は一度だけ表示する。Compare は既存の文字列 diff で変更箇所を強調する。
 
 - **Spawns** は mnemonic、target label、cache hit、exit code、引数列を記録する。引数の順序と境界、同じ spawn の実行回数を保つ。
 - **Files** は通常ファイルのパスと digest を記録する。別の ID で繰り返し記録された同一のファイルは一度だけ表示する。

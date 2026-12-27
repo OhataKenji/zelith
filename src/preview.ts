@@ -568,7 +568,17 @@ export function installPreview(): void {
       // Illustrative normalized logs for the two captured test runs.
       const log = (updated: boolean) => ({
         spawns: `"PyCompile" "//dispatch:dispatch_lib"  cache_hit=false exit_code=0  ["python3", "${updated ? "-OO" : "-O"}", "dispatch/quote.py"]`,
-        files: `"dispatch/quote.py"  ${updated ? "de8244cd" : "ab42ac01"}`,
+        files: [
+          "…",
+          '"dispatch/labels.py"  9937d303',
+          '"dispatch/manifest.py"  937b7a8b',
+          '"dispatch/order.py"  741df9b6',
+          `"dispatch/quote.py"  ${updated ? "de8244cd" : "ab42ac01"}`,
+          '"dispatch/rates.py"  e3948a25',
+          '"dispatch/route.py"  f4aeca11',
+          '"dispatch/tax.py"  b39f02c8',
+          "…",
+        ].join("\n"),
       });
       return [log(left.startedAt > right.startedAt), log(right.startedAt > left.startedAt)];
     },
