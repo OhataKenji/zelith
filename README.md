@@ -53,7 +53,7 @@ See [Zelith’s security boundaries](docs/security.md) for details.
 
 ### Record CLI invocations (optional)
 
-Invocations started in Zelith send events to the BES by default. To record CLI invocations too, keep Zelith open and add these lines to your workspace’s `.bazelrc`.
+By default, Build, Test, and Run in Zelith send events to the BES and write a compact execution log. To record CLI invocations too, keep Zelith open and add these lines to your workspace’s `.bazelrc`.
 
 ```bazelrc
 build --bes_backend=grpc://127.0.0.1:4718

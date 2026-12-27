@@ -29,10 +29,13 @@ test("quotes shell metacharacters and leaves empty option lists empty", () => {
   assert.equal(formatOptions([]), "");
 });
 
-test("zelithRunFlags builds explicit color and BES flags for the Run dialog and direct invocations", () => {
+test("the Run dialog and direct invocations request a local compact execution log with BES", () => {
   assert.equal(
     zelithRunFlags("grpc://127.0.0.1:4718"),
-    "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 --bes_proxy= --bes_upload_mode=wait_for_upload_complete --tool_tag=zelith",
+    "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 --bes_proxy= " +
+      "--bes_upload_mode=wait_for_upload_complete --tool_tag=zelith " +
+      "--experimental_build_event_upload_strategy=local " +
+      "--execution_log_compact_file=%workspace%/zelith_tmp_bazel_compact_exec_log.binpb.zst",
   );
   assert.equal(zelithRunFlags(null), "--color=yes --curses=no");
 });
@@ -46,6 +49,7 @@ test("rerunPrompt keeps recorded flags verbatim except --invocation_id and warns
         "--color=yes",
         "--curses=no",
         "--bes_backend=grpc://127.0.0.1:4718",
+        "--execution_log_compact_file=/tmp/custom.binpb.zst",
         "--invocation_id=abc-123",
         "--config=asan",
         "--action_env=TOKEN=<REDACTED>",
@@ -54,7 +58,8 @@ test("rerunPrompt keeps recorded flags verbatim except --invocation_id and warns
     }),
     {
       flags:
-        "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 --config=asan " +
+        "--color=yes --curses=no --bes_backend=grpc://127.0.0.1:4718 " +
+        "--execution_log_compact_file=/tmp/custom.binpb.zst --config=asan " +
         "--action_env='TOKEN=<REDACTED>' --test_env='FOO=bar baz'",
     },
   );

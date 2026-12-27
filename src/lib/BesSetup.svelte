@@ -1,14 +1,15 @@
 <script lang="ts">
   import CopyButton from "./CopyButton.svelte";
+  import { COMPACT_EXECUTION_LOG, LOCAL_UPLOAD } from "./invocation/options";
 
   let { endpoint }: { endpoint: string | null } = $props();
 
   const DEFAULT_ENDPOINT = "grpc://127.0.0.1:4718";
   const BAZELRC = `build --bes_backend=${DEFAULT_ENDPOINT}
-build --experimental_build_event_upload_strategy=local
+build ${LOCAL_UPLOAD}
 build --bes_timeout=5s
 build --experimental_collect_system_network_usage
-build --execution_log_compact_file=%workspace%/zelith_tmp_bazel_compact_exec_log.binpb.zst`;
+build ${COMPACT_EXECUTION_LOG}`;
 </script>
 
 {#snippet copyBlock(text: string, label: string)}
