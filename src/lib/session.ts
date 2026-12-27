@@ -94,8 +94,6 @@ interface Workspace {
   refresh: object | null;
   target: TargetReaders;
   targetBusy: boolean;
-  /** Applied build options for the configured/actions reads; "" is default. */
-  targetFlags: string;
   modules: Modules;
   /** A new panel on travel, even when Back restores the same pair. */
   compareOwner: symbol;
@@ -383,7 +381,7 @@ function sessionView(state: SessionState) {
     targetDetailError: readError(target?.detail.state),
     targetTab: destination?.tab ?? "definition",
     targetBuild: destination?.showBuild && target ? target.build.state : null,
-    targetFlags: ws?.targetFlags ?? "",
+    targetFlags: destination?.flags ?? "",
     targetTabData: target?.tabData.state.value ?? null,
     targetTabError: readError(target?.tabData.state),
     modules: ws?.modules.state ?? null,
@@ -513,14 +511,15 @@ export function createSession(
     current: () => boolean,
   ) {
     if (slot.state.phase !== "empty") return;
-    const { tab } = ws.nav.pages.targets;
+    const { tab, flags, selection } = ws.nav.pages.targets;
     await read(
       slot,
       () =>
         transport.invoke<TargetTabData>(COMMANDS.readTarget, {
           ...args,
           tab,
-          flags: ws.targetFlags,
+          flags,
+          context: selection?.kind === "target" ? selection.context : undefined,
           traceparent: traceparent(),
         }),
       () => current() && state.page === "targets",
@@ -877,7 +876,6 @@ export function createSession(
       refresh: null,
       target: targetReaders(),
       targetBusy: false,
-      targetFlags: "",
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
       compareOwner: Symbol(),
       nav,
@@ -1115,7 +1113,15 @@ export function createSession(
   function applyTargetFlags(flags: string) {
     const ws = state.workspace;
     if (disposed || !ws) return;
-    ws.targetFlags = flags;
+    const destination = ws.nav.pages.targets;
+    const { selection } = destination;
+    // A checksum names one set of options and cannot follow edits to it.
+    const unpin = flags !== destination.flags && selection?.kind === "target" && selection.context;
+    ws.nav = replace(ws.nav, {
+      ...destination,
+      flags,
+      selection: unpin ? { kind: "target", label: selection.label } : selection,
+    });
     reloadTargetTab(ws);
   }
 
@@ -1148,7 +1154,8 @@ export function createSession(
       present(ws, ws.nav);
       return;
     }
-    visit(ws, repeat ? targets : { ...targets, selection, tab: "definition", showBuild: false });
+    const tab = selection.kind === "target" && selection.context ? "configured" : "definition";
+    visit(ws, repeat ? targets : { ...targets, selection, tab, showBuild: false });
   }
 
   function restorableWorkspace(snapshot: AppState): string | null {

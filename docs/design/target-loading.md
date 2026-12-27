@@ -30,10 +30,16 @@ UI へ渡すのは選択 target の詳細だけであり、query 結果全体は
 workspace、Scope、一覧の世代、選択 target が変わった後に届いた詳細は表示しない。
 
 Configured タブは `bazel cquery --output=proto --proto:include_configurations --transitions=lite` を 1 回実行し、設定、解決済みの属性、直接の依存先を表示する。
-選択したターゲットを `config(label, target)` で問い合わせ、`configured_rule_input` の設定 ID を同じ結果の設定と照合する。
-同じラベルが複数の設定で使われていれば、設定ごとに行を表示する。
+ツリーから開いた場合は `config(label, target)` で問い合わせる。
+Direct dependencies では `configured_rule_input` の設定 ID を同じ結果の設定と照合し、ラベルと設定ごとに行を表示する。
+属性名は含まれないため、Configured では Direct dependencies のリンクから依存先を開く。
+
+依存先では、最初のターゲットを `--universe_scope` に指定し、`config(label, checksum)` で選んだ行の設定を取得する。
+数値の設定 ID は同じ結果の中だけで有効なので、移動には完全な checksum を使う。さらに依存先をたどっても起点は変わらない。
+戻る・進むで起点、設定、ビルドオプションを復元する。オプションを変更すると、選択中のラベルを新しい起点とする。
 
 Actions は `aquery --output=proto --include_commandline --include_artifacts --include_param_files --include_file_write_contents` の結果を取得する。
+依存先では同じ起点を指定し、選んだ checksum に一致するアクションだけを索引に登録する。
 Rust は Targets と Query Editor のグラフをそれぞれ最大 1 件保持し、ID、総件数、先頭 100 件の要約を返す。Show more は `action_page` で次の 100 件を取得する。Action を開くと `action_detail` でその 1 件の詳細と入力を取得する。いずれも Bazel を再実行しない。
 選択やタブ、適用フラグが変わって結果が不要になったときは、`release_actions` でリソースを解放する。WebView の再読み込み時は両方を解放する。処理中のリクエストは ID が一致する場合だけ結果を保存する。
 入力の depset とパスの断片は共有し、利用者が Action を開いた時点でその入力だけを展開する。同じ入力が複数の depset に含まれる場合は、最初に現れた順に一度ずつ表示する。

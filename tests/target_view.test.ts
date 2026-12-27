@@ -558,6 +558,20 @@ test("TargetView renders target details", async (t) => {
     },
   );
 
+  await t.test("configured links distinguish direct inputs with the same label", () => {
+    const configured = {
+      ...CONFIGURED,
+      attributes: [{ name: "tools", inputs: [{ label: HELPER.label }], type: null, doc: null }],
+      inputs: [NORMAL, EXEC].map((config) => ({ label: HELPER.label, ...config })),
+    };
+    const html = view({ tab: "configured", tabData: { configured } });
+    const [attributes, dependencies] = html.split("Direct dependencies");
+    assert.match(attributes!, /<span class="chip" title="\/\/app\/lib:helper">:helper<\/span>/);
+    assert.doesNotMatch(attributes!, /<button[^>]*title="\/\/app\/lib:helper"/);
+    assert.equal(dependencies!.match(/<button[^>]*title="\/\/app\/lib:helper"/g)?.length, 2);
+    assert.match(dependencies!, /0123456.*?a1b2c3d exec/s);
+  });
+
   await t.test(
     "configured values reuse documentation by name, independent of attribute position",
     () => {

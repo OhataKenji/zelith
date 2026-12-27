@@ -9,6 +9,8 @@ export interface TargetsDestination {
   readonly selection: ExplorerSelection | null;
   readonly tab: TargetTab;
   readonly showBuild: boolean;
+  /** Keep the options that produced this visit's configuration checksum. */
+  readonly flags: string;
 }
 
 export type Breakdown = "result" | "workspace";
@@ -58,6 +60,7 @@ export function createNavigation(workspace: string, page: Page): Navigation {
         selection: null,
         tab: "definition",
         showBuild: false,
+        flags: "",
       },
       history: { workspace, page: "history", filter: DEFAULT_FILTER, ...DEFAULT_DETAIL },
       query: { workspace, page: "query", kind: "query" },
@@ -75,7 +78,9 @@ export function current({ pages, page }: Navigation): Destination {
 
 export function sameSelection(left: ExplorerSelection, right: ExplorerSelection): boolean {
   return left.kind === "target" && right.kind === "target"
-    ? left.label === right.label
+    ? left.label === right.label &&
+        left.context?.root === right.context?.root &&
+        left.context?.checksum === right.context?.checksum
     : left.kind === "package" && right.kind === "package" && left.path === right.path;
 }
 

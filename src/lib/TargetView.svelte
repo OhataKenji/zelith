@@ -6,6 +6,7 @@
   import type {
     BazelCommand,
     ConfiguredTarget,
+    TargetContext,
     TargetDetail,
     TargetAttribute,
     TargetIndex,
@@ -29,6 +30,7 @@
     index,
     target,
     detail,
+    context,
     canLoadExternal = true,
     tabData,
     tabError,
@@ -47,6 +49,7 @@
     index: TargetIndex;
     target: TargetDetail["target"];
     detail: TargetDetail | null;
+    context?: TargetContext;
     canLoadExternal?: boolean;
     tabData: TargetTabData | null;
     tabError: string | null;
@@ -55,7 +58,7 @@
     flags: string;
     wsRoot: string;
     canRun?: boolean;
-    onselect: (label: string) => void;
+    onselect: (label: string, context?: TargetContext) => void;
     onrun?: (cmd: BazelCommand, pattern: string) => void;
     onopenflags?: (cmd: BazelCommand, pattern: string) => void;
     ontab: (tab: TargetTab) => void;
@@ -117,10 +120,10 @@
   {#each parts as part}<span class="build-{part.color}">{part.text}</span>{/each}
 {/snippet}
 
-{#snippet targetLabel(value: string)}
+{#snippet targetLabel(value: string, dependency?: TargetContext)}
   {const rule = $derived(targets.get(value))}
-  {#if rule || (canLoadExternal && isExternalTarget(value))}
-    <button class="chip" title={value} onclick={() => onselect(value)}>
+  {#if (tab === "definition" || dependency) && (rule || (canLoadExternal && isExternalTarget(value)))}
+    <button class="chip" title={value} onclick={() => onselect(value, dependency)}>
       <span>{displayLabel(value, target.pkg)}</span>
       {#if rule}<small>{rule.ruleClass}</small>{/if}
       <ArrowRight size={14} />
@@ -230,7 +233,9 @@
   {#if data.inputs.length}
     <dl class="properties mono card relations configured-deps">
       {#each expanded.has("dependencies") ? data.inputs : data.inputs.slice(0, 20) as input}
-        <dt class="chips">{@render targetLabel(input.label)}</dt>
+        <dt class="chips">
+          {@render targetLabel(input.label, { root: context?.root ?? target.label, checksum: input.checksum })}
+        </dt>
         <dd>{input.mnemonic} <small>{input.checksum.slice(0, 7)}{input.isTool ? " exec" : ""}</small></dd>
       {/each}
     </dl>
@@ -339,6 +344,7 @@
     </form>
     <p class="flag-warning">
       Changing build options discards Bazel’s analysis cache for this workspace.
+      {#if context}This opens the target in its top-level configuration.{/if}
     </p>
   {/if}
 {/snippet}

@@ -112,10 +112,31 @@ pub fn target_detail(
     snapshot::select_detail(query, status, label).ok_or_else(|| "target rule not found".to_string())
 }
 
+#[derive(Debug, Deserialize)]
+pub struct TargetContext {
+    pub root: String,
+    pub checksum: String,
+}
+
+impl TargetContext {
+    fn validate(&self) -> Result<(), String> {
+        crate::scope::cquery_target(&self.root)?;
+        // --universe_scope treats commas as separators between patterns.
+        if self.root.contains(',')
+            || self.checksum.len() != 64
+            || !self.checksum.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err("Invalid configured target context".into());
+        }
+        Ok(())
+    }
+}
+
 pub struct TargetRequest {
     pub workspace: String,
     pub label: String,
     pub flags: String,
+    pub context: Option<TargetContext>,
     pub tab: TargetTab,
 }
 
@@ -127,10 +148,13 @@ pub enum TargetTab {
 }
 
 impl TargetTab {
+    /// Keep the original universe on every hop. Only cquery supports config(),
+    /// so Actions filters the returned graph by checksum.
     fn command(
         self,
         label: &str,
         flags: &str,
+        context: Option<&TargetContext>,
     ) -> Result<(Vec<String>, &'static str, String), String> {
         let (kind, managed): (crate::query::QueryKind, &[&str]) = match self {
             Self::Actions => (
@@ -153,11 +177,24 @@ impl TargetTab {
             ),
         };
         let label = crate::scope::cquery_target(label)?;
+        let mut args = crate::query::build_flags(kind, flags)?;
+        if args
+            .iter()
+            .any(|arg| arg.starts_with("--universe_scope=") || arg.starts_with("-u="))
+        {
+            return Err("Target inspection sets --universe_scope automatically".into());
+        }
+        if let Some(context) = context {
+            context.validate()?;
+            args.push(format!("--universe_scope={}", context.root));
+        }
         let expr = match self {
-            Self::Configured => format!(r#"config("{label}", target)"#),
+            Self::Configured => {
+                let config = context.map_or("target", |c| c.checksum.as_str());
+                format!(r#"config("{label}", {config})"#)
+            }
             Self::Actions => format!(r#""{label}""#),
         };
-        let mut args = crate::query::build_flags(kind, flags)?;
         args.extend(managed.iter().map(|s| (*s).to_owned()));
         args.extend(["--".into(), expr.clone()]);
         Ok((args, kind.as_str(), expr))
@@ -182,9 +219,10 @@ pub fn read_target(
         workspace,
         label,
         flags,
+        context,
         tab,
     } = target;
-    let (args, cmd, expr) = tab.command(&label, &flags)?;
+    let (args, cmd, expr) = tab.command(&label, &flags, context.as_ref())?;
     let process = spawn_read(&core, &workspace, cmd, &expr, args);
     let emit = || core.emit(&app);
     match tab {
@@ -199,9 +237,10 @@ pub fn read_target(
         .map(TargetTabData::Configured),
         TargetTab::Actions => {
             let data = fetch(&core, process, emit, actions::parse, |_| false).complete()?;
+            let checksum = context.as_ref().map(|c| c.checksum.as_str());
             request
                 .ok_or("Missing action request")?
-                .open(data)
+                .open_target(data, checksum)
                 .map(TargetTabData::Actions)
         }
     }
@@ -665,7 +704,7 @@ exit "$code"
     #[test]
     fn inspector_reads_write_to_a_file_before_the_expression() {
         for tab in [TargetTab::Configured, TargetTab::Actions] {
-            let (mut args, _, expr) = tab.command("//app:t", "--config=opt").unwrap();
+            let (mut args, _, expr) = tab.command("//app:t", "--config=opt", None).unwrap();
             let file = route_output(&mut args).unwrap();
             let flag = format!("--output_file={}", file.path().display());
             assert!(args.ends_with(&[flag, "--".into(), expr]));
@@ -675,7 +714,7 @@ exit "$code"
     #[test]
     fn configured_reads_target_and_inputs_in_one_cquery() {
         let (args, kind, expr) = TargetTab::Configured
-            .command("//app:t", "--config=opt")
+            .command("//app:t", "--config=opt", None)
             .unwrap();
         assert_eq!(kind, "cquery");
         assert_eq!(expr, r#"config("//app:t", target)"#);
@@ -693,9 +732,48 @@ exit "$code"
     }
 
     #[test]
+    fn dependency_reads_keep_the_root_and_cquery_selects_the_exact_configuration() {
+        let context = TargetContext {
+            root: "//:app".into(),
+            checksum: "a".repeat(64),
+        };
+        let expression = |tab: TargetTab| {
+            let (args, _, expr) = tab
+                .command("//:tool", "--config=opt", Some(&context))
+                .unwrap();
+            assert!(args.contains(&"--universe_scope=//:app".into()));
+            expr
+        };
+        assert_eq!(
+            expression(TargetTab::Configured),
+            format!(r#"config("//:tool", {})"#, context.checksum)
+        );
+        assert_eq!(expression(TargetTab::Actions), r#""//:tool""#);
+    }
+
+    #[test]
+    fn rejects_ambiguous_or_malformed_target_context_before_spawn() {
+        let mut context = TargetContext {
+            root: "//:app".into(),
+            checksum: "abc1234".into(),
+        };
+        let tab = TargetTab::Configured;
+        assert!(tab.command("//:tool", "", Some(&context)).is_err());
+        context.checksum = ")".repeat(64);
+        assert!(tab.command("//:tool", "", Some(&context)).is_err());
+        context.checksum = "a".repeat(64);
+        assert!(
+            tab.command("//:tool", "--universe_scope=//...", Some(&context))
+                .is_err()
+        );
+        context.root = "//:app,//...".into();
+        assert!(tab.command("//:tool", "", Some(&context)).is_err());
+    }
+
+    #[test]
     fn read_command_quotes_the_label_for_aquery() {
         let (args, kind, expr) = TargetTab::Actions
-            .command("//app:t", "--config=opt")
+            .command("//app:t", "--config=opt", None)
             .unwrap();
         assert_eq!(kind, "aquery");
         assert_eq!(expr, "\"//app:t\"");
@@ -717,7 +795,7 @@ exit "$code"
     #[test]
     fn read_command_rejects_managed_flag_overrides_before_launching() {
         for tab in [TargetTab::Configured, TargetTab::Actions] {
-            assert!(tab.command("//app:t", "--output=files").is_err());
+            assert!(tab.command("//app:t", "--output=files", None).is_err());
         }
     }
 

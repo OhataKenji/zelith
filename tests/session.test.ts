@@ -2331,6 +2331,53 @@ test("Definition loads static detail and each other tab uses one read_target req
   assert.equal(requestCount(h, "read_target"), 2);
 });
 
+test("following a configured dependency keeps its configuration and options across tabs and history", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  const root = "//app:first";
+  const label = "//app:second";
+  const context = { root, checksum: CONFIGURATION.checksum };
+  async function resolveDetail(label: string) {
+    const detail = lastPendingRequest(h, "get_target_detail");
+    assert.deepEqual(detail.args, { workspace: WS, label });
+    detail.reply.resolve(targetDetail(label));
+    await settle();
+  }
+
+  h.session.select({ kind: "target", label: root });
+  await resolveDetail(root);
+  await applyFlags(h, "--config=opt");
+  h.session.setTargetTab("configured");
+  await resolveConfigured(h);
+
+  h.session.select({ kind: "target", label, context });
+  assert.equal(h.view.targetTab, "configured");
+  await resolveDetail(label);
+  assert.deepEqual(lastRead(h, "configured").args?.context, context);
+  assert.equal(lastRead(h, "configured").args?.flags, "--config=opt");
+  await resolveConfigured(h);
+  h.session.setTargetTab("actions");
+  assert.deepEqual(lastRead(h, "actions").args?.context, context);
+  await resolveActions(h);
+
+  h.session.navigate("back");
+  await applyFlags(h, "--config=dbg");
+  await resolveDetail(root);
+  assert.equal(lastRead(h, "configured").args?.context, undefined);
+  await resolveConfigured(h);
+  h.session.navigate("forward");
+  await resolveDetail(label);
+  assert.equal(lastRead(h, "actions").args?.flags, "--config=opt");
+  assert.deepEqual(lastRead(h, "actions").args?.context, context);
+  await resolveActions(h);
+
+  await applyFlags(h, "--config=dbg");
+  assert.deepEqual(h.view.selection, { kind: "target", label });
+  assert.equal(lastRead(h, "actions").args?.context, undefined);
+  assert.equal(lastRead(h, "actions").args?.flags, "--config=dbg");
+});
+
 test("discarded and late Actions results release only their own native graph", async () => {
   const h = harness();
   await initReady(h);

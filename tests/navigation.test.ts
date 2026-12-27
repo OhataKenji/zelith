@@ -6,6 +6,7 @@ import {
   move,
   push,
   replace,
+  sameSelection,
   type TargetsDestination,
 } from "../src/lib/navigation.ts";
 
@@ -16,8 +17,22 @@ function destination(workspace: string): TargetsDestination {
     selection: { kind: "target", label: "//:same" },
     tab: "definition",
     showBuild: false,
+    flags: "",
   };
 }
+
+test("a configured target visit identifies both the root and the selected checksum", () => {
+  const base = { kind: "target", label: "//:tool" } as const;
+  const context = { root: "//:app", checksum: "1234abc" };
+  const tool = { ...base, context };
+  assert.equal(sameSelection(tool, { ...base, context: { ...context } }), true);
+  assert.equal(sameSelection(tool, base), false);
+  assert.equal(sameSelection(tool, { ...base, context: { ...context, root: "//:other" } }), false);
+  assert.equal(
+    sameSelection(tool, { ...base, context: { ...context, checksum: "fffffff" } }),
+    false,
+  );
+});
 
 test("the current visit shares the 101-entry bound with Back and Forward", () => {
   let navigation = createNavigation("/ws", "targets");
