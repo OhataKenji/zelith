@@ -577,8 +577,8 @@ export function installPreview(): void {
             mnemonic: "PyCompile",
             output:
               "bazel-out/darwin_arm64-fastbuild/bin/dispatch/__pycache__/quote.cpython-312.pyc",
-            leftHit: !newer,
-            rightHit: newer,
+            leftHit: false,
+            rightHit: false,
             inputs: [
               {
                 path: "dispatch/quote.py",

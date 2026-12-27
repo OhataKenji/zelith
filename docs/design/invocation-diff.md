@@ -71,10 +71,11 @@ SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲�
 - 値がない項目は「Not recorded」と表示し、その行の比較は unknown とする。空の options 配列は既知の空として扱う。
 - ビルドイベントのセクションが `ok` 以外のときは options 由来の行を比較不可とし、セクションの状態を併記する(record 由来の行は独立して比較する)。右側の request 全体の失敗は右側の error であり、欠損項目を捏造しない。
 
-### Execution log
+### Spawns
 
-両方の invocation が確定してから Execution log を開くと、Rust が保存済みの [compact execution log](https://bazel.build/remote/cache-remote#comparing-the-execution-logs) を読み、差分だけを返す。比較相手の変更や Overview への切り替えで結果を破棄する。ログがない場合や読み込めない場合も Overview は使える。
+両方の invocation が確定してから Spawns を開くと、Rust が保存済みの [compact execution log](https://bazel.build/remote/cache-remote#comparing-the-execution-logs) を読み、差分だけを返す。比較相手の変更や Overview への切り替えで結果を破棄する。ログがない場合や読み込めない場合も Overview は使える。
 
+- 一覧では処理名と出力ファイル名の横に左右のキャッシュ結果を並べる。行を開くと、ターゲット、出力パス、引数と入力の差分を確認できる。
 - target label、mnemonic、辞書順で最初の出力パスが一致する spawn を対応付ける。出力がない場合と、候補が複数ある場合は件数だけ示す。
 - cache hit、引数列、通常ファイルの入力パスと digest を比較する。ディレクトリ、symlink、runfiles tree の中身や環境変数は比較しない。
 - 左だけ、右だけの記録は区別する。Bazel の persistent action cache にヒットした場合など、spawn がログに現れないことがある。絞り込みは右で cache hit、左で cache hit がなかったものだけを残す。

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { CaretDown, CaretRight } from "phosphor-svelte";
   import { lostCacheHit, spawnArguments } from "../invocation-diff";
   import type { ExecutionLogComparison, SpawnChange } from "../types";
   import ComparisonRow from "./ComparisonRow.svelte";
@@ -25,7 +26,7 @@
   <td colspan="2">
     <label class="row">
       <input type="checkbox" bind:checked={lostOnly} />
-      Only show cache hits lost in the current invocation
+      Lost cache hits only
     </label>
     {#if result.skipped}
       <p class="caption flush">Skipped {result.skipped} {result.skipped === 1 ? "spawn" : "spawns"} without a unique output.</p>
@@ -36,29 +37,22 @@
   {const { mnemonic, target, output, inputs, leftArgs, rightArgs } = $derived(change)}
   {const open = $derived(expanded === change)}
   <tr>
-    <th colspan="3">
-      <div class="row wrap">
-        <strong>{mnemonic}</strong>
-        <code>{target}</code>
-        <code class="caption">{output}</code>
-      </div>
-    </th>
-  </tr>
-  <tr>
     <th scope="row">
-      {#if inputs.length || leftArgs.length || rightArgs.length}
-        <button type="button" class="table-link" aria-expanded={open}
-          aria-label="Changes for {output}" onclick={() => expanded = open ? null : change}>
-          {open ? "▾" : "▸"} Changes
-        </button>
-      {:else}
-        Result
-      {/if}
+      <button type="button" class="table-link row dense" aria-expanded={open}
+        title="{target} · {output}" onclick={() => expanded = open ? null : change}>
+        {#if open}<CaretDown />{:else}<CaretRight />{/if}
+        {mnemonic}
+        <code class="truncate">{output.split("/").at(-1)}</code>
+      </button>
     </th>
     <td>{@render outcome(change.leftHit)}</td>
     <td>{@render outcome(change.rightHit)}</td>
   </tr>
   {#if open}
+    <tr>
+      <th scope="row">Target and output</th>
+      <td colspan="2"><code>{target}</code><br /><code>{output}</code></td>
+    </tr>
     {#if leftArgs.length || rightArgs.length}
       <ComparisonRow row={spawnArguments(change)} />
     {/if}
@@ -71,10 +65,10 @@
     {/each}
   {/if}
 {:else}
-  <tr><td colspan="3" class="dim">{lostOnly ? "No spawns match this filter." : "No changes in compared spawns."}</td></tr>
+  <tr><td colspan="3" class="dim">{lostOnly ? "No spawns match this filter." : "No differences in recorded spawns."}</td></tr>
 {/each}
 <tr>
   <td colspan="3" class="caption">
-    Zelith compares cache hits, arguments and regular input files. It skips directories, symlinks and runfiles.
+    Only cache hits, arguments and regular input files from execution logs are compared.
   </td>
 </tr>

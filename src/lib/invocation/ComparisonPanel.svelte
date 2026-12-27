@@ -36,7 +36,7 @@
   } = $props();
 
   let input = $state("");
-  let executionLog = $state(false);
+  let showSpawns = $state(false);
   type Comparison =
     | { kind: "idle" }
     | { kind: "loading" }
@@ -132,8 +132,8 @@
     <tr>
       <td>
         <div class="sub-switch wrap" role="group" aria-label="Comparison view">
-          <button type="button" aria-pressed={!executionLog} onclick={() => executionLog = false}>Overview</button>
-          <button type="button" aria-pressed={executionLog} onclick={() => executionLog = true}>Execution log</button>
+          <button type="button" aria-pressed={!showSpawns} onclick={() => showSpawns = false}>Overview</button>
+          <button type="button" aria-pressed={showSpawns} onclick={() => showSpawns = true}>Spawns</button>
         </div>
       </td>
       <th scope="col">
@@ -183,7 +183,7 @@
     </tr>
   </thead>
   <tbody>
-    {#if !executionLog}
+    {#if !showSpawns}
       {#each rows as row (row.label)}
         <ComparisonRow {row} />
       {/each}
@@ -201,7 +201,7 @@
         <tr><td colspan="3"><Notice tone="error">{String(error)}</Notice></td></tr>
       {/await}
     {:else if comparison.kind === "ready" && !right}
-      <tr><td colspan="3" class="dim">Choose an invocation to compare execution logs.</td></tr>
+      <tr><td colspan="3" class="dim">Choose an invocation to compare spawns.</td></tr>
     {/if}
   </tbody>
 </table>

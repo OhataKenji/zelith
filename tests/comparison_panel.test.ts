@@ -50,6 +50,12 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
     assert.match(inputTag(html), /placeholder="[^"]+"/);
   });
 
+  await t.test("starts on Overview and offers a separate Spawns view", () => {
+    const html = output();
+    assert.match(html, /<button[^>]*aria-pressed="true"[^>]*>Overview<\/button>/);
+    assert.match(html, /<button[^>]*aria-pressed="false"[^>]*>Spawns<\/button>/);
+  });
+
   await t.test("renders the table without a separate horizontal scroll container", () => {
     const html = output();
     assert.match(html, /^\s*<table\b/);
