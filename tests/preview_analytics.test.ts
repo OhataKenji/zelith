@@ -275,6 +275,11 @@ test("workspace selection limits records to the chosen workspace", () => {
     selected.commandArgumentRanking.map((row) => row.commandArguments),
     ["//:b"],
   );
+  const everywhere = previewAnalytics(records, { ...PERIOD, workspaceId: "*" }, NOW, "/one");
+  assert.equal(everywhere.days[0].count, 2);
+  assert.deepEqual(everywhere.workspaces, all.workspaces);
+  const current = previewAnalytics(records, PERIOD, NOW, "/one");
+  assert.deepEqual(current.days[0].workspaceCounts, { "/one": 1 });
   const byArguments = previewAnalytics(records, { ...PERIOD, commandArguments: "//:a" }, NOW);
   assert.deepEqual(byArguments.days[0].workspaceCounts, { "/one": 1 });
   const mistyped = previewAnalytics(records, { ...PERIOD, cmd: "test" }, NOW);

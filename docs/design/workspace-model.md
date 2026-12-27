@@ -7,7 +7,7 @@ _Status: Draft_
 ## Goal
 
 Bazel ルートごとに Workspace を開けるようにする。
-Invocations と Analytics では、Git の `origin` の取得 URL（`repo_url`）が一致する実行記録をまとめ、Bazel ルートの相対パスと実行元の Workspace で絞り込めるようにする。
+Invocations と Analytics では、Bazel の実行先を変えずに、現在のリポジトリ、全 Workspace、個別の Workspace の実行記録を調べられるようにする。
 
 ### Non Goals
 
@@ -35,21 +35,22 @@ Git ルートの `repo/` と、その配下の `app/`、`tools/` にそれぞれ
 
 ## Overview
 
-Invocations と Analytics は、選択中の Workspace の実行記録を対象とする。
+Invocations と Analytics の **Workspace** は **Current repository** を既定とする。
 選択中の Workspace に `repo_url` がある場合は、その値が完全に一致する他の Workspace の記録も含める。
+不明なら選択中の Workspace だけが対象になる。
 
-**Workspace**（実行元）に加えて **Git-relative path**（Git ルートからの相対パス）でも絞り込めるようにする。
-Invocations と Analytics は同じ規則で照合し、条件は別々に持つ。
+**All workspaces** ではローカルに保存した全 Workspace を対象にする。別のリポジトリのパスも個別に選べる。
+**Git-relative path**（Git ルートからの相対パス）でも絞り込める。各画面は条件を別々に持つ。
 
 ```mermaid
 flowchart LR
   W[選択中の Workspace] --> E[Bazel の実行先]
-  W -->|同じ Workspace または既知の取得 URL が一致| R[対象の実行記録]
-  R -->|Invocations の条件| H[実行一覧]
-  R -->|Analytics の条件| A[集計]
+  DB[(zelith.db)] -->|Invocations の Workspace と他の条件| H[実行一覧]
+  DB -->|Analytics の Workspace と他の条件| A[集計]
+  A -->|選んだ日と集計条件| H
 ```
 
-絞り込みを変えても実行先は変わらない。
+絞り込みを変えても実行先は変わらない。Recent と Quick Open は既定範囲を使う。
 
 ## Detailed Design
 
@@ -84,8 +85,8 @@ Analytics のランキングは、Bazel ルートの相対パスとコマンド�
 
 [比較画面](./invocation-diff.md) では、左と Bazel ルートの相対パス、コマンド、引数が一致する直前の成功を自動選択する。
 実行元が異なっても同じ条件で探す。相対パスが不明な記録は不明なもの同士でのみ一致し、Git ルート直下（`.`）とは区別する。
-手動では [Invocations の閲覧範囲](#overview) にある記録を選べる。Bazel ルートが異なる場合や不明な場合も比較できる。
-[移動先](./navigation.md#destination) を復元するときも、左右の記録が現在の閲覧範囲にあることを確認する。
+自動・手動とも左の実行元と同じリポジトリから選ぶ。一覧の絞り込み条件は使わない。Bazel ルートが異なる場合や不明な場合も比較できる。
+[移動先](./navigation.md#destination) を復元するときも、左右の記録が同じリポジトリにあることを確認する。
 
 ## Alternatives Considered
 
@@ -94,9 +95,9 @@ Analytics のランキングは、Bazel ルートの相対パスとコマンド�
 ## Caveats
 
 origin を変更すると、過去の実行も更新後の URL で分類される。
-一時的な Git エラーで `repo_url` が `NULL` になると、再取得まで他の Workspace から過去の記録を参照できない。
+一時的な Git エラーで `repo_url` が `NULL` になると、再取得まで他の Workspace の Current repository から外れる。All workspaces と個別のパスでは参照できる。
 
-相対パスが不明な場合、ランキングの同じ行に異なるルートの記録が混ざることがある。実行元を区別するには Workspace で絞る。
+All workspaces では、異なるリポジトリでも相対パスと引数が同じならランキングの同じ行にまとまる。
 
 ランキングと自動比較は引数をそのまま使う。同じ Workspace の `a/` と `b/` で実行した `bazel test :test` は[区別できない](https://github.com/OhataKenji/zelith/issues/540)。
 
@@ -104,7 +105,7 @@ origin を変更すると、過去の実行も更新後の URL で分類され�
 
 ## Security Concerns
 
-実行詳細と比較対象の閲覧範囲を Rust 側で検証する。`root_relpath` をファイルの読み込みに使わない。
+Rust 側で開いている Workspace の登録を確認する。詳細の読み込みには実行 ID から DB で特定した Workspace を使う。`root_relpath` をファイルの読み込みに使わない。
 
 ## Privacy Concerns
 
@@ -118,5 +119,6 @@ SSH のユーザー名は許容し、`git@github.com:org/repo.git` と `ssh://gi
 1. `main/app` では既定で 3 件、ルート `app` で 2 件、実行元も `main/app` に絞ると 1 件になる。ランキングでは `app` と `tools` が別の行になる。
 2. 実行元だけを `main/tools` に絞ると 1 件になり、実行先は `main/app` のままとなる。
 3. 同じ URL で相対パスが不明な 2 つの Workspace から `//:test` を 1 回ずつ実行すると、既定は 5 件、`app` は 2 件になる。ランキングの `—` の行を選ぶと Unknown の 2 件に絞られる。
-4. URL 不明の Workspace では自身の 1 件だけが見える。
+4. URL 不明の Workspace では既定で自身の 1 件だけが見える。
 5. ルート `tools` と実行元 `feature/app` はどちらから選んでも 0 件になる。片方を解除すると 1 件に戻る。
+6. 最初の 5 件だけの状態で All workspaces を選ぶ。日別は合計 5 件になる。日付を選ぶと同じ範囲の Invocations が開く。`other/app` の詳細を開いても実行先は変わらない。

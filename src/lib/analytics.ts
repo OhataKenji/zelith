@@ -12,6 +12,7 @@ export interface AnalyticsFilter {
   commandArguments: string | null;
   /** null selects all paths. An empty string selects records with no known path. */
   rootRelpath: string | null;
+  /** null selects the current repository, "*" all workspaces, otherwise one ID. */
   workspaceId: string | null;
 }
 /** Daily totals and rankings by target patterns or query expression. */

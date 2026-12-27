@@ -1,10 +1,10 @@
 ----------------------------- MODULE Analytics -----------------------------
 \* AnalyticsView's visibility/IPC boundary and createAnalytics's workspace
 \* instance. The same command arguments appear under a known and an unknown root.
-\* None means All paths. "selected" stands for a matching workspace.
+\* Workspace None selects the current repository, "*" all workspaces.
 CONSTANT Tokens, None, Unknown
 Roots == {"app", Unknown}
-Filters == [root: Roots \cup {None}, workspace: {"selected", None}, commandArguments: {"//:test", None}]
+Filters == [root: Roots \cup {None}, workspace: {"selected", "*", None}, commandArguments: {"//:test", None}]
 VARIABLES jobs, owner, latest, visible, input, chart, drilled, phase
 vars == <<jobs,owner,latest,visible,input,chart,drilled,phase>>
 Pending == {t \in Tokens : jobs[t] # None}

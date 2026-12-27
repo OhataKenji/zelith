@@ -248,6 +248,7 @@ export function previewAnalytics(
   records: readonly AnalyticsRecord[],
   requested: Partial<AnalyticsFilter>,
   now: number,
+  currentWorkspace?: string,
 ): Omit<DailyAnalytics, "filter"> & { filter: ResolvedFilter } {
   const { filter, first, spanDays } = resolveFilter(requested, now);
   const roots = new Map<string, string | null>();
@@ -255,13 +256,14 @@ export function previewAnalytics(
     roots.set(workspace, rootRelpath ?? null);
   }
   const workspaces = Array.from(roots, ([path, rootRelpath]) => ({ id: path, path, rootRelpath }));
-  if (filter.workspaceId != null && !workspaces.some((w) => w.id === filter.workspaceId)) {
+  const selected = filter.workspaceId ?? currentWorkspace;
+  if (filter.workspaceId != null && filter.workspaceId !== "*" && !roots.has(filter.workspaceId)) {
     throw new Error("invalid analytics filter");
   }
   const ranking = { ...filter, commandArguments: null };
   const invocations = records.filter(
     (inv) =>
-      (filter.workspaceId == null || filter.workspaceId === inv.workspace) &&
+      (selected == null || selected === "*" || inv.workspace === selected) &&
       matchesRecord(inv, ranking, filter),
   );
   return {

@@ -274,6 +274,25 @@ fn row_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvocationRecord> {
         exit_code: row.get(5)?,
     })
 }
+
+/// Resolve a saved ID to its original workspace, even for a closed checkout.
+/// Saved reads and comparisons keep their existing repository checks there.
+pub(crate) fn invocation_workspace(
+    data: &Path,
+    ws: &Path,
+    id: &str,
+) -> Result<PathBuf, StoreError> {
+    let ws = workspace_path(ws)?;
+    let store = Store::read(data)?;
+    let path: Vec<u8> = store.conn.query_row(
+        "SELECT w.canonical_path FROM invocation r JOIN workspace w ON w.id=r.workspace_id
+         JOIN workspace current ON current.canonical_path=?1 WHERE r.id=?2",
+        params![ws.as_os_str().as_bytes(), id],
+        |r| r.get(0),
+    )?;
+    Ok(PathBuf::from(std::ffi::OsString::from_vec(path)))
+}
+
 pub fn read_record(
     data: &Path,
     ws: &Path,
@@ -404,10 +423,11 @@ pub fn palette_invocations(
 }
 
 fn list_sql(conditions: &str) -> String {
-    format!("WITH recent AS (SELECT {RECORD_COLS} {WORKSPACE_SCOPE} {conditions}
+    use super::analytics::FILTERED_INVOCATIONS;
+    format!("WITH recent AS (SELECT {RECORD_COLS} {FILTERED_INVOCATIONS} {conditions}
          ORDER BY r.started_at_ms DESC,r.id LIMIT {LIST_LIMIT})
          SELECT * FROM recent
-         UNION SELECT {RECORD_COLS} {WORKSPACE_SCOPE} AND r.id IN (SELECT value FROM json_each(:pins))
+         UNION SELECT {RECORD_COLS} {FILTERED_INVOCATIONS} AND r.id IN (SELECT value FROM json_each(:pins))
          ORDER BY started_at_ms DESC,id")
 }
 
@@ -452,7 +472,7 @@ pub(crate) fn list_history(
     let Some((filter, status)) = filter else {
         let records = tx
             .prepare(&list_sql(""))?
-            .query_map(params![path, pins], row_record)?
+            .query_map(params![path, None::<&str>, pins], row_record)?
             .collect::<Result<_, _>>()?;
         return Ok((records, recorded));
     };
@@ -463,7 +483,6 @@ pub(crate) fn list_history(
     // for unrelated commands and records outside the timestamp bounds.
     let sql = list_sql(&format!(
         "AND :status <> 'running'
-         AND (:workspace IS NULL OR w.id=:workspace)
          AND (:root IS NULL OR w.root_relpath IS NULLIF(:root,''))
          AND (:command_arguments IS NULL OR r.target_pattern=:command_arguments)
          AND (:live IS NULL OR r.id NOT IN (SELECT value FROM json_each(:live)))
@@ -476,7 +495,7 @@ pub(crate) fn list_history(
         .prepare(&sql)?
         .query_map(
             rusqlite::named_params! {
-                "?1": path, ":workspace": filter.workspace_id, ":root": filter.root_relpath, ":status": status,
+                ":workspace": path, ":selected_workspace": filter.workspace_id, ":root": filter.root_relpath, ":status": status,
                 ":cmd": filter.cmd, ":command_arguments": filter.command_arguments, ":start": from, ":end": until,
                 ":first_day": dates.start, ":last_day": dates.end,
                 ":undated": filter.start.is_none() && filter.end.is_none(),
@@ -1545,7 +1564,7 @@ mod tests {
     }
 
     #[test]
-    fn different_repo_invocations_stay_invisible() {
+    fn cross_repository_reads_require_the_recorded_workspace() {
         let (f, _sibling) = shared_repo_pair();
         let mut other = Fixture::new();
         other.data = f.data.clone();
@@ -1568,6 +1587,13 @@ mod tests {
         );
         assert!(artifact(&f.data, &f.ws, &other_id, "bep.binpb.zst").is_err());
         assert!(crate::detail::invocation_detail(&f.data, &f.ws, &other_id).is_err());
+
+        let owner = invocation_workspace(&f.data, &f.ws, &other_id).unwrap();
+        crate::detail::invocation_detail(&f.data, &owner, &other_id).unwrap();
+        artifact(&f.data, &owner, &other_id, "bep.binpb.zst").unwrap();
+        let compare = |right| comparison_invocation(&f.data, &owner, &other_id, Some(right), &[]);
+        assert!(compare(&other_id).is_ok());
+        assert!(compare(&f.stream.invocation_id).is_err());
     }
 
     #[test]

@@ -9,7 +9,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { sveltePhosphorOptimize } from "phosphor-svelte/vite";
 
-test("AnalyticsView offers a workspace selector defaulting to all workspaces", async (t) => {
+test("Analytics and Invocations offer shared workspace filters", async (t) => {
   const cacheDir = await mkdtemp(join(tmpdir(), "zelith-analytics-view-"));
   let server: ViteDevServer | undefined;
   try {
@@ -47,14 +47,12 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
       return match[0];
     }
 
-    await t.test("the selector is labeled and defaults to every workspace", () => {
+    await t.test("the selector defaults to Current repository and offers All workspaces", () => {
       const html = output();
       assert.match(html, /<label[^>]*>\s*Workspace\s*<select[^>]*aria-label="Workspace path"/);
       const select = tag(html, /<select[^>]*aria-label="Workspace path"[\s\S]*?<\/select>/);
-      const option = tag(select, /<option[^>]*>All workspaces<\/option>/);
-      assert.match(option, /value=""/);
-      assert.match(option, /selected=""/);
-      assert.equal(select.match(/<option/g)?.length, 1);
+      assert.match(select, /<option[^>]*selected=""[^>]*>Current repository<\/option>/);
+      assert.match(select, /<option[^>]*>All workspaces<\/option>/);
     });
 
     await t.test("Git-relative path and Workspace keep all choices independently", async () => {
@@ -82,7 +80,7 @@ test("AnalyticsView offers a workspace selector defaulting to all workspaces", a
       assert.match(roots, />\.<\/option>/);
       assert.match(roots, /selected=""[^>]*>app<\/option>/);
       const choices = tag(html, /<select[^>]*aria-label="Workspace path"[\s\S]*?<\/select>/);
-      assert.equal(choices.match(/<option/g)?.length, 6);
+      assert.equal(choices.match(/<option/g)?.length, 7);
       assert.match(choices, /selected=""[^>]*>\/main<\/option>/);
       assert.match(choices, /\/unknown/);
       assert.match(choices, /\/main\/app/);

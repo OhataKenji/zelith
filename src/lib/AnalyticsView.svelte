@@ -73,7 +73,9 @@
         color: `var(--${colors[kind]})`,
       }));
     }
-    return (data?.workspaces ?? []).map((w, index) => ({
+    if (!data) return [];
+    const counted = new Set(data.days.flatMap(day => Object.keys(day.workspaceCounts)));
+    return data.workspaces.filter(w => counted.has(w.id)).map((w, index) => ({
       key: w.id,
       label: w.path,
       color: `hsl(${(index * 137.508) % 360} 60% 50%)`,

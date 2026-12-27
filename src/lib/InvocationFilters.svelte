@@ -3,7 +3,7 @@
   import { SlidersHorizontal } from "phosphor-svelte";
   import { OUTCOMES, analyticsDateError, type DailyAnalytics } from "./analytics";
   import { COMMANDS } from "./commands";
-  import { DEFAULT_FILTER, dateRange, type InvocationFilter } from "./invocation";
+  import { ALL_WORKSPACES, DEFAULT_FILTER, dateRange, type InvocationFilter } from "./invocation";
 
   let {
     value,
@@ -65,6 +65,8 @@
   let loading = $state(false);
   let loadError = $state(false);
   const options = $derived(compact ? candidates : workspaces);
+  const choices = $derived([ALL_WORKSPACES, ...options]);
+  const workspaceLabel = $derived(value.workspace ? value.workspace.path ?? "All workspaces" : "Current repository");
   // A Git-relative path can never be "/". The empty value means Unknown.
   const allRoots = "/";
   const rootLabel = $derived(value.rootRelpath === null ? undefined : value.rootRelpath || "Unknown");
@@ -88,7 +90,7 @@
     period,
     value.cmd === "*" ? "All commands" : (value.cmd ?? "build / test / run"),
     rootLabel && `Git-relative path: ${rootLabel}`,
-    value.workspace?.path,
+    workspaceLabel,
     value.outcome && `Result: ${value.outcome}`,
     value.status !== "all" && `Status: ${value.status}`,
     value.commandArguments,
@@ -116,7 +118,7 @@
     const top = Math.min(rect.bottom + 6, window.innerHeight - panel.offsetHeight - 8);
     panel.style.left = Math.max(8, left) + "px";
     panel.style.top = Math.max(8, top) + "px";
-    // A single-day query supplies the full repository workspace list even
+    // A single-day query supplies the full workspace list even
     // when the list has only a few recent rows from one checkout.
     if (loading) return;
     loading = true;
@@ -163,14 +165,14 @@
         </select>
       </label>
     {/if}
-    <label class:wide={compact}>Workspace <select title={value.workspace?.path} class="field" aria-label="Workspace path" value={value.workspace?.id ?? ""}
-      onchange={(e) => patch({workspace:options.find(w => w.id === e.currentTarget.value) ?? null})}>
-      <option value="">All workspaces</option>
-      {#if value.workspace && !options.some(w => w.id === value.workspace?.id)}
+    <label class:wide={compact}>Workspace <select title={workspaceLabel} class="field" aria-label="Workspace path" value={value.workspace?.id ?? ""}
+      onchange={(e) => patch({workspace:choices.find(w => w.id === e.currentTarget.value) ?? null})}>
+      <option value="">Current repository</option>
+      {#if value.workspace?.path && !options.some(w => w.id === value.workspace?.id)}
         <option value={value.workspace.id}>{value.workspace.path}</option>
       {/if}
-      {#each options as option (option.id)}
-        <option value={option.id}>{option.path}</option>
+      {#each choices as option (option.id)}
+        <option value={option.id}>{option.path ?? "All workspaces"}</option>
       {/each}
     </select></label>
     <label>Command
