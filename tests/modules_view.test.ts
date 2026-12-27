@@ -72,7 +72,7 @@ test("module page and browser preview", async (t) => {
     assert.match(error, /role="alert"[^>]*>[\s\S]*graph failed[\s\S]*Retry/);
   });
 
-  await t.test("partial results show the module table and explanation with their warnings", () => {
+  await t.test("partial results show the module tree and explanation with their warnings", () => {
     const html = output({
       snapshot: { ...snapshot, warning: "Graph extension failed" },
       selectedKey: module.key,
@@ -82,8 +82,15 @@ test("module page and browser preview", async (t) => {
     assert.match(aside, /<aside[^>]*data-focus-region="content"[^>]*tabindex="-1"/);
     assert.match(main, /role="status"[^>]*>[\s\S]*Bazel returned a partial module graph/);
     assert.match(main, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Graph extension failed/);
-    assert.match(main, /<th[^>]*>Module<\/th>/);
+    assert.match(main, /<table[^>]*aria-label="Module dependencies"/);
+    assert.equal(
+      main.match(/data-list-row/g)?.length,
+      snapshot.modules.filter((n) => n.direct).length,
+    );
+    assert.ok(main.includes(`aria-label="Expand ${module.key}"`));
     assert.ok(main.includes(`>${module.key}</button>`));
+    assert.doesNotMatch(main, /aria-expanded="true"/);
+    assert.match(main, /<button[^>]*data-list-row[^>]*aria-pressed="true"/);
     assert.match(aside, /role="status"[^>]*>[\s\S]*Bazel returned a partial explanation/);
     assert.match(aside, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Explain extension failed/);
     assert.match(aside, /<pre[^>]*>&lt;root> -> dependency@1<\/pre>/);

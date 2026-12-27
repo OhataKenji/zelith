@@ -75,8 +75,9 @@ keep their state in their views.
   `ComparisonPanel` owns the input and fetched data.
 - Timing loads profiles on demand without caching them in the session.
 - The selected workspace keeps the module graph, selection, and explanation across
-  page navigation. Switching workspaces discards them. Search and depth filters
-  are local to the Modules page and reset when you leave it.
+  page navigation. Switching workspaces discards them. Filters apply only to
+  top-level rows. Each path expands independently to show all dependencies.
+  Expansion and filters reset when you leave the Modules page.
 - Query input changes clear results; execution is explicit.
 - Clipboard actions use `CopyButton` with a target-specific accessible label.
   Inline and overlay placement share the same copy, success, and failure

@@ -4,17 +4,53 @@ import type { ModuleExplanation, ModuleNode, ModulesSnapshot } from "./types.ts"
 
 export type ModuleDepth = "all" | "direct" | "transitive";
 
-export function filterModules(
+function filterModules(
   modules: readonly ModuleNode[],
   query: string,
   depth: ModuleDepth,
 ): ModuleNode[] {
   const term = query.trim().toLowerCase();
+  if (!term && depth === "all") return modules.filter((node) => node.direct);
   return modules.filter(
     (node) =>
       (depth === "all" || node.direct === (depth === "direct")) &&
       [node.name, node.version, node.key].some((field) => field.toLowerCase().includes(term)),
   );
+}
+
+interface ModuleRow {
+  key: string;
+  node: ModuleNode | undefined;
+  path: string;
+  level: number;
+  cycle: boolean;
+  open: boolean;
+}
+
+/** Filters choose the starting rows. Open rows always show all their dependencies. */
+export function moduleRows(
+  { rootKey, modules }: ModulesSnapshot,
+  query: string,
+  depth: ModuleDepth,
+  expanded: ReadonlySet<string>,
+): ModuleRow[] {
+  const byKey = new Map(modules.map((node) => [node.key, node]));
+  const rows: ModuleRow[] = [];
+
+  function visit(key: string, ancestors: string[]) {
+    const node = byKey.get(key);
+    const cycle = key === rootKey || ancestors.includes(key);
+    const branch = [...ancestors, key];
+    const path = JSON.stringify(branch);
+    const open = !cycle && expanded.has(path);
+    rows.push({ key, node, path, level: ancestors.length, cycle, open });
+    if (open && node) {
+      for (const child of node.dependencies) visit(child, branch);
+    }
+  }
+
+  for (const node of filterModules(modules, query, depth)) visit(node.key, []);
+  return rows;
 }
 
 type ExplanationResult = ModuleExplanation | { error: string };
