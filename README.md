@@ -67,6 +67,22 @@ Zelith deletes this temporary log after copying it. To keep the original, choose
 
 If Settings shows a temporary port, pass the displayed `--bes_backend` option on each command for that session. Keep the temporary port out of `.bazelrc`.
 
+### Clear data
+
+To clear all data saved by Zelith, quit Zelith and delete its [app data directory](docs/security.md#where-history-is-stored-and-who-can-read-it).
+
+macOS
+
+```sh
+rm -r -- "$HOME/Library/Application Support/io.github.ohatakenji.zelith"
+```
+
+Linux
+
+```sh
+rm -r -- "${XDG_DATA_HOME:-$HOME/.local/share}/io.github.ohatakenji.zelith"
+```
+
 ## Features
 
 ### Workspace
