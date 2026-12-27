@@ -37,6 +37,11 @@ brew install --cask ohatakenji/zelith/zelith
 
 Or [download a release](https://github.com/OhataKenji/zelith/releases) for macOS (Apple Silicon) or Linux (x86_64 or ARM64).
 
+### Clear data
+
+To clear all data saved by Zelith, quit Zelith and delete its [app data directory](docs/security.md#where-history-is-stored-and-who-can-read-it).
+Your workspace files and Bazel cache stay intact.
+
 ### Open a workspace
 
 1. Click Choose folder… and select the root of a Bazel workspace you trust.
