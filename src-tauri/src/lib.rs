@@ -489,6 +489,27 @@ async fn get_invocation(
 }
 
 #[tauri::command]
+#[tracing::instrument(
+    target = "zelith::operations",
+    name = "invocation.comparison_history",
+    skip_all
+)]
+async fn comparison_history(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    id: String,
+) -> Result<Vec<InvocationRecord>, String> {
+    let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let ws = store::invocation_workspace(&data, &ws, &id).map_err(|e| e.to_string())?;
+        store::list(&data, &ws, &[]).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "comparison history worker failed".to_string())?
+}
+
+#[tauri::command]
 #[tracing::instrument(target = "zelith::operations", name = "invocation.compare", skip_all)]
 async fn get_comparison(
     app: AppHandle,
@@ -724,6 +745,7 @@ pub fn run() {
             palette_invocations,
             get_analytics,
             get_invocation,
+            comparison_history,
             get_comparison,
             prepare_invocation_timing,
             get_test_log

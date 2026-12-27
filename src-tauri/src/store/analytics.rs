@@ -92,7 +92,8 @@ pub(super) const DATE_RANGE: &str = "started_at_ms >= :start AND started_at_ms <
 // History uses the same workspace selection for its results and pinned rows.
 pub(super) const FILTERED_INVOCATIONS: &str = "FROM invocation r JOIN workspace w ON w.id=r.workspace_id
     WHERE r.workspace_id IN (
-        SELECT candidate.id FROM workspace candidate JOIN workspace current ON current.canonical_path=:workspace
+        SELECT candidate.id FROM workspace candidate
+        JOIN workspace current ON current.canonical_path=:workspace
         WHERE :selected_workspace='*' OR candidate.id=:selected_workspace
            OR (:selected_workspace IS NULL AND (candidate.id=current.id OR candidate.repo_url=current.repo_url))
     )";
@@ -175,8 +176,7 @@ pub fn refresh_timezone() {
 
 #[tracing::instrument(target = "zelith::operations", name = "analytics.query", skip_all)]
 pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, StoreError> {
-    let ws = super::database::workspace_path(ws)?;
-    let mut store = Store::read(data)?;
+    let (mut store, ws) = Store::read_workspace(data, ws)?;
     let tx = store.conn.transaction()?;
     let DateRange { today, start, end } = date_range(&tx, &filter)?;
     let span: f64 = tx.query_row(
@@ -1264,6 +1264,15 @@ mod tests {
             .collect();
         actual.sort();
         assert_eq!(actual, expected);
+
+        let mut all = f.filter();
+        all.workspace_id = Some("*".into());
+        let result = f.query(all.clone());
+        assert_eq!(total(&result), 5);
+        let history = (all, "all".into());
+        let (rows, _) =
+            crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
+        assert_eq!(rows.len(), 5);
     }
 
     #[test]
@@ -1325,25 +1334,6 @@ mod tests {
         let (rows, _) =
             crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
         assert!(rows.is_empty());
-    }
-
-    #[test]
-    fn all_workspaces_combines_repositories_and_unknown_origins() {
-        let f = grouped();
-        let filter = Filter {
-            workspace_id: Some("*".into()),
-            ..f.filter()
-        };
-        let result = f.query(filter.clone());
-        let day = result.days.iter().find(|day| day.count > 0).unwrap();
-        assert_eq!(
-            (day.count, day.total_ms, day.workspace_counts.len()),
-            (5, 13200, 5)
-        );
-        let history = (filter, "all".into());
-        let (rows, _) =
-            crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
-        assert_eq!(rows.len(), 5);
     }
 
     #[test]

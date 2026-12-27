@@ -11,7 +11,7 @@ Statuses == {"all", "failed", "running"}
 CommandScopes == {"core", "all", "exact"}
 Results == {"all", "failed"}
 Roots == {"app", "tools", Unknown, None}
-\* workspaceId is null for the current repository and "*" for all workspaces.
+\* None selects the current repository. "*" selects all workspaces.
 Workspaces == {"feature/app", "main/tools", None, "*"}
 
 Filters == [root: Roots, workspace: Workspaces,
@@ -61,7 +61,7 @@ ClearDay ==
   /\ history' = [history EXCEPT !.day = None]
   /\ UNCHANGED <<status, analytics>>
 
-RevealCommands ==
+RevealAll ==
   /\ status' = "all"
   /\ history' = [Default EXCEPT !.commands = "all"]
   /\ UNCHANGED analytics
@@ -83,7 +83,7 @@ Next ==
        SetAnalytics([analytics EXCEPT !.commands = c, !.result = r, !.day = d])
   \/ \E d \in Days : OpenFromAnalytics(d)
   \/ ClearDay
-  \/ RevealCommands
+  \/ RevealAll
   \/ ResetWorkspace
 
 Spec == Init /\ [][Next]_vars
@@ -101,9 +101,9 @@ DayCopiesConditions ==
        /\ UNCHANGED analytics]_vars
 
 RevealInRepository ==
-  [][RevealCommands => (status' = "all" /\ history'.commands = "all"
-                        /\ history'.root = None /\ history'.workspace = None
-                        /\ history'.day = None /\ history'.result = "all")]_vars
+  [][RevealAll => (status' = "all" /\ history'.commands = "all"
+                   /\ history'.root = None /\ history'.workspace = None
+                   /\ history'.day = None /\ history'.result = "all")]_vars
 
 ResetToRepository ==
   [][ResetWorkspace => history'.workspace = None /\ analytics'.workspace = None]_vars

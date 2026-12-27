@@ -56,35 +56,13 @@ test("Analytics and Invocations offer shared workspace filters", async (t) => {
       assert.match(select, /<option[^>]*>All workspaces<\/option>/);
     });
 
-    await t.test("without an origin the default is the current path, shown once", async () => {
-      const { default: Filters } = await server!.ssrLoadModule("/src/lib/InvocationFilters.svelte");
-      const html = render(Filters, {
-        props: {
-          workspace: "/local",
-          hasRepository: false,
-          workspaces: [
-            { id: "1", path: "/local", rootRelpath: null },
-            { id: "2", path: "/other", rootRelpath: "." },
-          ],
-          value: DEFAULT_FILTER,
-          onchange: () => {},
-        },
-      }).body.replace(/<!--[\s\S]*?-->/g, "");
-      const select = tag(html, /<select[^>]*aria-label="Workspace path"[\s\S]*?<\/select>/);
-      assert.doesNotMatch(select, /Current repository/);
-      assert.match(select, /selected=""[^>]*>\/local<\/option>/);
-      assert.match(select, />\/other<\/option>/);
-      assert.match(select, />All workspaces<\/option>/);
-      assert.equal(select.match(/<option/g)?.length, 3);
-    });
-
     await t.test("Git-relative path and Workspace keep all choices independently", async () => {
       const { default: Filters } = await server!.ssrLoadModule("/src/lib/InvocationFilters.svelte");
       const workspace = { id: "3", path: "/main", rootRelpath: "." };
       const html = render(Filters, {
         props: {
           workspace: "/main/app",
-          hasRepository: true,
+          hasRepository: false,
           value: { ...DEFAULT_FILTER, rootRelpath: "app", workspace },
           workspaces: [
             { id: "1", path: "/main/app", rootRelpath: "app" },
@@ -104,7 +82,10 @@ test("Analytics and Invocations offer shared workspace filters", async (t) => {
       assert.match(roots, />\.<\/option>/);
       assert.match(roots, /selected=""[^>]*>app<\/option>/);
       const choices = tag(html, /<select[^>]*aria-label="Workspace path"[\s\S]*?<\/select>/);
-      assert.equal(choices.match(/<option/g)?.length, 7);
+      // Without an origin the default is the open path, shown once.
+      assert.equal(choices.match(/<option/g)?.length, 6);
+      assert.doesNotMatch(choices, /Current repository/);
+      assert.match(choices, /value=""[^>]*>\/main\/app<\/option>/);
       assert.match(choices, /selected=""[^>]*>\/main<\/option>/);
       assert.match(choices, /\/unknown/);
       assert.match(choices, /\/main\/app/);

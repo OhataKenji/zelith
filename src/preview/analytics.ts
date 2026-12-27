@@ -249,16 +249,6 @@ function rankCommandArguments(
     .slice(0, 10);
 }
 
-/** The demo uses paths as IDs and has one workspace per repository. */
-export function matchesWorkspace(
-  workspace: string,
-  workspaceId: string | null | undefined,
-  currentWorkspace?: string,
-): boolean {
-  const selected = workspaceId ?? currentWorkspace;
-  return selected === undefined || selected === "*" || workspace === selected;
-}
-
 /** Computes preview analytics without mutating records or reading the system clock. */
 export function previewAnalytics(
   records: readonly AnalyticsRecord[],
@@ -272,17 +262,14 @@ export function previewAnalytics(
     roots.set(workspace, rootRelpath ?? null);
   }
   const workspaces = Array.from(roots, ([path, rootRelpath]) => ({ id: path, path, rootRelpath }));
-  if (
-    filter.workspaceId != null &&
-    filter.workspaceId !== "*" &&
-    !workspaces.some((w) => w.id === filter.workspaceId)
-  ) {
+  const selected = filter.workspaceId ?? currentWorkspace;
+  if (filter.workspaceId != null && filter.workspaceId !== "*" && !roots.has(filter.workspaceId)) {
     throw new Error("invalid analytics filter");
   }
   const ranking = { ...filter, commandArguments: null };
   const invocations = records.filter(
     (inv) =>
-      matchesWorkspace(inv.workspace, filter.workspaceId, currentWorkspace) &&
+      (selected == null || selected === "*" || inv.workspace === selected) &&
       matchesRecord(inv, ranking, filter),
   );
   return {

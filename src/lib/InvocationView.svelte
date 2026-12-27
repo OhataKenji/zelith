@@ -44,15 +44,6 @@
   // Target links navigate only when the shown record belongs to the
   // workspace whose snapshot is loaded.
   const sameWorkspace = $derived(Boolean(shown?.workspace && shown.workspace === view.state?.workspace));
-  // Recent belongs to the open repository. For a different repository,
-  // suggest saved rows from the left workspace. ID lookup stays unrestricted by filters.
-  const comparisonHistory = $derived.by(() => {
-    if (!view.invocationFilter.workspace || sameWorkspace ||
-      view.invocations.some(r => r.workspace === shown?.workspace)) return view.invocations;
-    return view.invocationRows
-      .filter(row => !row.diagnostic && row.record.workspace === shown?.workspace)
-      .map(row => row.record);
-  });
   const targetIndex = $derived(sameWorkspace && view.core?.bazel ? view.snapshot : null);
   const rerunCandidate = $derived(rerunArgs(shown));
   const canRerun = $derived(
@@ -141,7 +132,7 @@
             leftError={view.detailError}
             workspace={view.state?.workspace ?? ""}
             runningIds={view.core?.invocations.map((entry) => entry.id) ?? []}
-            history={comparisonHistory}
+            history={view.invocations}
             targetId={view.compareTargetId}
             oncompare={oncompare?.bind(null, view.compareOwner)}
           />
