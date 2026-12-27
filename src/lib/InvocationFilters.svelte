@@ -12,7 +12,6 @@
     active = true,
     workspace,
     workspaces = [],
-    hasRepository,
   }: {
     value: InvocationFilter;
     onchange: (next: InvocationFilter) => void;
@@ -20,7 +19,6 @@
     active?: boolean;
     workspace: string;
     workspaces?: DailyAnalytics["workspaces"];
-    hasRepository: boolean;
   } = $props();
   const statuses = { all: "All", failed: "Failed", running: "Running" } as const;
   const commands = ["build", "test", "run", "query", "cquery", "aquery"];
@@ -67,9 +65,8 @@
   let loading = $state(false);
   let loadError = $state(false);
   const options = $derived(compact ? candidates : workspaces);
-  const choices = $derived([ALL_WORKSPACES, ...options.filter(w => hasRepository || w.path !== workspace)]);
-  const defaultLabel = $derived(hasRepository ? "Current repository" : workspace);
-  const workspaceLabel = $derived(value.workspace ? value.workspace.path ?? "All workspaces" : defaultLabel);
+  const choices = $derived([ALL_WORKSPACES, ...options]);
+  const workspaceLabel = $derived(value.workspace ? value.workspace.path ?? "All workspaces" : "Current repository");
   // A Git-relative path can never be "/". The empty value means Unknown.
   const allRoots = "/";
   const rootLabel = $derived(value.rootRelpath === null ? undefined : value.rootRelpath || "Unknown");
@@ -170,7 +167,7 @@
     {/if}
     <label class:wide={compact}>Workspace <select title={workspaceLabel} class="field" aria-label="Workspace path" value={value.workspace?.id ?? ""}
       onchange={(e) => patch({workspace:choices.find(w => w.id === e.currentTarget.value) ?? null})}>
-      <option value="">{defaultLabel}</option>
+      <option value="">Current repository</option>
       {#if value.workspace?.path && !options.some(w => w.id === value.workspace?.id)}
         <option value={value.workspace.id}>{value.workspace.path}</option>
       {/if}

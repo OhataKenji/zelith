@@ -11,8 +11,8 @@ Statuses == {"all", "failed", "running"}
 CommandScopes == {"core", "all", "exact"}
 Results == {"all", "failed"}
 Roots == {"app", "tools", Unknown, None}
-\* None selects the current repository. "*" selects all workspaces.
-Workspaces == {"feature/app", "main/tools", None, "*"}
+\* Current repository (None) and All workspaces ("*") are always available.
+Workspaces == {None, "*"} \cup {"feature/app", "main/tools"}
 
 Filters == [root: Roots, workspace: Workspaces,
             commands: CommandScopes, result: Results, day: Days \cup {None}]

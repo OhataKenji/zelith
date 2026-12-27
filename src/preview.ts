@@ -84,7 +84,6 @@ const state: AppState = {
   workspaces: [
     {
       workspace: WORKSPACE,
-      repositoryGroup: 0,
       rootRelpath: ".",
       scope: { include: ["//..."] },
     },

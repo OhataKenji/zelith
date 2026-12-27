@@ -173,7 +173,8 @@ pub fn refresh_timezone() {
 
 #[tracing::instrument(target = "zelith::operations", name = "analytics.query", skip_all)]
 pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, StoreError> {
-    let (mut store, ws) = Store::read_workspace(data, ws)?;
+    let ws = super::database::workspace_path(ws)?;
+    let mut store = Store::read(data)?;
     let tx = store.conn.transaction()?;
     let DateRange { today, start, end } = date_range(&tx, &filter)?;
     let span: f64 = tx.query_row(

@@ -6,7 +6,7 @@ VARIABLES registry, observed, owner, complete, read
 vars == <<registry, observed, owner, complete, read>>
 SealedArtifacts == {"profile", "executionLog"}
 ByInvocation == {"events", "testLog", "profile", "comparison"}
-\* Analytics, History and its pins use one predicate. Model each selection once.
+\* Analytics, History and pins share one predicate on canonical paths at read time.
 Repository == {"record", "recent", "palette", "repository", "executionLog"}
 Queries == Repository \cup ByInvocation \cup {"*"} \cup Paths
 Init == /\ registry = [p \in Paths |-> None] /\ observed = {}
