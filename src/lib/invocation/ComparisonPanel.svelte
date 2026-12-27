@@ -9,7 +9,9 @@
   } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
   import { createIndex, labelTarget } from "../search";
-  import type { InvocationDetail, InvocationRecord } from "../types";
+  import type { ExecutionLogComparison, InvocationDetail, InvocationRecord } from "../types";
+  import ComparisonRow from "./ComparisonRow.svelte";
+  import ExecutionLogRows from "./ExecutionLogRows.svelte";
   import Notice from "../Notice.svelte";
   import SearchInput from "../SearchInput.svelte";
 
@@ -34,6 +36,7 @@
   } = $props();
 
   let input = $state("");
+  let executionLog = $state(false);
   type Comparison =
     | { kind: "idle" }
     | { kind: "loading" }
@@ -127,7 +130,12 @@
 <table class="compare-table" aria-label="Invocation comparison">
   <thead>
     <tr>
-      <td></td>
+      <td>
+        <div class="sub-switch wrap" role="group" aria-label="Comparison view">
+          <button type="button" aria-pressed={!executionLog} onclick={() => executionLog = false}>Overview</button>
+          <button type="button" aria-pressed={executionLog} onclick={() => executionLog = true}>Execution log</button>
+        </div>
+      </td>
       <th scope="col">
         Current invocation
         {#if leftLoading}
@@ -175,20 +183,25 @@
     </tr>
   </thead>
   <tbody>
-    {#each rows as compareRow (compareRow.label)}
-      <tr class:compare-changed={compareRow.status === "changed"}>
-        <th scope="row">{compareRow.label}</th>
-        <td
-          ><code
-            >{#each compareRow.leftParts as part}{#if part.changed}<del class="negative">{part.text}</del
-              >{:else}{part.text}{/if}{/each}</code
-          ></td>
-        <td
-          ><code
-            >{#each compareRow.rightParts as part}{#if part.changed}<ins class="positive">{part.text}</ins
-              >{:else}{part.text}{/if}{/each}</code
-          ></td>
-      </tr>
-    {/each}
+    {#if !executionLog}
+      {#each rows as row (row.label)}
+        <ComparisonRow {row} />
+      {/each}
+    {:else if leftReady && left && rightReady && right}
+      {#await invoke<ExecutionLogComparison>(COMMANDS.compareExecutionLogs, {
+        workspace,
+        leftId: left.record.id,
+        rightId: right.record.id,
+        requestId: crypto.randomUUID(),
+      })}
+        <tr><td colspan="3"><span role="status">Comparing execution logs…</span></td></tr>
+      {:then result}
+        <ExecutionLogRows {result} />
+      {:catch error}
+        <tr><td colspan="3"><Notice tone="error">{String(error)}</Notice></td></tr>
+      {/await}
+    {:else if comparison.kind === "ready" && !right}
+      <tr><td colspan="3" class="dim">Choose an invocation to compare execution logs.</td></tr>
+    {/if}
   </tbody>
 </table>

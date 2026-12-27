@@ -346,3 +346,19 @@ export interface InvocationDetail {
   log: Section<string>;
   bep: Section<Bep>;
 }
+
+export interface ExecutionLogComparison {
+  changes: SpawnChange[];
+  skipped: number;
+}
+
+export interface SpawnChange {
+  target: string;
+  mnemonic: string;
+  output: string;
+  leftHit: boolean | null;
+  rightHit: boolean | null;
+  inputs: { path: string; left: string | null; right: string | null }[];
+  leftArgs: string[];
+  rightArgs: string[];
+}

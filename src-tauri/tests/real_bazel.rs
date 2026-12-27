@@ -35,7 +35,7 @@ async fn compact_execution_logs_survive_source_reuse() {
         let mut cmd = f.command("test", "//:check", &id);
         cmd.arg("--experimental_build_event_upload_strategy=local")
             .arg(format!("--execution_log_compact_file={}", source.display()))
-            .arg(format!("--action_env=MODE={mode}"))
+            .arg(format!("--test_arg={mode}"))
             .arg("--nocache_test_results");
         let output = tokio::task::spawn_blocking(move || cmd.output().unwrap())
             .await
@@ -47,6 +47,16 @@ async fn compact_execution_logs_survive_source_reuse() {
         snapshots.push((id, bytes));
     }
     fs::remove_file(source).unwrap();
+    let comparison =
+        zelith_lib::compare_saved_execution_logs(&f.data, &f.ws, &snapshots[1].0, &snapshots[0].0)
+            .unwrap();
+    let test = comparison
+        .changes
+        .iter()
+        .find(|change| change.mnemonic == "TestRunner")
+        .expect("changed test arguments");
+    assert!(test.left_args.iter().any(|arg| arg == "zelith-prod-two"));
+    assert!(test.right_args.iter().any(|arg| arg == "zelith-dev-one"));
     for (id, expected) in snapshots {
         let mut actual = Vec::new();
         zelith_lib::open_invocation_artifact(&f.data, &f.ws, &id, name)

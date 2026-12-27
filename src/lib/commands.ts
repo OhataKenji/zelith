@@ -18,6 +18,7 @@ export const COMMANDS = {
   listInvocations: "list_invocations",
   listHistory: "list_history",
   getComparison: "get_comparison",
+  compareExecutionLogs: "compare_execution_logs",
   getInvocation: "get_invocation",
   prepareInvocationTiming: "prepare_invocation_timing",
   getTestLog: "get_test_log",

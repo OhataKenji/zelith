@@ -12,7 +12,7 @@ _Status: Draft_
 ### Non Goals
 
 - 差の原因推定と、取るべき action の提示
-- action と execution log の比較、cache miss の原因説明
+- cache miss の原因の断定
 - target/test の結果を configuration 単位で対応付けること
 - phase/profile の比較と、ログの diff
 - Git の状態や commit など、比較のための追加収集
@@ -42,7 +42,7 @@ Invocations の Compare タブでは、選択中の invocation を左に表示�
 SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲にあることと、自動選択の場合は右が選択条件を満たすことを確認する。
 `rightId` が `null` なら自動選択し、該当なしの場合だけ `null` を返す。
 
-### 比較項目
+### Overview の比較項目
 
 比較行は BuildBuddy の compare view の FACETS に合わせ、項目名と値の対応は次の通り。
 
@@ -70,6 +70,15 @@ SQLite は一つの問い合わせで、左右の記録が現在の閲覧範囲�
 - 等価は raw な値で比較し、map 化や sort などの正規化はしない。delta や増減率は出さず、duration も左右に並べるだけとする。
 - 値がない項目は「Not recorded」と表示し、その行の比較は unknown とする。空の options 配列は既知の空として扱う。
 - ビルドイベントのセクションが `ok` 以外のときは options 由来の行を比較不可とし、セクションの状態を併記する(record 由来の行は独立して比較する)。右側の request 全体の失敗は右側の error であり、欠損項目を捏造しない。
+
+### Execution log
+
+両方の invocation が確定してから Execution log を開くと、Rust が保存済みの [compact execution log](https://bazel.build/remote/cache-remote#comparing-the-execution-logs) を読み、差分だけを返す。比較相手の変更や Overview への切り替えで結果を破棄する。ログがない場合や読み込めない場合も Overview は使える。
+
+- target label、mnemonic、辞書順で最初の出力パスが一致する spawn を対応付ける。出力がない場合と、候補が複数ある場合は件数だけ示す。
+- cache hit、引数列、通常ファイルの入力パスと digest を比較する。ディレクトリ、symlink、runfiles tree の中身や環境変数は比較しない。
+- 左だけ、右だけの記録は区別する。Bazel の persistent action cache にヒットした場合など、spawn がログに現れないことがある。絞り込みは右で cache hit、左で cache hit がなかったものだけを残す。
+- 片側の展開後のサイズが 64 MiB を超える場合や、入力の展開や表示に必要な量が上限を超える場合は、比較を中止してエラーを表示する。
 
 ### 状態と寿命
 

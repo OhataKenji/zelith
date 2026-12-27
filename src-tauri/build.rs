@@ -6,6 +6,7 @@ fn main() {
         "{bazel_proto_root}/src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto"
     );
     let bazel_query = format!("{bazel_proto_root}/src/main/protobuf/analysis_v2.proto");
+    let spawn = format!("{bazel_proto_root}/src/main/protobuf/spawn.proto");
     let protobuf_include = protoc_bin_vendored::include_path()
         .expect("bundled protobuf includes")
         .to_string_lossy()
@@ -51,7 +52,7 @@ fn main() {
     tonic_prost_build::configure()
         .compile_with_config(
             config,
-            &["proto/bes.proto", &bazel_bep, &bazel_query],
+            &["proto/bes.proto", &bazel_bep, &bazel_query, &spawn],
             &includes,
         )
         .expect("compile Bazel protocols");

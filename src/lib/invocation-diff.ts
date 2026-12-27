@@ -1,6 +1,6 @@
 import DiffMatchPatch from "diff-match-patch";
 import { summarizeRunners, testName } from "./invocation.ts";
-import type { InvocationDetail, InvocationRecord } from "./types.ts";
+import type { InvocationDetail, InvocationRecord, SpawnChange } from "./types.ts";
 import { quoteShellArgument } from "./invocation/options.ts";
 
 export type ComparisonInvocation = Pick<InvocationDetail, "record" | "bep">;
@@ -100,8 +100,15 @@ function row(
   right: ComparisonInvocation | null,
   format?: Format,
 ): ComparisonRow {
-  const leftValue: Cell = left === null ? null : facet(left);
-  const rightValue: Cell = right === null ? null : facet(right);
+  return comparisonRow(label, left && facet(left), right && facet(right), format);
+}
+
+function comparisonRow(
+  label: string,
+  leftValue: Cell,
+  rightValue: Cell,
+  format?: Format,
+): ComparisonRow {
   const leftText = display(leftValue, format);
   const rightText = display(rightValue, format);
   const status: ComparisonRow["status"] =
@@ -114,6 +121,18 @@ function row(
   const rightEmpty = rightValue === "" || (Array.isArray(rightValue) && rightValue.length === 0);
   const { leftParts, rightParts } = diffParts(leftText, rightText, status, leftEmpty, rightEmpty);
   return { label, left: leftText, right: rightText, leftParts, rightParts, status };
+}
+
+export function lostCacheHit(change: SpawnChange): boolean {
+  return change.rightHit === true && change.leftHit === false;
+}
+
+export function spawnArguments(change: SpawnChange): ComparisonRow {
+  return comparisonRow(
+    "Arguments",
+    change.leftArgs.length ? change.leftArgs : "—",
+    change.rightArgs.length ? change.rightArgs : "—",
+  );
 }
 
 const formatDate = (value: number) => new Date(value).toLocaleString();

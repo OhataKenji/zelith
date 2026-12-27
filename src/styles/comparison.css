@@ -15,6 +15,11 @@
   width: 20%;
 }
 
+.compare-table .sub-switch button {
+  flex-basis: auto;
+  white-space: nowrap;
+}
+
 .compare-table thead th {
   width: 40%;
   font-weight: 600;

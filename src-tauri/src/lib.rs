@@ -5,6 +5,7 @@ mod bes;
 mod configured;
 mod console;
 mod detail;
+mod execution_log;
 mod ingest;
 mod label;
 mod modules;
@@ -28,7 +29,8 @@ pub use bes::serve as serve_build_events;
 pub use protocol::{bep as build_event_protocol, bes as build_event_service_protocol};
 pub use store::{
     ErrorKind, InvocationRecord, StoreError, artifact as open_invocation_artifact,
-    list as list_invocation_records, read_record as read_invocation_record,
+    compare_saved_execution_logs, list as list_invocation_records,
+    read_record as read_invocation_record,
 };
 
 use detail::InvocationDetail;
@@ -510,6 +512,30 @@ async fn get_comparison(
     .map_err(|_| "comparison worker failed".to_string())?
 }
 
+#[tauri::command]
+#[tracing::instrument(
+    target = "zelith::operations",
+    name = "invocation.compare.execution_logs",
+    skip_all,
+    fields(%request_id)
+)]
+async fn compare_execution_logs(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    left_id: String,
+    right_id: String,
+    request_id: uuid::Uuid,
+) -> Result<execution_log::Comparison, String> {
+    let (data, ws, left_id) = saved_invocation_scope(&app, core.inner(), &workspace, &left_id)?;
+    let span = tracing::Span::current();
+    tauri::async_runtime::spawn_blocking(move || {
+        span.in_scope(|| compare_saved_execution_logs(&data, &ws, &left_id, &right_id))
+    })
+    .await
+    .map_err(|_| "execution log comparison worker failed".to_string())?
+}
+
 /// Timing-tab entry point: validate the saved artifact, confirm the bundled
 /// viewer is installed, then issue a one-shot grant and return the viewer URL
 /// carrying only its random token.
@@ -721,6 +747,7 @@ pub fn run() {
             get_analytics,
             get_invocation,
             get_comparison,
+            compare_execution_logs,
             prepare_invocation_timing,
             get_test_log
         ])

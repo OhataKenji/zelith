@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { comparisonLabels, comparisonRows } from "../src/lib/invocation-diff.ts";
+import {
+  comparisonLabels,
+  comparisonRows,
+  lostCacheHit,
+  spawnArguments,
+} from "../src/lib/invocation-diff.ts";
 import type { ComparisonInvocation, ComparisonPart } from "../src/lib/invocation-diff.ts";
 import type { Bep, InvocationRecord, Section } from "../src/lib/types.ts";
 
@@ -38,6 +43,31 @@ function text(parts: ComparisonPart[]): string {
 function changedText(parts: ComparisonPart[]): string {
   return text(parts.filter((part) => part.changed));
 }
+
+const spawn = {
+  mnemonic: "CppCompile",
+  target: "//app:server",
+  output: "server.o",
+  leftHit: false,
+  rightHit: true,
+  inputs: [],
+  leftArgs: ["cc", "-O2", "server file.cc"],
+  rightArgs: ["cc", "-O1", "server file.cc"],
+};
+
+test("a lost cache hit requires a hit on the right and execution on the left", () => {
+  assert.equal(lostCacheHit(spawn), true);
+  assert.equal(lostCacheHit({ ...spawn, leftHit: null }), false);
+  assert.equal(lostCacheHit({ ...spawn, rightHit: null }), false);
+  assert.equal(lostCacheHit({ ...spawn, leftHit: true, rightHit: false }), false);
+});
+
+test("spawn arguments highlight the change and keep argument boundaries", () => {
+  const diff = spawnArguments(spawn);
+  assert.equal(diff.left, "cc\n-O2\n'server file.cc'");
+  assert.equal(changedText(diff.leftParts), "2");
+  assert.equal(changedText(diff.rightParts), "1");
+});
 
 test("maps each facet to its record or BEP source", () => {
   const detail = invocation(
