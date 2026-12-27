@@ -78,7 +78,10 @@ Command options、Startup options、Execution log は最初は閉じておき、
 両方の invocation が確定し、Execution log を開いたときだけ、保存済みの [compact execution log](https://bazel.build/remote/cache-remote#comparing-the-execution-logs) を読み込む。
 Rust は [Bazel 9.3.1 の ExecLogEntry](../../src-tauri/proto/bazel/src/main/protobuf/spawn.proto) が定義する全 9 種類のレコードを、全フィールドを含む 1 行ずつの JSON に変換する。
 ログ内の数値 ID とその参照は、同じ内容なら左右で同じ番号になるように振り直す。入力の一覧は参照先に一度だけ記録し、各 spawn には展開しない。
-レコードは辞書順に並べ、重複と配列内の順序を保つ。invocation ID、時刻、環境変数の値も差分に含む。
+重複と配列内の順序を保つ。invocation ID、時刻、環境変数の値も差分に含む。
+
+引数が変わっても同じ出力を作る spawn を比較できるように、[Bazel の execlog:parser](https://github.com/bazelbuild/bazel/blob/fee2bf2d1c14bc2096068a4d46f1842472092044/src/tools/execlog/src/main/java/com/google/devtools/build/execlog/ExecLogParser.java) と同じく、出力予定のパスのうち辞書順で最初のものをキーにする。
+左右のログをそれぞれこのキーで並べる。キーがないレコードは先頭にまとめ、同じキーのレコードと同様に JSON の辞書順で並べる。
 
 変更行とその前後 3 行を残し、左右に共通する残りの区間を `…` で示す。重なる範囲は一度だけ表示する。Compare は既存の文字列 diff で変更箇所を強調する。
 片側の展開後のサイズが 64 MiB、1 レコードが 4 MiB、または省略前の JSON が 4 MiB を超えると比較を中止する。ログを読み込めない場合も他の項目は比較できる。

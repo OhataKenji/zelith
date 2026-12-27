@@ -5,7 +5,7 @@ use crate::protocol::execution::tools::protos::{
 };
 use prost::Message;
 use serde::Serialize;
-use std::{collections::HashMap, io::Read};
+use std::{collections::HashMap, io::Read, rc::Rc};
 
 const INVALID: &str = "Invalid or unsupported compact execution log.";
 const TOO_LARGE: &str = "Execution log is too large to compare.";
@@ -15,6 +15,37 @@ struct Record {
     #[serde(flatten)]
     payload: Type,
     id: u32,
+}
+
+// Use Bazel execlog:parser's first listed output as the primary sort key.
+// JSON breaks ties and orders entries without an output path.
+#[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
+struct Line {
+    first_output: Option<Rc<str>>,
+    json: String,
+}
+
+fn entry_path(payload: &Type) -> Option<&str> {
+    match payload {
+        Type::File(file) => Some(&file.path),
+        Type::Directory(dir) => Some(&dir.path),
+        Type::UnresolvedSymlink(link) => Some(&link.path),
+        _ => None,
+    }
+}
+
+fn first_output(payload: &Type, paths: &HashMap<u32, Rc<str>>) -> Option<Rc<str>> {
+    let Type::Spawn(spawn) = payload else {
+        return None;
+    };
+    spawn
+        .outputs
+        .iter()
+        .filter_map(|item| match item.r#type.as_ref()? {
+            output::Type::OutputId(id) => paths.get(id).cloned(),
+            output::Type::InvalidOutputPath(path) => Some(Rc::from(path.as_str())),
+        })
+        .min()
 }
 
 // Bazel only references earlier entries. Keep shared inputs as references
@@ -75,7 +106,7 @@ fn normalize_entry(
 fn normalize(
     input: impl Read,
     shared: &mut HashMap<Vec<u8>, u32>,
-) -> Result<Vec<String>, &'static str> {
+) -> Result<Vec<Line>, &'static str> {
     const LIMIT: u64 = 64 * 1024 * 1024;
     let mut decoder = zstd::Decoder::new(input).map_err(|_| INVALID)?;
     decoder.window_log_max(23).map_err(|_| INVALID)?;
@@ -93,6 +124,7 @@ fn normalize(
 
     // Zero always means no reference. Other IDs are local to this log.
     let mut ids = HashMap::from([(0, 0)]);
+    let mut paths = HashMap::new();
     let mut lines = Vec::new();
     let mut remaining = 4 * 1024 * 1024usize;
     let mut data = bytes.as_slice();
@@ -104,9 +136,17 @@ fn normalize(
         let frame = data.split_off(..size).ok_or(INVALID)?;
         let entry = ExecLogEntry::decode(frame).map_err(|_| INVALID)?;
         let record = normalize_entry(entry, &mut ids, shared)?;
-        let line = serde_json::to_string(&record).map_err(|_| INVALID)?;
-        remaining = remaining.checked_sub(line.len() + 1).ok_or(TOO_LARGE)?;
-        lines.push(line);
+        let json = serde_json::to_string(&record).map_err(|_| INVALID)?;
+        remaining = remaining.checked_sub(json.len() + 1).ok_or(TOO_LARGE)?;
+        if record.id != 0
+            && let Some(path) = entry_path(&record.payload)
+        {
+            paths.insert(record.id, Rc::from(path));
+        }
+        lines.push(Line {
+            first_output: first_output(&record.payload, &paths),
+            json,
+        });
     }
     lines.sort_unstable();
     Ok(lines)
@@ -114,19 +154,23 @@ fn normalize(
 
 // Both inputs are sorted, so a single merge finds the unchanged runs even
 // when a line was added or removed on just one side.
-fn context(left: &[String], right: &[String]) -> [String; 2] {
+fn context(left: &[Line], right: &[Line]) -> [String; 2] {
     const CONTEXT: usize = 3;
+    fn json(line: &Line) -> &str {
+        &line.json
+    }
+
     if left == right {
         return Default::default();
     }
-    let mut a = left.iter().map(String::as_str).peekable();
-    let mut b = right.iter().map(String::as_str).peekable();
+    let mut a = left.iter().peekable();
+    let mut b = right.iter().peekable();
     let (mut left_out, mut right_out) = (Vec::new(), Vec::new());
     let mut common = Vec::new();
     let mut after_change = 0;
     loop {
         while a.peek().is_some() && a.peek() == b.peek() {
-            common.extend(a.next());
+            common.extend(a.next().map(json));
             b.next();
         }
         // Omit only the gap between the two context windows.
@@ -141,14 +185,14 @@ fn context(left: &[String], right: &[String]) -> [String; 2] {
         left_out.extend_from_slice(&common);
         right_out.append(&mut common);
         match (a.peek(), b.peek()) {
-            (Some(x), Some(y)) if x < y => left_out.extend(a.next()),
-            (Some(_), Some(_)) => right_out.extend(b.next()),
+            (Some(x), Some(y)) if x < y => left_out.extend(a.next().map(json)),
+            (Some(_), Some(_)) => right_out.extend(b.next().map(json)),
             _ => break,
         }
         after_change = CONTEXT;
     }
-    left_out.extend(a);
-    right_out.extend(b);
+    left_out.extend(a.map(json));
+    right_out.extend(b.map(json));
     [left_out.join("\n"), right_out.join("\n")]
 }
 
@@ -169,9 +213,17 @@ mod tests {
         },
     };
 
+    fn lines(text: &str) -> Vec<Line> {
+        text.split_whitespace()
+            .map(|s| Line {
+                first_output: None,
+                json: s.into(),
+            })
+            .collect()
+    }
+
     #[test]
     fn keeps_three_lines_around_changes_and_marks_gaps_on_both_sides() {
-        let lines = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
         let left = lines("a b c d e f g h i j k l m n o p q");
         let right = lines("a b c d f g h i j k l mm n o p q");
         let [a, b] = context(&left, &right);
@@ -181,10 +233,13 @@ mod tests {
 
     #[test]
     fn touching_contexts_share_lines_and_keep_duplicate_additions() {
-        let left = ["a", "b", "c", "d", "e", "f", "g", "g"].map(String::from);
+        let left = lines("a b c d e f g g");
         let right = &left[1..7];
-        assert_eq!(context(&left, right), [left.join("\n"), right.join("\n")]);
-        assert_eq!(context(&[], right), [String::new(), right.join("\n")]);
+        assert_eq!(
+            context(&left, right),
+            ["a\nb\nc\nd\ne\nf\ng\ng", "b\nc\nd\ne\nf\ng"]
+        );
+        assert_eq!(context(&[], right), ["", "b\nc\nd\ne\nf\ng"]);
         assert_eq!(context(&left, &left), ["", ""]);
     }
 
@@ -233,8 +288,16 @@ mod tests {
         assert_eq!(compare(&left[..], &right[..]).unwrap(), ["", ""]);
         let result = normalize(&right[..], &mut HashMap::new()).unwrap();
         assert_eq!(result.len(), 6);
-        assert!(result.iter().any(|line| line.contains(r#"["a b","c"]"#)));
-        assert!(result.iter().any(|line| line.contains(r#"["c","a b"]"#)));
+        assert!(
+            result
+                .iter()
+                .any(|line| line.json.contains(r#"["a b","c"]"#))
+        );
+        assert!(
+            result
+                .iter()
+                .any(|line| line.json.contains(r#"["c","a b"]"#))
+        );
     }
 
     #[test]
@@ -310,6 +373,39 @@ mod tests {
             assert_ne!(a, b);
             assert!(a.contains(r#""env_vars":[{"name":"MODE","value":"dev"}]"#));
             assert!(a.contains(r#""input_bytes":1"#));
+        }
+    }
+
+    #[test]
+    fn changed_arguments_keep_spawns_aligned_by_smallest_output_path() {
+        use output::Type::{InvalidOutputPath, OutputId};
+
+        let action = |arg: &str, outputs: Vec<output::Type>| {
+            Type::Spawn(Spawn {
+                args: vec![arg.into()],
+                outputs: outputs
+                    .into_iter()
+                    .map(|kind| Output { r#type: Some(kind) })
+                    .collect(),
+                ..Default::default()
+            })
+        };
+        let sample = |arg| {
+            log([
+                (1, file("z.o")),
+                (2, file("c.o")),
+                (3, file("a.o")),
+                (0, action("middle", vec![InvalidOutputPath("b.o".into())])),
+                (0, action("tail", vec![OutputId(2)])),
+                (0, action(arg, vec![OutputId(1), OutputId(3)])),
+            ])
+        };
+        let [left, right] = compare(&sample("aaa")[..], &sample("zzz")[..]).unwrap();
+        for (text, first) in [(left, "aaa"), (right, "zzz")] {
+            let mut spawns = text.lines().filter(|line| line.contains(r#""Spawn""#));
+            assert!(spawns.next().unwrap().contains(first));
+            assert!(spawns.next().unwrap().contains("middle"));
+            assert!(spawns.next().unwrap().contains("tail"));
         }
     }
 

@@ -212,6 +212,18 @@ ExecutionLogReferences ==
         ref(value) == 1 + Cardinality({v \in contents : v < value})
     IN \A i, j \in ids : (ref(left[i]) = ref(right[j])) <=> (left[i] = right[j])
 
+\* Three spawns in recording order. Numbers rank paths and JSON lexically.
+\* Changing arguments may permute JSON ranks, but the second spawn still
+\* produces the smallest path, even with its additional output.
+ExecutionLogSpawnOrder ==
+  LET outputs == <<{2}, {1, 4}, {3}>>
+      ids == DOMAIN outputs
+      first(i) == CHOOSE p \in outputs[i] : \A q \in outputs[i] : p <= q
+  IN \A json \in [ids -> 1..3] :
+    LET before(i, j) == first(i) < first(j) \/ (first(i) = first(j) /\ json[i] < json[j])
+        rank(i) == 1 + Cardinality({j \in ids : before(j, i)})
+    IN <<rank(1), rank(2), rank(3)>> = <<2, 1, 3>>
+
 \* Positions in the merged JSON lines distinguish repeated records. Nine
 \* positions allow seven unchanged lines between edits, enough for a gap.
 ExecutionLogContext ==
