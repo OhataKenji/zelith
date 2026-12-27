@@ -19,14 +19,17 @@ struct Record {
 
 // Bazel only references earlier entries. Keep shared inputs as references
 // instead of expanding the same tree once per spawn.
-fn remap_references(payload: &mut Type, ids: &HashMap<u32, u32>) -> Result<(), &'static str> {
-    let resolve = |id: &mut u32| {
-        if *id != 0 {
-            *id = *ids.get(id).ok_or(INVALID)?;
-        }
+fn normalize_entry(
+    entry: ExecLogEntry,
+    ids: &mut HashMap<u32, u32>,
+    shared: &mut HashMap<Vec<u8>, u32>,
+) -> Result<Record, &'static str> {
+    let mut payload = entry.r#type.ok_or(INVALID)?;
+    let resolve = |id: &mut u32| -> Result<(), &'static str> {
+        *id = *ids.get(id).ok_or(INVALID)?;
         Ok(())
     };
-    match payload {
+    match &mut payload {
         Type::InputSet(set) => set
             .input_ids
             .iter_mut()
@@ -54,10 +57,25 @@ fn remap_references(payload: &mut Type, ids: &HashMap<u32, u32>) -> Result<(), &
                 })
         }
         _ => Ok(()),
+    }?;
+
+    // Assign one ID per distinct payload across both logs.
+    if entry.id == 0 {
+        return Ok(Record { payload, id: 0 });
     }
+    let next = u32::try_from(shared.len() + 1).map_err(|_| TOO_LARGE)?;
+    let key = serde_json::to_vec(&payload).map_err(|_| INVALID)?;
+    let id = *shared.entry(key).or_insert(next);
+    if ids.insert(entry.id, id).is_some() {
+        return Err(INVALID);
+    }
+    Ok(Record { payload, id })
 }
 
-fn normalize(input: impl Read, shared: &mut HashMap<Vec<u8>, u32>) -> Result<String, &'static str> {
+fn normalize(
+    input: impl Read,
+    shared: &mut HashMap<Vec<u8>, u32>,
+) -> Result<Vec<String>, &'static str> {
     const LIMIT: u64 = 64 * 1024 * 1024;
     let mut decoder = zstd::Decoder::new(input).map_err(|_| INVALID)?;
     decoder.window_log_max(23).map_err(|_| INVALID)?;
@@ -73,7 +91,8 @@ fn normalize(input: impl Read, shared: &mut HashMap<Vec<u8>, u32>) -> Result<Str
         return Err(INVALID);
     }
 
-    let mut ids = HashMap::new();
+    // Zero always means no reference. Other IDs are local to this log.
+    let mut ids = HashMap::from([(0, 0)]);
     let mut lines = Vec::new();
     let mut remaining = 4 * 1024 * 1024usize;
     let mut data = bytes.as_slice();
@@ -84,57 +103,40 @@ fn normalize(input: impl Read, shared: &mut HashMap<Vec<u8>, u32>) -> Result<Str
         }
         let frame = data.split_off(..size).ok_or(INVALID)?;
         let entry = ExecLogEntry::decode(frame).map_err(|_| INVALID)?;
-        let mut payload = entry.r#type.ok_or(INVALID)?;
-        remap_references(&mut payload, &ids)?;
-
-        // Give identical payloads the same number across both logs.
-        // Zero denotes an entry without an ID.
-        let id = if entry.id == 0 {
-            0
-        } else {
-            let next = u32::try_from(shared.len() + 1).map_err(|_| TOO_LARGE)?;
-            let key = serde_json::to_vec(&payload).map_err(|_| INVALID)?;
-            *shared.entry(key).or_insert(next)
-        };
-        if entry.id != 0 && ids.insert(entry.id, id).is_some() {
-            return Err(INVALID);
-        }
-        let line = serde_json::to_string(&Record { payload, id }).map_err(|_| INVALID)?;
+        let record = normalize_entry(entry, &mut ids, shared)?;
+        let line = serde_json::to_string(&record).map_err(|_| INVALID)?;
         remaining = remaining.checked_sub(line.len() + 1).ok_or(TOO_LARGE)?;
         lines.push(line);
     }
     lines.sort_unstable();
-    Ok(lines.join("\n"))
+    Ok(lines)
 }
 
 // Both inputs are sorted, so a single merge finds the unchanged runs even
 // when a line was added or removed on just one side.
-fn context(left: &str, right: &str) -> (String, String) {
+fn context(left: &[String], right: &[String]) -> [String; 2] {
     const CONTEXT: usize = 3;
     if left == right {
-        return (String::new(), String::new());
+        return Default::default();
     }
-    let mut a = left.lines().peekable();
-    let mut b = right.lines().peekable();
+    let mut a = left.iter().map(String::as_str).peekable();
+    let mut b = right.iter().map(String::as_str).peekable();
     let (mut left_out, mut right_out) = (Vec::new(), Vec::new());
     let mut common = Vec::new();
+    let mut after_change = 0;
     loop {
         while a.peek().is_some() && a.peek() == b.peek() {
             common.extend(a.next());
             b.next();
         }
-        let head = if left_out.is_empty() && right_out.is_empty() {
+        // Omit only the gap between the two context windows.
+        let before_change = if a.peek().is_none() && b.peek().is_none() {
             0
         } else {
             CONTEXT
         };
-        let tail = if a.peek().is_none() && b.peek().is_none() {
-            0
-        } else {
-            CONTEXT
-        };
-        if common.len() > head + tail {
-            common.splice(head..common.len() - tail, ["…"]);
+        if common.len() > after_change + before_change {
+            common.splice(after_change..common.len() - before_change, ["…"]);
         }
         left_out.extend_from_slice(&common);
         right_out.append(&mut common);
@@ -143,48 +145,47 @@ fn context(left: &str, right: &str) -> (String, String) {
             (Some(_), Some(_)) => right_out.extend(b.next()),
             _ => break,
         }
+        after_change = CONTEXT;
     }
     left_out.extend(a);
     right_out.extend(b);
-    (left_out.join("\n"), right_out.join("\n"))
+    [left_out.join("\n"), right_out.join("\n")]
 }
 
 pub(crate) fn compare(left: impl Read, right: impl Read) -> Result<[String; 2], String> {
     let mut shared = HashMap::new();
     let left = normalize(left, &mut shared)?;
     let right = normalize(right, &mut shared)?;
-    let (left, right) = context(&left, &right);
-    Ok([left, right])
+    Ok(context(&left, &right))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::protocol::execution::tools::protos::{
-        Digest, EnvironmentVariable, SpawnMetrics,
+        EnvironmentVariable, SpawnMetrics,
         exec_log_entry::{
-            Directory, File, InputSet, Invocation, Output, RunfilesTree, Spawn, SymlinkAction,
-            SymlinkEntrySet, UnresolvedSymlink,
+            File, InputSet, Invocation, Output, RunfilesTree, Spawn, SymlinkEntrySet,
         },
     };
 
     #[test]
     fn keeps_three_lines_around_changes_and_marks_gaps_on_both_sides() {
-        let (left, right) = context(
-            "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm\nn\no\np\nq",
-            "a\nb\nc\nd\nf\ng\nh\ni\nj\nk\nl\nmm\nn\no\np\nq",
-        );
-        assert_eq!(left, "…\nb\nc\nd\ne\nf\ng\nh\n…\nj\nk\nl\nm\nn\no\np\n…");
-        assert_eq!(right, "…\nb\nc\nd\nf\ng\nh\n…\nj\nk\nl\nmm\nn\no\np\n…");
+        let lines = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+        let left = lines("a b c d e f g h i j k l m n o p q");
+        let right = lines("a b c d f g h i j k l mm n o p q");
+        let [a, b] = context(&left, &right);
+        assert_eq!(a, "…\nb\nc\nd\ne\nf\ng\nh\n…\nj\nk\nl\nm\nn\no\np\n…");
+        assert_eq!(b, "…\nb\nc\nd\nf\ng\nh\n…\nj\nk\nl\nmm\nn\no\np\n…");
     }
 
     #[test]
     fn touching_contexts_share_lines_and_keep_duplicate_additions() {
-        let left = "a\nb\nc\nd\ne\nf\ng\ng";
-        let right = "b\nc\nd\ne\nf\ng";
-        assert_eq!(context(left, right), (left.into(), right.into()));
-        assert_eq!(context("", right), (String::new(), right.into()));
-        assert_eq!(context(left, left), (String::new(), String::new()));
+        let left = ["a", "b", "c", "d", "e", "f", "g", "g"].map(String::from);
+        let right = &left[1..7];
+        assert_eq!(context(&left, right), [left.join("\n"), right.join("\n")]);
+        assert_eq!(context(&[], right), [String::new(), right.join("\n")]);
+        assert_eq!(context(&left, &left), ["", ""]);
     }
 
     fn log(entries: impl IntoIterator<Item = (u32, Type)>) -> Vec<u8> {
@@ -203,10 +204,7 @@ mod tests {
     fn file(path: &str) -> Type {
         Type::File(File {
             path: path.into(),
-            digest: Some(Digest {
-                hash: "abc".into(),
-                ..Default::default()
-            }),
+            digest: None,
         })
     }
 
@@ -219,94 +217,70 @@ mod tests {
     }
 
     #[test]
-    fn ignores_ids_and_record_order_but_preserves_arguments_and_repeated_spawns() {
+    fn ignores_record_order_but_preserves_arguments_and_duplicates() {
         let a = spawn(0, &["a b", "c"]);
         let b = spawn(0, &["c", "a b"]);
-        let left = log([
+        let entries = [
             (1, file("a")),
-            (2, file("b")),
-            (3, file("a")),
+            (2, file("a")),
+            (3, file("b")),
             (0, a.clone()),
-            (0, b.clone()),
-            (0, a.clone()),
-        ]);
-        let right = log([
-            (1, file("b")),
-            (0, a.clone()),
-            (3, file("a")),
             (0, a),
             (0, b),
-            (4, file("a")),
-        ]);
+        ];
+        let left = log(entries.clone());
+        let right = log(entries.into_iter().rev());
         assert_eq!(compare(&left[..], &right[..]).unwrap(), ["", ""]);
         let result = normalize(&right[..], &mut HashMap::new()).unwrap();
-        assert_eq!(result.lines().count(), 6);
-        assert!(result.contains(r#"["a b","c"]"#));
-        assert!(result.contains(r#"["c","a b"]"#));
+        assert_eq!(result.len(), 6);
+        assert!(result.iter().any(|line| line.contains(r#"["a b","c"]"#)));
+        assert!(result.iter().any(|line| line.contains(r#"["c","a b"]"#)));
     }
 
     #[test]
     fn compares_all_entry_kinds_and_remaps_references_by_content() {
         let sample = |id, input| {
+            let invocation = Invocation {
+                id: "run".into(),
+                ..Default::default()
+            };
+            let inputs = InputSet {
+                input_ids: vec![input],
+                ..Default::default()
+            };
+            let links = SymlinkEntrySet {
+                direct_entries: [("link".into(), id)].into(),
+                ..Default::default()
+            };
+            let tree = RunfilesTree {
+                input_set_id: id + 3,
+                symlinks_id: id + 4,
+                root_symlinks_id: id + 4,
+                ..Default::default()
+            };
+            let spawn = Spawn {
+                input_set_id: id + 3,
+                tool_set_id: id + 3,
+                outputs: vec![Output {
+                    r#type: Some(output::Type::OutputId(id + 1)),
+                }],
+                ..Default::default()
+            };
             log([
-                (
-                    0,
-                    Type::Invocation(Invocation {
-                        id: "run".into(),
-                        ..Default::default()
-                    }),
-                ),
+                (0, Type::Invocation(invocation)),
                 (id, file("a")),
-                (id + 1, Type::Directory(Directory::default())),
-                (
-                    id + 2,
-                    Type::UnresolvedSymlink(UnresolvedSymlink::default()),
-                ),
-                (
-                    id + 3,
-                    Type::InputSet(InputSet {
-                        input_ids: vec![input],
-                        ..Default::default()
-                    }),
-                ),
-                (
-                    id + 4,
-                    Type::SymlinkEntrySet(SymlinkEntrySet {
-                        direct_entries: [("link".into(), id)].into(),
-                        ..Default::default()
-                    }),
-                ),
-                (
-                    id + 5,
-                    Type::RunfilesTree(RunfilesTree {
-                        input_set_id: id + 3,
-                        symlinks_id: id + 4,
-                        root_symlinks_id: id + 4,
-                        ..Default::default()
-                    }),
-                ),
-                (0, Type::SymlinkAction(SymlinkAction::default())),
-                (
-                    0,
-                    Type::Spawn(Spawn {
-                        input_set_id: id + 3,
-                        tool_set_id: id + 3,
-                        outputs: vec![Output {
-                            r#type: Some(output::Type::OutputId(id + 1)),
-                        }],
-                        ..Default::default()
-                    }),
-                ),
+                (id + 1, Type::Directory(Default::default())),
+                (id + 2, Type::UnresolvedSymlink(Default::default())),
+                (id + 3, Type::InputSet(inputs)),
+                (id + 4, Type::SymlinkEntrySet(links)),
+                (id + 5, Type::RunfilesTree(tree)),
+                (0, Type::SymlinkAction(Default::default())),
+                (0, Type::Spawn(spawn)),
             ])
         };
         let left = sample(1, 1);
-        assert_eq!(
-            normalize(&left[..], &mut HashMap::new())
-                .unwrap()
-                .lines()
-                .count(),
-            9
-        );
+        let result = normalize(&left[..], &mut HashMap::new()).unwrap();
+        assert_eq!(result.len(), 9);
         assert_eq!(compare(&left[..], &sample(11, 11)[..]).unwrap(), ["", ""]);
         let [a, b] = compare(&left[..], &sample(11, 13)[..]).unwrap();
         assert_ne!(a, b);
@@ -317,20 +291,18 @@ mod tests {
     #[test]
     fn detects_changes_in_environment_or_metrics_alone() {
         let sample = |value: &str, input_bytes| {
-            log([(
-                0,
-                Type::Spawn(Spawn {
-                    env_vars: vec![EnvironmentVariable {
-                        name: "MODE".into(),
-                        value: value.into(),
-                    }],
-                    metrics: Some(SpawnMetrics {
-                        input_bytes,
-                        ..Default::default()
-                    }),
+            let spawn = Spawn {
+                env_vars: vec![EnvironmentVariable {
+                    name: "MODE".into(),
+                    value: value.into(),
+                }],
+                metrics: Some(SpawnMetrics {
+                    input_bytes,
                     ..Default::default()
                 }),
-            )])
+                ..Default::default()
+            };
+            log([(0, Type::Spawn(spawn))])
         };
         let left = sample("dev", 1);
         for right in [sample("prod", 1), sample("dev", 2)] {
@@ -352,7 +324,7 @@ mod tests {
             .chain([(1001, set)])
             .chain((0..2501).map(|_| (0, spawn(1001, &["cc"])))));
         let result = normalize(&bytes[..], &mut HashMap::new()).unwrap();
-        assert_eq!(result.lines().count(), 3502);
+        assert_eq!(result.len(), 3502);
     }
 
     #[test]
@@ -375,9 +347,14 @@ mod tests {
     }
 
     #[test]
-    fn incomplete_data_never_looks_like_an_empty_diff() {
+    fn invalid_data_never_looks_like_an_empty_diff() {
         let truncated = zstd::encode_all(&[8, 1, 2][..], 1).unwrap();
-        for bytes in [truncated, log([]), log([(0, spawn(9, &[]))])] {
+        for bytes in [
+            truncated,
+            log([]),
+            log([(0, spawn(9, &[]))]),
+            log([(1, file("a")), (1, file("b"))]),
+        ] {
             assert_eq!(normalize(&bytes[..], &mut HashMap::new()), Err(INVALID));
         }
     }

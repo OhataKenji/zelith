@@ -215,14 +215,19 @@ ExecutionLogReferences ==
 ExecutionLogContext ==
   LET lines == 1..9
   IN \A edits \in SUBSET lines :
-    LET shown == lines \cap UNION {(i-3)..(i+3) : i \in edits}
-    IN /\ edits \subseteq shown
+    LET same == lines \ edits
+        runs == {r \in same \X same :
+                   /\ r[1] <= r[2] /\ r[1]..r[2] \subseteq same
+                   /\ r[1]-1 \notin same /\ r[2]+1 \notin same}
+        edges(first, last) ==
+          {i \in first..last : (first-1 \in edits /\ i < first+3)
+                            \/ (last+1 \in edits /\ i > last-3)}
+        shown == edits \cup UNION {edges(r[1], r[2]) : r \in runs}
+    IN /\ shown = lines \cap UNION {(i-3)..(i+3) : i \in edits}
        /\ \A leftOnly \in SUBSET edits :
             LET left == shown \ (edits \ leftOnly)
                 right == shown \ leftOnly
             IN IF edits = {} THEN left = {} /\ right = {} ELSE left # right
-       /\ \A i \in lines \ edits :
-            (i \in shown) <=> (\E j \in edits : i <= j+3 /\ j <= i+3)
 
 RestoreSavedBaseline ==
   [][compare = "idle" /\ baseline # None /\ compare' = "loading" =>
