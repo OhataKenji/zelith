@@ -13,7 +13,7 @@ Zelith は workspace を開いたとき、Scope 内の rule を `bazel query --o
 
 利用者が target を選ぶと、Zelith はその rule と直接依存する source file だけを `bazel query --output=proto --proto:rule_classes=true` で取得する。
 初期表示は Definition。Rule class タブは同じ結果の `ruleClassInfo` を ProtoJSON のフィールド名と値で表示する。
-`originKey` などの入れ子を保ち、`attribute` にはターゲットで未指定の属性も Bazel が返した順に並べる。
+`originKey` などの子フィールドは親の下に字下げする。`attribute` には未指定の属性も含めて `name` と `type` を Bazel が返した順に並べる。行を開くと残りのフィールドを表示する。追加の query は実行しない。
 Definition と Configured では、外部リポジトリの依存先（`@repo//pkg:name`、`@@repo//pkg:name`）もクリックして詳細を取得できる。外部の rule はツリーや検索の一覧には追加しない。
 Definition の workspace 内の入力ファイル名やヘッダーの定義位置をクリックすると、行番号を除いた絶対パスをコピーできる。外部ファイルの label と未解決の出力名はそのまま表示する。
 Bazel の query schema から生成した型で decode し、選択 target の属性、入力ファイル、定義位置を求める。

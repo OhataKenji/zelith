@@ -196,6 +196,7 @@ test("TargetView renders target details", async (t) => {
                 { providerName: ["JavaInfo"], originKey: [{ name: "JavaInfo", file: "<native>" }] },
               ],
             },
+            { name: "exports", type: "LABEL_LIST" },
           ],
         },
       },
@@ -203,9 +204,14 @@ test("TargetView renders target details", async (t) => {
     const text = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
     assert.ok(text.includes("ruleName java_library docString Compiles **Java**."));
     assert.ok(text.includes("originKey name _java_library file //rules:java.bzl"));
-    assert.ok(text.includes("attribute name tags nativelyDefined true name deps type LABEL_LIST"));
+    assert.ok(text.includes("attribute (3) name type"));
+    assert.ok(text.includes("[0] name tags nativelyDefined true [1] name deps type LABEL_LIST"));
     assert.ok(text.includes("nonconfigurable true providerNameGroup providerName JavaInfo"));
     assert.ok(text.includes("originKey name JavaInfo file &lt;native>"));
+    assert.ok(text.includes("[2] name exports type LABEL_LIST"));
+    assert.equal(html.match(/<details>/g)?.length, 2);
+    assert.match(html, /<summary[^>]*>.*?deps.*?LABEL_LIST<\/span>\s*<\/summary>\s*<dl>/s);
+    assert.match(html, /<dt>providerNameGroup<\/dt>\s*<dd><ol start="0"><li><dl>/);
     assert.doesNotMatch(html, /flag-bar|Show defaults|Rule outputs|Defined in/);
   });
 

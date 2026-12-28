@@ -2,13 +2,13 @@
 \* One workspace object, downstream of TargetSnapshot. A selection owns
 \* detail and BUILD. Tab or flag changes retire only a tab read.
 \* One retired job may still occupy the shared slot (ws.targetBusy).
-VARIABLES target, page, tab, detail, tabData, build, showBuild, job, current, docOpen
+VARIABLES target, page, tab, detail, tabData, build, showBuild, job, current, expanded
 loader == <<target,page,tab,detail,tabData,build,showBuild,job,current>>
-vars == <<loader, docOpen>>
+vars == <<loader, expanded>>
 Tabs == {"ruleClass","definition","actions","configured"}
 \* RuleInfo can be present even when there is no documentation to open.
 Ready == {"plain","ruleInfo","documented"}
-Init == /\ docOpen = FALSE
+Init == /\ expanded = FALSE
         /\ target = FALSE /\ page = TRUE /\ tab = "definition"
         /\ detail = "empty" /\ tabData = "empty" /\ job = "idle" /\ current = FALSE
         /\ build = "empty" /\ showBuild = FALSE
@@ -50,13 +50,13 @@ Finish(v) ==
     /\ job' = Needed' /\ current' = (job' # "idle")
 LoaderStep == Navigate \/ Toggle \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
         (\E v \in (IF job = "detail" THEN Ready ELSE {"ready"}) \cup {"failed"} : Finish(v))
-\* One representative rule or attribute disclosure. All formats open locally from cached detail.
-ToggleDoc == /\ page /\ detail = "documented"
-             /\ docOpen' = ~docOpen /\ UNCHANGED loader
-Next == ToggleDoc \/ (LoaderStep /\ docOpen' = (docOpen /\ page' /\ detail' = "documented"))
-DocHasDetail == docOpen => page /\ target /\ detail = "documented"
+\* One visible attribute row in Rule class, or a help disclosure on the other tabs.
+CanExpand == page /\ (detail = "documented" \/ (tab = "ruleClass" /\ detail = "ruleInfo"))
+ToggleDisclosure == /\ CanExpand /\ expanded' = ~expanded /\ UNCHANGED loader
+Next == ToggleDisclosure \/ (LoaderStep /\ expanded' = (expanded /\ tab' = tab /\ CanExpand'))
+ExpansionHasDetail == expanded => target /\ CanExpand
 RetryOnReturn == [][~page /\ page' /\ detail = "failed" => job' = "detail" /\ current']_vars
-OpeningIsLocal == [][(~docOpen /\ docOpen') => UNCHANGED loader]_vars
+OpeningIsLocal == [][(~expanded /\ expanded') => UNCHANGED loader]_vars
 Spec == Init /\ [][Next]_vars
 NoBusyLeak == job = "idle" => Needed = "idle"
 TabReadAfterDetail == current /\ job = "tabData" =>

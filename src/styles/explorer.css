@@ -253,20 +253,20 @@
   margin-top: 16px;
 }
 
-.rule-info .card > dl,
-.rule-info .card > ol > li {
-  padding: 10px 16px;
-}
-
-.rule-info dl {
-  display: grid;
-  grid-template-columns: min(38%, 21ch) minmax(0, 1fr);
-  gap: 4px 12px;
+.rule-info dl,
+.rule-info dd,
+.rule-info ol {
   margin: 0;
 }
 
-.rule-info dl dl {
-  grid-template-columns: fit-content(42%) minmax(0, 1fr);
+.rule-info .card > dl {
+  padding: 14px 16px;
+}
+
+.rule-info dl > div {
+  display: grid;
+  grid-template-columns: min(36%, 20ch) minmax(0, 1fr);
+  gap: 12px;
 }
 
 .rule-info dt,
@@ -274,21 +274,102 @@
   color: var(--muted-foreground);
 }
 
-.rule-info dd {
-  margin: 0;
+.rule-info dl > div + div {
+  margin-top: 6px;
 }
 
-.rule-info span {
-  white-space: pre-wrap;
+.rule-info dl > .rule-group {
+  display: block;
+  margin-top: 12px;
+}
+
+.rule-group > dt {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.rule-group > dd {
+  border-left: var(--control-border);
+  margin: 6px 0 0 4px;
+  padding-left: 16px;
 }
 
 .rule-info ol {
-  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding: 0;
+}
+
+.rule-group > dd > ol {
+  display: block;
   padding-left: 4ch;
 }
 
-.rule-info li + li {
+.rule-group > dd > ol > li + li {
+  margin-top: 12px;
+}
+
+.rule-info li:has(> span) {
+  display: block;
+  background: var(--surface-panel);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.rule-group > dd > ol > li::marker {
+  content: "[" counter(list-item) "] ";
+}
+
+.rule-info dd span {
+  white-space: pre-wrap;
+}
+
+.rule-info [data-field="ruleName"] dd {
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.rule-info [data-field="docString"] dd {
+  font: 13px/1.5 var(--font-sans);
+}
+
+.rule-info :is([data-field="file"], [data-field="defaultValue"], [data-field="values"]) dd {
+  color: var(--success);
+}
+
+.rule-type {
+  color: var(--info);
+}
+
+.rule-literal {
+  color: var(--warning);
+}
+
+.rule-columns {
+  display: grid;
+  grid-template-columns: 7ch minmax(0, 1fr) 35%;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px;
+}
+
+.rule-attributes > * + * {
   border-top: var(--divider);
+}
+
+.rule-attributes summary:hover,
+.rule-attributes details[open] {
+  background: var(--hover);
+}
+
+.rule-attributes details[open] svg {
+  transform: rotate(90deg);
+}
+
+.rule-attributes details > dl {
+  padding: 4px 16px 14px calc(28px + 7ch);
 }
 
 .chips {
