@@ -70,8 +70,11 @@ keep their state in their views.
   `ComparisonPanel` owns the input and fetched data.
 - Timing loads profiles on demand without caching them in the session.
 - The selected workspace keeps the module graph and selection across navigation.
-  The tree opens `<root>` and follows only `dependencies`. Search chooses the starting modules.
+  Graph opens `<root>` and follows `dependencies`. Search chooses the starting modules.
   Each path expands independently. Expansion and search reset on leaving Modules.
+  Explain runs `bazel mod explain` on demand and opens all paths, marking indirect edges.
+  The view owns the request and its expansion state. Returning to Graph drops both
+  and preserves the search and expanded paths. Both trees select from the full graph.
   The inspector lists dependencies, module extensions and repositories.
   Each extension comes from `extensionUsages`. Selecting a module automatically
   runs `bazel mod show_repo --all_visible_repos` to list its repositories.

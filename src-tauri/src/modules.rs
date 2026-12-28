@@ -61,7 +61,7 @@ pub struct ModuleRepo {
     pub repo_rule_bzl_label: Option<String>,
 }
 
-/// The fields rendered from bazel mod graph, in Bazel's tree order.
+/// The fields rendered from bazel mod graph and explain, in Bazel's tree order.
 #[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModuleNode {
@@ -74,6 +74,14 @@ pub struct ModuleNode {
     pub unexpanded: Option<bool>,
     #[serde(default)]
     pub dependencies: Vec<ModuleNode>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub indirect_dependencies: Vec<ModuleNode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolution_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved_requested_by: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cycles: Vec<ModuleNode>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -119,11 +127,29 @@ impl ModulesOperation {
 
     /// The resolved module graph.
     pub fn snapshot(&self) -> Result<ModulesSnapshot, String> {
-        let out = self
-            .run(GRAPH_ARGS, JSON_STDOUT_CAP)
-            .and_then(allow_partial)?;
+        self.graph(GRAPH_ARGS)
+    }
+
+    pub fn explain(&self, module_key: &str) -> Result<ModulesSnapshot, String> {
+        validate_module_key(module_key)?;
+        self.graph(&[
+            "mod",
+            "explain",
+            "--color=no",
+            "--noshow_timestamps",
+            "--lockfile_mode=off",
+            "--output=json",
+            "--from=<root>",
+            "--noinclude_unused",
+            "--verbose",
+            module_key,
+        ])
+    }
+
+    fn graph(&self, args: &[&str]) -> Result<ModulesSnapshot, String> {
+        let out = allow_partial(self.run(args, JSON_STDOUT_CAP)?)?;
         if out.stdout_truncated {
-            return Err("bazel mod graph output exceeded 16 MiB".into());
+            return Err(format!("bazel mod {} output exceeded 16 MiB", args[1]));
         }
         let mut snapshot = parse_mod_graph(&out.stdout)?;
         snapshot.warning = out.failure();
@@ -154,6 +180,7 @@ impl ModulesOperation {
 
     /// One bounded Bazel call. `MODULE.bazel` is re-checked before every
     /// spawn so Bazel can never recreate it.
+    #[tracing::instrument(target = "zelith::operations", name = "bazel.mod", skip_all)]
     fn run(&self, args: &[&str], cap: usize) -> Result<bazel_output::BoundedOutput, String> {
         require_module_bazel(&self.workspace)?;
         bazel_output::run_bazel_bounded(
@@ -220,26 +247,31 @@ fn require_module_bazel(ws: &Path) -> Result<(), String> {
 
 fn parse_mod_graph(stdout: &[u8]) -> Result<ModulesSnapshot, String> {
     let root: ModuleNode =
-        serde_json::from_slice(stdout).map_err(|e| format!("invalid bazel mod graph JSON: {e}"))?;
+        serde_json::from_slice(stdout).map_err(|e| format!("invalid module graph JSON: {e}"))?;
     let mut keys = BTreeSet::new();
     let mut edges = 0;
     let mut pending = vec![(&root, 0)];
     while let Some((node, depth)) = pending.pop() {
         if depth > MAX_GRAPH_DEPTH {
-            return Err(format!("bazel mod graph exceeds depth {MAX_GRAPH_DEPTH}"));
+            return Err(format!("module graph exceeds depth {MAX_GRAPH_DEPTH}"));
         }
         if node.key.len() > MAX_KEY_LEN {
-            return Err(format!("bazel mod graph key exceeds {MAX_KEY_LEN} bytes"));
+            return Err(format!("module graph key exceeds {MAX_KEY_LEN} bytes"));
         }
         keys.insert(&node.key);
         if keys.len() > MAX_MODULES + 1 {
-            return Err(format!("bazel mod graph exceeds {MAX_MODULES} modules"));
+            return Err(format!("module graph exceeds {MAX_MODULES} modules"));
         }
-        edges += node.dependencies.len() + node.cycles.len();
+        edges += node.dependencies.len() + node.indirect_dependencies.len() + node.cycles.len();
         if edges > MAX_EDGES {
-            return Err(format!("bazel mod graph exceeds {MAX_EDGES} edges"));
+            return Err(format!("module graph exceeds {MAX_EDGES} edges"));
         }
-        for child in node.dependencies.iter().chain(&node.cycles) {
+        for child in node
+            .dependencies
+            .iter()
+            .chain(&node.indirect_dependencies)
+            .chain(&node.cycles)
+        {
             pending.push((child, depth + 1));
         }
     }
@@ -249,7 +281,7 @@ fn parse_mod_graph(stdout: &[u8]) -> Result<ModulesSnapshot, String> {
     })
 }
 
-/// Module keys travel inside a single `--base_module=` argv element to `mod show_repo`.
+/// Explain takes a positional key. A key must never be parsed as a flag.
 fn validate_module_key(module_key: &str) -> Result<(), String> {
     let valid = !module_key.is_empty()
         && module_key.len() <= MAX_KEY_LEN
@@ -427,6 +459,8 @@ mod tests {
         // leaf sits at depth `levels + 1`; 59 stays inside the cap of 60.
         assert!(parse_mod_graph(deep_graph(59).as_bytes()).is_ok());
         assert!(parse_mod_graph(deep_graph(60).as_bytes()).is_err());
+        let indirect = deep_graph(60).replace("dependencies", "indirectDependencies");
+        assert!(parse_mod_graph(indirect.as_bytes()).is_err());
 
         let children: Vec<serde_json::Value> = (0..=MAX_MODULES)
             .map(|i| serde_json::json!({"key": format!("m{i}@1"), "dependencies": []}))
@@ -519,6 +553,46 @@ mod tests {
                 fs::read_to_string(dir.path().join("calls")).unwrap(),
                 "graph\n"
             );
+        }
+
+        #[test]
+        fn explain_preserves_indirect_paths_and_bazels_verbose_fields() {
+            let dir = TempDir::new();
+            let op = operation(
+                &dir,
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > args\ncat graph.json\n",
+            );
+            assert!(op.explain("--bad").is_err());
+            assert!(op.explain("<root>").is_err());
+            assert!(!dir.path().join("args").exists());
+
+            // Bazel 9.4 reports the original version in both fields on this edge.
+            let edge = serde_json::json!({
+                "key": "bazel_skylib@1.8.2", "name": "bazel_skylib", "version": "1.8.2",
+                "originalVersion": "1.4.2", "resolutionReason": "1.4.2",
+                "resolvedRequestedBy": ["rules_python@1.7.0"], "dependencies": []
+            });
+            let graph = serde_json::json!({
+                "key": "<root>", "dependencies": [{"key": "alpha@_", "indirectDependencies": [
+                    {"key": "via@_", "dependencies": [edge]}
+                ]}]
+            });
+            fs::write(dir.path().join("graph.json"), graph.to_string()).unwrap();
+            let snapshot = op.explain("bazel_skylib@1.8.2").unwrap();
+            let parent = &snapshot.root.dependencies[0];
+            assert!(parent.dependencies.is_empty());
+            let child = &parent.indirect_dependencies[0].dependencies[0];
+            assert_eq!(serde_json::to_value(child).unwrap(), edge);
+            let args = fs::read_to_string(dir.path().join("args")).unwrap();
+            let lines: Vec<_> = args.lines().collect();
+            assert_eq!(lines[..2], ["mod", "explain"]);
+            let expected = [
+                "--verbose",
+                "--output=json",
+                "--lockfile_mode=off",
+                "bazel_skylib@1.8.2",
+            ];
+            assert!(expected.iter().all(|arg| lines.contains(arg)), "{args}");
         }
 
         #[test]

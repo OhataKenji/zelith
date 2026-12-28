@@ -430,6 +430,7 @@ export interface Session {
   loadWorkspaceInfo: () => void;
   refresh: () => void;
   loadModules: () => Promise<void> | undefined;
+  explainModule: Modules["explain"];
   selectModule: (key: string | null) => void;
   loadModuleRepos: () => Promise<void> | undefined;
   paletteInvocations: (workspace: string, query: string | null) => Promise<InvocationRecord[]>;
@@ -1363,6 +1364,7 @@ export function createSession(
     loadWorkspaceInfo,
     refresh: refreshSnapshot,
     loadModules,
+    explainModule: (key) => state.workspace?.modules.explain(key),
     selectModule,
     loadModuleRepos: (): Promise<void> | undefined => state.workspace?.modules.loadRepos(),
     paletteInvocations: (workspace, query) =>

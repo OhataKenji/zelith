@@ -4,6 +4,10 @@ export interface ModuleNode {
   version: string;
   unexpanded?: boolean;
   dependencies: ModuleNode[];
+  indirectDependencies?: ModuleNode[];
+  originalVersion?: string;
+  resolutionReason?: string;
+  resolvedRequestedBy?: string[];
   cycles?: ModuleNode[];
   extensionUsages?: ExtensionUsage[];
 }

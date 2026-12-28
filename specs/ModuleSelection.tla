@@ -40,6 +40,13 @@ Reply == /\ phase = "repos" /\ phase' = "idle"
             ELSE repos' \in {requested, "failed"}
          /\ requested' = "none" /\ UNCHANGED <<view, changed, paneOwner, paneKind>>
 
+\* Explain and Retry share the slot. The view owns the result (ModuleTree).
+Explain(k) == /\ phase = "idle" /\ k \in graph \cap Keys
+              /\ phase' = "explain" /\ requested' = k
+              /\ UNCHANGED <<view, repos, changed, paneOwner, paneKind>>
+Explained == /\ phase = "explain" /\ phase' = "idle" /\ requested' = "none"
+             /\ UNCHANGED <<view, repos, changed, paneOwner, paneKind>>
+
 Load == /\ phase = "idle" /\ phase' = "loading"
         /\ UNCHANGED <<view, requested, repos, changed, paneOwner, paneKind>>
 Loaded == /\ phase = "loading" /\ phase' = "idle"
@@ -54,6 +61,7 @@ Dispose == /\ phase # "disposed" /\ phase' = "disposed"
            /\ UNCHANGED <<view, requested, repos, changed>>
 Quiet == /\ phase = "disposed" /\ UNCHANGED vars
 Next == (\E k \in Keys \cup {"root","none"} : Select(k))
+        \/ (\E k \in Keys : Explain(k)) \/ Explained
         \/ OpenExtension \/ OpenRepo \/ ClosePane
         \/ AutoRepos \/ Retry \/ Reply \/ Load \/ Loaded \/ LoadFailed \/ Dispose \/ Quiet
 Spec == Init /\ [][Next]_vars /\ WF_vars(AutoRepos)
@@ -68,7 +76,9 @@ PaneIndependent == [][(paneOwner' # paneOwner \/ paneKind' # paneKind)
 ReposOwned == repos # "none" => repos \in {selected, "failed"} /\ ~changed
 Eligible == /\ (repos # "none" => selected \in graph /\ phase # "repos")
             /\ (phase = "repos" => requested \in graph)
+            /\ (phase = "explain" => requested \in graph \cap Keys)
+ExplainKeepsGraph == [][Explained => UNCHANGED <<view, repos>>]_vars
 KeepGraphOnFailure == [][LoadFailed => UNCHANGED <<graph, selected, repos>>]_vars
-SlotHeld == [][(phase = "repos" /\ phase' \notin {"idle","disposed"}) =>
+SlotHeld == [][(phase \in {"repos","explain"} /\ phase' \notin {"idle","disposed"}) =>
                UNCHANGED <<phase, requested>>]_vars
 =============================================================================
