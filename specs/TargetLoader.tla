@@ -30,14 +30,16 @@ Schedule(retire) ==
 Select(t) == /\ target' = t /\ detail' = "empty" /\ tabData' = "empty"
              /\ build' = "empty" /\ showBuild' \in (IF t THEN BOOLEAN ELSE {FALSE})
              /\ UNCHANGED <<page,tab>> /\ Schedule(TRUE)
-Configure(b) == /\ tab' = b /\ tabData' = "empty"
-                /\ UNCHANGED <<target,page,detail,build,showBuild>> /\ Schedule(job = "tabData")
+RetryDetail == detail' = IF detail = "failed" THEN "empty" ELSE detail
+Configure(b) == /\ page /\ tab' = b /\ tabData' = "empty" /\ RetryDetail
+                /\ UNCHANGED <<target,page,build,showBuild>> /\ Schedule(job = "tabData")
 Toggle == /\ target /\ page /\ detail \in Ready /\ tab = "definition"
           /\ showBuild' = ~showBuild
           /\ build' = IF showBuild' /\ build = "failed" THEN "empty" ELSE build
           /\ UNCHANGED <<target,page,tab,detail,tabData>> /\ Schedule(FALSE)
 Navigate == /\ page' = ~page
-            /\ UNCHANGED <<target,tab,detail,tabData,build,showBuild>> /\ Schedule(FALSE)
+            /\ IF page' THEN RetryDetail ELSE UNCHANGED detail
+            /\ UNCHANGED <<target,tab,tabData,build,showBuild>> /\ Schedule(FALSE)
 Finish(v) ==
     /\ job # "idle"
     /\ detail' = IF current /\ job = "detail" THEN v ELSE detail
@@ -50,8 +52,9 @@ LoaderStep == Navigate \/ Toggle \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in 
 \* One representative rule or attribute disclosure. All formats open locally from cached detail.
 ToggleDoc == /\ page /\ detail = "documented"
              /\ docOpen' = ~docOpen /\ UNCHANGED loader
-Next == ToggleDoc \/ (LoaderStep /\ docOpen' = (docOpen /\ detail' = "documented"))
-DocHasDetail == docOpen => target /\ detail = "documented"
+Next == ToggleDoc \/ (LoaderStep /\ docOpen' = (docOpen /\ page' /\ detail' = "documented"))
+DocHasDetail == docOpen => page /\ target /\ detail = "documented"
+RetryOnReturn == [][~page /\ page' /\ detail = "failed" => job' = "detail" /\ current']_vars
 OpeningIsLocal == [][(~docOpen /\ docOpen') => UNCHANGED loader]_vars
 Spec == Init /\ [][Next]_vars
 NoBusyLeak == job = "idle" => Needed = "idle"

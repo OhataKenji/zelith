@@ -21,7 +21,8 @@ ToBuilder == draft # "none" /\ UNCHANGED <<kind,view>>
 Revert == draft # "none" /\ draft' = "none" /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
 Example(v) == tree' = v /\ draft' = (IF draft = "none" THEN "none" ELSE v)
               /\ error' = FALSE /\ UNCHANGED <<kind,view>>
-TraceProducer == draft' = "B" /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
+TraceProducer == kind = "aquery" /\ view = "table"
+                 /\ draft' = "B" /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
 SelectKind(k) == kind # k /\ kind' = k /\ error' = FALSE
                  /\ view' = (IF k = "query" THEN "raw" ELSE "table")
                  /\ UNCHANGED <<tree,draft>>
@@ -30,7 +31,10 @@ EditorStep == ToCode \/ ToBuilder \/ Revert \/ TraceProducer
         \/ (\E v \in Texts : EditTree(v) \/ EditCode(v))
         \/ (\E k \in Kinds : SelectKind(k)) \/ (\E v \in Views(kind) : ChooseView(v))
 LoadExample(v) == Example(v) /\ options' = {"noImplicit"} /\ UNCHANGED buildFlags
-Toggle(o) == (o # "transitions" \/ kind = "cquery")
+VisibleOptions == CASE kind = "query" -> {"noImplicit", "noTool"}
+                    [] kind = "cquery" -> {"transitions"}
+                    [] OTHER -> {}
+Toggle(o) == o \in VisibleOptions
              /\ options' = (IF o \in options THEN options \ {o} ELSE options \cup {o})
              /\ UNCHANGED <<Fields,buildFlags>>
 EditFlags(f) == kind # "query" /\ buildFlags' = f /\ UNCHANGED <<Fields,options>>
@@ -38,12 +42,19 @@ Next == (EditorStep /\ UNCHANGED <<options,buildFlags>>)
         \/ (\E v \in {"A","B"} : LoadExample(v))
         \/ (\E o \in Options : Toggle(o)) \/ (\E f \in {"blank","args"} : EditFlags(f))
 Spec == Init /\ [][Next]_vars
-Request == <<kind, IF draft = "none" THEN tree ELSE draft, options, buildFlags>>
+\* queryInputs sends only applicable fields. A kind switch preserves the drafts.
+Request == [kind |-> kind, expr |-> IF draft = "none" THEN tree ELSE draft,
+            options |-> options \cap VisibleOptions,
+            flags |-> IF kind = "query" THEN "blank" ELSE buildFlags]
+RequestOptions == /\ Request.flags = (IF kind = "query" THEN "blank" ELSE buildFlags)
+                  /\ ("transitions" \in Request.options) = (kind = "cquery" /\ "transitions" \in options)
+                  /\ \A o \in {"noImplicit", "noTool"} :
+                      (o \in Request.options) = (kind = "query" /\ o \in options)
 ViewKeepsRequest == [][kind' = kind /\ view' # view => UNCHANGED Request]_vars
 ValidEditor == tree \in Texts /\ draft \in Texts \cup {"none"} /\ view \in Views(kind)
                /\ (error => draft = "bad")
 FailedConversionPreservesBoth == [][ToBuilder /\ draft = "bad" => UNCHANGED <<tree,draft>>]_vars
-ChangeKindPreservesWork == [][kind' # kind => UNCHANGED <<tree,draft>>]_vars
+ChangeKindPreservesWork == [][kind' # kind => UNCHANGED <<tree,draft,options,buildFlags>>]_vars
 ExampleKeepsBuildFlags == [][(\E v \in {"A","B"} : LoadExample(v)) => UNCHANGED buildFlags]_vars
 EditingCodePreservesBuilder == [][draft' # "none" /\ ~(\E v \in {"A","B"} : LoadExample(v))
                                  => tree' = tree]_vars
