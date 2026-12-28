@@ -165,7 +165,7 @@
         </select>
       </label>
     {/if}
-    <label class:wide={compact}>Workspace <select title={workspaceLabel} class="input full" aria-label="Workspace path" value={value.workspace?.id ?? ""}
+    <label class={{ wide: compact }}>Workspace <select title={workspaceLabel} class="input full" aria-label="Workspace path" value={value.workspace?.id ?? ""}
       onchange={(e) => patch({workspace:choices.find(w => w.id === e.currentTarget.value) ?? null})}>
       <option value="">Current repository</option>
       {#if value.workspace?.path && !options.some(w => w.id === value.workspace?.id)}
@@ -178,7 +178,7 @@
     <label>Command
       {#if editingCommand}
         <input class="input full" placeholder="e.g. coverage" value={custom ? value.cmd : ""}
-          maxlength="64" use:focusCommand
+          maxlength="64" {@attach focusCommand}
           onblur={(e) => finishCommand(e.currentTarget)}
           onkeydown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();

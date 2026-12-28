@@ -42,7 +42,7 @@
       >
         <span
           >{#each segments(match.target.label, match.indices) as part, j (j)}<span
-              class:hit={part.hit}>{part.text}</span
+              class={{ hit: part.hit }}>{part.text}</span
             >{/each}</span
         >
         <span class="label">{match.target.ruleClass}</span>

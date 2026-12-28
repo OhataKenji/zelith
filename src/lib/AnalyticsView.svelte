@@ -201,7 +201,7 @@
       {@render body()}
       {#each data?.days ?? [] as day, index}
         {#if day.count > 0}
-          {@const tip = dayTip(tipKind, day, index)}
+          {const tip = $derived(dayTip(tipKind, day, index))}
           <rect
             class="day-hit"
             x={PLOT.left + index * step - 1.5}
@@ -357,8 +357,8 @@
         <p class="dim">Daily cached vs non-cached spawns</p>
         {#snippet cacheChart()}
           {#each data.days as day, index}
-            {@const cachedH = (Math.min(day.spawnCacheHits, day.spawnTotal) / maxSpawns) * PLOT.height}
-            {@const execH = (Math.max(0, day.spawnTotal - day.spawnCacheHits) / maxSpawns) * PLOT.height}
+            {const cachedH = $derived((Math.min(day.spawnCacheHits, day.spawnTotal) / maxSpawns) * PLOT.height)}
+            {const execH = $derived((Math.max(0, day.spawnTotal - day.spawnCacheHits) / maxSpawns) * PLOT.height)}
             {#if cachedH > 0}
               <rect
                 fill="var(--success)"
@@ -405,7 +405,7 @@
           </thead>
           <tbody>
             {#each data.commandArgumentRanking as t}
-              {@const choice = allWorkspaces ? null : commandArgumentChoice(value, t)}
+              {const choice = $derived(allWorkspaces ? null : commandArgumentChoice(value, t))}
               <tr>
                 <td>
                   {#if choice}
