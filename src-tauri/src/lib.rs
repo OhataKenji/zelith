@@ -87,7 +87,7 @@ async fn get_modules(
         .map_err(|_| "modules worker failed".to_string())?
 }
 
-/// Extension repositories as visible to a single module.
+/// Repositories visible to a single module.
 #[tauri::command]
 #[tracing::instrument(target = "zelith::operations", name = "modules.repos", skip_all)]
 async fn get_module_repos(

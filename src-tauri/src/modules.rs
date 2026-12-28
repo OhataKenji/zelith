@@ -54,8 +54,8 @@ pub struct ModuleRepo {
     pub canonical_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apparent_name: Option<String>,
-    #[serde(default)]
-    pub original_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_name: Option<String>,
     pub repo_rule_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repo_rule_bzl_label: Option<String>,
@@ -192,10 +192,7 @@ fn parse_repos(stdout: &[u8]) -> Result<Vec<ModuleRepo>, String> {
                 e.column()
             )
         })?;
-        // Only extension-generated repositories carry originalName.
-        if !repo.original_name.is_empty() {
-            repos.push(repo);
-        }
+        repos.push(repo);
     }
     Ok(repos)
 }
@@ -367,7 +364,7 @@ mod tests {
     }
 
     #[test]
-    fn repos_only_return_extension_names_and_rule_metadata() {
+    fn repos_return_rule_metadata_without_attributes() {
         let rows = br#"{"canonicalName":"build_tools+","repoRuleName":"local_repository"}
             {"canonicalName":"build_tools++tools+jq_linux_arm64","repoRuleName":"http_file",
              "repoRuleBzlLabel":"@@bazel_tools//tools/build_defs/repo:http.bzl",
@@ -376,8 +373,9 @@ mod tests {
         assert_eq!(
             json,
             serde_json::json!([{
-                "canonicalName":"build_tools++tools+jq_linux_arm64",
-                "repoRuleName":"http_file",
+                "canonicalName":"build_tools+","repoRuleName":"local_repository"
+            },{
+                "canonicalName":"build_tools++tools+jq_linux_arm64","repoRuleName":"http_file",
                 "repoRuleBzlLabel":"@@bazel_tools//tools/build_defs/repo:http.bzl",
                 "apparentName":"@jq", "originalName":"jq_linux_arm64"
             }])

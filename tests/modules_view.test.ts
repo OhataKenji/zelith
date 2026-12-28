@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { invoke } from "@tauri-apps/api/core";
 import { emptyModulesState, type ModulesState } from "../src/lib/modules.ts";
-import type { AppState, ModuleRepo, ModulesSnapshot } from "../src/lib/types.ts";
+import type { AppState, ExtensionUsage, ModuleRepo, ModulesSnapshot } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
 test("module page and browser preview", async (t) => {
@@ -19,6 +19,12 @@ test("module page and browser preview", async (t) => {
   const snapshot = await invoke<ModulesSnapshot>("get_modules", { workspace });
   const module = snapshot.root.dependencies.find((node) => node.dependencies.length);
   assert.ok(module);
+  const repos = await invoke<ModuleRepo[]>("get_module_repos", {
+    workspace,
+    moduleKey: snapshot.root.key,
+  });
+  const [repo] = repos;
+  assert.ok(repo);
 
   await t.test("preview rejects unopened workspaces and unknown modules", async () => {
     for (const command of ["get_modules", "get_module_repos"]) {
@@ -104,85 +110,75 @@ test("module page and browser preview", async (t) => {
     assert.ok(aside.includes(`${module.dependencies[0].key}</button>`));
   });
 
-  await t.test(
-    "module extensions link to repository details only for unique used_repos matches",
-    async () => {
-      const { root } = snapshot;
-      const aside = output({ snapshot, selected: root }).split("</main>")[1];
-      assert.match(aside, /&lt;root><\/h2>/);
-      assert.match(aside, />Dependencies<\/h3>.*build_tools@_.*>Module extensions<\/h3>/s);
-      assert.doesNotMatch(aside, /<details\b[^>]*\sopen\b/);
-      assert.match(
-        aside,
-        /@@build_tools\+\/\/:extensions.bzl%tools.*unexpanded: true.*used_repos.*jq_linux_arm64/s,
-      );
-      assert.doesNotMatch(aside, /bazel mod show_repo<\/button>/);
-      const loading = output({ snapshot, selected: root, busy: "repos" }).split("</main>")[1];
-      assert.match(loading, /Running .*bazel mod show_repo.*jq_linux_arm64/s);
-      const unused = {
-        ...root,
-        extensionUsages: [{ key: "tools", used_repos: [], unused_repos: ["jq"] }],
-      };
-      assert.doesNotMatch(output({ snapshot, selected: unused, busy: "repos" }), /show_repo/);
-      assert.doesNotMatch(aside, /tablist|Apparent name|Repository rule/);
-      const repos = await invoke<ModuleRepo[]>("get_module_repos", {
-        workspace,
-        moduleKey: root.key,
-      });
-      function panel(result: ModulesState["repos"], usages = root.extensionUsages) {
-        return output({
-          snapshot,
-          selected: { ...root, extensionUsages: usages },
-          repos: result,
-        }).split("</main>")[1];
-      }
-      const html = panel(repos);
-      assert.match(html, />used_repos<\/h4>/);
-      assert.doesNotMatch(html, /<table|Repository details|http_file/);
-      assert.match(html, /@@build_tools\+\/\/:extensions.bzl%tools/);
-      assert.match(html, /<button[^>]*aria-pressed="false"[^>]*>\s*<span[^>]*>jq_linux_arm64/);
-      const unmatched = panel([]);
-      assert.match(unmatched, /jq_linux_arm64/);
-      assert.doesNotMatch(unmatched, /aria-pressed/);
-      const error = panel({ error: "unavailable" });
-      assert.match(error, /Retry/);
-      assert.match(error, /jq_linux_arm64/);
-      assert.doesNotMatch(error, /http_file/);
-      const ambiguous = panel(repos, [
-        ...root.extensionUsages!,
-        { key: "other", used_repos: ["jq_linux_arm64"] },
-      ]);
-      assert.match(ambiguous, /Multiple matches/);
-      assert.doesNotMatch(ambiguous, /aria-pressed/);
-      assert.doesNotMatch(panel([...repos, ...repos]), /aria-pressed/);
-      const tools = snapshot.root.dependencies.find((n) => n.key === "build_tools@_");
-      assert.ok(tools);
-      const sub = await invoke<ModuleRepo[]>("get_module_repos", {
-        workspace,
-        moduleKey: tools.key,
-      });
-      const both = panel(
-        [...repos, ...sub],
-        [{ key: "tools", used_repos: ["jq_linux_arm64", "jq_linux_amd64"] }],
-      );
-      assert.equal(both.match(/aria-pressed="false"/g)?.length, 2);
-      const extras = panel(sub, tools.extensionUsages);
-      assert.match(extras, /jq_linux_amd64.*unused_repos.*jq_linux_s390x/s);
-      assert.equal(extras.match(/aria-pressed=/g)?.length, 1);
-    },
-  );
+  await t.test("extension usages and repository records are selectable peer rows", () => {
+    const { root } = snapshot;
+    // Rows come from records, not names: a shared originalName and a missing
+    // one must not collapse or hide rows.
+    const rows = [
+      ...repos,
+      { ...repo, apparentName: "@alias", canonicalName: "alias++x" },
+      { ...repo, apparentName: "@bare", canonicalName: "bare++x", originalName: undefined },
+    ];
+    const usages = root.extensionUsages ?? [];
+    const aside = output({ snapshot, selected: root, repos: rows }).split("</main>")[1];
+    assert.match(aside, />Module extensions<\/h3>/);
+    assert.match(aside, />show_repo<\/h3>/);
+    assert.doesNotMatch(aside, /<details\b/);
+    assert.equal(aside.match(/aria-pressed="false"/g)?.length, usages.length + rows.length);
+    for (const usage of usages) assert.ok(aside.includes(`>${usage.key}</span>`));
+    for (const repo of rows) {
+      assert.ok(aside.includes(`>${repo.apparentName ?? repo.canonicalName}</span>`));
+    }
+  });
 
-  await t.test("repository details show the original name and show_repo fields", async () => {
-    const { default: RepositoryDetails } = await load("/src/lib/RepositoryDetails.svelte");
-    const [repo] = await invoke<ModuleRepo[]>("get_module_repos", {
-      workspace,
-      moduleKey: snapshot.root.key,
-    });
-    const { body } = render(RepositoryDetails, { props: { repo, onclose: () => {} } });
-    assert.match(body, /aria-label="Repository details"/);
+  await t.test("repository read keeps manual, busy, error and retry states", () => {
+    const { root } = snapshot;
+    const noUsed = {
+      ...root,
+      extensionUsages: (root.extensionUsages ?? []).map((u) => ({ ...u, used_repos: [] })),
+    };
+    const aside = (overrides: Partial<ModulesState>) =>
+      output({ snapshot, selected: noUsed, ...overrides }).split("</main>")[1];
+    assert.match(aside({ repos: null }), />\s*bazel mod show_repo\s*<\/button>/);
     assert.match(
-      body,
-      /jq_linux_arm64<\/h2>.*@jq.*http_file.*build_tools\+\+tools\+jq_linux_arm64.*http.bzl/s,
+      aside({ repos: null, busy: "repos" }),
+      /Running <code[^>]*>bazel mod show_repo<\/code>/,
     );
+    const failed = aside({ repos: { error: "denied" } });
+    assert.match(failed, /bazel mod show_repo<\/code> failed/);
+    assert.match(failed, /Retry/);
+    const auto = output({ snapshot, selected: root, repos: null }).split("</main>")[1];
+    assert.doesNotMatch(auto, />\s*bazel mod show_repo\s*<\/button>/);
+  });
+
+  await t.test("record details show usage fields and repository names", async () => {
+    const { default: ModuleRecordDetails } = await load("/src/lib/ModuleRecordDetails.svelte");
+    const details = (item: ExtensionUsage | ModuleRepo) =>
+      render(ModuleRecordDetails, { props: { item, onclose: () => {} } }).body;
+    const ext = details({
+      key: "@@build_tools+//:extensions.bzl%tools",
+      unexpanded: false,
+      used_repos: ["ext_used"],
+      unused_repos: ["ext_unused"],
+    });
+    assert.ok(ext.includes("@@build_tools+//:extensions.bzl%tools"));
+    assert.match(ext, /unexpanded<\/dt>\s*<dd[^>]*>false<\/dd>/);
+    assert.match(ext, />used_repos<\/dt>/);
+    assert.match(ext, />unused_repos<\/dt>/);
+    assert.ok(ext.includes("ext_used"));
+    assert.ok(ext.includes("ext_unused"));
+
+    const repoHtml = details(repo);
+    assert.ok(repoHtml.includes(repo.apparentName ?? repo.canonicalName));
+    assert.ok(repoHtml.includes(repo.repoRuleName));
+    assert.match(repoHtml, /Canonical name<\/dt>/);
+
+    const plain = details({
+      ...repo,
+      apparentName: "@bare",
+      originalName: undefined,
+    });
+    assert.ok(plain.includes("@bare"));
+    assert.doesNotMatch(plain, /Original name/);
   });
 });

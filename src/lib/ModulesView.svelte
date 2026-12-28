@@ -5,8 +5,8 @@
   import { rowKeydown } from "./focus";
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
-  import ModuleExtensions, { type RepoSelection } from "./ModuleExtensions.svelte";
-  import RepositoryDetails from "./RepositoryDetails.svelte";
+  import ModuleRepos, { type ModuleRecordSelection } from "./ModuleRepos.svelte";
+  import ModuleRecordDetails from "./ModuleRecordDetails.svelte";
   import { moduleRows, type ModulesState } from "./modules";
 
   let {
@@ -27,23 +27,11 @@
 
   const toggled = new SvelteSet<string>();
   let query = $state("");
-  let repoSelection = $state.raw<RepoSelection | null>(null);
   const snapshot = $derived(view.snapshot);
   const selected = $derived(view.selected);
   const root = $derived(snapshot?.root);
   const rows = $derived(snapshot ? moduleRows(snapshot, query, toggled) : []);
   const disabled = $derived(!bazelAvailable || view.busy !== null);
-
-  $effect.pre(() => {
-    if (!view.repos) repoSelection = null;
-  });
-
-  async function closeRepo() {
-    const trigger = repoSelection?.trigger;
-    repoSelection = null;
-    await tick();
-    trigger?.focus();
-  }
 
   function toggle(path: string) {
     if (!toggled.delete(path)) toggled.add(path);
@@ -159,8 +147,15 @@
 </main>
 
 {#if selected}
-  {#key selected.key}
+  {#key selected}
+    {let recordSelection = $state.raw<ModuleRecordSelection | null>(null)}
     {const isRoot = $derived(selected === root)}
+    {const closeRecord = async () => {
+      const trigger = recordSelection?.trigger;
+      recordSelection = null;
+      await tick();
+      trigger?.focus();
+    }}
     <aside data-focus-region="content" tabindex="-1" class="stack inspector" aria-label="Module details">
       <header class="split view-head">
         <div>
@@ -194,13 +189,11 @@
           </ul>
         {/if}
       </section>
-      <section class="section">
-        <ModuleExtensions {view} {disabled} {onrepos} bind:selection={repoSelection} />
-      </section>
+      <ModuleRepos {view} {disabled} {onrepos} bind:selection={recordSelection} />
     </aside>
-    {#if repoSelection}
-      {#key repoSelection}
-        <RepositoryDetails repo={repoSelection.repo} onclose={closeRepo} />
+    {#if recordSelection}
+      {#key recordSelection}
+        <ModuleRecordDetails item={recordSelection.item} onclose={closeRecord} />
       {/key}
     {/if}
   {/key}
