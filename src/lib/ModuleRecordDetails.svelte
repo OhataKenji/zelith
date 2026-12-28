@@ -6,9 +6,9 @@
   let { item, onclose }: { item: ExtensionUsage | ModuleRepo; onclose: () => void } = $props();
   let pane: HTMLElement;
 
-  const usage = $derived("key" in item ? item : undefined);
-  const repo = $derived("key" in item ? undefined : item);
-  const title = $derived(usage?.key ?? repo?.apparentName ?? repo?.canonicalName);
+  const title = $derived("key" in item ? item.key : item.apparentName ?? item.canonicalName);
+  const isExtension = $derived("key" in item);
+  const repoFields = ["used_repos", "unused_repos"] as const;
 
   onMount(() => pane.focus());
 
@@ -22,7 +22,7 @@
 
 <aside
   class="stack inspector"
-  aria-label={usage ? "Extension details" : "Repository details"}
+  aria-label={isExtension ? "Extension details" : "Repository details"}
   data-focus-region="content"
   tabindex="-1"
   bind:this={pane}
@@ -30,51 +30,43 @@
 >
   <header class="split view-head">
     <div>
-      <h2 class={["view-title mono", { "extension-title": usage !== undefined }]}>{title}</h2>
-      <span class="dim">{usage ? "Module extension" : "Repository"}</span>
+      <h2 class={["view-title mono", { "extension-title": isExtension }]}>{title}</h2>
+      <span class="dim">{isExtension ? "Module extension" : "Repository"}</span>
     </div>
     <button
       type="button"
       class="button button-ghost icon-button"
-      aria-label={usage ? "Close extension details" : "Close repository details"}
+      aria-label={isExtension ? "Close extension details" : "Close repository details"}
       onclick={onclose}>✕</button
     >
   </header>
-  {#if usage}
-    <dl class="properties">
-      {#if usage.unexpanded !== undefined}
-        <dt>unexpanded</dt><dd class="mono">{usage.unexpanded}</dd>
+  <dl class="properties">
+    {#if "key" in item}
+      {#if item.unexpanded !== undefined}
+        <dt>unexpanded</dt><dd class="mono">{item.unexpanded}</dd>
       {/if}
-      {#if usage.used_repos?.length}
-        <dt>used_repos</dt>
-        <dd>
-          <ul class="list mono breakable">
-            {#each usage.used_repos as name}<li>{name}</li>{/each}
-          </ul>
-        </dd>
+      {#each repoFields as field}
+        {#if item[field]?.length}
+          <dt>{field}</dt>
+          <dd>
+            <ul class="list mono breakable">
+              {#each item[field] as name}<li>{name}</li>{/each}
+            </ul>
+          </dd>
+        {/if}
+      {/each}
+    {:else}
+      {#if item.originalName}
+        <dt>Original name</dt><dd class="mono">{item.originalName}</dd>
       {/if}
-      {#if usage.unused_repos?.length}
-        <dt>unused_repos</dt>
-        <dd>
-          <ul class="list mono breakable">
-            {#each usage.unused_repos as name}<li>{name}</li>{/each}
-          </ul>
-        </dd>
+      <dt>Apparent name</dt><dd class="mono">{item.apparentName ?? "—"}</dd>
+      <dt>Repository rule</dt><dd class="mono">{item.repoRuleName}</dd>
+      <dt>Canonical name</dt><dd class="mono">{item.canonicalName}</dd>
+      {#if item.repoRuleBzlLabel}
+        <dt>.bzl file</dt><dd class="mono">{item.repoRuleBzlLabel}</dd>
       {/if}
-    </dl>
-  {:else if repo}
-    <dl class="properties">
-      {#if repo.originalName}
-        <dt>Original name</dt><dd class="mono">{repo.originalName}</dd>
-      {/if}
-      <dt>Apparent name</dt><dd class="mono">{repo.apparentName ?? "—"}</dd>
-      <dt>Repository rule</dt><dd class="mono">{repo.repoRuleName}</dd>
-      <dt>Canonical name</dt><dd class="mono">{repo.canonicalName}</dd>
-      {#if repo.repoRuleBzlLabel}
-        <dt>.bzl file</dt><dd class="mono">{repo.repoRuleBzlLabel}</dd>
-      {/if}
-    </dl>
-  {/if}
+    {/if}
+  </dl>
 </aside>
 
 <style>

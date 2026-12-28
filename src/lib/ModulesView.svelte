@@ -27,25 +27,11 @@
 
   const toggled = new SvelteSet<string>();
   let query = $state("");
-  let recordSelection = $state.raw<ModuleRecordSelection | null>(null);
   const snapshot = $derived(view.snapshot);
   const selected = $derived(view.selected);
   const root = $derived(snapshot?.root);
   const rows = $derived(snapshot ? moduleRows(snapshot, query, toggled) : []);
   const disabled = $derived(!bazelAvailable || view.busy !== null);
-
-  // The open record belongs to the module node that listed it. A new node
-  // arrives on module change or a successful graph load; failed loads keep it.
-  $effect.pre(() => {
-    if (recordSelection && recordSelection.module !== selected) recordSelection = null;
-  });
-
-  async function closeRecord() {
-    const trigger = recordSelection?.trigger;
-    recordSelection = null;
-    await tick();
-    trigger?.focus();
-  }
 
   function toggle(path: string) {
     if (!toggled.delete(path)) toggled.add(path);
@@ -161,8 +147,15 @@
 </main>
 
 {#if selected}
-  {#key selected.key}
+  {#key selected}
+    {let recordSelection = $state.raw<ModuleRecordSelection | null>(null)}
     {const isRoot = $derived(selected === root)}
+    {const closeRecord = async () => {
+      const trigger = recordSelection?.trigger;
+      recordSelection = null;
+      await tick();
+      trigger?.focus();
+    }}
     <aside data-focus-region="content" tabindex="-1" class="stack inspector" aria-label="Module details">
       <header class="split view-head">
         <div>

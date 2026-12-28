@@ -1,10 +1,9 @@
 <script module lang="ts">
-  import type { ExtensionUsage, ModuleNode, ModuleRepo } from "./types";
+  import type { ExtensionUsage, ModuleRepo } from "./types";
 
   /** The record open in the third pane: an extension usage or a repository,
-   * plus the module node and row that own it for focus restore and clearing. */
+   * plus the row that owns it for focus restore. */
   export type ModuleRecordSelection = {
-    module: ModuleNode;
     item: ExtensionUsage | ModuleRepo;
     trigger: HTMLButtonElement;
   };
@@ -23,8 +22,7 @@
     selection: ModuleRecordSelection | null;
   } = $props();
 
-  const selected = $derived(view.selected);
-  const usages = $derived(selected?.extensionUsages ?? []);
+  const usages = $derived(view.selected?.extensionUsages ?? []);
   const hasUsedRepos = $derived(usages.some((usage) => usage.used_repos?.length));
 
   $effect(() => {
@@ -32,7 +30,7 @@
   });
 </script>
 
-{#snippet recordRow(node: ModuleNode, item: ExtensionUsage | ModuleRepo, label: string)}
+{#snippet recordRow(item: ExtensionUsage | ModuleRepo, label: string)}
   {const active = $derived(selection?.item === item)}
   <li>
     <button
@@ -40,7 +38,7 @@
       class={["selectable row mono", { selected: active }]}
       aria-pressed={active}
       onclick={({ currentTarget }) =>
-        selection = active ? null : { module: node, item, trigger: currentTarget }}
+        selection = active ? null : { item, trigger: currentTarget }}
     >
       <span class="grow">{label}</span>
       <CaretRight size={12} aria-hidden="true" />
@@ -48,43 +46,41 @@
   </li>
 {/snippet}
 
-{#if selected}
-  <section class="section">
-    <h3 class="section-head">Module extensions</h3>
+<section class="section">
+  <h3 class="section-head">Module extensions</h3>
+  <ul class="list breakable">
+    {#each usages as usage}
+      {@render recordRow(usage, usage.key)}
+    {:else}
+      <li class="dim">No module extensions.</li>
+    {/each}
+  </ul>
+</section>
+<section class="section">
+  <h3 class="section-head">Repositories</h3>
+  {#if view.repos && "error" in view.repos}
+    <Notice tone="warning" onaction={disabled ? undefined : onrepos}>
+      <code>bazel mod show_repo</code> failed.
+      <NoticeDetails text={view.repos.error} />
+    </Notice>
+  {:else if view.busy === "repos"}
+    <p class="dim" role="status">Running <code>bazel mod show_repo</code>…</p>
+  {:else if view.repos === null}
+    {#if !hasUsedRepos}
+      <button type="button" class="button" {disabled} onclick={onrepos}>
+        bazel mod show_repo
+      </button>
+    {/if}
+  {:else}
     <ul class="list breakable">
-      {#each usages as usage}
-        {@render recordRow(selected, usage, usage.key)}
+      {#each view.repos as repo}
+        {@render recordRow(repo, repo.apparentName ?? repo.canonicalName)}
       {:else}
-        <li class="dim">No module extensions.</li>
+        <li class="dim">No repositories.</li>
       {/each}
     </ul>
-  </section>
-  <section class="section">
-    <h3 class="section-head">Repositories</h3>
-    {#if view.repos && "error" in view.repos}
-      <Notice tone="warning" onaction={disabled ? undefined : onrepos}>
-        <code>bazel mod show_repo</code> failed.
-        <NoticeDetails text={view.repos.error} />
-      </Notice>
-    {:else if view.busy === "repos"}
-      <p class="dim" role="status">Running <code>bazel mod show_repo</code>…</p>
-    {:else if view.repos === null}
-      {#if !hasUsedRepos}
-        <button type="button" class="button" {disabled} onclick={onrepos}>
-          bazel mod show_repo
-        </button>
-      {/if}
-    {:else}
-      <ul class="list breakable">
-        {#each view.repos as repo}
-          {@render recordRow(selected, repo, repo.apparentName ?? repo.canonicalName)}
-        {:else}
-          <li class="dim">No repositories.</li>
-        {/each}
-      </ul>
-    {/if}
-  </section>
-{/if}
+  {/if}
+</section>
 
 <style>
   .selectable {

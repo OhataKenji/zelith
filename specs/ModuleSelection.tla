@@ -34,8 +34,7 @@ Read == /\ phase = "idle" /\ selected \in graph
         /\ repos' = "none" /\ UNCHANGED <<view, paneOwner, paneKind>>
 NeedsRepos == phase = "idle" /\ selected \in used /\ repos = "none"
 AutoRepos == NeedsRepos /\ Read
-NeedsManual == phase = "idle" /\ selected \in graph /\ selected \notin used /\ repos = "none"
-ManualRepos == NeedsManual /\ Read
+ManualRepos == selected \notin used /\ repos = "none" /\ Read
 Retry == repos = "failed" /\ Read
 Reply == /\ phase = "repos" /\ phase' = "idle"
          /\ IF changed THEN repos' = repos
