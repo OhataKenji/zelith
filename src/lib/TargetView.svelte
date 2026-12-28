@@ -88,7 +88,6 @@
     new Map(index.targets.map((target) => [target.label, target])),
   );
   let showDefaults = $state(false);
-  const ruleDoc = $derived(tab !== "ruleClass" && detail?.ruleClassInfo?.docString);
   const definitions = $derived(
     new Map(detail?.ruleClassInfo?.attribute?.map((attr) => [attr.name, attr])),
   );
@@ -141,12 +140,6 @@
   {/if}
 {/snippet}
 
-{#snippet documentation(id: string, text: string, open: boolean)}
-  <div {id} class="target-doc dim" hidden={!open}>
-    {#if open}<TargetDoc {text} />{/if}
-  </div>
-{/snippet}
-
 {#snippet attributes(rows: TargetAttribute[])}
   {@const visible = Array.from(rows.entries()).filter(([, attr]) =>
     showDefaults || !defaults.has(attr.name)
@@ -181,7 +174,10 @@
             <code class="attribute-value">{JSON.stringify(attr.value)}</code>
           {/if}
           {#if docId && text}
-            {@render documentation(docId, text, expanded.has(controls))}
+            {const open = $derived(expanded.has(controls))}
+            <div id={docId} class="target-doc dim" hidden={!open}>
+              {#if open}<TargetDoc {text} />{/if}
+            </div>
           {/if}
         </dd>
       {/each}
@@ -360,9 +356,12 @@
     <div class="grow">
       <h1>{target.label}</h1>
       <div class="row wrap target-head-meta">
-        <span class="rule-class">{target.ruleClass}{#if ruleDoc && ruleDoc.trim()}
-            {@render help(target.ruleClass, "rule-doc")}
-          {/if}</span>
+        <button
+          type="button"
+          class="plain rule-class"
+          title="Open Rule class tab"
+          onclick={() => ontab("ruleClass")}>{target.ruleClass}</button
+        >
         {#if target.location}
           {@const file = absolutePath(target.location.file)}
           <CopyButton
@@ -383,9 +382,6 @@
         {onrun}
         {onopenflags}
       />
-    {/if}
-    {#if ruleDoc && ruleDoc.trim()}
-      {@render documentation("rule-doc", ruleDoc, expanded.has("rule-doc"))}
     {/if}
   </header>
 {#if detail}

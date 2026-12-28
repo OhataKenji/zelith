@@ -107,6 +107,7 @@
   font: 12px var(--mono);
 }
 
+.rule-class:hover,
 .source-location:hover {
   color: var(--primary);
 }
@@ -178,10 +179,6 @@
   display: block;
   margin-top: 6px;
   font-size: 11px;
-}
-
-.target-head > .target-doc {
-  flex-basis: 100%;
 }
 
 .target-doc {
