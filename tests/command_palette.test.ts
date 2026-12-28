@@ -140,7 +140,7 @@ test("AppView keeps a named focusable main landmark while loading a selected tar
   };
   const nextHtml = render(AppView, { props: { view: next, session } }).body;
   assert.match(nextHtml, /Partial target list[\s\S]*?>Retry<\/button>/);
-  assert.match(nextHtml, /<h1>\/\/app:lib<\/h1>[\s\S]*?>Build<\/button>/);
+  assert.match(nextHtml, /<h1\b[^>]*>\/\/app:lib<\/h1>[\s\S]*?>Build<\/button>/);
   assert.doesNotMatch(nextHtml, /aria-label="Target views"/);
 
   const workspaceView = { ...loadingView, page: "workspace" as const };
@@ -184,7 +184,8 @@ test("CommandPalette renders an accessible combobox listbox with grouped options
   assert.match(html, /role="combobox"/);
   assert.match(html, /aria-expanded="true"/);
   assert.match(html, /aria-autocomplete="list"/);
-  assert.match(html, /aria-activedescendant="[^"]+-opt-0"/);
+  const active = html.match(/aria-activedescendant="([^"]+-opt-0)"/)?.[1];
+  assert.ok(active);
   assert.match(html, /maxlength="512"/);
   assert.match(html, /role="listbox"/);
   assert.match(html, /role="group"/);
@@ -196,7 +197,9 @@ test("CommandPalette renders an accessible combobox listbox with grouped options
   const options = html.match(/role="option"/g) ?? [];
   assert.equal(options.length, 10);
   assert.match(html, />Go to Settings</);
-  assert.match(html, /aria-selected="true"/);
+  const selected = html.match(/<button\b[^>]*aria-selected="true"[^>]*>/g) ?? [];
+  assert.equal(selected.length, 1);
+  assert.ok(selected[0]?.includes(`id="${active}"`));
 });
 
 test("a closed CommandPalette renders no options", async (t) => {

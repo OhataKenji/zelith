@@ -35,7 +35,7 @@
 <div class="stack no-shrink invocation-header">
   <div class="row invocation-head-row">
     <InvocationStatus {...status} />
-    <h1 class="truncate invocation-title" title={titleText}>{titleText}</h1>
+    <h1 class="truncate view-title mono" title={titleText}>{titleText}</h1>
     <div class="row no-shrink push">
       {#if zelithOwnedInvocation?.stoppable}
         <button

@@ -1,7 +1,7 @@
 .properties {
   display: grid;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .properties > * {
@@ -28,7 +28,7 @@
   border: var(--divider);
   border-radius: var(--radius-md);
   background: var(--surface-code);
-  font: 12px/1.6 var(--mono);
+  font: var(--text-xs)/1.6 var(--mono);
   overflow-x: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -59,45 +59,52 @@
   margin-top: 6px;
 }
 
-.code-box {
-  padding-inline: 12px;
-  font-size: 11.5px;
-  word-break: break-all;
-}
-
 table {
   width: 100%;
   border-collapse: collapse;
 }
 
-:where(th, td) {
+.lens-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border: var(--divider);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.lens-table :is(th, td) {
+  padding: 9px 12px;
+  text-align: inherit;
+}
+
+.lens-table :where(thead tr, tbody tr:not(:last-child)) > * {
   border-bottom: var(--divider);
 }
 
 .lens-table th {
-  background: var(--sidebar);
-  font-size: 11px;
   font-weight: 500;
+}
+
+.lens-table thead {
   color: var(--muted-foreground);
-  text-align: left;
-  padding: 8px 12px;
 }
 
-.lens-table th:first-child {
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
+.lens-table thead th {
+  background: var(--sidebar);
 }
 
-.lens-table th:last-child {
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+.lens-table thead th:first-child {
+  border-top-left-radius: var(--radius);
 }
 
-.lens-table {
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
+.lens-table thead th:last-child {
+  border-top-right-radius: var(--radius);
 }
 
-.lens-table td {
-  padding: 9px 12px;
+.lens-table :where(tbody tr:hover) {
+  background: var(--hover);
 }
 
 .table-link {
@@ -113,7 +120,7 @@ table {
 
 .table-link:focus-visible {
   outline-offset: 1px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .list li {

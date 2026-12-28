@@ -69,7 +69,7 @@
 {#if onreturn}
   <button
     type="button"
-    class="ws-switch row ws-trigger"
+    class="ws-switch button button-ghost ws-trigger"
     aria-label="Return to workspace"
     title="Return to workspace"
     disabled={opening}
@@ -82,7 +82,7 @@
   <details bind:this={details} class="dd ws-switch" ontoggle={onToggle}>
     <summary
       bind:this={summary}
-      class="custom-summary row full ws-trigger"
+      class="custom-summary button button-ghost full ws-trigger"
       aria-label="Switch workspace"
       title={workspace ?? "Switch workspace"}
     >
@@ -105,7 +105,7 @@
               title={path}
               onclick={() => navigate(() => onswitch(path))}
             >
-              <span class="grow breakable ws-entry-path">{path}</span>
+              <span class="grow breakable">{path}</span>
               {#if path === workspace}<Check size={12} />{/if}
             </button>
           {/each}
@@ -132,6 +132,7 @@
 
 <style>
   .ws-switch {
+    flex-shrink: 1;
     min-width: 0;
     max-width: 240px;
     margin: 0;
@@ -139,14 +140,7 @@
 
   .ws-trigger {
     min-width: 0;
-    height: 30px;
-    padding: 0 10px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--foreground);
-    font-size: 12.5px;
-    font-weight: 500;
+    padding-inline: 10px;
     text-align: left;
   }
 
@@ -156,7 +150,6 @@
   }
 
   .ws-trigger :global(svg) {
-    flex-shrink: 0;
     color: var(--muted-foreground);
   }
 
@@ -167,14 +160,11 @@
   }
 
   .ws-menu .ws-entry {
-    font: 12px var(--mono);
+    font-family: var(--mono);
   }
 
   .ws-entry[aria-current="true"] {
     opacity: 1;
-  }
-
-  .ws-entry[aria-current="true"] .ws-entry-path {
     color: var(--primary);
   }
 

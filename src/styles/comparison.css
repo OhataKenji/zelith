@@ -5,10 +5,8 @@
 }
 
 .compare-table :is(th, td) {
-  padding: 8px 10px;
-  border-bottom: var(--control-border);
+  border-color: var(--border);
   vertical-align: top;
-  text-align: left;
 }
 
 .compare-table thead td {
@@ -17,11 +15,9 @@
 
 .compare-table thead th {
   width: 40%;
+  background: transparent;
+  color: var(--foreground);
   font-weight: 600;
-}
-
-.compare-table tbody th {
-  font-weight: 500;
 }
 
 .compare-table :is(del, ins) {

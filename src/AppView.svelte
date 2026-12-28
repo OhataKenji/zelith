@@ -361,7 +361,6 @@
       onkeydown={rowKeydown}
       title={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id} — ${status.label}${workspace ? ` — ${workspace}` : ""}`}
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id}: ${status.label}${workspace ? ` — ${workspace}` : ""}`}
-      class:selected={active}
       aria-current={active ? "true" : undefined}
       onclick={() => session.selectInvocation(record.id)}
     >
@@ -446,14 +445,14 @@
     {#if st !== null}
       <button
         type="button"
-        class="row caption toolbar-search"
+        class="button dim toolbar-search"
         aria-label="Find target or invocation"
         disabled={!canOpenPalette}
         onclick={() => activate("quick-open")}
       >
         <MagnifyingGlass size={15} />
         <span class="truncate grow">Find target or invocation…</span>
-        {#if isTauri()}<kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘P" : "Ctrl+P"}</kbd>{/if}
+        {#if isTauri()}<kbd class="no-shrink toolbar-search-kbd">{isMac ? "⌘P" : "Ctrl+P"}</kbd>{/if}
       </button>
     {/if}
   </header>

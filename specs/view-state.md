@@ -26,7 +26,9 @@ or implementation boundary that determines its lifetime.
 - `PaletteActivation` covers Quick Open (primary modifier + P or toolbar)
   and Commands (primary modifier + Shift + P). Another open dialog blocks
   opening. Switching modes keeps the palette open. Only opening requests
-  input focus. `PaletteDispatch`
+  input focus. `PaletteFocusOwner` checks that a focus request only survives
+  while the palette owns the dialog. The browser draws the focus ring.
+  `PaletteDispatch`
   distinguishes an accepted choice from repeated/composing Enter or no active
   item: only an accepted choice closes before dispatch. `GuardedClose` checks
   kind at delivery; a queued palette close after native reopen cannot clear it.

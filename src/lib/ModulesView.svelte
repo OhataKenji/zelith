@@ -117,9 +117,8 @@
           <thead><tr><th>Module</th></tr></thead>
           <tbody>
             {#each rows as { module, path, level, open, indirect } (path)}
-              {const active = $derived(module.key === selected?.key)}
               <tr
-                class={{ selectable: true, selected: active }}
+                class="selectable"
                 onclick={(event) => {
                   if (!(event.target as Element).closest("button, details")) onselect(module.key);
                 }}
@@ -129,7 +128,7 @@
                     {#if module.dependencies.length || module.indirectDependencies?.length}
                       <button
                         type="button"
-                        class="button button-ghost caret"
+                        class="button button-ghost button-sm icon-button caret"
                         aria-expanded={open}
                         aria-label="{open ? 'Collapse' : 'Expand'} {module.key}"
                         onclick={() => toggle(path)}
@@ -143,7 +142,7 @@
                       type="button"
                       class="table-link mono"
                       data-list-row
-                      aria-pressed={active}
+                      aria-pressed={module.key === selected?.key}
                       onkeydown={rowKeydown}
                       onclick={() => onselect(module.key)}
                     >{module.key}</button>
@@ -194,7 +193,7 @@
       {/await}
     {:else}
       <input
-        class="input full module-search"
+        class="input module-search"
         type="search"
         aria-label="Search modules"
         placeholder="Search modules…"
@@ -264,7 +263,7 @@
 <style>
   .resolution {
     margin-left: 28px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .branch {
     position: relative;
@@ -281,8 +280,6 @@
   .caret {
     flex: none;
     width: 24px;
-    height: 24px;
-    padding: 0;
     color: var(--muted-foreground);
   }
   .caret[aria-expanded="true"] {

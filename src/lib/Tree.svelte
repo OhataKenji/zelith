@@ -76,7 +76,6 @@
     {@const isPkg = selection?.kind === "package" && selection.path === dir.path}
     <div
       class="selectable row tree-row dir"
-      class:selected={isPkg}
       style:padding-left="{8 + depth * 12}px"
     >
       <button
@@ -113,7 +112,6 @@
       id={rowId(target.label)}
       data-list-row
       onkeydown={(event) => treeKeydown(event, node)}
-      class:selected={isTarget}
       aria-current={isTarget ? "true" : undefined}
       title={`${target.label} (${target.ruleClass})`}
       style:padding-left="{8 + depth * 12}px"
