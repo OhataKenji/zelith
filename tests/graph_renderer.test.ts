@@ -4,6 +4,22 @@ import { createGraphRenderer } from "../src/lib/graph-renderer.ts";
 
 type Reply = { svg?: string; error?: string };
 
+function fakeSpans() {
+  const spans: Array<{ ends: Array<boolean | undefined> }> = [];
+  const startSpan = () => {
+    const span = { ends: [] as Array<boolean | undefined> };
+    spans.push(span);
+    return {
+      traceId: "0".repeat(32),
+      spanId: "1".repeat(16),
+      end(failed?: boolean) {
+        span.ends.push(failed);
+      },
+    };
+  };
+  return { spans, startSpan };
+}
+
 function setup() {
   const jobs: Array<{ dot: string; reply: (data: Reply) => void }> = [];
   const workers: Array<{ stops: number }> = [];
@@ -90,5 +106,63 @@ test("a timed-out layout fails once and the next layout starts cold", (t) => {
   t.mock.timers.tick(30_000);
   assert.deepEqual(errors, ["Graphviz could not lay out this result within 30s.", "invalid DOT"]);
   assert.equal(workers[1].stops, 0);
+  renderer.dispose();
+});
+
+test("a synchronous makeWorker failure ends the span once as failed and rethrows", () => {
+  const boom = new Error("worker unavailable");
+  const { spans, startSpan } = fakeSpans();
+  const renderer = createGraphRenderer(() => {
+    throw boom;
+  }, startSpan);
+  assert.throws(
+    () => renderer.render("dot", assert.fail, assert.fail),
+    (error) => error === boom,
+  );
+  assert.equal(spans.length, 1);
+  assert.deepEqual(spans[0].ends, [true]);
+});
+
+test("a synchronous postMessage failure ends the span once, frees the worker and rethrows", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const boom = new Error("post failed");
+  const { spans, startSpan } = fakeSpans();
+  const jobs: Array<{ reply: (data: Reply) => void }> = [];
+  let stops = 0;
+  let rejectPost = true;
+  const renderer = createGraphRenderer(() => {
+    const worker = {
+      onmessage: null as ((event: MessageEvent<Reply>) => void) | null,
+      onerror: null as ((event: ErrorEvent) => void) | null,
+      postMessage() {
+        if (rejectPost) throw boom;
+        const handler = this.onmessage;
+        assert.ok(handler);
+        jobs.push({ reply: (data) => handler(new MessageEvent("message", { data })) });
+      },
+      terminate() {
+        assert.equal(this.onmessage, null);
+        assert.equal(this.onerror, null);
+        stops++;
+      },
+    };
+    return worker;
+  }, startSpan);
+  const errors: string[] = [];
+  assert.throws(
+    () => renderer.render("dot", assert.fail, (error) => errors.push(error)),
+    (error) => error === boom,
+  );
+  assert.deepEqual(spans[0].ends, [true]);
+  assert.equal(stops, 1);
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(spans[0].ends, [true]);
+  rejectPost = false;
+  const results: string[] = [];
+  renderer.render("next", (svg) => results.push(svg), assert.fail);
+  jobs[0].reply({ svg: "ok" });
+  assert.deepEqual(results, ["ok"]);
+  assert.deepEqual(spans[1].ends, [false]);
   renderer.dispose();
 });

@@ -20,14 +20,23 @@ interface GraphRenderer {
   dispose: () => void;
 }
 
-export function createGraphRenderer(makeWorker: () => GraphWorker): GraphRenderer {
+export function createGraphRenderer(
+  makeWorker: () => GraphWorker,
+  startSpanFn: typeof startSpan = startSpan,
+): GraphRenderer {
   let state: State = { kind: "cold" };
 
   function render(dot: string, ok: (svg: string) => void, fail: (error: string) => void) {
     if (state.kind === "disposed") return () => {};
-    const span = startSpan("ui.graph");
+    const span = startSpanFn("ui.graph");
     if (state.kind === "rendering") state.owner();
-    const worker = state.kind === "warm" ? state.worker : makeWorker();
+    let worker: GraphWorker;
+    try {
+      worker = state.kind === "warm" ? state.worker : makeWorker();
+    } catch (error) {
+      span?.end(true);
+      throw error;
+    }
     // The cancel function identifies this render even if the worker is reused.
     function cancel() {
       finish("cold");
@@ -59,7 +68,12 @@ export function createGraphRenderer(makeWorker: () => GraphWorker): GraphRendere
     worker.onerror = (event) => {
       if (finish("cold", true)) fail(event.message || "the graph renderer crashed");
     };
-    worker.postMessage(dot);
+    try {
+      worker.postMessage(dot);
+    } catch (error) {
+      finish("cold", true);
+      throw error;
+    }
     return cancel;
   }
 
