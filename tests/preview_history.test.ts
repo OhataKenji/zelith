@@ -58,6 +58,46 @@ test("preview test logs refer to the selected label", () => {
   }
 });
 
+test("failed test invocations keep their failing test output", () => {
+  const failures = captures.filter(
+    ({ record, testLogs }) =>
+      record.cmd === "test" &&
+      record.commandArguments === "//dispatch:quote_contract_test" &&
+      record.exitCode === 3 &&
+      testLogs?.length,
+  );
+  assert.equal(failures.length, 2);
+  for (const item of failures) {
+    const log = item.testLogs?.find(
+      (entry) => entry.label === "//dispatch:quote_contract_test",
+    )?.log;
+    assert.ok(log?.includes("FAILED (failures=1)"));
+    assert.ok(log?.includes("AssertionError"));
+    assert.ok(!log?.includes("\nOK\n"));
+  }
+});
+
+test("history spreads captures across plausible work sessions", () => {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const activeDays = new Set(captures.map(({ record }) => Math.floor(record.startedAt / dayMs)));
+  const minutes = new Set(
+    captures.map(({ record }) => Math.floor(record.startedAt / 60000) % (24 * 60)),
+  );
+  assert.ok(activeDays.size >= 10, `expected at least 10 active days, got ${activeDays.size}`);
+  assert.ok(minutes.size >= 10, `expected varied times of day, got ${minutes.size}`);
+  for (let index = 1; index < captures.length; index++) {
+    assert.ok(captures[index].record.startedAt > captures[index - 1].record.startedAt);
+  }
+});
+
+test("the default query example has captured output", () => {
+  const preset = queries.find(
+    ({ kind, expr }) => kind === "query" && expr === "deps(@@platforms//os:all)",
+  );
+  assert.ok(preset?.label?.includes("@platforms//os:linux"));
+  assert.ok(preset?.graph?.includes("digraph"));
+});
+
 test("preview target and configuration fixtures retain real Bazel detail", () => {
   const detail = workspace.targetDetails["//rates:rate_server"];
   assert.equal(detail.target.ruleClass, "cc_binary");
@@ -67,11 +107,18 @@ test("preview target and configuration fixtures retain real Bazel detail", () =>
   const configured = workspace.configured["//ops:release_smoke_test"];
   const configurations: Record<
     string,
-    { mnemonic: string; fragments?: unknown[]; fragmentOptions?: unknown[] }
+    {
+      mnemonic: string;
+      fragments?: unknown[];
+      fragmentOptions?: { name: string; options?: unknown[] }[];
+    }
   > = workspace.configurations;
   const selected = configurations[configured.configuration];
   assert.ok(selected.fragments && selected.fragments.length > 5);
   assert.ok(selected.fragmentOptions && selected.fragmentOptions.length > 5);
+  for (const configuration of Object.values(configurations)) {
+    assert.ok(configuration.fragmentOptions?.every((group) => Array.isArray(group.options)));
+  }
   assert.ok(
     configured.inputs.some(({ checksum }) => configurations[checksum]?.mnemonic === "k8-opt-exec"),
   );

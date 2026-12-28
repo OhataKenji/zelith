@@ -17523,7 +17523,8 @@
           ]
         },
         {
-          "name": "user-defined"
+          "name": "user-defined",
+          "options": []
         }
       ]
     },
@@ -17818,7 +17819,8 @@
           ]
         },
         {
-          "name": "user-defined"
+          "name": "user-defined",
+          "options": []
         }
       ]
     },
@@ -19261,7 +19263,8 @@
           ]
         },
         {
-          "name": "user-defined"
+          "name": "user-defined",
+          "options": []
         }
       ]
     },
@@ -20798,7 +20801,8 @@
           ]
         },
         {
-          "name": "user-defined"
+          "name": "user-defined",
+          "options": []
         }
       ]
     }
@@ -20892,7 +20896,7 @@
       },
       {
         "key": "server_log",
-        "value": "/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/java.log.host.user.log.java.timestamp.pid"
+        "value": "/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/java.log.buildhost.builder.log.java.20251229-091500.12345"
       },
       {
         "key": "server_pid",

@@ -19,9 +19,9 @@ export interface CapturedInvocation {
   stdout?: string;
 }
 
-// The fixture moves each contiguous capture session in time, preserving the
-// durations and gaps inside that session. Keep the actual outcomes.
-// Don't split wall time without BEP phase measurements.
+// The fixture arranges captured invocations into plausible work sessions,
+// preserving their ordering, outcomes, and measured durations. Don't split
+// wall time without BEP phase measurements.
 export function capturedRecord(
   item: CapturedInvocation,
   workspace: string,
