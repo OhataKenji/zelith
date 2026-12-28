@@ -88,6 +88,7 @@ const COMPLETED: InvocationDetail = {
   record: { ...RECORD, finishedAt: 2, exitCode: 0 },
   log: { status: "ok", data: "same\nsame\n" },
   bep: { status: "missing" },
+  artifacts: { status: "missing" },
 };
 const OTHER_RECORD: InvocationRecord = { ...RECORD, id: "b-run", workspace: OTHER };
 const COMPLETED_RECORD: InvocationRecord = { ...RECORD, finishedAt: 2, exitCode: 0 };
@@ -95,10 +96,16 @@ const PENDING_DETAIL: InvocationDetail = {
   record: RECORD,
   log: { status: "pending" },
   bep: { status: "pending" },
+  artifacts: { status: "pending" },
 };
 const PARTIAL_DETAIL: InvocationDetail = {
   record: RECORD,
   log: { status: "incomplete", data: "partial output\n", note: "stream ended early" },
+  artifacts: {
+    status: "incomplete",
+    data: { targets: [], namedSetOfFiles: [] },
+    note: "stream ended early",
+  },
   bep: {
     status: "incomplete",
     data: { targets: [], tests: [], truncated: false },
@@ -994,7 +1001,8 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
   h.session.selectInvocation(sibling.id);
   h.session.setInvocationTab("Compare");
   const siblingDetail = lastPendingRequest(h, "get_invocation");
-  assert.deepEqual(siblingDetail.args, { workspace: WS, id: sibling.id });
+  assert.partialDeepStrictEqual(siblingDetail.args, { workspace: WS, id: sibling.id });
+  assert.ok(siblingDetail.args?.traceparent);
   localDetail.reply.resolve(COMPLETED);
   await settle();
   assert.equal(h.view.detail?.record.id, undefined);
@@ -1032,7 +1040,10 @@ test("history refresh preserves a newly selected shared run through release", as
   await loadMatches(h, [COMPLETED_RECORD, record]);
   assert.deepEqual(h.view.invocation?.record, record);
   assert.equal(h.view.invocation?.zelithOwnedInvocation, undefined);
-  assert.deepEqual(lastPendingRequest(h, "get_invocation").args, { workspace: WS, id: record.id });
+  assert.partialDeepStrictEqual(lastPendingRequest(h, "get_invocation").args, {
+    workspace: WS,
+    id: record.id,
+  });
 });
 
 test("a sibling console with a reused id cannot take over a local record or diagnostic", async () => {
@@ -1264,7 +1275,10 @@ test("a same-id record owned elsewhere cannot displace a local diagnostic", asyn
   assert.equal(h.view.invocationRows[1]?.diagnostic, undefined);
   assert.equal(h.view.invocation?.diagnostic, undefined);
   assert.equal(h.view.invocation?.record.exitCode, 0);
-  assert.deepEqual(pendingRequest(h, "get_invocation").args, { workspace: WS, id: "b-run" });
+  assert.partialDeepStrictEqual(pendingRequest(h, "get_invocation").args, {
+    workspace: WS,
+    id: "b-run",
+  });
 });
 
 test("The Invocations page orders rows independently of Recent reply order", async () => {

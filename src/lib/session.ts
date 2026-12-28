@@ -837,6 +837,7 @@ export function createSession(
           transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
             workspace,
             id,
+            traceparent: traceparent(),
           }),
         cached,
       );

@@ -98,7 +98,7 @@ export function isCoreCommand(cmd: string | undefined): boolean {
   return cmd !== undefined && CORE_COMMANDS.has(cmd);
 }
 
-export const INVOCATION_SECTIONS = ["Targets", "Details", "Logs", "Timing"] as const;
+export const INVOCATION_SECTIONS = ["Targets", "Artifacts", "Details", "Logs", "Timing"] as const;
 export const INVOCATION_TABS = ["All", ...INVOCATION_SECTIONS, "Compare"] as const;
 export type InvocationTab = (typeof INVOCATION_TABS)[number];
 

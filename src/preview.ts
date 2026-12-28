@@ -17,6 +17,7 @@ import workspaceRaw from "./preview/workspace.json?raw";
 import type {
   ActionConfiguration,
   AppState,
+  InvocationDetail,
   InvocationRecord,
   ModulesSnapshot,
   ModuleRepo,
@@ -156,9 +157,10 @@ function getInvocation(id: unknown, workspace?: string) {
   const item = captured.get(record.id);
   return {
     record,
-    log: item ? { status: "ok" as const, data: item.log } : { status: "missing" as const },
-    bep: item ? { status: "ok" as const, data: item.bep } : { status: "missing" as const },
-  };
+    log: item ? { status: "ok", data: item.log } : { status: "missing" },
+    bep: item ? { status: "ok", data: item.bep } : { status: "missing" },
+    artifacts: item ? { status: "ok", data: item.artifacts } : { status: "missing" },
+  } satisfies InvocationDetail;
 }
 
 function finishOwned(id: string) {

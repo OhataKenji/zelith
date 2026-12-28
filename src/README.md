@@ -68,6 +68,9 @@ keep their state in their views.
   loads its log. Switching runs in the sidebar keeps only the tab.
   The first comparison updates the visit. Changing it adds a visit.
   `ComparisonPanel` owns the input and fetched data.
+- Artifacts lists the output groups and directory outputs recorded by each
+  BEP `TargetComplete`. Expanding a target resolves its `NamedSetOfFiles`
+  references and includes inline files. Copy path joins `pathPrefix` and `name`.
 - Timing loads profiles on demand without caching them in the session.
 - The selected workspace keeps the module graph and selection across navigation.
   The tree opens `<root>` and follows only `dependencies`. Search chooses the starting modules.

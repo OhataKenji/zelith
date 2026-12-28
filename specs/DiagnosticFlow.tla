@@ -5,7 +5,7 @@ CONSTANTS Ws, Inv
 
 None == "none"
 Pages == {"targets", "history", "analytics", "workspace"}
-Tabs == {"all", "targets", "details", "logs", "timing", "compare"}
+Tabs == {"all", "targets", "artifacts", "details", "logs", "timing", "compare"}
 ReaderPhases == {"empty", "loading", "ready", "failed"}
 ComparePhases == {"idle", "loading", "ready", "noMatch", "failed"}
 

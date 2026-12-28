@@ -354,9 +354,36 @@ export interface Bep {
   truncated: boolean;
 }
 
+export interface ArtifactFile {
+  pathPrefix: string[];
+  name: string;
+}
+
+export interface OutputGroup {
+  name: string;
+  incomplete: boolean;
+  fileSets: { id: string }[];
+  inlineFiles: ArtifactFile[];
+}
+
+export interface Artifacts {
+  targets: Array<
+    Bep["targets"][number] & {
+      outputGroup: OutputGroup[];
+      directoryOutput: ArtifactFile[];
+    }
+  >;
+  namedSetOfFiles: Array<{
+    id: string;
+    files: ArtifactFile[];
+    fileSets: { id: string }[];
+  }>;
+}
+
 /** Saved detail sections associated with an invocation record. */
 export interface InvocationDetail {
   record: InvocationRecord;
   log: Section<string>;
   bep: Section<Bep>;
+  artifacts: Section<Artifacts>;
 }
