@@ -9,7 +9,7 @@
 .button,
 .input {
   height: var(--control-height);
-  border: 1px solid var(--input);
+  border: var(--control-border);
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
 }
@@ -21,7 +21,7 @@
   flex-shrink: 0;
   gap: 6px;
   padding: 0 12px;
-  background: transparent;
+  background: var(--sidebar);
   font-weight: 500;
   white-space: nowrap;
   user-select: none;
@@ -31,9 +31,9 @@
   .button,
   .input {
     transition:
-      background-color 120ms,
-      border-color 120ms,
-      box-shadow 120ms;
+      background-color 150ms,
+      color 150ms,
+      border-color 150ms;
   }
 }
 
@@ -42,12 +42,13 @@
 }
 
 .button-ghost {
+  background: transparent;
   border-color: transparent;
 }
 
 .button:where(:enabled, summary):hover,
 details[open] > .button {
-  background: var(--hover);
+  background: var(--muted);
 }
 
 .button-primary {
@@ -57,17 +58,16 @@ details[open] > .button {
 }
 
 .button-primary:enabled:hover {
-  background: color-mix(in srgb, var(--primary) 90%, transparent);
+  background: var(--primary-hover);
 }
 
 .button-danger {
   color: var(--destructive);
-  background: var(--destructive-muted);
-  border-color: transparent;
+  border-color: currentColor;
 }
 
 .button-danger:enabled:hover {
-  background: color-mix(in srgb, var(--destructive) 22%, transparent);
+  background: var(--destructive-muted);
 }
 
 .button-sm {
@@ -88,7 +88,7 @@ details[open] > .button {
   padding: 0 8px;
   color: var(--foreground);
   font-weight: 400;
-  background: var(--hover);
+  background: var(--surface-code);
 }
 
 :where(input, textarea).input {
@@ -107,19 +107,16 @@ details[open] > .button {
 }
 
 .input:where(:enabled):hover {
-  border-color: var(--selection);
+  border-color: var(--input);
 }
 
 .input:focus-visible,
 .button:focus-visible {
-  border-color: var(--ring);
-  outline: 3px solid color-mix(in srgb, var(--ring) 50%, transparent);
-  outline-offset: 0;
+  outline-offset: 1px;
 }
 
 .input[aria-invalid="true"] {
-  --ring: var(--destructive);
-  border-color: var(--ring);
+  border-color: var(--destructive);
 }
 
 input[type="checkbox"] {
@@ -136,7 +133,6 @@ input[type="checkbox"] {
   gap: 4px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--muted);
   font: 500 var(--text-xs)/1.4 var(--font-sans);
   white-space: nowrap;
 }
@@ -178,9 +174,10 @@ input[type="checkbox"] {
 .sub-switch {
   display: inline-flex;
   gap: 2px;
-  padding: 3px;
+  padding: 2px;
+  border: var(--divider);
   border-radius: var(--radius);
-  background: var(--muted);
+  background: var(--surface-code);
 }
 
 .sub-switch > button {
@@ -190,10 +187,7 @@ input[type="checkbox"] {
 }
 
 .sub-switch > button:is([aria-pressed="true"], [aria-selected="true"]) {
-  background: var(--accent);
-  box-shadow:
-    inset 0 0 0 1px var(--border),
-    0 1px 2px #0003;
+  background: var(--muted);
 }
 
 :is(.tabs, .sub-switch) > button:is(:enabled:hover, [aria-selected="true"], [aria-pressed="true"]) {
@@ -206,9 +200,9 @@ input[type="checkbox"] {
   gap: 10px;
   min-width: 0;
   padding: 10px 12px;
-  border: var(--divider);
+  border: var(--control-border);
   border-radius: var(--radius);
-  background: var(--card);
+  background: var(--background);
   color: var(--foreground);
   font-size: var(--text-sm);
   line-height: 20px;
@@ -275,10 +269,13 @@ input[type="checkbox"] {
 .search-dropdown {
   padding: 4px;
   border-radius: var(--radius);
-  border: var(--divider);
+  border: var(--control-border);
   color: var(--foreground);
-  background: var(--popover);
-  box-shadow: var(--shadow);
+}
+
+.popover {
+  background: var(--surface-panel);
+  box-shadow: 0 8px 30px #0003;
 }
 
 .dd-menu,
@@ -290,6 +287,8 @@ input[type="checkbox"] {
 }
 
 .dd-menu {
+  background: var(--sidebar);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   min-width: 220px;
   gap: 2px;
 }
@@ -323,7 +322,6 @@ input[type="checkbox"] {
 kbd {
   padding: 2px 5px;
   border-radius: var(--radius-sm);
-  background: var(--hover);
   color: var(--muted-foreground);
   user-select: none;
   font: 500 var(--text-xs) var(--font-sans);
@@ -338,34 +336,37 @@ kbd {
   cursor: pointer;
 }
 
-/* In the palette, pointer movement and arrow keys both set aria-selected. */
 .selectable:hover,
-:where(.dd-menu, .search-dropdown) .menu-item:where(:enabled):hover {
+.dd-menu .menu-item:where(:enabled):hover {
   background: var(--hover);
 }
 
-.selectable:is([aria-current="true"], [aria-pressed="true"]),
-.selectable:has(> [aria-current="true"]),
+.selectable:is([aria-current="true"], [aria-pressed="true"], :has(> [aria-current="true"])) {
+  background: var(--accent);
+  color: var(--primary);
+}
+
 .lens-table tr:has(.table-link[aria-pressed="true"]),
-.menu-item:is([aria-current="true"], [aria-selected="true"]) {
+.search-dropdown .menu-item:is(:hover, [aria-selected="true"]) {
   background: var(--accent);
 }
 
 dialog {
   padding: 0;
   color: var(--foreground);
-  border: var(--divider);
+  border: var(--control-border);
   border-radius: var(--radius-lg);
   background: var(--sidebar);
-  box-shadow: var(--shadow);
-}
-
-dialog::backdrop {
-  background: rgb(0 0 0 / 60%);
 }
 
 .modal {
   width: min(520px, 92vw);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}
+
+.modal::backdrop {
+  background: #06070a99;
+  backdrop-filter: blur(4px);
 }
 
 .modal-head {

@@ -17,7 +17,7 @@
 }
 
 .target-actions .highlighted {
-  outline: 2px solid var(--ring);
+  outline: 2px solid currentColor;
   outline-offset: -2px;
 }
 
@@ -55,7 +55,7 @@ details[open] > .action-summary .action-mnemonic::before {
   gap: 10px;
   margin: 0 16px 4px 20px;
   padding: 2px 0 12px 10px;
-  border-left: 2px solid var(--border);
+  border-left: 2px solid var(--hairline);
 }
 
 .action-section :is(p, pre) {

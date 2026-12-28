@@ -13,6 +13,7 @@
 }
 
 .package-folders button:hover {
+  border-color: var(--border);
   background: var(--muted);
 }
 
@@ -86,6 +87,8 @@
 }
 
 .rule-class {
+  border: var(--divider);
+  background: var(--surface-panel);
   font-family: var(--mono);
   white-space: normal;
 }
@@ -275,7 +278,7 @@
 }
 
 .rule-group > dd {
-  border-left: var(--divider);
+  border-left: var(--control-border);
   margin: 6px 0 0 4px;
   padding-left: 16px;
 }
@@ -378,7 +381,7 @@ button.chip:is(:hover, :focus-visible) {
   font-size: var(--text-xs);
   padding: 6px 8px;
   margin-bottom: 12px;
-  border: var(--divider);
+  border: var(--control-border);
   border-radius: var(--radius-md);
   background: var(--background);
 }

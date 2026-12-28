@@ -2,41 +2,44 @@
   --font-sans: system-ui, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", "Menlo", "Liberation Mono", monospace;
 
-  --background: #101010;
-  --foreground: #fafafa;
-  --sidebar: #171717;
-  --card: #1c1c1c;
-  --popover: #212121;
-  --surface-code: #0a0a0a;
-  --muted: #262626;
-  --muted-foreground: #a3a3a3;
-  --accent: #333;
-  --hover: rgb(255 255 255 / 6%);
-  --primary: #e5e5e5;
-  --primary-foreground: #171717;
-  --border: rgb(255 255 255 / 10%);
-  --input: rgb(255 255 255 / 16%);
-  --ring: #a3a3a3;
-  --selection: #525252;
+  --background: #17181b;
+  --foreground: #eeeef1;
+  --surface-chrome: #101113;
+  --surface-panel: #141518;
+  --surface-code: #111215;
+  --hairline: #28292e;
+  --border: #36373d;
+  --muted: #2b2c32;
+  --muted-foreground: #a0a1ab;
+  --accent: #213631;
+  --sidebar: #202126;
+  --input: #484951;
+  --hover: #ffffff0a;
 
+  --primary: #66dfbd;
+  --primary-foreground: #072c23;
+  --primary-hover: #89ebcf;
+
+  /* Semantic Status Tokens */
   --success: #9ad692;
+  --success-muted: #9ad69214;
   --destructive: #ff888d;
+  --destructive-muted: #ff888d14;
   --warning: #f0bc70;
-  --info: #90baff;
-  --success-muted: color-mix(in srgb, var(--success) 12%, transparent);
-  --destructive-muted: color-mix(in srgb, var(--destructive) 12%, transparent);
-  --warning-muted: color-mix(in srgb, var(--warning) 12%, transparent);
-  --chart-duration: #66dfbd;
+  --warning-muted: rgba(227, 183, 101, 0.12);
   --chart-executed: #636e79;
+  --info: #90baff;
   --syntax-call: #cca5ff;
 
-  --divider: 1px solid var(--border);
+  --divider: 1px solid var(--hairline);
+  --control-border: 1px solid var(--border);
+
   --control-height: 32px;
   --radius: 10px;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: calc(var(--radius) + 4px);
-  --shadow: 0 4px 12px rgb(0 0 0 / 24%), 0 1px 3px rgb(0 0 0 / 16%);
+  --shadow: 0 8px 24px #0004;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-base: 14px;
@@ -47,7 +50,7 @@
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
-  scrollbar-color: var(--selection) transparent;
+  scrollbar-color: var(--input) transparent;
 }
 
 body {
@@ -78,7 +81,7 @@ summary {
 }
 
 ::selection {
-  background: var(--selection);
+  background: var(--accent);
   color: var(--foreground);
 }
 
@@ -94,7 +97,7 @@ summary {
   [role="region"],
   [role="separator"]
 ):focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
 

@@ -152,7 +152,7 @@
     showDefaults || !defaults.has(attr.name)
   )}
   <div class="row target-section-head">
-    <h2 class="grow">Attributes</h2>
+    <h2 class="dim grow">Attributes</h2>
     {#if rows.some((attr) => defaults.has(attr.name))}
       <label class="row"><input type="checkbox" bind:checked={showDefaults} />Show defaults</label>
     {/if}
@@ -236,7 +236,7 @@
 
   {@render attributes(data.attributes)}
 
-  <h2 class="target-section-head">Direct dependencies ({data.inputs.length})</h2>
+  <h2 class="dim target-section-head">Direct dependencies ({data.inputs.length})</h2>
   {#if data.inputs.length}
     <dl class="properties mono card relations configured-deps">
       {#each expanded.has("dependencies") ? data.inputs : data.inputs.slice(0, 20) as input}
@@ -419,7 +419,7 @@
       </div>
       {#if !targetBuild}
         {@render attributes(detail.attributes)}
-        <h2 class="target-section-head">Rule outputs</h2>
+        <h2 class="dim target-section-head">Rule outputs</h2>
         <div class="chips card target-outputs">
           {#each detail.ruleOutput as label}
             <CopyButton class="chip" text={label} caption={label} label={`Copy output label ${label}`} />

@@ -87,9 +87,8 @@ See [tests](../tests) for behavior and [development](../docs/development.md) for
 
 ## Styling
 
-Use plain CSS and the system UI font. `styles/base.css` defines the dark
-theme, typography, radii and control height. Keep chart and status colors
-independent of the primary button color.
+Use plain CSS and the system UI font. `styles/base.css` defines the color
+palette, typography, radii and control height.
 
 Reuse `.button`, `.input`, `.menu-item`, `.tabs` and `.sub-switch` from
 `styles/controls.css`. Use `.lens-table` from `styles/data.css` for data

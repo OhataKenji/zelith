@@ -10,6 +10,7 @@
 }
 
 .ws-prompt {
+  background: var(--surface-panel);
   padding: clamp(16px, 3vw, 24px);
   gap: 16px;
   max-width: 640px;
@@ -21,6 +22,7 @@
 }
 
 .ws-prompt label {
+  color: var(--muted-foreground);
   display: grid;
   gap: 6px;
   min-width: 0;

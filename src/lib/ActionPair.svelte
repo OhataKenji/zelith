@@ -43,7 +43,7 @@
     <Play size={13} weight="fill" />{primaryLabel}
   </button>
   <details class="dd" bind:this={menu}>
-    <summary class="custom-summary button icon-button" aria-label="More actions">⋯</summary>
+    <summary class="custom-summary button button-ghost icon-button" aria-label="More actions">⋯</summary>
     <div class="stack dd-menu">
       {#if primaryCmd !== "build"}
         <button

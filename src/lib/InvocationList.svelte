@@ -97,13 +97,16 @@
     gap: 4px 12px;
     padding: 13px 4px;
   }
+  .entry[aria-current="true"] {
+    color: var(--foreground);
+  }
   li:has(+ li:not(.first)) .entry::before {
     content: "";
     position: absolute;
     top: 38px;
     bottom: -8px;
     left: 15px;
-    border-left: var(--divider);
+    border-left: var(--control-border);
   }
   li + li:not(.first) .entry::after {
     content: "";

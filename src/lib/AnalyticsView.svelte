@@ -295,7 +295,7 @@
       {#snippet totalChart()}
         {#each data.days as day, index}
           <rect
-            fill="var(--chart-duration)"
+            fill="var(--primary)"
             x={PLOT.left + index * step}
             y={PLOT.baseline - (day.totalMs / maxTotal) * PLOT.height}
             width={Math.max(1, step - 3)}
@@ -335,7 +335,7 @@
           {@render lineSeries(
             data.days.map((d) => (d.executionMs > 0 ? d.executionMs : null)),
             maxPhase,
-            "var(--chart-duration)",
+            "var(--primary)",
           )}
           {@render lineSeries(
             data.days.map((d) => (d.analysisMs > 0 ? d.analysisMs : null)),
@@ -347,7 +347,7 @@
         {@render chartSvg("Phase duration per day", fmtMs(maxPhase), "0", "phase", phaseChart)}
         <p class="label wrap legend">
           <span><i class="sw" style:background="var(--warning)"></i>Analysis</span>
-          <span><i class="sw" style:background="var(--chart-duration)"></i>Execution</span>
+          <span><i class="sw" style:background="var(--primary)"></i>Execution</span>
         </p>
       </section>
     {/if}
@@ -498,6 +498,10 @@
     overflow-wrap: anywhere;
   }
 
+  .command-arguments thead th {
+    border-color: var(--border);
+  }
+
   .day-hit {
     fill: transparent;
     cursor: pointer;
@@ -508,8 +512,8 @@
   }
 
   .day-hit:focus-visible {
-    fill: var(--hover);
-    stroke: var(--ring);
+    fill: color-mix(in srgb, var(--primary) 12%, transparent);
+    stroke: var(--primary);
     stroke-width: 1.5;
     outline: none;
   }

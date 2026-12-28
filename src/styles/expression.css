@@ -18,6 +18,16 @@
   padding: 12px 14px;
 }
 
+.query-comp-head > select {
+  border-color: transparent;
+  background: transparent;
+}
+
+.query-comp-head > select:is(:hover, :focus-visible) {
+  background: var(--muted);
+  border-color: var(--input);
+}
+
 .query-expr-field {
   margin-top: 10px;
 }
@@ -90,7 +100,7 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: var(--divider);
+  border: var(--control-border);
   color: var(--muted-foreground);
   font-size: 10px;
   vertical-align: middle;

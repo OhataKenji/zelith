@@ -130,7 +130,7 @@
               </button>
             {/if}
             {#if test.totalNumCached}
-              <span class="badge"
+              <span class="badge dim"
                 >{test.totalNumCached === 1 ? "cached" : `${test.totalNumCached} cached`}</span
               >
             {/if}

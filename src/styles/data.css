@@ -79,8 +79,7 @@ table {
   text-align: inherit;
 }
 
-.lens-table thead tr > *,
-.lens-table tbody tr:not(:last-child) > * {
+.lens-table :where(thead tr, tbody tr:not(:last-child)) > * {
   border-bottom: var(--divider);
 }
 
@@ -90,6 +89,18 @@ table {
 
 .lens-table thead {
   color: var(--muted-foreground);
+}
+
+.lens-table thead th {
+  background: var(--sidebar);
+}
+
+.lens-table thead th:first-child {
+  border-top-left-radius: var(--radius);
+}
+
+.lens-table thead th:last-child {
+  border-top-right-radius: var(--radius);
 }
 
 .lens-table :where(tbody tr:hover) {

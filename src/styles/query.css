@@ -4,6 +4,16 @@
   position: relative;
 }
 
+.query-examples > summary {
+  background: var(--background);
+}
+
+.query-examples > summary:hover,
+.query-examples[open] > summary {
+  background: var(--accent);
+  border-color: var(--primary);
+}
+
 .query-caret {
   display: inline-flex;
   color: var(--muted-foreground);
@@ -22,6 +32,7 @@
 
 .query-examples-dropdown {
   min-width: 0;
+  box-shadow: var(--shadow);
   width: 360px;
   max-width: calc(100vw - 32px);
   max-height: 440px;
@@ -36,12 +47,16 @@
 .query-examples-group:not(:first-child) {
   margin-top: 6px;
   padding-top: 6px;
-  border-top: var(--divider);
+  border-top: var(--control-border);
 }
 
 .query-example-item {
   align-items: flex-start;
   overflow-wrap: anywhere;
+}
+
+.query-examples .query-example-item:is(:hover, :focus-visible) {
+  background: var(--accent);
 }
 
 .query-example-item .label {
@@ -55,6 +70,11 @@
 
 .query-panel {
   margin-bottom: 16px;
+}
+
+.query-panel :where(.input) {
+  background: var(--background);
+  border-color: var(--input);
 }
 
 .query-panel-head {
@@ -119,7 +139,7 @@
   margin: 1px;
   overflow: hidden;
   pointer-events: none;
-  background: var(--hover);
+  background: var(--background);
   border-radius: var(--radius-md);
 }
 
@@ -142,9 +162,12 @@
   color: var(--success);
 }
 
-.query-operator,
-.query-number {
+.query-operator {
   color: var(--warning);
+}
+
+.query-number {
+  color: #f5df87;
 }
 
 .query-panel > .notice,
@@ -174,9 +197,13 @@
   background: var(--background);
 }
 
+.query-graph-dialog::backdrop {
+  background: #0009;
+}
+
 .query-graph-toolbar {
   padding: 8px;
-  border-bottom: var(--divider);
+  border-bottom: var(--control-border);
 }
 
 .query-graph-canvas img {

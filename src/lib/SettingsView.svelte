@@ -60,7 +60,7 @@
     ></textarea>
     {#if save.kind === "failed" && save.error}<Notice tone="error">{save.error}</Notice>{/if}
     <div>
-      <button type="submit" class="button button-primary" disabled={saving || includeText.trim() === ""}>
+      <button type="submit" class="button" disabled={saving || includeText.trim() === ""}>
         {saving ? "Saving…" : "Save target patterns"}
       </button>
     </div>

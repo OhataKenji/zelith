@@ -220,7 +220,7 @@
     <h1 class="view-title">Invocations</h1>
     <button
       type="button"
-      class={["button push", { changed: changes > 0 }]}
+      class={["button button-ghost push trigger", { changed: changes > 0 }]}
       title={summary}
       onclick={(e) => open(e.currentTarget)}
     >
@@ -277,6 +277,7 @@
     }
   }
   label {
+    color: var(--muted-foreground);
     display: grid;
     gap: 6px;
     font-size: var(--text-xs);
@@ -295,7 +296,13 @@
     margin-top: 16px;
     justify-content: space-between;
   }
-  .changed {
-    background: var(--accent);
+  .trigger {
+    color: var(--muted-foreground);
+  }
+  .trigger.changed {
+    color: var(--primary);
+  }
+  .trigger:hover {
+    color: var(--foreground);
   }
 </style>

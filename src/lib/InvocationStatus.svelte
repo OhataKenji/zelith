@@ -67,7 +67,7 @@
 
   .failed {
     color: var(--destructive);
-    background: var(--destructive-muted);
+    background: color-mix(in oklch, var(--destructive) 10%, var(--background));
   }
 
   .interrupted {

@@ -204,6 +204,10 @@
   font-size: var(--text-xs);
 }
 
+.test-row .badge {
+  background: var(--muted);
+}
+
 .test-result-list li {
   flex-direction: column;
   align-items: stretch;
@@ -212,14 +216,14 @@
 
 .test-log-drawer {
   padding: 8px 10px;
-  border: var(--divider);
+  border: var(--control-border);
   border-radius: var(--radius-md);
-  background: var(--sidebar);
+  background: var(--surface-panel);
 }
 
 .test-log-drawer .log-panel {
   height: 280px;
-  border: var(--divider);
+  border: var(--control-border);
 }
 
 .test-log-drawer .invocation-log {

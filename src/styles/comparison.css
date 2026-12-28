@@ -5,6 +5,7 @@
 }
 
 .compare-table :is(th, td) {
+  border-color: var(--border);
   vertical-align: top;
 }
 
@@ -14,6 +15,8 @@
 
 .compare-table thead th {
   width: 40%;
+  background: transparent;
+  color: var(--foreground);
   font-weight: 600;
 }
 

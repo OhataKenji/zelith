@@ -144,6 +144,11 @@
     text-align: left;
   }
 
+  .ws-trigger:hover:not(:disabled) {
+    background: var(--hover);
+    border-color: var(--border);
+  }
+
   .ws-trigger :global(svg) {
     color: var(--muted-foreground);
   }
@@ -160,6 +165,7 @@
 
   .ws-entry[aria-current="true"] {
     opacity: 1;
+    color: var(--primary);
   }
 
   .ws-footer {
