@@ -332,11 +332,7 @@ fn fetch<T>(
             });
         }
     };
-    // Joining the stderr reader is the post-exit drain.
-    let stderr_bytes = {
-        let _drain = tracing::info_span!(target: "zelith::operations", "bazel.drain").entered();
-        stderr_handle.join().unwrap_or_default()
-    };
+    let stderr_bytes = drain_stderr(stderr_handle);
     let stderr_tail = String::from_utf8_lossy(&stderr_bytes);
     let code = (exit >= 0).then_some(exit);
     let data = match parse(BufReader::new(output)) {
@@ -369,6 +365,11 @@ fn fetch<T>(
             summary: summarize(&stderr_tail),
         }),
     }
+}
+
+#[tracing::instrument(target = "zelith::operations", name = "bazel.drain", skip_all)]
+fn drain_stderr(reader: thread::JoinHandle<Vec<u8>>) -> Vec<u8> {
+    reader.join().unwrap_or_default()
 }
 
 /// Drain stderr while retaining at most its final diagnostic bytes.
