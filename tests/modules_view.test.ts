@@ -131,24 +131,23 @@ test("module page and browser preview", async (t) => {
     }
   });
 
-  await t.test("repository read keeps manual, busy, error and retry states", () => {
+  await t.test("repository reads need no start button, even without used repositories", () => {
     const { root } = snapshot;
-    const noUsed = {
-      ...root,
-      extensionUsages: (root.extensionUsages ?? []).map((u) => ({ ...u, used_repos: [] })),
-    };
+    for (const extensionUsages of [root.extensionUsages, [{ key: "ext", used_repos: [] }], []]) {
+      const selected = { ...root, extensionUsages };
+      const aside = output({ snapshot, selected }).split("</main>")[1];
+      assert.doesNotMatch(aside, />\s*bazel mod show_repo\s*<\/button>/);
+    }
+  });
+
+  await t.test("repository reads show progress, empty results and retry on failure", () => {
     const aside = (overrides: Partial<ModulesState>) =>
-      output({ snapshot, selected: noUsed, ...overrides }).split("</main>")[1];
-    assert.match(aside({ repos: null }), />\s*bazel mod show_repo\s*<\/button>/);
-    assert.match(
-      aside({ repos: null, busy: "repos" }),
-      /Running <code[^>]*>bazel mod show_repo<\/code>/,
-    );
+      output({ snapshot, selected: snapshot.root, ...overrides }).split("</main>")[1];
+    assert.match(aside({ busy: "repos" }), /Running <code[^>]*>bazel mod show_repo<\/code>/);
+    assert.match(aside({ repos: [] }), /No repositories\./);
     const failed = aside({ repos: { error: "denied" } });
     assert.match(failed, /bazel mod show_repo<\/code> failed/);
     assert.match(failed, /Retry/);
-    const auto = output({ snapshot, selected: root, repos: null }).split("</main>")[1];
-    assert.doesNotMatch(auto, />\s*bazel mod show_repo\s*<\/button>/);
   });
 
   await t.test("record details show usage fields and repository names", async () => {
