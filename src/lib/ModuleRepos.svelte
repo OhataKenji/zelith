@@ -23,10 +23,9 @@
   } = $props();
 
   const usages = $derived(view.selected?.extensionUsages ?? []);
-  const hasUsedRepos = $derived(usages.some((usage) => usage.used_repos?.length));
 
   $effect(() => {
-    if (hasUsedRepos && !disabled && view.repos === null) onrepos();
+    if (!disabled && view.repos === null) onrepos();
   });
 </script>
 
@@ -65,13 +64,7 @@
     </Notice>
   {:else if view.busy === "repos"}
     <p class="dim" role="status">Running <code>bazel mod show_repo</code>…</p>
-  {:else if view.repos === null}
-    {#if !hasUsedRepos}
-      <button type="button" class="button" {disabled} onclick={onrepos}>
-        bazel mod show_repo
-      </button>
-    {/if}
-  {:else}
+  {:else if view.repos}
     <ul class="list breakable">
       {#each view.repos as repo}
         {@render recordRow(repo, repo.apparentName ?? repo.canonicalName)}
