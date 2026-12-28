@@ -82,13 +82,12 @@
       <code class="mono text-sm breakable">{workspace}</code>
     </div>
     <div class="run-row">
-      <select class="field select" aria-label="Bazel command" bind:value={cmd}>
+      <select class="input mono" aria-label="Bazel command" bind:value={cmd}>
         <option value="build">build</option>
         <option value="test">test</option>
         <option value="run">run</option>
       </select>
       <SearchInput
-        class="input mono"
         aria-label="Target pattern"
         aria-invalid={!!error}
         placeholder="Search targets or enter a pattern"
@@ -121,8 +120,8 @@
       autocomplete="off"
       bind:value={flags}
     />
-    <pre class="code-block code-box">{preview}</pre>
-    <div class="row">
+    <pre class="code-block">{preview}</pre>
+    <div class="row modal-actions">
       <button type="button" class="button" onclick={() => dialog.close()}>Cancel</button>
       <button type="submit" class="button button-primary" disabled={!submittable}>Run</button>
     </div>

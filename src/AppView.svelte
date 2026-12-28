@@ -349,11 +349,11 @@
 <svelte:window onkeydowncapture={onFocusKeydown} onkeydown={onWindowKeydown} />
 
 {#snippet invocationRow(row: InvocationRow)}
-  {@const { record } = row}
-  {@const startedAt = new Date(record.startedAt ?? NaN)}
-  {@const status = rowStatus(row)}
-  {@const active = row === filteredInvocations[position]}
-  {@const workspace = record.workspace}
+  {const { record } = $derived(row)}
+  {const startedAt = $derived(new Date(record.startedAt ?? NaN))}
+  {const status = $derived(rowStatus(row))}
+  {const active = $derived(row === filteredInvocations[position])}
+  {const workspace = $derived(record.workspace)}
   <li>
     <button
       class="selectable invocation-row"
@@ -361,7 +361,6 @@
       onkeydown={rowKeydown}
       title={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id} — ${status.label}${workspace ? ` — ${workspace}` : ""}`}
       aria-label={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id}: ${status.label}${workspace ? ` — ${workspace}` : ""}`}
-      class:selected={active}
       aria-current={active ? "true" : undefined}
       onclick={() => session.selectInvocation(record.id)}
     >
@@ -397,7 +396,7 @@
       </div>
       <div class="sidebar-toggle-slot">
         {#if st && sidebar && surface?.kind !== "workspace"}
-          {@const action = sidebar.hidden ? "Show sidebar" : "Hide sidebar"}
+          {const action = $derived(sidebar.hidden ? "Show sidebar" : "Hide sidebar")}
           <button
             type="button"
             class="button button-ghost icon-button dim"
@@ -446,14 +445,14 @@
     {#if st !== null}
       <button
         type="button"
-        class="row caption toolbar-search"
+        class="button dim toolbar-search"
         aria-label="Find target or invocation"
         disabled={!canOpenPalette}
         onclick={() => activate("quick-open")}
       >
         <MagnifyingGlass size={15} />
         <span class="truncate grow">Find target or invocation…</span>
-        {#if isTauri()}<kbd class="dim no-shrink toolbar-search-kbd">{isMac ? "⌘P" : "Ctrl+P"}</kbd>{/if}
+        {#if isTauri()}<kbd class="no-shrink toolbar-search-kbd">{isMac ? "⌘P" : "Ctrl+P"}</kbd>{/if}
       </button>
     {/if}
   </header>
@@ -485,11 +484,10 @@
     <div class="lens-workspace" hidden={surface?.kind === "workspace"}>
       <nav data-focus-region="navigation" class="stack rail" aria-label="Pages">
         {#each pages as { id, label } (id)}
-          {@const Icon = pageIcons[id]}
+          {const Icon = $derived(pageIcons[id])}
           <button
             type="button"
-            class="button button-ghost rail-btn"
-            class:rail-settings={id === "settings"}
+            class={["button button-ghost rail-btn", { "rail-settings": id === "settings" }]}
             title={isTauri() ? `${label} (${pageShortcut(id, isMac)})` : label}
             aria-label={label}
             aria-current={view.page === id ? "page" : undefined}
@@ -587,8 +585,8 @@
           {#if snap}
             <div class="page-center">
               {#if selectedTarget !== null}
-                {@const detail = view.targetDetail?.target.label === selectedTarget ? view.targetDetail : null}
-                {@const target = detail?.target ?? snap.targets.find((item) => item.label === selectedTarget)}
+                {const detail = $derived(view.targetDetail?.target.label === selectedTarget ? view.targetDetail : null)}
+                {const target = $derived(detail?.target ?? snap.targets.find((item) => item.label === selectedTarget))}
                 {#if target}
                   {#if detail?.status === "partial"}
                     <Notice tone="warning">Some target details could not be loaded.</Notice>
@@ -739,6 +737,7 @@
             missingKey={view.missingModule}
             bazelAvailable={core.bazel !== null}
             onload={session.loadModules}
+            onexplain={session.explainModule}
             onselect={session.selectModule}
             onrepos={session.loadModuleRepos}
           />
@@ -746,8 +745,7 @@
       {/if}
       <main
         data-focus-region={view.page === "history" && !detailId ? "list" : "content"}
-        class="content"
-        class:invocation-content={view.page === "history"}
+        class={["content", { "invocation-content": view.page === "history" }]}
         tabindex="-1"
         aria-label={view.page === "targets" ? (selectedTarget ?? "Targets") : undefined}
         hidden={view.page === "modules" && Boolean(view.modules)}

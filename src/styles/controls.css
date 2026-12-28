@@ -5,10 +5,13 @@
   text-align: left;
 }
 
-:where(.tabs, .sub-switch) button {
-  color: var(--muted-foreground);
-  border: 0;
-  background: none;
+/* Buttons and single-line fields line up in toolbars and forms. */
+.button,
+.input {
+  height: var(--control-height);
+  border: var(--control-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
 }
 
 .button {
@@ -17,19 +20,16 @@
   justify-content: center;
   flex-shrink: 0;
   gap: 6px;
-  height: 34px;
   padding: 0 12px;
-  border: var(--control-border);
-  border-radius: var(--radius-md);
   background: var(--sidebar);
-  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   user-select: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .button {
+  .button,
+  .input {
     transition:
       background-color 150ms,
       color 150ms,
@@ -41,7 +41,13 @@
   flex-shrink: 0;
 }
 
-.button:not(:disabled):hover {
+.button-ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+.button:where(:enabled, summary):hover,
+details[open] > .button {
   background: var(--muted);
 }
 
@@ -55,110 +61,137 @@
   background: var(--primary-hover);
 }
 
-.button-ghost {
-  background: transparent;
-  border-color: transparent;
-}
-
 .button-danger {
   color: var(--destructive);
   border-color: currentColor;
 }
 
-.button-danger:not(:disabled):hover {
+.button-danger:enabled:hover {
   background: var(--destructive-muted);
 }
 
+.button-sm {
+  --control-height: 24px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+  border-radius: var(--radius-sm);
+}
+
 .icon-button {
-  width: 34px;
+  width: var(--control-height);
   padding: 0;
 }
 
-.input,
-.field {
-  border: var(--control-border);
-  border-radius: var(--radius-md);
+.input {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 8px;
+  color: var(--foreground);
+  font-weight: 400;
   background: var(--surface-code);
 }
 
-.input {
+:where(input, textarea).input {
   width: 100%;
-  min-width: 0;
-  height: 34px;
-  padding: 0 10px;
 }
 
-.input::placeholder {
+:where(textarea).input {
+  height: auto;
+  padding-block: 8px;
+  resize: vertical;
+}
+
+::placeholder {
   color: var(--muted-foreground);
+  opacity: 1;
 }
 
-.field {
-  height: 30px;
-  padding: 0 8px;
-  color: var(--foreground);
+.input:where(:enabled):hover {
+  border-color: var(--input);
 }
 
-.select {
-  height: 32px;
-  font: 500 12px var(--mono);
+.input:focus-visible,
+.button:focus-visible {
+  outline-offset: 1px;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+input[type="checkbox"] {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
 }
 
 .badge {
-  display: inline-block;
-  font: 12px/1.5 var(--font-sans);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 500 var(--text-xs)/1.4 var(--font-sans);
   white-space: nowrap;
 }
 
-/* Quiet underline tabs for section switching. */
-.tabs {
+/* Page tabs use an underline. Local view switches share their states. */
+.tabs,
+.sub-switch {
   display: flex;
-  flex-shrink: 0;
   align-items: center;
-  gap: 18px;
+  flex-shrink: 0;
   max-width: 100%;
   overflow-x: auto;
-  overflow-y: hidden;
+}
+
+.tabs {
+  gap: clamp(6px, 2vw, 16px);
   border-bottom: var(--divider);
 }
 
-.tabs > button {
+:is(.tabs, .sub-switch) > button {
   flex-shrink: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  padding: 10px 2px 9px;
-  font-size: 12px;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
   white-space: nowrap;
 }
 
-:is(.tabs, .sub-switch) button:is(:enabled:hover, [aria-selected="true"], [aria-pressed="true"]) {
-  color: var(--foreground);
+.tabs > button {
+  height: 36px;
 }
 
 .tabs > button[aria-selected="true"] {
-  border-bottom-color: var(--primary);
-  font-weight: 600;
+  box-shadow: inset 0 -2px var(--primary);
 }
 
 .sub-switch {
   display: inline-flex;
-  align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: var(--radius-md);
-  background: var(--surface-code);
   border: var(--divider);
+  border-radius: var(--radius);
+  background: var(--surface-code);
 }
 
-.sub-switch button {
-  flex: 1;
-  padding: 4px 6px;
-  border-radius: 3px;
-  font-size: 11px;
+.sub-switch > button {
+  height: calc(var(--control-height) - 6px);
+  padding-inline: 10px;
+  border-radius: var(--radius-md);
 }
 
-.sub-switch button:is([aria-pressed="true"], [aria-selected="true"]) {
+.sub-switch > button:is([aria-pressed="true"], [aria-selected="true"]) {
   background: var(--muted);
-  font-weight: 500;
+}
+
+:is(.tabs, .sub-switch) > button:is(:enabled:hover, [aria-selected="true"], [aria-pressed="true"]) {
+  color: var(--foreground);
 }
 
 .notice {
@@ -168,11 +201,11 @@
   min-width: 0;
   padding: 10px 12px;
   border: var(--control-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   background: var(--background);
   color: var(--foreground);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--text-sm);
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 
@@ -187,9 +220,7 @@
 }
 
 .notice > .button {
-  height: 26px;
-  margin-block: -4px;
-  padding: 0 8px;
+  margin-block: -2px;
 }
 
 .notice-body :is(p, pre) {
@@ -197,7 +228,7 @@
 }
 
 .notice-body pre {
-  font: 11.5px/1.5 var(--mono);
+  font: var(--text-xs)/1.5 var(--mono);
   white-space: pre-wrap;
 }
 
@@ -217,12 +248,11 @@
 
 .field-error {
   margin: 2px 0 0;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   color: var(--destructive);
 }
 
-/* Native <details> Dropdowns & ActionPair */
-
+/* Menus, comboboxes and filter popovers */
 .action-pair {
   display: inline-flex;
   align-items: center;
@@ -234,18 +264,33 @@
   display: inline-flex;
 }
 
-.dd-menu {
-  position: absolute;
-  top: calc(100% + 5px);
-  left: 0;
-  min-width: 220px;
-  padding: 6px;
-  border-radius: var(--radius-lg);
+.popover,
+.dd-menu,
+.search-dropdown {
+  padding: 4px;
+  border-radius: var(--radius);
   border: var(--control-border);
+  color: var(--foreground);
+}
+
+.popover {
+  background: var(--surface-panel);
+  box-shadow: 0 8px 30px #0003;
+}
+
+.dd-menu,
+.search-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+}
+
+.dd-menu {
   background: var(--sidebar);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
-  z-index: 60;
-  gap: 1px;
+  min-width: 220px;
+  gap: 2px;
 }
 
 .action-pair .menu-item {
@@ -260,52 +305,26 @@
 
 .menu-item {
   width: 100%;
-  padding: 8px 10px;
-  border-radius: 4px;
-  font-size: 12px;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
   color: var(--foreground);
 }
 
-.dd-menu .menu-item:enabled:hover {
-  background: var(--hover);
-}
-
-.menu-meta {
-  flex-shrink: 0;
-  margin-left: auto;
+.menu-label {
+  margin: 0;
+  padding: 6px 8px 4px;
+  font-size: var(--text-xs);
+  font-weight: 500;
   color: var(--muted-foreground);
-  font: 11px var(--mono);
 }
 
-/* Native <dialog> Modal */
-dialog {
-  padding: 0;
-  color: var(--foreground);
-  border: var(--control-border);
-}
-
-.modal {
-  width: min(520px, 92vw);
-  border-radius: var(--radius-lg);
-  background: var(--sidebar);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
-}
-
-.modal::backdrop {
-  background: #06070a99;
-  backdrop-filter: blur(4px);
-}
-
-.modal-head {
-  padding: 16px 20px;
-  border-bottom: var(--control-border);
-  font-weight: 600;
-  font-size: 13px;
-}
-
-.modal-body {
-  padding: 20px;
-  gap: 16px;
+kbd {
+  padding: 2px 5px;
+  border-radius: var(--radius-sm);
+  color: var(--muted-foreground);
+  user-select: none;
+  font: 500 var(--text-xs) var(--font-sans);
 }
 
 .selectable:not(tr) {
@@ -317,13 +336,54 @@ dialog {
   cursor: pointer;
 }
 
-.selectable:hover {
+.selectable:hover,
+.dd-menu .menu-item:where(:enabled):hover {
   background: var(--hover);
 }
 
-.selectable.selected {
+.selectable:is([aria-current="true"], [aria-pressed="true"], :has(> [aria-current="true"])) {
   background: var(--accent);
   color: var(--primary);
+}
+
+.lens-table tr:has(.table-link[aria-pressed="true"]),
+.search-dropdown .menu-item:is(:hover, [aria-selected="true"]) {
+  background: var(--accent);
+}
+
+dialog {
+  padding: 0;
+  color: var(--foreground);
+  border: var(--control-border);
+  border-radius: var(--radius-lg);
+  background: var(--sidebar);
+}
+
+.modal {
+  width: min(520px, 92vw);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}
+
+.modal::backdrop {
+  background: #06070a99;
+  backdrop-filter: blur(4px);
+}
+
+.modal-head {
+  justify-content: space-between;
+  padding: 16px 20px 0;
+  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+
+.modal-body {
+  padding: 16px 20px 20px;
+  gap: 16px;
+}
+
+.modal-actions {
+  justify-content: flex-end;
 }
 
 .custom-summary {

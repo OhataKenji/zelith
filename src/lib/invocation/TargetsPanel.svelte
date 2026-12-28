@@ -57,7 +57,7 @@
 </script>
 
 {#snippet targetLabel(label: string)}
-  {@const key = stripMainRepo(label)}
+  {const key = $derived(stripMainRepo(label))}
   {#if onselecttarget && labels.has(key)}
     <button type="button" class="table-link mono" onclick={() => onselecttarget?.(key)}
       >{label}</button
@@ -77,7 +77,7 @@
     <ul class="result-list">
       {#each bep.targets as target}
         <li>
-          <span class:success={target.ok} class:failed={!target.ok}>{target.ok ? "✓" : "✗"}</span>
+          <span class={{ success: target.ok, failed: !target.ok }}>{target.ok ? "✓" : "✗"}</span>
           <div class="grow wrap result-identity">
             {@render targetLabel(target.label)}
             {#if target.aspect}<div class="label result-context">Aspect: <code>{target.aspect}</code></div>{/if}
@@ -97,12 +97,12 @@
   {#if bep.tests.length}
     <ul class="result-list test-result-list">
       {#each bep.tests as test}
-        {@const pattern = stripMainRepo(test.label)}
-        {@const disabled = canRerunTest ? !canRerunTest(pattern) : false}
-        {@const isOpen = openTest === test}
+        {const pattern = $derived(stripMainRepo(test.label))}
+        {const disabled = $derived(canRerunTest ? !canRerunTest(pattern) : false)}
+        {const isOpen = $derived(openTest === test)}
         <li>
           <div class="wrap test-row">
-            <span class:success={test.status === "PASSED"} class:failed={test.status !== "PASSED"}
+            <span class={{ success: test.status === "PASSED", failed: test.status !== "PASSED" }}
               >{test.status === "PASSED" ? "✓" : "✗"}</span
             >
             <div class="wrap result-identity">
@@ -112,7 +112,7 @@
             {#if canReadLog && logRows.get(logKey(test)) === test}
               <button
                 type="button"
-                class="button button-ghost result-action"
+                class="button button-ghost button-sm"
                 aria-expanded={isOpen}
                 aria-label={`${isOpen ? "Hide" : "View"} log for ${testName(test)}`}
                 onclick={() => ontestlog?.(isOpen ? null : { label: test.label, configuration: test.configuration })}
@@ -121,7 +121,7 @@
             {#if onreruntest && test.status !== "PASSED"}
               <button
                 type="button"
-                class="button result-action"
+                class="button button-sm"
                 {disabled}
                 aria-label={`Re-run ${testName(test)}`}
                 onclick={() => onreruntest(pattern)}
@@ -130,7 +130,7 @@
               </button>
             {/if}
             {#if test.totalNumCached}
-              <span class="no-shrink label result-cache-badge"
+              <span class="badge dim"
                 >{test.totalNumCached === 1 ? "cached" : `${test.totalNumCached} cached`}</span
               >
             {/if}

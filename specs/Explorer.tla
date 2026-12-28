@@ -22,4 +22,8 @@ Spec == Init /\ [][Next]_vars
 KnownPaths == expanded \subseteq Paths
 ChangedSelectionRevealsParent == [][selection' # selection => Parents(selection'[2]) \subseteq expanded']_vars
 TargetOpensPackage == [][selection' # selection /\ selection'[1] = "target" => selection'[2] \in expanded']_vars
+\* Remount can reveal the selected row without changing selection.
+SelectionVisible == /\ Parents(selection[2]) \subseteq expanded
+                    /\ (selection[1] = "target" => selection[2] \in expanded)
+RemountRevealsSelection == [][Remount => SelectionVisible']_vars
 =============================================================================

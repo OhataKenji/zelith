@@ -27,7 +27,7 @@ test("module page and browser preview", async (t) => {
   assert.ok(repo);
 
   await t.test("preview rejects unopened workspaces and unknown modules", async () => {
-    for (const command of ["get_modules", "get_module_repos"]) {
+    for (const command of ["get_modules", "get_module_repos", "explain_module"]) {
       await assert.rejects(
         invoke(command, { workspace: "/unknown", moduleKey: module.key }),
         /workspace/i,
@@ -45,6 +45,7 @@ test("module page and browser preview", async (t) => {
         view: { ...emptyModulesState(), ...overrides },
         bazelAvailable,
         onload: () => {},
+        onexplain: () => {},
         onselect: () => {},
         onrepos: () => {},
       },
@@ -91,14 +92,14 @@ test("module page and browser preview", async (t) => {
     assert.match(main, /role="status"[^>]*>[\s\S]*Bazel returned a partial module graph/);
     assert.match(main, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Graph extension failed/);
     assert.match(main, /<table[^>]*aria-label="Module graph"/);
-    assert.equal(main.match(/aria-pressed=/g)?.length, snapshot.root.dependencies.length + 1);
+    assert.equal(main.match(/data-list-row/g)?.length, snapshot.root.dependencies.length + 1);
     assert.ok(main.includes(`aria-label="Expand ${module.key}"`));
     assert.ok(main.includes(`>${module.key}</button>`));
     assert.equal(main.match(/aria-expanded="true"/g)?.length, 1);
     assert.match(main, /<button[^>]*data-list-row[^>]*aria-pressed="true"/);
   });
 
-  await t.test("inspector lists direct dependencies without an explanation section", () => {
+  await t.test("Explain starts in a dependency's header and returns only its paths", async () => {
     const html = output({
       snapshot,
       selected: module,
@@ -106,8 +107,15 @@ test("module page and browser preview", async (t) => {
     const aside = html.match(/<\/main>\s*(<aside[\s\S]*?<\/aside>)/)?.[1];
     assert.ok(aside);
     assert.doesNotMatch(aside, /Reverse dependencies|Transitive dependency/);
-    assert.doesNotMatch(aside, /explain/i);
+    assert.match(aside, /<header[^>]*>.*>Explain<\/button>.*<\/header>/s);
+    const { root } = snapshot;
+    assert.doesNotMatch(output({ snapshot, selected: root }).split("</main>")[1], /Explain/);
     assert.ok(aside.includes(`${module.dependencies[0].key}</button>`));
+    const result = await invoke<ModulesSnapshot>("explain_module", {
+      workspace,
+      moduleKey: module.dependencies[0].key,
+    });
+    assert.deepEqual(result.root.dependencies, [module]);
   });
 
   await t.test("extension usages and repository records are selectable peer rows", () => {

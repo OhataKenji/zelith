@@ -1,8 +1,10 @@
 //! Bounded parse of Bazel's length-delimited protobuf BEP file.
 //!
-//! Target and test results, parsed options, and reported command lines form
+//! Target and test results, artifacts, parsed options, and reported command lines form
 //! the display model. The source file remains intact, including fields this
 //! projection does not know about.
+
+mod artifacts;
 
 use crate::protocol::bep::build_event::Payload;
 use crate::protocol::bep::build_event_id::Id;
@@ -12,6 +14,7 @@ use crate::protocol::generated::command_line::command_line_section::SectionType;
 use crate::protocol::generated::command_line::{
     CommandLine, CommandLineSection, Option as CommandLineOption,
 };
+pub use artifacts::Artifacts;
 use prost::Message;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -216,6 +219,7 @@ pub enum EventFailure {
 #[derive(Default)]
 pub struct Parsed {
     pub bep: Bep,
+    pub artifacts: Artifacts,
     pub log: String,
     pub failure: Option<EventFailure>,
     pub events: usize,
@@ -252,13 +256,13 @@ pub fn parse_zstd<R: Read>(input: R, length: u64) -> Parsed {
     parsed
 }
 
-/// One bounded pass builds both display sections. No event collection survives
-/// a frame, and reaching the BEP display limit does not stop log extraction.
+/// One pass builds the log, build results and artifacts with independent limits.
 #[tracing::instrument(target = "zelith::operations", name = "detail.bep_parse", skip_all)]
 pub fn parse_detail<R: Read>(mut input: R, mut remaining: u64) -> Parsed {
     let mut parsed = Parsed::default();
     let mut log = VecDeque::new();
     let mut display_size = json_size(&parsed.bep);
+    let mut artifact_size = json_size(&parsed.artifacts);
     while let Some(event) = next_event(&mut input, &mut remaining, &mut parsed) {
         parsed.events += 1;
         if let Some(Payload::Progress(progress)) = &event.payload {
@@ -266,7 +270,7 @@ pub fn parse_detail<R: Read>(mut input: R, mut remaining: u64) -> Parsed {
             append_tail(&mut log, &progress.stdout);
         }
         let mut delta = Bep::default();
-        project(event, &mut delta);
+        project(event, &mut delta, &mut parsed.artifacts, &mut artifact_size);
         merge_bounded(&mut parsed.bep, delta, &mut display_size);
     }
     // Only the first code point can be split when retaining a byte suffix.
@@ -377,26 +381,26 @@ fn json_size(value: &impl Serialize) -> usize {
     serde_json::to_writer(&mut size, value).expect("BEP display data serializes");
     size.0
 }
+fn room(size: &mut usize, old: usize, new: usize) -> bool {
+    let candidate = size.saturating_sub(old).saturating_add(new);
+    if candidate <= DISPLAY_LIMIT {
+        *size = candidate;
+        true
+    } else {
+        false
+    }
+}
+
+// Charge every entry after the first for the comma before it.
+fn push<T: Serialize>(list: &mut Vec<T>, value: T, size: &mut usize) -> bool {
+    let fits = room(size, 0, json_size(&value) + usize::from(!list.is_empty()));
+    if fits {
+        list.push(value);
+    }
+    fits
+}
+
 fn merge_bounded(bep: &mut Bep, delta: Bep, size: &mut usize) {
-    // Keep one byte for the longer `false` spelling if truncated changes.
-    fn room(size: &mut usize, old: usize, new: usize) -> bool {
-        let candidate = size.saturating_sub(old).saturating_add(new);
-        if candidate <= DISPLAY_LIMIT {
-            *size = candidate;
-            true
-        } else {
-            false
-        }
-    }
-    // Push within the budget; the separator byte travels with every entry
-    // after the first. `false` marks the merge truncated.
-    fn push<T: Serialize>(list: &mut Vec<T>, value: T, size: &mut usize) -> bool {
-        let fits = room(size, 0, json_size(&value) + usize::from(!list.is_empty()));
-        if fits {
-            list.push(value);
-        }
-        fits
-    }
     // Swap in an optional field within the budget; `key_bytes` is its
     // encoded `"name":` size. `false` marks the merge truncated.
     fn replace<T: Serialize>(
@@ -578,7 +582,7 @@ fn project_build_metrics(metrics: &BuildMetrics, bep: &mut Bep) {
     bep.cache_metrics = project_cache_metrics(metrics);
 }
 
-fn project(event: BuildEvent, bep: &mut Bep) {
+fn project(event: BuildEvent, bep: &mut Bep, artifacts: &mut Artifacts, artifact_size: &mut usize) {
     if let Some(Payload::StructuredCommandLine(command_line)) = &event.payload {
         project_command_line(command_line, bep);
     }
@@ -598,7 +602,7 @@ fn project(event: BuildEvent, bep: &mut Bep) {
     };
     match (id, event.payload) {
         (Id::TargetCompleted(id), Some(Payload::Completed(result))) => {
-            bep.targets.push(TargetResult {
+            let target = TargetResult {
                 label: id.label,
                 ok: result.success,
                 aspect: (!id.aspect.is_empty()).then_some(id.aspect),
@@ -606,7 +610,12 @@ fn project(event: BuildEvent, bep: &mut Bep) {
                     .configuration
                     .map(|configuration| configuration.id)
                     .filter(|id| !id.is_empty()),
-            });
+            };
+            artifacts.add_target(&target, result, artifact_size);
+            bep.targets.push(target);
+        }
+        (Id::NamedSet(id), Some(Payload::NamedSetOfFiles(set))) => {
+            artifacts.add_set(id.id, set, artifact_size);
         }
         (Id::TargetConfigured(id), Some(Payload::Aborted(_))) => {
             bep.targets.push(TargetResult {
@@ -692,6 +701,90 @@ mod tests {
             })),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn artifacts_keep_file_paths_and_shared_references() {
+        use crate::protocol::bep as wire;
+        use serde_json::json;
+
+        let set = wire::build_event_id::NamedSetOfFilesId { id: "1".into() };
+        let mut stream = event(BuildEvent {
+            id: Some(BuildEventId {
+                id: Some(Id::NamedSet(set.clone())),
+            }),
+            payload: Some(Payload::NamedSetOfFiles(wire::NamedSetOfFiles {
+                files: vec![wire::File {
+                    name: "pkg/app".into(),
+                    path_prefix: vec!["bazel-out".into(), "bin".into()],
+                    file: Some(wire::file::File::Uri("file:///private/app".into())),
+                    ..Default::default()
+                }],
+                file_sets: vec![],
+            })),
+            ..Default::default()
+        });
+        let group = wire::OutputGroup {
+            name: "default".into(),
+            file_sets: vec![set],
+            ..Default::default()
+        };
+        stream.extend(event(BuildEvent {
+            payload: Some(Payload::Completed(TargetComplete {
+                output_group: vec![
+                    group.clone(),
+                    wire::OutputGroup {
+                        name: "other".into(),
+                        incomplete: true,
+                        inline_files: vec![wire::File {
+                            name: "report".into(),
+                            file: Some(wire::file::File::Contents(b"private".to_vec())),
+                            ..Default::default()
+                        }],
+                        ..group
+                    },
+                ],
+                ..Default::default()
+            })),
+            ..completed("//pkg:app", "lint", "cfg", false)
+        }));
+        let parsed = parse_detail(stream.as_slice(), u64::MAX);
+        assert_eq!(
+            serde_json::to_value(parsed.artifacts).unwrap(),
+            json!({
+                "namedSetOfFiles": [{
+                    "id": "1", "fileSets": [],
+                    "files": [{"pathPrefix": ["bazel-out", "bin"], "name": "pkg/app"}]
+                }],
+                "targets": [{
+                    "label": "//pkg:app", "ok": false, "configuration": "cfg", "aspect": "lint",
+                    "directoryOutput": [],
+                    "outputGroup": [
+                        {"name": "default", "incomplete": false, "fileSets": [{"id": "1"}], "inlineFiles": []},
+                        {"name": "other", "incomplete": true, "fileSets": [{"id": "1"}],
+                         "inlineFiles": [{"pathPrefix": [], "name": "report"}]}
+                    ]
+                }]
+            })
+        );
+    }
+
+    #[test]
+    fn artifact_limit_does_not_truncate_build_results() {
+        let stream = event(BuildEvent {
+            payload: Some(Payload::Completed(TargetComplete {
+                directory_output: vec![crate::protocol::bep::File {
+                    name: "x".repeat(DISPLAY_LIMIT),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+            ..target("//pkg:dir", false)
+        });
+        let parsed = parse_detail(stream.as_slice(), u64::MAX);
+        assert!(parsed.artifacts.truncated);
+        assert!(!parsed.bep.truncated);
+        assert_eq!(parsed.bep.targets.len(), 1);
     }
 
     #[test]
@@ -1162,6 +1255,7 @@ mod tests {
         let parsed = parse_detail(stream.as_slice(), stream.len() as u64);
         assert_eq!(parsed.failure, None);
         assert!(parsed.bep.truncated);
+        assert!(!parsed.artifacts.truncated);
         assert!(serde_json::to_vec(&parsed.bep).unwrap().len() <= DISPLAY_LIMIT);
         assert!(parsed.bep.options.is_none());
     }

@@ -79,6 +79,5 @@
   }
   .properties dd {
     padding-bottom: 12px;
-    font-size: 13px;
   }
 </style>

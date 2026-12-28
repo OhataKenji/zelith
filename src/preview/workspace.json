@@ -415,6 +415,31 @@
     },
     "warning": null
   },
+  "explanations": {
+    "build_tools@_": [
+      {
+        "key": "build_tools@_",
+        "name": "build_tools",
+        "version": "1.2.0",
+        "originalVersion": "1.2.0",
+        "resolutionReason": "1.2.0",
+        "dependencies": []
+      }
+    ],
+    "grpc@1.71.0": [
+      { "key": "grpc@1.71.0", "name": "grpc", "version": "1.71.0", "dependencies": [] }
+    ],
+    "c-ares@1.19.1": [
+      {
+        "key": "grpc@1.71.0",
+        "name": "grpc",
+        "version": "1.71.0",
+        "dependencies": [
+          { "key": "c-ares@1.19.1", "name": "c-ares", "version": "1.19.1", "dependencies": [] }
+        ]
+      }
+    ]
+  },
   "actions": [
     {
       "arguments": [

@@ -201,7 +201,7 @@
       {@render body()}
       {#each data?.days ?? [] as day, index}
         {#if day.count > 0}
-          {@const tip = dayTip(tipKind, day, index)}
+          {const tip = $derived(dayTip(tipKind, day, index))}
           <rect
             class="day-hit"
             x={PLOT.left + index * step - 1.5}
@@ -227,7 +227,7 @@
   </div>
 {/snippet}
 
-<section class="scroll">
+<section>
   <header class="row view-head">
     <h1 class="view-title">Analytics</h1>
     <button
@@ -240,7 +240,7 @@
     >
       <ArrowClockwise size={14} aria-hidden="true" />
     </button>
-    <button type="button" class="button button-ghost reset" onclick={() => filters.resetFilters()}>
+    <button type="button" class="button button-ghost push" onclick={() => filters.resetFilters()}>
       Reset filters
     </button>
   </header>
@@ -254,7 +254,7 @@
       <h2>Invocations</h2>
       <p class="dim">{data.filter.start} to {data.filter.end} · Invocations without a recorded start time are excluded.</p>
       <label class="row tight caption breakdown"
-        >Breakdown <select class="field" value={breakdown} onchange={(event) => onbreakdownchange(event.currentTarget.value as Breakdown)} aria-label="Breakdown"
+        >Breakdown <select class="input" value={breakdown} onchange={(event) => onbreakdownchange(event.currentTarget.value as Breakdown)} aria-label="Breakdown"
           ><option value="result">Result</option><option value="workspace">Workspace</option></select
         ></label
       >
@@ -357,8 +357,8 @@
         <p class="dim">Daily cached vs non-cached spawns</p>
         {#snippet cacheChart()}
           {#each data.days as day, index}
-            {@const cachedH = (Math.min(day.spawnCacheHits, day.spawnTotal) / maxSpawns) * PLOT.height}
-            {@const execH = (Math.max(0, day.spawnTotal - day.spawnCacheHits) / maxSpawns) * PLOT.height}
+            {const cachedH = $derived((Math.min(day.spawnCacheHits, day.spawnTotal) / maxSpawns) * PLOT.height)}
+            {const execH = $derived((Math.max(0, day.spawnTotal - day.spawnCacheHits) / maxSpawns) * PLOT.height)}
             {#if cachedH > 0}
               <rect
                 fill="var(--success)"
@@ -405,8 +405,8 @@
           </thead>
           <tbody>
             {#each data.commandArgumentRanking as t}
-              {@const choice = allWorkspaces ? null : commandArgumentChoice(value, t)}
-              <tr class:active={choice?.active}>
+              {const choice = $derived(allWorkspaces ? null : commandArgumentChoice(value, t))}
+              <tr>
                 <td>
                   {#if choice}
                     <button type="button" class="table-link mono"
@@ -437,23 +437,14 @@
 </section>
 
 <style>
-  .reset {
-    margin-inline-start: auto;
-  }
-
   .card {
-    padding: 16px 18px;
-    margin-top: 14px;
-  }
-
-  .card h2 {
-    font-size: 13.5px;
-    letter-spacing: -0.01em;
+    padding: 20px;
+    margin-top: 16px;
   }
 
   .card > p.dim {
     margin: 3px 0 10px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .breakdown {
@@ -489,13 +480,11 @@
   }
 
   .command-arguments {
-    font-size: 12px;
     min-width: 560px;
     margin-top: 8px;
   }
 
   .command-arguments :is(th, td) {
-    padding: 7px 10px;
     text-align: right;
     white-space: nowrap;
   }
@@ -510,15 +499,7 @@
   }
 
   .command-arguments thead th {
-    border-bottom: var(--control-border);
-  }
-
-  .command-arguments tbody tr:hover {
-    background: var(--hover);
-  }
-
-  .command-arguments tr.active {
-    background: var(--accent);
+    border-color: var(--border);
   }
 
   .day-hit {

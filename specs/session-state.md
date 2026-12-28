@@ -19,6 +19,11 @@ The models below follow the state owners in `src/lib/session.ts` and its views. 
 
 ## Implementation correspondence
 
+[CompareNavigation](CompareNavigation.tla) includes Artifacts as a tab that
+can be restored across visits without opening a test log or a comparison.
+The panel reads the same saved detail as Targets. Each output group
+visits a named set at most once. Tests cover shared, missing and cyclic references.
+
 [TargetNavigation](TargetNavigation.tla) follows links from app to tool to lib.
 In Configured, links to other targets appear only in Direct dependencies.
 Each visit keeps the original root and the chosen input's checksum.

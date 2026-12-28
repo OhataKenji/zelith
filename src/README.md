@@ -68,10 +68,16 @@ keep their state in their views.
   loads its log. Switching runs in the sidebar keeps only the tab.
   The first comparison updates the visit. Changing it adds a visit.
   `ComparisonPanel` owns the input and fetched data.
+- Artifacts lists the output groups and directory outputs recorded by each
+  BEP `TargetComplete`. Expanding a target resolves its `NamedSetOfFiles`
+  references and includes inline files. Copy path joins `pathPrefix` and `name`.
 - Timing loads profiles on demand without caching them in the session.
 - The selected workspace keeps the module graph and selection across navigation.
-  The tree opens `<root>` and follows only `dependencies`. Search chooses the starting modules.
+  Graph opens `<root>` and follows `dependencies`. Search chooses the starting modules.
   Each path expands independently. Expansion and search reset on leaving Modules.
+  Explain runs `bazel mod explain` on demand and opens all paths, marking indirect edges.
+  The view owns the request and its expansion state. Returning to Graph drops both
+  and preserves the search and expanded paths. Both trees select from the full graph.
   The inspector lists dependencies, module extensions and repositories.
   Each extension comes from `extensionUsages`. Selecting a module automatically
   runs `bazel mod show_repo --all_visible_repos` to list its repositories.
@@ -87,5 +93,11 @@ See [tests](../tests) for behavior and [development](../docs/development.md) for
 
 ## Styling
 
-Shared colors and typography live in `styles/base.css`. Use the button and
-input classes in `styles/controls.css`. The interface uses the operating system’s default UI font.
+Use plain CSS and the system UI font. `styles/base.css` defines the color
+palette, typography, radii and control height.
+
+Reuse `.button`, `.input`, `.menu-item`, `.tabs` and `.sub-switch` from
+`styles/controls.css`. Use `.lens-table` from `styles/data.css` for data
+tables. Keep page-specific layout in the view. Style selection with
+`aria-current`, `aria-pressed` or `aria-selected` so the highlight follows
+the state announced to assistive technology.

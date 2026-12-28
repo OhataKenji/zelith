@@ -35,7 +35,7 @@
 <div class="stack no-shrink invocation-header">
   <div class="row invocation-head-row">
     <InvocationStatus {...status} />
-    <h1 class="truncate invocation-title" title={titleText}>{titleText}</h1>
+    <h1 class="truncate view-title mono" title={titleText}>{titleText}</h1>
     <div class="row no-shrink push">
       {#if zelithOwnedInvocation?.stoppable}
         <button
@@ -63,7 +63,7 @@
     </div>
   </div>
   <div class="row wrap caption metadata">
-    <span class="result" class:success={status.kind === "succeeded"} class:failed={status.kind === "failed"}>{status.label.slice(2)}</span>
+    <span class={["result", { success: status.kind === "succeeded", failed: status.kind === "failed" }]}>{status.label.slice(2)}</span>
     {#if zelithOwnedInvocation}
       <ElapsedTime startedAt={zelithOwnedInvocation.startedAt} />
       <p class="flush invocation-owner">Workspace {zelithOwnedInvocation.workspace}</p>

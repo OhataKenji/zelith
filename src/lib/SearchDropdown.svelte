@@ -24,14 +24,13 @@
 
 <div class="search-dropdown" id={listId} role="listbox">
   {#if matches.length === 0}
-    <div class="plain split wrap match dim">No matches</div>
+    <div class="menu-label">No matches</div>
   {:else}
     {#each matches as match, i (match.target.label)}
       <button
         bind:this={rows[i]}
         type="button"
-        class="plain split wrap match"
-        class:selected={i === index}
+        class="menu-item split wrap match"
         id={optionId(listId, i)}
         role="option"
         aria-selected={i === index}
@@ -43,7 +42,7 @@
       >
         <span
           >{#each segments(match.target.label, match.indices) as part, j (j)}<span
-              class:hit={part.hit}>{part.text}</span
+              class={{ hit: part.hit }}>{part.text}</span
             >{/each}</span
         >
         <span class="label">{match.target.ruleClass}</span>

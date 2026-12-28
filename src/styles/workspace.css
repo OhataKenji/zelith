@@ -5,54 +5,40 @@
 
 .path-cell {
   color: var(--muted-foreground);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   word-break: break-all;
 }
 
-.scope-input,
-.scope-patterns {
-  padding: 8px 10px;
-  height: auto;
-}
-
 .ws-prompt {
-  padding: clamp(18px, 3vw, 36px);
   background: var(--surface-panel);
-  border: var(--divider);
-  border-radius: 16px;
-  gap: 20px;
+  padding: clamp(16px, 3vw, 24px);
+  gap: 16px;
   max-width: 640px;
-  margin: 32px auto;
-}
-
-.ws-prompt header h1 {
-  font-size: 24px;
-  letter-spacing: -0.04em;
+  margin: 16px auto;
 }
 
 .ws-prompt header p {
-  margin: 8px 0 12px;
+  margin: 6px 0 4px;
 }
 
 .ws-prompt label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  font-size: 12px;
   color: var(--muted-foreground);
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
-.workspace-folder {
-  align-self: flex-start;
+.workspace-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
 }
 
-.ws-prompt .workspace-path {
-  color: var(--foreground);
-}
-
-.ws-prompt .scope-patterns {
-  resize: vertical;
+.workspace-selection {
+  flex: 1 1 240px;
 }
 
 .scope-help {
@@ -74,7 +60,6 @@
 }
 
 .target-recovery summary {
-  cursor: pointer;
   color: var(--muted-foreground);
 }
 

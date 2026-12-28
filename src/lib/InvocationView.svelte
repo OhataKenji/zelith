@@ -11,6 +11,7 @@
     sectionNoticeTone,
     type InvocationTab,
   } from "./invocation";
+  import ArtifactsPanel from "./invocation/ArtifactsPanel.svelte";
   import BuildMetricsDetails from "./invocation/BuildMetricsDetails.svelte";
   import ComparisonPanel from "./invocation/ComparisonPanel.svelte";
   import LogPanel from "./invocation/LogPanel.svelte";
@@ -119,10 +120,11 @@
     {/if}
 
     <div
-      class="pane scroll invocation-panel"
+      class={["pane scroll invocation-panel", {
+        "invocation-all": active === "All",
+        "invocation-timing": active === "Timing",
+      }]}
       bind:this={panel}
-      class:invocation-all={active === "All"}
-      class:invocation-timing={active === "Timing"}
       id="invocation-panel-{active}"
       role="tabpanel"
       aria-labelledby="invocation-tab-{active}"
@@ -145,7 +147,7 @@
       {:else if active !== "All" || view.detail || !view.detailLoading}
         {#each sections as section}
           {#if active === "All" || active === section}
-            <section class="invocation-section" class:pane={active !== "All"} aria-labelledby={active === "All" ? `invocation-heading-${section}` : `invocation-tab-${section}`}>
+            <section class={["invocation-section", { pane: active !== "All" }]} aria-labelledby={active === "All" ? `invocation-heading-${section}` : `invocation-tab-${section}`}>
               {#if active === "All"}<h2 class="panel-heading" id="invocation-heading-{section}">{section}</h2>{/if}
               {#if section === "Targets"}
                 {#key `${view.state?.workspace ?? ""}:${shown.id}`}
@@ -162,6 +164,10 @@
                       ? (pattern) => triggerRerun("test", pattern)
                       : undefined}
                   />
+                {/key}
+              {:else if section === "Artifacts"}
+                {#key detail?.artifacts}
+                  <ArtifactsPanel section={detail?.artifacts} />
                 {/key}
               {:else if section === "Logs"}
                 <LogPanel section={view.detail?.log} loading={view.detailLoading} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MagnifyingGlass } from "phosphor-svelte";
   import { isTauri } from "@tauri-apps/api/core";
   import { moveIndex, optionId } from "./search";
   import {
@@ -169,37 +170,40 @@
     if (event.target === dialog) onclose();
   }}
 >
-  <input
-    class="full palette-input"
-    bind:this={input}
-    type="text"
-    aria-label={commands ? "Search commands" : "Search targets and invocations"}
-    maxlength={512}
-    placeholder="Search targets and invocations…"
-    autocomplete="off"
-    spellcheck="false"
-    role="combobox"
-    aria-expanded={open}
-    aria-controls={listId}
-    aria-autocomplete="list"
-    aria-activedescendant={items.length > 0 ? optionId(listId, activeIdx) : undefined}
-    bind:value={query}
-    onkeydown={onKeydown}
-  />
-  <div class="caption dim palette-hint">
+  <label class="palette-search">
+    <MagnifyingGlass size={16} aria-hidden="true" />
+    <input
+      class="input"
+      bind:this={input}
+      type="text"
+      aria-label={commands ? "Search commands" : "Search targets and invocations"}
+      maxlength={512}
+      placeholder="Search targets and invocations…"
+      autocomplete="off"
+      spellcheck="false"
+      role="combobox"
+      aria-expanded={open}
+      aria-controls={listId}
+      aria-autocomplete="list"
+      aria-activedescendant={items.length > 0 ? optionId(listId, activeIdx) : undefined}
+      bind:value={query}
+      onkeydown={onKeydown}
+    />
+  </label>
+  <div class="caption palette-hint">
     {commands ? "Remove > to search targets and invocations" : "Type > for commands"}
     {#if isTauri()}<kbd>{commands ? (isMac ? "⌘P" : "Ctrl+P") : (isMac ? "⌘⇧P" : "Ctrl+Shift+P")}</kbd>{/if}
   </div>
   <div class="palette-results" id={listId} role="listbox" aria-label="Palette results">
     {#each groups as group (group.group)}
       <div class="palette-group" role="group" aria-labelledby="{listId}-label-{group.group}">
-        <div class="eyebrow palette-group-label" id="{listId}-label-{group.group}">
+        <div class="menu-label" id="{listId}-label-{group.group}">
           {GROUP_LABELS[group.group]}
         </div>
         {#each group.items as entry (entry.item.id)}
           <button
             type="button"
-            class="row menu-item palette-item"
+            class="row menu-item"
             id={optionId(listId, entry.index)}
             role="option"
             aria-selected={entry.index === activeIdx}
@@ -210,10 +214,10 @@
           >
             <span class="truncate mono">{entry.item.label}</span>
             {#if entry.item.detail !== undefined}
-              <span class="menu-meta">{entry.item.detail}</span>
+              <span class="menu-meta truncate">{entry.item.detail}</span>
             {/if}
             {#if entry.item.shortcut !== undefined && (isTauri() || entry.item.action.kind !== "page")}
-              <kbd class="menu-meta">{entry.item.shortcut}</kbd>
+              <kbd class="push no-shrink">{entry.item.shortcut}</kbd>
             {/if}
           </button>
         {/each}

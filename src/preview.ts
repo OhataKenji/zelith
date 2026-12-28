@@ -17,8 +17,10 @@ import workspaceRaw from "./preview/workspace.json?raw";
 import type {
   ActionConfiguration,
   AppState,
+  InvocationDetail,
   InvocationRecord,
   ModulesSnapshot,
+  ModuleNode,
   ModuleRepo,
   ZelithOwnedInvocation,
   Target,
@@ -47,6 +49,7 @@ interface WorkspaceCapture {
   edges: { from: string; to: string; attr: string }[];
   files: { owner: string; path: string; role: string }[];
   modules: ModulesSnapshot;
+  explanations: Record<string, ModuleNode[]>;
   moduleRepos: Record<string, ModuleRepo[]>;
   attributeTypes: Record<string, string>;
   actions: CapturedAction[];
@@ -156,9 +159,10 @@ function getInvocation(id: unknown, workspace?: string) {
   const item = captured.get(record.id);
   return {
     record,
-    log: item ? { status: "ok" as const, data: item.log } : { status: "missing" as const },
-    bep: item ? { status: "ok" as const, data: item.bep } : { status: "missing" as const },
-  };
+    log: item ? { status: "ok", data: item.log } : { status: "missing" },
+    bep: item ? { status: "ok", data: item.bep } : { status: "missing" },
+    artifacts: item ? { status: "ok", data: item.artifacts } : { status: "missing" },
+  } satisfies InvocationDetail;
 }
 
 function finishOwned(id: string) {
@@ -444,6 +448,14 @@ export function installPreview(): void {
     get_modules: (payload) => {
       wsEntry(payload?.workspace);
       return structuredClone(capture.modules);
+    },
+    explain_module: (payload) => {
+      wsEntry(payload?.workspace);
+      const key = payload?.moduleKey;
+      const dependencies = typeof key === "string" && capture.explanations[key];
+      if (!Array.isArray(dependencies)) throw new Error("Unknown module");
+      const { key: root, name, version } = capture.modules.root;
+      return structuredClone({ root: { key: root, name, version, dependencies }, warning: null });
     },
     get_module_repos: (payload) => {
       wsEntry(payload?.workspace);

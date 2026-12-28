@@ -76,6 +76,8 @@ Next == \/ \E k \in Keys, b \in BOOLEAN : Key(k,b)
 Spec == Init /\ [][Next]_vars
 NoOrphanOverlay == surface \in Owners /\ (~workspace => surface \in {"workspace", "none"})
 OnlyFormEdited == edited => Form
+\* A palette input focus request must still have a mounted owner at settlement.
+PaletteFocusOwner == focusInput => surface = "palette"
 GuardedClose == [][\A s \in Owners \ {"none"}, b \in BOOLEAN :
     Close(s,b) /\ (s # surface \/ (s = "palette" /\ b)) => UNCHANGED <<surface, edited>>]_vars
 ShortcutsRespectOwner == [][\A k \in Keys, b \in BOOLEAN :

@@ -37,6 +37,7 @@ function harness(available = true) {
   );
   return {
     load: () => controller.load(() => controller.state.selected?.key ?? null),
+    explain: controller.explain,
     select: controller.select,
     loadRepos: controller.loadRepos,
     dispose: controller.dispose,
@@ -144,6 +145,53 @@ test("search matches any depth and expands only the matched module's dependencie
     moduleRows(snapshot, "2", new Set()).map((row) => row.module),
     [b],
   );
+});
+
+test("Explain opens indirect paths and keeps version requests on each occurrence", () => {
+  const requested = { ...b, originalVersion: "1" };
+  const via = { ...a, dependencies: [], indirectDependencies: [requested] };
+  const graph = { ...snapshot, root: { ...snapshot.root, dependencies: [b, via] } };
+  const rows = moduleRows(graph, "", new Set(), true);
+  assert.deepEqual(
+    rows.map(({ module, indirect }) => [module, indirect]),
+    [
+      [graph.root, false],
+      [b, false],
+      [via, false],
+      [requested, true],
+    ],
+  );
+  assert.deepEqual(
+    moduleRows(graph, "", new Set([rows[2].path]), true).map(({ module }) => module),
+    [graph.root, b, via],
+  );
+});
+
+test("Explain shares the command slot and leaves the module graph and selection intact", async () => {
+  const h = await loadedModules();
+  h.select(b.key);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.explain("<root>"), undefined);
+  const request = h.explain(b.key);
+  assert.equal(h.state.busy, "explain");
+  assert.equal(h.calls[1].command, "explain_module");
+  assert.equal(h.calls[1].args?.moduleKey, b.key);
+  assert.ok(h.calls[1].args?.traceparent);
+  await h.load();
+  h.select(a.key);
+  await h.loadRepos();
+  assert.equal(h.calls.length, 2);
+  const result = { root: a, warning: null };
+  h.succeed(result);
+  assert.equal(await request, result);
+  assert.equal(h.state.snapshot, snapshot);
+  assert.equal(h.state.selected, a);
+  const failed = h.explain(a.key);
+  assert.ok(failed);
+  h.fail();
+  await assert.rejects(failed, /server busy/);
+  assert.equal(h.state.busy, null);
+  assert.equal(h.state.snapshot, snapshot);
 });
 
 test("root repository reads discard stale replies, retry errors and reset on refresh", async () => {

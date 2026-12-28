@@ -1,11 +1,11 @@
 //! Read-side views of a saved invocation: the record plus each observation it
-//! left behind (log, build results). Every observation is wrapped
+//! left behind (log, build results, artifacts). Every observation is wrapped
 //! in [`Section`] so a missing or unreadable artifact never hides the record
 //! or another observation.
 //!
 //! The BES receiver writes these artifacts; this module only reads.
 
-use crate::bep::{self, Bep};
+use crate::bep::{self, Artifacts, Bep};
 use crate::store::{self, InvocationRecord, TestKey};
 use serde::Serialize;
 use std::io::{self, Read};
@@ -16,6 +16,7 @@ pub struct InvocationDetail {
     pub record: InvocationRecord,
     pub log: Section<String>,
     pub bep: Section<Bep>,
+    pub artifacts: Section<Artifacts>,
 }
 
 #[derive(Serialize)]
@@ -57,34 +58,36 @@ pub fn invocation_detail(data: &Path, workspace: &Path, id: &str) -> io::Result<
 
 pub(crate) fn record_detail(saved: store::SavedInvocation) -> InvocationDetail {
     let store::SavedInvocation { record, events } = saved;
-    let (log, bep) = match events {
+    let (log, bep, artifacts) = match events {
         Err(error) => {
             if error.kind() == io::ErrorKind::NotFound {
-                (Section::Missing, Section::Missing)
+                (Section::Missing, Section::Missing, Section::Missing)
             } else {
                 event_failure(bep::EventFailure::Read, error.to_string())
             }
         }
         Ok((file, complete)) => event_sections(&file, complete, file.metadata().map(|m| m.len())),
     };
-    InvocationDetail { record, log, bep }
+    InvocationDetail {
+        record,
+        log,
+        bep,
+        artifacts,
+    }
 }
 
-/// Log and build-result views of the open event artifact. A stream that fails
-/// before its first usable event fails both sections alike; afterwards each
-/// reports its own completeness.
-fn event_sections(
-    file: impl Read,
-    complete: bool,
-    length: io::Result<u64>,
-) -> (Section<String>, Section<Bep>) {
+type EventSections = (Section<String>, Section<Bep>, Section<Artifacts>);
+
+/// Fail all sections if the stream fails before its first usable event.
+/// After that, each section reports its own completeness.
+fn event_sections(file: impl Read, complete: bool, length: io::Result<u64>) -> EventSections {
     let length = match length {
         Ok(length) => length,
         Err(error) => return event_failure(bep::EventFailure::Read, error.to_string()),
     };
     // Started can be visible in history before the writer flushes its first events.
     if length == 0 && !complete {
-        return (Section::Pending, Section::Pending);
+        return (Section::Pending, Section::Pending, Section::Pending);
     }
     let parsed = bep::parse_zstd(file, length);
     if let Some(failure) = parsed.failure
@@ -93,12 +96,13 @@ fn event_sections(
         let note = "BEP contains an invalid or incomplete event".to_string();
         return event_failure(failure, note);
     }
-    let log_incomplete = parsed.failure.is_some() || !complete;
+    let stream_incomplete = parsed.failure.is_some() || !complete;
     let bep_incomplete = parsed.bep.truncated || !complete;
+    let artifacts_incomplete = parsed.artifacts.truncated || stream_incomplete;
     (
         observation(
             parsed.log,
-            log_incomplete,
+            stream_incomplete,
             if parsed.failure.is_some() {
                 "BEP ended with an invalid or incomplete event"
             } else {
@@ -110,19 +114,24 @@ fn event_sections(
             bep_incomplete,
             "BEP is incomplete or reached its display limit",
         ),
+        observation(
+            parsed.artifacts,
+            artifacts_incomplete,
+            "Build event stream is incomplete or artifacts reached their display limit",
+        ),
     )
 }
 
-/// Both sections report the same failure when the event stream is unusable as
-/// a whole.
-fn event_failure(failure: bep::EventFailure, note: String) -> (Section<String>, Section<Bep>) {
+fn event_failure(failure: bep::EventFailure, note: String) -> EventSections {
     if failure == bep::EventFailure::Read {
         (
+            Section::ReadError { note: note.clone() },
             Section::ReadError { note: note.clone() },
             Section::ReadError { note },
         )
     } else {
         (
+            Section::ParseError { note: note.clone() },
             Section::ParseError { note: note.clone() },
             Section::ParseError { note },
         )
@@ -197,7 +206,7 @@ mod tests {
     use crate::store::events::test_support::Fixture;
     use std::fs;
     #[test]
-    fn complete_event_shares_log_and_build_result_sections() {
+    fn complete_event_reports_all_sections() {
         let f = Fixture::new();
         f.complete();
         let id = &f.stream.invocation_id;
@@ -205,6 +214,7 @@ mod tests {
         assert_eq!(detail.record.exit_code, Some(0));
         assert!(matches!(detail.log, Section::Ok { .. }));
         assert!(matches!(detail.bep, Section::Ok { .. }));
+        assert!(matches!(detail.artifacts, Section::Ok { .. }));
     }
 
     #[test]
@@ -214,6 +224,7 @@ mod tests {
         let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
         let mut expected = serde_json::to_value(&detail).unwrap();
         expected.as_object_mut().unwrap().remove("log");
+        expected.as_object_mut().unwrap().remove("artifacts");
         assert_eq!(
             serde_json::to_value(detail.into_comparison()).unwrap(),
             expected
@@ -221,7 +232,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_snapshot_length_fails_both_sections() {
+    fn missing_snapshot_length_fails_all_sections() {
         let sections = event_sections(
             io::empty(),
             true,
@@ -229,7 +240,11 @@ mod tests {
         );
         assert!(matches!(
             sections,
-            (Section::ReadError { .. }, Section::ReadError { .. })
+            (
+                Section::ReadError { .. },
+                Section::ReadError { .. },
+                Section::ReadError { .. }
+            )
         ));
     }
 
@@ -245,6 +260,7 @@ mod tests {
         let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
         assert!(matches!(detail.log, Section::ReadError { .. }));
         assert!(matches!(detail.bep, Section::ReadError { .. }));
+        assert!(matches!(detail.artifacts, Section::ReadError { .. }));
     }
 
     #[test]
@@ -254,14 +270,18 @@ mod tests {
         receipt.append(&f.ordered(1, f.started())).unwrap();
         let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
         assert!(matches!(
-            (detail.log, detail.bep),
-            (Section::Pending, Section::Pending)
+            (detail.log, detail.bep, detail.artifacts),
+            (Section::Pending, Section::Pending, Section::Pending)
         ));
         receipt.partial().unwrap();
         let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
         assert!(matches!(
-            (detail.log, detail.bep),
-            (Section::Incomplete { .. }, Section::Incomplete { .. })
+            (detail.log, detail.bep, detail.artifacts),
+            (
+                Section::Incomplete { .. },
+                Section::Incomplete { .. },
+                Section::Incomplete { .. }
+            )
         ));
         assert_eq!(detail.record.exit_code, None);
     }
@@ -276,9 +296,10 @@ mod tests {
         assert_eq!(missing.record, record);
         assert!(matches!(missing.log, Section::Missing));
         assert!(matches!(missing.bep, Section::Missing));
+        assert!(matches!(missing.artifacts, Section::Missing));
     }
     #[test]
-    fn malformed_event_artifact_marks_both_sections_parse_error() {
+    fn malformed_event_artifact_marks_all_sections_parse_error() {
         let f = Fixture::new();
         f.complete();
         let id = &f.stream.invocation_id;
@@ -291,6 +312,7 @@ mod tests {
         assert_eq!(detail.record.exit_code, Some(0));
         assert!(matches!(detail.log, Section::ParseError { .. }));
         assert!(matches!(detail.bep, Section::ParseError { .. }));
+        assert!(matches!(detail.artifacts, Section::ParseError { .. }));
     }
 
     #[test]
@@ -301,6 +323,7 @@ mod tests {
         let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
         assert!(matches!(detail.log, Section::ParseError { .. }));
         assert!(matches!(detail.bep, Section::ParseError { .. }));
+        assert!(matches!(detail.artifacts, Section::ParseError { .. }));
     }
     #[test]
     fn unknown_workspace_fails_detail() {

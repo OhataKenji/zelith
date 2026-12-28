@@ -43,7 +43,7 @@
     <Play size={13} weight="fill" />{primaryLabel}
   </button>
   <details class="dd" bind:this={menu}>
-    <summary class="custom-summary button button-ghost" aria-label="More actions">⋯</summary>
+    <summary class="custom-summary button button-ghost icon-button" aria-label="More actions">⋯</summary>
     <div class="stack dd-menu">
       {#if primaryCmd !== "build"}
         <button
@@ -68,7 +68,7 @@
         }}
       >
         <span>Run with options…</span>
-        <span class="menu-meta">{isMac ? "⌘⇧R" : "Ctrl+Shift+R"}</span>
+        <kbd class="push">{isMac ? "⌘⇧R" : "Ctrl+Shift+R"}</kbd>
       </button>
     </div>
   </details>

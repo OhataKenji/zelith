@@ -129,7 +129,7 @@
 
 {#snippet kindSelect()}
   <select
-    class="query-kind-select"
+    class="input mono query-kind-select"
     data-kind-for={node.id}
     aria-label="Expression kind for {context}"
     title={sigTitle()}
@@ -144,7 +144,7 @@
 {/snippet}
 
 {#if node.kind === "target"}
-  {@const target = node as Extract<Expr, { kind: "target" }>}
+  {const target = $derived(node as Extract<Expr, { kind: "target" }>)}
   <div
     class="row wrap tight query-atom-row"
     data-node-id={node.id}
@@ -168,8 +168,8 @@
     </div>
   </div>
 {:else if node.kind === "call"}
-  {@const schema = FUNCTIONS[node.fn]}
-  {@const call = node as Extract<Expr, { kind: "call" }>}
+  {const schema = $derived(FUNCTIONS[node.fn])}
+  {const call = $derived(node as Extract<Expr, { kind: "call" }>)}
   <div
     class="card query-expr-card"
     data-node-id={node.id}
@@ -180,13 +180,12 @@
     <div class="wrap query-comp-body query-call-args">
       {#each schema.args as arg, i (i)}
         <div
-          class="stack query-call-arg"
-          class:is-wide={arg.type === "expr" &&
-            exprArg(call, i).kind !== "target"}
-          class:is-expr-simple={arg.type === "expr" &&
-            exprArg(call, i).kind === "target"}
-          class:is-word={arg.type === "word"}
-          class:is-int={arg.type === "int"}
+          class={["stack query-call-arg", {
+            "is-wide": arg.type === "expr" && exprArg(call, i).kind !== "target",
+            "is-expr-simple": arg.type === "expr" && exprArg(call, i).kind === "target",
+            "is-word": arg.type === "word",
+            "is-int": arg.type === "int",
+          }]}
         >
           {#if arg.type === "expr"}
             <div class="row">
@@ -211,8 +210,8 @@
               context="{node.fn} {arg.name}"
             />
           {:else}
-            {@const argError = fieldError(i)}
-            {@const idx = argIndex(node.fn, arg)}
+            {const argError = $derived(fieldError(i))}
+            {const idx = $derived(argIndex(node.fn, arg))}
             <div class="stack query-arg">
               <label for={fieldId(i)}
                 >{arg.name}{arg.optional ? " (optional)" : ""}</label
@@ -231,6 +230,7 @@
                 />
               {:else}
                 <input
+                  class="input mono"
                   id={fieldId(i)}
                   type="text"
                   autocomplete="off"
@@ -257,7 +257,7 @@
     </div>
   </div>
 {:else}
-  {@const binary = node}
+  {const binary = $derived(node)}
   <div
     class="card query-expr-card"
     data-node-id={node.id}

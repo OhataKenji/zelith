@@ -1,5 +1,6 @@
 .win {
-  --nav-width: 48px;
+  --nav-width: 52px;
+  --page-padding: 24px clamp(16px, 2.5vw, 40px) 32px;
   height: 100vh;
 }
 
@@ -41,11 +42,9 @@
 
 .toolbar-search {
   width: clamp(270px, 32vw, 390px);
-  height: 30px;
-  padding: 0 10px;
-  border: var(--control-border);
-  border-radius: var(--radius-md);
   background: var(--background);
+  justify-content: start;
+  font-weight: 400;
   text-align: left;
 }
 
@@ -55,19 +54,8 @@
   color: var(--foreground);
 }
 
-.toolbar .icon-button,
-.sidebar-head .icon-button {
-  width: 32px;
-  height: 32px;
-}
-
 .toolbar-search-kbd {
-  display: inline-flex;
-  padding: 2px 6px;
-  border-radius: 4px;
   background: rgb(255 255 255 / 5%);
-  user-select: none;
-  font: 500 11px var(--font-sans);
 }
 
 .lens-workspace {
@@ -83,8 +71,8 @@
 .rail {
   min-height: 0;
   overflow-y: auto;
-  gap: 2px;
-  padding: 4px 6px;
+  gap: 4px;
+  padding: 4px 8px;
 }
 
 .rail-btn {
@@ -170,7 +158,7 @@
 .sidebar-head {
   min-height: 40px;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   border-bottom: var(--divider);
 }
@@ -192,7 +180,7 @@
   position: relative;
   min-width: 0;
   min-height: 0;
-  padding: 26px clamp(20px, 2.4vw, 40px) 32px;
+  padding: var(--page-padding);
   overflow: auto;
   background: var(--background);
 }
@@ -202,15 +190,15 @@
   width: clamp(520px, 50vw, 960px);
   min-height: 0;
   overflow-y: auto;
-  padding: 24px 28px 36px;
+  padding: var(--page-padding);
   background: var(--surface-panel);
   border-left: var(--divider);
 }
 
 .invocation-row {
   overflow-wrap: anywhere;
-  font: 12px var(--mono);
-  padding: 12px 10px;
+  font: var(--text-xs) var(--mono);
+  padding: 10px 8px;
   overflow: hidden;
 }
 
@@ -224,8 +212,9 @@
 
 .invocation-meta {
   margin: 4px 0 0 20px;
+  gap: 4px;
   color: var(--muted-foreground);
-  font: 11px var(--font-sans);
+  font: var(--text-xs) var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 
@@ -299,6 +288,7 @@
     flex-direction: row;
     justify-content: space-around;
     padding: 3px 2px;
+    gap: 0;
   }
 
   .rail-btn {
@@ -352,5 +342,18 @@
 
   .win > .content {
     flex: 1;
+    overflow: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .toolbar:has(.page-navigation) .toolbar-search {
+    width: var(--control-height);
+    padding: 0;
+    justify-content: center;
+  }
+
+  .toolbar-search .truncate {
+    display: none;
   }
 }

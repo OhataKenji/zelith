@@ -19,23 +19,26 @@ interface ModuleRow {
   path: string;
   level: number;
   open: boolean;
+  indirect: boolean;
 }
 
-/** Only search and selection resolve a module by key. The tree follows dependencies as given. */
+/** Explain starts expanded. Keep each occurrence's version and edge kind. */
 export function moduleRows(
   { root }: ModulesSnapshot,
   query: string,
   toggled: ReadonlySet<string>,
+  explain = false,
 ): ModuleRow[] {
   const rows: ModuleRow[] = [];
 
-  function visit(module: ModuleNode, parents: string[]) {
+  function visit(module: ModuleNode, parents: string[], indirect = false) {
     const branch = [...parents, module.key];
     const path = JSON.stringify(branch);
-    const open = module === root ? !toggled.has(path) : toggled.has(path);
-    rows.push({ module, path, level: parents.length, open });
+    const open = explain || module === root ? !toggled.has(path) : toggled.has(path);
+    rows.push({ module, path, level: parents.length, open, indirect });
     if (open) {
       for (const child of module.dependencies) visit(child, branch);
+      for (const child of module.indirectDependencies ?? []) visit(child, branch, true);
     }
   }
 
@@ -59,7 +62,7 @@ type Result<T> = T | { error: string } | null;
 export interface ModulesState {
   snapshot: ModulesSnapshot | null;
   selected: ModuleNode | null;
-  busy: "load" | "repos" | null;
+  busy: "load" | "repos" | "explain" | null;
   loadError: string | null;
   repos: Result<ModuleRepo[]>;
 }
@@ -80,6 +83,7 @@ export function emptyModulesState(): ModulesState {
 
 export interface Modules {
   load: (desiredKey: () => string | null) => Promise<void>;
+  explain: (moduleKey: string) => Promise<ModulesSnapshot> | undefined;
   select: (key: string | null) => void;
   loadRepos: () => Promise<void>;
   readonly state: ModulesState;
@@ -122,6 +126,18 @@ export function createModules(
     if (next.selected !== state.selected) update(next);
   }
 
+  function explain(moduleKey: string) {
+    if (!canRun() || moduleKey === "<root>") return;
+    update({ busy: "explain" });
+    return transport
+      .invoke<ModulesSnapshot>(COMMANDS.explainModule, {
+        workspace,
+        moduleKey,
+        traceparent: traceparent(),
+      })
+      .finally(() => update({ busy: null }));
+  }
+
   async function loadRepos() {
     const moduleKey = state.selected?.key;
     if (!moduleKey || !canRun()) return;
@@ -143,6 +159,7 @@ export function createModules(
 
   return {
     load,
+    explain,
     select,
     loadRepos,
     get state(): ModulesState {

@@ -64,7 +64,6 @@
   const initialExpr = EXAMPLES.query.Dependencies[0].expr;
   let root = $state<Expr>(parseQuery(initialExpr, "query"));
   let highlights = $state<HTMLPreElement>();
-  let codeWidth = $state<number>();
   // The Builder tree survives code edits until a successful conversion.
   let code = $state<{ draft: string; error: string | null } | null>({
     draft: initialExpr,
@@ -326,7 +325,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-<section class="scroll query-view" bind:this={viewEl}>
+<section bind:this={viewEl}>
   <div class="row view-head">
     <h1 class="view-title" id="query-heading">Query</h1>
   </div>
@@ -358,7 +357,7 @@
         open={typeof location !== "undefined" &&
           new URLSearchParams(location.search).has("examples")}
       >
-        <summary class="custom-summary button query-examples-trigger">
+        <summary class="custom-summary button">
           <Bookmarks size={14} />
           <span>Examples</span>
           <span class="query-caret">
@@ -377,11 +376,11 @@
         <div class="dd-menu query-examples-dropdown" role="menu" aria-label="Query examples">
           {#each Object.entries(EXAMPLES[kind]) as [title, examples]}
             <div class="stack query-examples-group">
-              <div class="query-examples-group-title">{title}</div>
+              <div class="menu-label">{title}</div>
               {#each examples as example}
                 <button
                   type="button"
-                  class="plain stack query-example-item"
+                  class="menu-item stack query-example-item"
                   role="menuitem"
                   onclick={() => loadExample(example.expr)}
                 >
@@ -411,11 +410,10 @@
         <pre
           aria-hidden="true"
           bind:this={highlights}
-          style:width={codeWidth ? `${codeWidth}px` : undefined}
         >{#each highlightQuery(code.draft) as part}<span class="query-{part.color}">{part.text}</span>{/each}{"\u200b"}</pre>
         <textarea
+          class="input mono"
           id="query-code-input"
-          bind:clientWidth={codeWidth}
           onscroll={({ currentTarget }) => highlights?.scrollTo(currentTarget.scrollLeft, currentTarget.scrollTop)}
           aria-label="Bazel query expression"
           aria-invalid={!!code.error}
@@ -453,7 +451,7 @@
           <code>--notool_deps</code>
         </label>
         {:else}
-          <label>Build options <input type="text" maxlength={16 * 1024} placeholder="--config=opt (use --flag=value)" bind:value={buildFlags} /></label>
+          <label>Build options <input class="input mono" type="text" maxlength={16 * 1024} placeholder="--config=opt (use --flag=value)" bind:value={buildFlags} /></label>
           {#if kind === "cquery"}
             <label class="query-check"><input type="checkbox" bind:checked={transitions} /> Transitions</label>
           {/if}
@@ -531,7 +529,7 @@
                 label="Copy output"
               />
               {#if kind === "query" && onselecttarget}
-                <pre class="code-block raw-output">{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{@const key = resolveTargetLink(line)}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
+                <pre class="code-block raw-output">{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{const key = $derived(resolveTargetLink(line))}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
               {:else}
                 <pre class="code-block raw-output">{rawShown.join("\n")}</pre>
               {/if}
@@ -554,7 +552,7 @@
               <thead><tr><th scope="col">Label</th><th scope="col">Configuration</th>{#if transitions}<th scope="col">Transitions</th>{/if}</tr></thead>
               <tbody>
                 {#each rows.slice(0, RAW_LINE_CAP) as row}
-                  {@const key = resolveTargetLink(row.label)}
+                  {const key = $derived(resolveTargetLink(row.label))}
                   <tr>
                     <td>
                       {#if key}
@@ -656,6 +654,6 @@
     </div>
   </section>
 </section>
-<div role="status" aria-live="polite" class="query-feedback" class:visible={!!feedback}
+<div role="status" aria-live="polite" class={["query-feedback", { visible: !!feedback }]}
   >{feedback}</div
 >

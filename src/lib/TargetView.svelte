@@ -141,11 +141,11 @@
 {/snippet}
 
 {#snippet attributes(rows: TargetAttribute[])}
-  {@const visible = Array.from(rows.entries()).filter(([, attr]) =>
+  {const visible = $derived(Array.from(rows.entries()).filter(([, attr]) =>
     showDefaults || !defaults.has(attr.name)
-  )}
+  ))}
   <div class="row target-section-head">
-    <h2 class="caption grow">Attributes</h2>
+    <h2 class="dim grow">Attributes</h2>
     {#if rows.some((attr) => defaults.has(attr.name))}
       <label class="row"><input type="checkbox" bind:checked={showDefaults} />Show defaults</label>
     {/if}
@@ -153,13 +153,13 @@
   {#if visible.length}
     <dl class="properties mono card relations">
       {#each visible as [i, attr]}
-        {@const name = attr.name}
-        {@const metadata = definitions.get(name)}
-        {@const type = attr.type ?? metadata?.type}
-        {@const text = metadata?.docString}
-        {@const typeId = type && `attribute-type-${tab}-${i}`}
-        {@const docId = text?.trim() && `attribute-doc-${tab}-${i}`}
-        {@const controls = [typeId, docId].filter(Boolean).join(" ")}
+        {const name = $derived(attr.name)}
+        {const metadata = $derived(definitions.get(name))}
+        {const type = $derived(attr.type ?? metadata?.type)}
+        {const text = $derived(metadata?.docString)}
+        {const typeId = $derived(type && `attribute-type-${tab}-${i}`)}
+        {const docId = $derived(text?.trim() && `attribute-doc-${tab}-${i}`)}
+        {const controls = $derived([typeId, docId].filter(Boolean).join(" "))}
         <dt>{name}{#if controls}
             {@render help(name, controls)}
           {/if}{#if typeId}
@@ -201,10 +201,10 @@
       {#if "label" in item}
         {@render targetLabel(item.label)}
       {:else}
-        {@const path = item.file}
-        {@const caption = displayPath(path, target.pkg)}
+        {const path = $derived(item.file)}
+        {const caption = $derived(displayPath(path, target.pkg))}
         {#if !isExternalTarget(path)}
-          {@const file = absolutePath(path)}
+          {const file = $derived(absolutePath(path))}
           <CopyButton class="chip" text={file} label={`Copy absolute path ${file}`} {caption} />
         {:else}
           <span class="chip" title={path}>{caption}</span>
@@ -232,7 +232,7 @@
 
   {@render attributes(data.attributes)}
 
-  <h2 class="caption target-section-head">Direct dependencies ({data.inputs.length})</h2>
+  <h2 class="dim target-section-head">Direct dependencies ({data.inputs.length})</h2>
   {#if data.inputs.length}
     <dl class="properties mono card relations configured-deps">
       {#each expanded.has("dependencies") ? data.inputs : data.inputs.slice(0, 20) as input}
@@ -284,7 +284,7 @@
 {#snippet help(name: string, controls: string)}
   <button
     type="button"
-    class="button button-ghost doc-help"
+    class="button button-ghost button-sm icon-button doc-help"
     aria-label={`Documentation for ${name}`}
     aria-expanded={expanded.has(controls)}
     aria-controls={controls}
@@ -308,14 +308,14 @@
       <span class="row dense no-shrink">
         <button
           type="button"
-          class="button button-ghost flag-button"
+          class="button button-ghost button-sm"
           onclick={() => (flagsDraft = flags)}
           > {customFlags ? "Edit" : "+ Options"}</button
         >
         {#if customFlags}
           <button
             type="button"
-            class="button button-ghost flag-button"
+            class="button button-ghost button-sm"
             aria-label="Reset options"
             title="Reset to Default"
             onclick={() => onapply("")}>✕</button
@@ -336,7 +336,7 @@
       />
       <button
         type="submit"
-        class="button button-primary flag-apply"
+        class="button button-primary"
         disabled={!flagsDraft.trim()}>Apply</button
       >
       <button
@@ -354,16 +354,16 @@
 
   <header class="row wrap target-head">
     <div class="grow">
-      <h1>{target.label}</h1>
+      <h1 class="view-title mono">{target.label}</h1>
       <div class="row wrap target-head-meta">
         <button
           type="button"
-          class="plain rule-class"
+          class="plain badge rule-class"
           title="Open Rule class tab"
           onclick={() => ontab("ruleClass")}>{target.ruleClass}</button
         >
         {#if target.location}
-          {@const file = absolutePath(target.location.file)}
+          {const file = $derived(absolutePath(target.location.file))}
           <CopyButton
             class="plain source-location"
             text={file}
@@ -415,7 +415,7 @@
       </div>
       {#if !targetBuild}
         {@render attributes(detail.attributes)}
-        <h2 class="caption target-section-head">Rule outputs</h2>
+        <h2 class="dim target-section-head">Rule outputs</h2>
         <div class="chips card target-outputs">
           {#each detail.ruleOutput as label}
             <CopyButton class="chip" text={label} caption={label} label={`Copy output label ${label}`} />
@@ -426,7 +426,7 @@
       {:else if targetBuild.phase === "failed"}
         <p role="alert">{targetBuild.error}</p>
       {:else if targetBuild.phase === "ready"}
-        {@const lines = highlightBuild(targetBuild.value)}
+        {const lines = $derived(highlightBuild(targetBuild.value))}
         <div class="build-source card">
           <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
           <pre>{#each lines as line}{@render sourceLine(line)}{/each}</pre>

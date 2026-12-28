@@ -20,7 +20,7 @@ Palette ==
     IF id = Left THEN Replace(Detail(id)) ELSE Push(Detail(id))
 
 Tab ==
-  \E t \in {"all", "compare"} : Replace([Current EXCEPT !.tab = t, !.id = Left])
+  \E t \in {"all", "artifacts", "compare"} : Replace([Current EXCEPT !.tab = t, !.id = Left])
 
 Toggle(key) ==
   /\ Current.tab = "all"

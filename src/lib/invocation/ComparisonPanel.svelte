@@ -124,7 +124,7 @@
   });
 </script>
 
-<table class="compare-table" aria-label="Invocation comparison">
+<table class="lens-table compare-table" aria-label="Invocation comparison">
   <thead>
     <tr>
       <td></td>
@@ -148,7 +148,6 @@
           <label for="compare-invocation-id">Comparison invocation</label>
           <SearchInput
             id="compare-invocation-id"
-            class="input mono text-sm"
             index={historyCandidates.index}
             value={input}
             oninput={handleInput}
@@ -176,7 +175,7 @@
   </thead>
   <tbody>
     {#each rows as compareRow (compareRow.label)}
-      <tr class:compare-changed={compareRow.status === "changed"}>
+      <tr class={{ "compare-changed": compareRow.status === "changed" }}>
         <th scope="row">{compareRow.label}</th>
         <td
           ><code
