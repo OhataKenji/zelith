@@ -17,6 +17,7 @@ function row(id: string, kind: Kind): InvocationRow[] {
   if (kind === "missing") return [];
   const record = {
     id,
+    workspace: "/ws",
     cmd: kind === "query" ? "query" : "build",
     exitCode: kind === "failure" ? 1 : 0,
     startedAt: new Date(2026, 10, kind === "otherDay" ? 2 : 1, 12).getTime(),
@@ -24,7 +25,6 @@ function row(id: string, kind: Kind): InvocationRow[] {
   if (kind !== "live") return [{ record }];
   const zelithOwnedInvocation = {
     ...record,
-    workspace: "/ws",
     commandArguments: "//:app",
     console: true,
     stopping: false,
@@ -51,12 +51,18 @@ function pairs<A, B>(first: readonly A[], second: readonly B[]) {
   return first.flatMap((a) => second.map((b) => [a, b] as const));
 }
 
-const filters = pairs(
-  pairs(["all", "failed", "running"] as const, ["all", "core", "query"] as const),
-  [null, chartDay],
-).map(([[status, cmd], day]) => ({
+const scopes = [
+  null,
+  { id: "local", path: "/ws", rootRelpath: null },
+  { id: "other", path: "/other", rootRelpath: null },
+];
+const commandsAndDays = pairs(["all", "core", "query"] as const, [null, chartDay]);
+const statusesAndScopes = pairs(["all", "failed", "running"] as const, scopes);
+const combinations = pairs(statusesAndScopes, commandsAndDays);
+const filters = combinations.map(([[status, workspace], [cmd, day]]) => ({
   filter: {
     ...DEFAULT_FILTER,
+    workspace,
     status,
     cmd: cmd === "query" ? cmd : cmd === "all" ? "*" : null,
     start: day,
@@ -64,6 +70,7 @@ const filters = pairs(
   },
   allowed: kinds.filter(
     (kind) =>
+      workspace?.id !== "other" &&
       statusKinds[status].includes(kind) &&
       commandKinds[cmd].includes(kind) &&
       (!day || chartKinds.includes(kind)),

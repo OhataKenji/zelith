@@ -3327,6 +3327,26 @@ test("a start reply displays its live row even before the state event arrives", 
   }
 });
 
+test("Running keeps an explicit launch workspace when exit precedes the start reply", async () => {
+  const h = harness(Promise.resolve(READY), "history");
+  await initReady(h);
+  const filter = {
+    ...DEFAULT_FILTER,
+    status: "running",
+    workspace: { path: WS, id: "ws", rootRelpath: null },
+  } as const;
+  h.session.setInvocationFilter(filter);
+  h.session.start("build", "//app:first");
+  h.emit("app-state", coreState({ revision: 3, invocations: [] }));
+  pendingRequest(h, "start_invocation").reply.resolve({
+    id: "short",
+    state: coreState({ revision: 2, invocations: [owned("short", WS)] }),
+  });
+  await settle();
+  assert.deepEqual(h.view.invocationFilter, filter);
+  assert.equal(h.view.selectedInvocationId, null);
+});
+
 test("Running never opens an unrelated build after exit arrives before the launch reply", async () => {
   const h = harness();
   await initReady(h);
