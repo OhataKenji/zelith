@@ -332,7 +332,11 @@ fn fetch<T>(
             });
         }
     };
-    let stderr_bytes = stderr_handle.join().unwrap_or_default();
+    // Joining the stderr reader is the post-exit drain.
+    let stderr_bytes = {
+        let _drain = tracing::info_span!(target: "zelith::operations", "bazel.drain").entered();
+        stderr_handle.join().unwrap_or_default()
+    };
     let stderr_tail = String::from_utf8_lossy(&stderr_bytes);
     let code = (exit >= 0).then_some(exit);
     let data = match parse(BufReader::new(output)) {

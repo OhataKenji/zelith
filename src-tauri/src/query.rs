@@ -229,18 +229,23 @@ pub fn run(
         let _ = err_tx.send(capture_tail(&mut err_pipe, STDERR_TAIL));
     });
     let exit = runner::wait_query(&core, &id, &mut child)?;
-    // A starved reader must not fake an empty result: dropped stdout is
-    // reported as truncated.
-    let (stdout, truncated) = match drain(&out_rx)
-        .transpose()
-        .map_err(|error| format!("failed to read query stdout: {error}"))?
-    {
-        Some((bytes, dropped)) => (bytes, dropped),
-        None => (Vec::new(), true),
+    // Receiving the reader captures is the post-exit drain.
+    let (stdout, truncated, stderr) = {
+        let _drain = tracing::info_span!(target: "zelith::operations", "bazel.drain").entered();
+        // A starved reader must not fake an empty result: dropped stdout is
+        // reported as truncated.
+        let (stdout, truncated) = match drain(&out_rx)
+            .transpose()
+            .map_err(|error| format!("failed to read query stdout: {error}"))?
+        {
+            Some((bytes, dropped)) => (bytes, dropped),
+            None => (Vec::new(), true),
+        };
+        let stderr = drain(&err_rx)
+            .transpose()
+            .map_err(|error| format!("failed to read query stderr: {error}"))?;
+        (stdout, truncated, stderr)
     };
-    let stderr = drain(&err_rx)
-        .transpose()
-        .map_err(|error| format!("failed to read query stderr: {error}"))?;
     let stderr_tail = String::from_utf8_lossy(stderr.as_deref().unwrap_or_default()).into_owned();
     query_output(
         graph,
