@@ -104,6 +104,7 @@ pub fn session_log() -> io::Result<File> {
     Ok(log)
 }
 
+#[tracing::instrument(target = "zelith::operations", name = "terminal.spawn", skip_all)]
 pub fn spawn(command: &mut Command, log: &File) -> io::Result<(Child, Control, Capture)> {
     let mut log = log.try_clone()?;
     let size = Winsize {
