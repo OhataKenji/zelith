@@ -202,34 +202,32 @@
     return lines.length ? lines.join("\n") : null;
   });
 
-  // A successful graph invocation's DOT becomes an SVG blob URL; Graphviz output is
-  // never appended to the DOM (SVG links are an injection surface).
-  const graphDot = $derived(
-    resultView === "graph" &&
-      stored &&
-      !failedOutput &&
-      !stored.truncated &&
-      stored.stdout.trim() !== ""
-      ? stored.stdout
-      : null,
-  );
+  // The result owns the SVG blob URL. Never insert Graphviz markup into the DOM.
   $effect(() => {
-    const dot = graphDot;
+    const result = qstate.graph?.result;
     graph = null;
-    if (!dot) return;
-    const abandon = renderer.render(
-      dot,
-      (svg) => {
-        graph = { url: URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })) };
-      },
-      (error) => {
-        graph = { error };
-      },
-    );
+    if (!result || result.exitCode !== 0 || result.truncated || !result.stdout.trim()) return;
+
+    // Leaving Graph cancels unfinished work. A completed layout survives tab changes.
+    let url: string | undefined;
+    $effect(() => {
+      if (url) return;
+      graph = null;
+      if (resultView !== "graph") return;
+      return renderer.render(
+        result.stdout,
+        (svg) => {
+          url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+          graph = { url };
+        },
+        (error) => {
+          graph = { error };
+        },
+      );
+    });
     return () => {
-      abandon();
       if (graphDialog?.open) graphDialog.close();
-      if (graph && "url" in graph) URL.revokeObjectURL(graph.url);
+      if (url) URL.revokeObjectURL(url);
     };
   });
 
