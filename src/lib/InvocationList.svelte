@@ -31,13 +31,13 @@
 {#if loading}<p role="status">Loading invocations…</p>{/if}
 <ul class="timeline" aria-label="Invocation timeline" aria-busy={loading}>
   {#each rows as row, i (row.record.id)}
-    {@const { record, zelithOwnedInvocation } = row}
-    {@const day = localDay(record.startedAt)}
-    {@const first = grouped && (!i || day !== localDay(rows[i - 1].record.startedAt))}
-    {@const status = rowStatus(row)}
-    {@const duration = rowDuration(row)}
-    {@const workspace = record.workspace}
-    <li class:first>
+    {const { record, zelithOwnedInvocation } = $derived(row)}
+    {const day = $derived(localDay(record.startedAt))}
+    {const first = $derived(grouped && (!i || day !== localDay(rows[i - 1].record.startedAt)))}
+    {const status = $derived(rowStatus(row))}
+    {const duration = $derived(rowDuration(row))}
+    {const workspace = $derived(record.workspace)}
+    <li class={{ first }}>
       {#if first}
         <h2>{day ?? "Date not recorded"}</h2>
       {/if}

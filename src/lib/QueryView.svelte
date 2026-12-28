@@ -529,7 +529,7 @@
                 label="Copy output"
               />
               {#if kind === "query" && onselecttarget}
-                <pre class="code-block raw-output">{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{@const key = resolveTargetLink(line)}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
+                <pre class="code-block raw-output">{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{const key = $derived(resolveTargetLink(line))}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
               {:else}
                 <pre class="code-block raw-output">{rawShown.join("\n")}</pre>
               {/if}
@@ -552,7 +552,7 @@
               <thead><tr><th scope="col">Label</th><th scope="col">Configuration</th>{#if transitions}<th scope="col">Transitions</th>{/if}</tr></thead>
               <tbody>
                 {#each rows.slice(0, RAW_LINE_CAP) as row}
-                  {@const key = resolveTargetLink(row.label)}
+                  {const key = $derived(resolveTargetLink(row.label))}
                   <tr>
                     <td>
                       {#if key}
@@ -654,6 +654,6 @@
     </div>
   </section>
 </section>
-<div role="status" aria-live="polite" class="query-feedback" class:visible={!!feedback}
+<div role="status" aria-live="polite" class={["query-feedback", { visible: !!feedback }]}
   >{feedback}</div
 >

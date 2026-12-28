@@ -118,7 +118,7 @@
         <h4>{group.title}</h4>
         <dl class="properties invocation-details build-metrics-list">
           {#each group.rows as row}
-            <dt class:build-metrics-subkey={row.indent} title={row.title}>{row.label}</dt>
+            <dt title={row.title} class={{ "build-metrics-subkey": row.indent }}>{row.label}</dt>
             <dd>{row.value}</dd>
           {/each}
         </dl>

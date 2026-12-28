@@ -175,7 +175,7 @@
   </thead>
   <tbody>
     {#each rows as compareRow (compareRow.label)}
-      <tr class:compare-changed={compareRow.status === "changed"}>
+      <tr class={{ "compare-changed": compareRow.status === "changed" }}>
         <th scope="row">{compareRow.label}</th>
         <td
           ><code

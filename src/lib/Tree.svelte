@@ -72,8 +72,8 @@
 
 {#snippet children(node: DirNode, depth: number)}
   {#each node.dirs as dir (dir.path)}
-    {@const open = expanded.has(dir.path)}
-    {@const isPkg = selection?.kind === "package" && selection.path === dir.path}
+    {const open = $derived(expanded.has(dir.path))}
+    {const isPkg = $derived(selection?.kind === "package" && selection.path === dir.path)}
     <div
       class="selectable row tree-row dir"
       style:padding-left="{8 + depth * 12}px"
@@ -105,7 +105,7 @@
     {#if open}{@render children(dir, depth + 1)}{/if}
   {/each}
   {#each node.targets as target (target.label)}
-    {@const isTarget = selection?.kind === "target" && selection.label === target.label}
+    {const isTarget = $derived(selection?.kind === "target" && selection.label === target.label)}
     <button
       type="button"
       class="selectable row tree-row target"

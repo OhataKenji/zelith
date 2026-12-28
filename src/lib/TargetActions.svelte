@@ -96,7 +96,7 @@
 {#snippet inputList(paths: ArtifactPath[], owner: string)}
   <ul class="action-paths">
     {#each paths as input}
-      {@const { path, tree } = input}
+      {const { path, tree } = $derived(input)}
       <li>
         {#if oninputclick}
           <button type="button" class="table-link" title="Trace producer"
@@ -134,8 +134,7 @@
           <details
             bind:this={details[index]}
             bind:open={open[index]}
-            class="action-item"
-            class:highlighted={highlighted === index}
+            class={["action-item", { highlighted: highlighted === index }]}
           >
             <summary class="row mono custom-summary action-summary">
               <span class="truncate action-mnemonic" title={mnemonic}
@@ -160,8 +159,8 @@
               {#await invoke<ActionDetail>(COMMANDS.actionDetail, { id: actions.id, index })}
                 <p class="dim">Loading action…</p>
               {:then detail}
-                {@const { action, owner, ruleClass, configuration, outputs, inputs, aspects } = detail}
-                {@const command = commandLine(action)}
+                {const { action, owner, ruleClass, configuration, outputs, inputs, aspects } = $derived(detail)}
+                {const command = $derived(commandLine(action))}
                 <div class="stack action-details">
                   <section class="action-section">
                     <div class="row action-section-head">
@@ -223,7 +222,7 @@
                   {@render content("File contents", action.fileContents)}
                   {@render content("Symlink target", action.unresolvedSymlinkTarget)}
                   {#each action.aspectDescriptorIds as id}
-                    {@const aspect = aspects.find((item) => item.id === id)}
+                    {const aspect = $derived(aspects.find((item) => item.id === id))}
                     <section class="action-section">
                       <h3 class="eyebrow">Aspect</h3>
                       <code>{aspect?.name ?? id}</code>

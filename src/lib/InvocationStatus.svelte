@@ -11,12 +11,13 @@
 </script>
 
 <span
-  class="invocation-status-icon"
-  class:compact
-  class:success={kind === "succeeded"}
-  class:failed={kind === "failed"}
-  class:interrupted={kind === "interrupted"}
-  class:running={kind === "running"}
+  class={["invocation-status-icon", {
+    compact,
+    success: kind === "succeeded",
+    failed: kind === "failed",
+    interrupted: kind === "interrupted",
+    running: kind === "running",
+  }]}
   role="img"
   aria-label={label}
   title={label}
