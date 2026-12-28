@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { capturedRecord, findReplay, type CapturedInvocation } from "../src/preview/history.ts";
 import { previewAnalytics } from "../src/preview/analytics.ts";
+import { EXAMPLES } from "../src/lib/query.ts";
 import queries from "../src/preview/queries.json" with { type: "json" };
 import history from "../src/preview/history.json" with { type: "json" };
 import workspace from "../src/preview/workspace.json" with { type: "json" };
@@ -90,12 +91,33 @@ test("history spreads captures across plausible work sessions", () => {
   }
 });
 
-test("the default query example has captured output", () => {
-  const preset = queries.find(
-    ({ kind, expr }) => kind === "query" && expr === "deps(@@platforms//os:all)",
-  );
-  assert.ok(preset?.label?.includes("@platforms//os:linux"));
-  assert.ok(preset?.graph?.includes("digraph"));
+test("sidebar query examples have captured output", () => {
+  for (const [kind, groups] of Object.entries(EXAMPLES)) {
+    for (const examples of Object.values(groups)) {
+      for (const { expr } of examples) {
+        const preset = queries.find(
+          (candidate) => candidate.kind === kind && candidate.expr === expr,
+        );
+        assert.ok(preset, `Missing ${kind} preset for ${expr}`);
+        if (kind === "query") {
+          assert.ok(preset.label, `Missing label output for ${expr}`);
+          assert.ok(preset.graph?.includes("digraph"), `Missing graph output for ${expr}`);
+        } else if (kind === "cquery") {
+          assert.ok(preset.label, `Missing label output for ${expr}`);
+          assert.ok(preset.transitions, `Missing transitions output for ${expr}`);
+        } else {
+          assert.ok(preset.actionOutputs?.length, `Missing actions for ${expr}`);
+        }
+      }
+    }
+  }
+});
+
+test("the preview landing query has captured output", () => {
+  const preset = queries.find(({ kind, expr }) => kind === "query" && expr === "//...");
+  assert.ok(preset?.label?.includes("//rates:rate_server"));
+  assert.ok(preset?.label?.includes("//dispatch:quote_contract_test"));
+  assert.ok(preset?.graph?.includes('"//ops:release_manifest" -> "//rates:rate_server"'));
 });
 
 test("preview target and configuration fixtures retain real Bazel detail", () => {

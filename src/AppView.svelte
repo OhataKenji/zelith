@@ -59,8 +59,11 @@
     return (consoleComponent ??= import("./lib/ConsoleView.svelte"));
   }
 
-  let { view, session }: { view: SessionView; session: Session } =
-    $props();
+  let { view, session, preview = false }: {
+    view: SessionView;
+    session: Session;
+    preview?: boolean;
+  } = $props();
 
   const st = $derived(view.state);
   const workspacePath = $derived(st?.workspace ?? null);
@@ -641,6 +644,14 @@
                 {/key}
               {:else if selection?.kind === "package"}
                 <p class="dim">Not Found — //{selection.path}</p>
+              {:else}
+                <div class="target-recovery stack-spaced">
+                  <TreeStructure size={32} aria-hidden="true" />
+                  <h1 class="view-title">Select a target</h1>
+                  <p class="flush">
+                    Choose a package or target to inspect its definition, configuration, and actions.
+                  </p>
+                </div>
               {/if}
             </div>
           {:else if view.snapshotLoading}
@@ -712,6 +723,8 @@
               workspace={st.workspace}
               bazelAvailable={core !== null && core.bazel !== null}
               onselecttarget={selectTarget}
+              autorun={preview}
+              initialExpression={preview ? "//..." : undefined}
             />
           {/key}
         </div>

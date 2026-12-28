@@ -178,7 +178,7 @@ Raw の取得に失敗した場合は Graph を実行せず、両方にエラー
 Graph の取得に失敗しても Raw はそのまま読める。
 
 - **Raw**：`--output=label` の1行1label テキスト。件数の多い結果の表示は保証範囲に含めない
-- **Graph**：`--output=graph` の DOT を Graphviz で描画し、SVG を `<img>` の blob URL で表示する。v1 では rule class や target の詳細は出さない
+- **Graph**：`--output=graph` の DOT を Graphviz で描画し、SVG を `<img>` の blob URL で表示する。v1 では rule class や target の詳細は出さない。inline preview は文字が読める縮小率なら幅に合わせ、広い graph は natural scale を保ち scroll container で見せる。文字まで潰れる全体縮小より、一部を読めることを優先する
 
 Raw の「Copy output」は label 一覧をコピーする。
 
@@ -195,6 +195,7 @@ Graph は `--nograph:factored` を付けて target とノードを1対1に保つ
 モード切り替えボタンの右にある Examples ドロップダウンに代表的な query を目的別（Dependencies、Paths、Filter & Attributes、Set Operations）に並べる。
 例を選んでも編集モードは変わらない。
 プリセット選択は flag を既定に戻すが、実行はしない。クリックはエディタを埋める操作であり、実行の判断は利用者が行うためである。
+browser preview だけは fixture replay が無償なので、初期 query と例の選択を自動実行し、空の結果欄ではなく描画済みの graph を最初から見せる。
 例は `@@platforms` の constraint graph だけを対象にする。canonical 名は `use_repo` 宣言なしで常に解決されるためどのリポジトリでもそのまま実行でき、60件程度の小さい universe で巨大リポジトリでも軽い。
 `tests()` の例は無い。どのリポジトリにも存在が保証される test_suite は存在しないためである。
 Code に未適用の編集があっても確認せず捨てる。再入力コストが低く、確認 UI の実装が重いため(worse is better)。
