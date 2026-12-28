@@ -74,14 +74,26 @@ export interface TargetIndex {
 export type TargetInput = { label: string } | { file: string };
 export type TargetAttribute = {
   name: string;
-  type: string | null;
-  doc: string | null;
+  /** The browser preview captured types without rule documentation. */
+  type?: string;
 } & ({ inputs: TargetInput[] } | { value: unknown });
+
+/** Stardoc RuleInfo in ProtoJSON. Only help lookups need specific fields. */
+export interface RuleInfo {
+  [field: string]: unknown;
+  docString?: string;
+  attribute?: {
+    [field: string]: unknown;
+    name: string;
+    type?: string | number;
+    docString?: string;
+  }[];
+}
 
 /** Query attributes and rule documentation loaded only after selecting a target. */
 export interface TargetDetail {
   target: Target;
-  ruleDoc: string | null;
+  ruleClassInfo: RuleInfo | null;
   attributes: (TargetAttribute & { explicitlySpecified: boolean })[];
   ruleOutput: string[];
   status: "ok" | "partial";
@@ -148,9 +160,7 @@ export interface ActionDetail {
   inputs: { paths: ArtifactPath[]; error?: never } | { error: string; paths?: never };
 }
 
-/** The selected inspector tab. `definition` is static; the other two run
- * configured-target reads under the applied build options. */
-export type TargetTab = "definition" | "configured" | "actions";
+export type TargetTab = "ruleClass" | "definition" | "configured" | "actions";
 
 export type ConfigurationSummary = Pick<ActionConfiguration, "checksum" | "mnemonic" | "isTool">;
 export type ConfiguredInput = ConfigurationSummary & { label: string };

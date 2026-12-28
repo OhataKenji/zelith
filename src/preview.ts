@@ -360,14 +360,13 @@ function previewTarget(label: string) {
   // Bazel 7 does not emit rule documentation in the captured query.
   return {
     target: structuredClone(selected),
-    ruleDoc: null,
+    ruleClassInfo: null,
     ruleOutput,
     attributes: Array.from(attributes, ([name, inputs]) => ({
       name,
       inputs,
       explicitlySpecified: true,
-      type: capture.attributeTypes[name] ?? null,
-      doc: null,
+      type: capture.attributeTypes[name],
     })),
     status: "ok" as const,
   };

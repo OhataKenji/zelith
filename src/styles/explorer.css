@@ -249,6 +249,99 @@
   white-space: pre-wrap;
 }
 
+.rule-info {
+  margin-top: 16px;
+}
+
+.rule-info dl,
+.rule-info dd {
+  margin: 0;
+}
+
+.rule-info .card > dl {
+  padding: 14px 16px;
+}
+
+.rule-info dl > div {
+  display: grid;
+  grid-template-columns: min(36%, 20ch) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.rule-info dt {
+  color: var(--muted-foreground);
+}
+
+.rule-info dl > div + div {
+  margin-top: 6px;
+}
+
+.rule-info dl > .rule-group {
+  display: block;
+  margin-top: 12px;
+}
+
+.rule-group > dt {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.rule-group > dd {
+  border-left: var(--control-border);
+  margin: 6px 0 0 4px;
+  padding-left: 16px;
+}
+
+.rule-group > dd > ul > li + li {
+  margin-top: 12px;
+}
+
+.rule-info dd span {
+  white-space: pre-wrap;
+}
+
+.rule-info [data-field="ruleName"] dd {
+  font-weight: 600;
+}
+
+.rule-info .target-doc {
+  background: none;
+  padding: 0;
+  font: 13px/1.5 var(--font-sans);
+}
+
+.rule-columns {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 35%;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px 9px 36px;
+}
+
+.rule-columns svg {
+  position: absolute;
+  left: 16px;
+  color: var(--muted-foreground);
+}
+
+.rule-attributes > * + * {
+  border-top: var(--divider);
+}
+
+.rule-attributes details:not([open]) summary:hover,
+.rule-attributes details[open] {
+  background: var(--hover);
+}
+
+.rule-attributes details[open] svg {
+  transform: rotate(90deg);
+}
+
+.rule-attributes details > dl {
+  padding: 4px 16px 14px 36px;
+}
+
 .chips {
   font: 12px/1.5 var(--mono);
   overflow-wrap: anywhere;
