@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { COMMANDS } from "../commands";
+  import { invoke } from "../tracing";
   import type { Bep, Section, TargetIndex, TestKey } from "../types";
   import { sectionData, sectionMessage, sectionNoticeTone, testName } from "../invocation";
   import LogPanel from "./LogPanel.svelte";

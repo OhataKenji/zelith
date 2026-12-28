@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import { Terminal } from "@xterm/xterm";
   import { FitAddon } from "@xterm/addon-fit";
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "./tracing";
   import "@xterm/xterm/css/xterm.css";
   import type { InvocationRecord, ZelithOwnedInvocation } from "./types";
   import { createConsole, type ConsoleConnection } from "./console";

@@ -1,6 +1,7 @@
 import { COMMANDS } from "./commands.ts";
 import { shellQuote } from "./model.ts";
 import { labelTarget } from "./search.ts";
+import { startSpan, type SpanContext } from "./tracing.ts";
 import type { Target, ActionPage } from "./types.ts";
 
 export type QueryKind = "query" | "cquery" | "aquery";
@@ -995,7 +996,11 @@ export interface QueryOutput {
 
 /** IPC boundary the query runner uses to call the core. */
 export interface Transport {
-  invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
+  invoke<T>(
+    command: string,
+    args?: Record<string, unknown>,
+    parent?: SpanContext | null,
+  ): Promise<T>;
 }
 
 interface QueryReply {
@@ -1067,24 +1072,32 @@ export function createQuery(
   }
   async function run(args: QueryInputs): Promise<void> {
     if (state.phase === "disposed" || inFlight()) return;
+    const span = startSpan("ui.query");
     selected = args;
     update({ phase: "running" });
     let result: QueryOutput;
     try {
-      result = await t.invoke<QueryOutput>(COMMANDS.runQuery, { request: { workspace, ...args } });
+      result = await t.invoke<QueryOutput>(
+        COMMANDS.runQuery,
+        { request: { workspace, ...args } },
+        span,
+      );
     } catch (error) {
       update(
         state.phase === "running" ? { phase: "failed", error: String(error) } : { phase: "idle" },
       );
+      span?.end(true);
       return;
     }
     if (state.phase !== "running") {
       release(result);
       update({ phase: "idle" });
+      span?.end();
       return;
     }
     if (args.kind !== "query" || result.exitCode !== 0) {
       update({ phase: "ready", result });
+      span?.end(result.exitCode !== 0);
       return;
     }
 
@@ -1093,11 +1106,15 @@ export function createQuery(
     let graph: QueryReply;
     try {
       const request = { workspace, ...args, output: "graph" };
-      graph = { result: await t.invoke<QueryOutput>(COMMANDS.runQuery, { request }), error: null };
+      graph = {
+        result: await t.invoke<QueryOutput>(COMMANDS.runQuery, { request }, span),
+        error: null,
+      };
     } catch (error) {
       graph = { result: null, error: String(error) };
     }
     update(state.phase === "running" ? { phase: "ready", result, graph } : { phase: "idle" });
+    span?.end(graph.error !== null || graph.result?.exitCode !== 0);
   }
 
   function dispose() {

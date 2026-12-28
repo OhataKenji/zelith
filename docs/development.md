@@ -47,9 +47,42 @@ Start [Jaeger](https://www.jaegertracing.io/docs/2.22/getting-started/) with OTL
 ZELITH_OTLP_ENDPOINT=http://127.0.0.1:4318 mise exec -- pnpm tauri dev
 ```
 
-View native timings under `zelith-dev` in [Jaeger](http://localhost:16686).
+View traces under `zelith-dev` in [Jaeger](http://localhost:16686).
 Export is debug-only and opt-in. Inputs, artifacts and inherited OTLP credentials stay local.
-Background threads use separate traces; exit may drop traces.
+Exit may drop traces.
+
+The Vite dev build inside Tauri adds coarse `ui.*` spans when the debug core
+exports. `ui.startup` covers module evaluation through session init.
+`ui.refresh` covers a refresh through snapshot publication, `ui.query` the
+query calls and `ui.graph` the graph worker render. Frontend spans nest with
+the native ones. A refresh looks like this:
+
+```text
+ui.refresh
+└── ipc.refresh
+    └── workspace.refresh
+        ├── bazel.spawn
+        ├── bazel.query
+        │   ├── bazel.wait
+        │   └── query.label_kind_parse
+        └── snapshot.index_build
+```
+
+`ipc.*` measures the invoke wall time and the native handler adopts its
+context. `query.label_kind_parse` includes the streamed output read.
+`ui.query` covers `ipc.run_query` once, or twice for a successful plain
+query, labels then DOT. Preview and release builds record no frontend spans.
+
+Add a span per major operation and per expensive handoff between phases,
+never per item or per poll. `bazel.wait` includes the Bazel server queue
+until the client exits. `bazel.drain` is separate for the bounded
+`bazel info` and `bazel mod` runs and the PTY capture. Keep parse and decode
+spans apart from disk reads. Do not sum nested or concurrent spans or treat
+a span's residual time as CPU. `invocation.start` returns after launch. The
+detached `invocation.execute` keeps `bazel.wait` in the launch trace.
+
+To check a refresh, trigger one in the dev app and find the trace containing
+`ui.refresh` in Jaeger. The native spans should match the tree above.
 
 Each BES stream has a `bes.stream` trace. `bes.receive` includes time waiting
 for Bazel to send events and close its request stream. Its `append_ms` field

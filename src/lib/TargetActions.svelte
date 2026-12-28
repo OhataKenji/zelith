@@ -1,6 +1,6 @@
 <script lang="ts">
   import { COMMANDS } from "./commands";
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "./tracing";
   import type { ActionDetail, ActionKeyValue, ActionPage, ActionSummary, ArtifactPath } from "./types";
   import { commandLine } from "./model";
   import { tick } from "svelte";

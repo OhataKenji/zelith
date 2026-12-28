@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { canSend, createSession, emptyView, type Transport } from "../src/lib/session.ts";
 import type { Page } from "../src/lib/pages.ts";
+import type { SpanContext } from "../src/lib/tracing.ts";
 import type {
   AppState,
   InvocationDetail,
@@ -201,11 +202,13 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
   let coreState = READY;
   let initialRequested = false;
   let stateReads = 0;
+  let stateParent: SpanContext | null | undefined;
   const listeners = new Map<string, (payload: unknown) => void>();
   const unlistened: string[] = [];
   const pending: Array<{
     command: string;
     args?: Record<string, unknown>;
+    parent?: SpanContext | null;
     reply: ReturnType<typeof deferred<unknown>>;
   }> = [];
   const stateRequested = deferred<void>();
@@ -219,10 +222,13 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
     return Promise.resolve(coreState);
   }
   const transport: Transport = {
-    invoke: <T>(command: string, args?: Record<string, unknown>) => {
-      if (command === "get_state") return readState() as Promise<T>;
+    invoke: <T>(command: string, args?: Record<string, unknown>, parent?: SpanContext | null) => {
+      if (command === "get_state") {
+        stateParent = parent;
+        return readState() as Promise<T>;
+      }
       const reply = deferred<unknown>();
-      pending.push({ command, args, reply });
+      pending.push({ command, args, parent, reply });
       return reply.promise as Promise<T>;
     },
     listen: async <T>(name: string, callback: (payload: T) => void) => {
@@ -251,6 +257,9 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
     detailStatuses,
     get view() {
       return view;
+    },
+    get stateParent() {
+      return stateParent;
     },
     listeners,
     unlistened,
@@ -339,6 +348,16 @@ test("initial page survives the initial state fetch", async () => {
   const h = harness(Promise.resolve(READY), "query");
   await h.session.init();
   assert.equal(h.view.page, "query");
+});
+
+test("the startup span parents the initial get_state", async () => {
+  const startup: SpanContext = {
+    traceId: "0".repeat(32),
+    spanId: "1".repeat(16),
+  };
+  const h = harness();
+  await h.session.init(startup);
+  assert.deepEqual(h.stateParent, startup);
 });
 
 test("concurrent and subsequent init calls share one mounted subscription", async () => {
@@ -1002,7 +1021,6 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
   h.session.setInvocationTab("Compare");
   const siblingDetail = lastPendingRequest(h, "get_invocation");
   assert.partialDeepStrictEqual(siblingDetail.args, { workspace: WS, id: sibling.id });
-  assert.ok(siblingDetail.args?.traceparent);
   localDetail.reply.resolve(COMPLETED);
   await settle();
   assert.equal(h.view.detail?.record.id, undefined);
@@ -2331,7 +2349,6 @@ test("Rule class shares Definition detail. Only Configured and Actions read the 
   assert.equal(configured.args?.workspace, WS);
   assert.equal(configured.args?.label, "//app:first");
   assert.equal(configured.args?.flags, "");
-  assert.ok(configured.args?.traceparent);
   await resolveConfigured(h);
   assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
   assert.equal(requestCount(h, "read_target"), 1);
