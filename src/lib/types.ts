@@ -2,9 +2,9 @@ export interface ModuleNode {
   key: string;
   name: string;
   version: string;
-  direct: boolean;
-  requiredBy: string[];
-  dependencies: string[];
+  unexpanded?: boolean;
+  dependencies: ModuleNode[];
+  cycles?: ModuleNode[];
   extensionUsages?: ExtensionUsage[];
 }
 
@@ -24,7 +24,6 @@ export interface ModuleRepo {
 
 export interface ModulesSnapshot {
   root: ModuleNode;
-  modules: ModuleNode[];
   warning: string | null;
 }
 

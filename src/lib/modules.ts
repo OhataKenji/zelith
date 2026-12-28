@@ -3,20 +3,15 @@ import type { Transport } from "./query.ts";
 import { traceparent } from "./target.ts";
 import type { ModuleExplanation, ModuleNode, ModuleRepo, ModulesSnapshot } from "./types.ts";
 
-export type ModuleDepth = "all" | "direct" | "transitive";
-
-function filterModules(
-  { root, modules }: ModulesSnapshot,
-  query: string,
-  depth: ModuleDepth,
-): ModuleNode[] {
-  const term = query.trim().toLowerCase();
-  if (!term && depth === "all") return [root];
-  return modules.filter(
-    (node) =>
-      (depth === "all" || node.direct === (depth === "direct")) &&
-      [node.name, node.version, node.key].some((field) => field.toLowerCase().includes(term)),
-  );
+/** A shared dependency may have just one expanded occurrence in Bazel's JSON. */
+function modulesByKey(root: ModuleNode) {
+  const nodes = new Map<string, ModuleNode>();
+  function index(node: ModuleNode) {
+    if (!node.unexpanded || !nodes.has(node.key)) nodes.set(node.key, node);
+    node.dependencies.forEach(index);
+  }
+  index(root);
+  return nodes;
 }
 
 interface ModuleRow {
@@ -27,33 +22,42 @@ interface ModuleRow {
   open: boolean;
 }
 
-/** Filters choose the starting rows. Open rows always show all their dependencies. */
+/** Search chooses starting rows. Nested rows follow Bazel's dependency order. */
 export function moduleRows(
-  snapshot: ModulesSnapshot,
+  { root }: ModulesSnapshot,
   query: string,
-  depth: ModuleDepth,
   toggled: ReadonlySet<string>,
 ): ModuleRow[] {
-  const { root, modules } = snapshot;
-  const byKey = new Map(modules.map((node) => [node.key, node]));
-  byKey.set(root.key, root);
+  const nodes = modulesByKey(root);
   const rows: ModuleRow[] = [];
 
-  function visit(key: string, ancestors: string[]) {
-    const node = byKey.get(key);
-    if (!node) return;
-    const cycle = (key === root.key && ancestors.length > 0) || ancestors.includes(key);
-    const branch = [...ancestors, key];
+  function visit(node: ModuleNode, ancestors: string[], cycle = false) {
+    const branch = [...ancestors, node.key];
     const path = JSON.stringify(branch);
-    // The root starts open. Its toggle closes it, all other toggles open rows.
-    const open = !cycle && (key === root.key ? !toggled.has(path) : toggled.has(path));
+    const open = !cycle && (node === root ? !toggled.has(path) : toggled.has(path));
     rows.push({ node, path, level: ancestors.length, cycle, open });
-    if (open) {
-      for (const child of node.dependencies) visit(child, branch);
+    if (!open) return;
+    for (const child of node.dependencies) {
+      const target = child.unexpanded ? (nodes.get(child.key) ?? child) : child;
+      visit(target, branch, child.key === root.key || branch.includes(child.key));
+    }
+    for (const child of node.cycles ?? []) {
+      visit(nodes.get(child.key) ?? child, branch, true);
     }
   }
 
-  for (const node of filterModules(snapshot, query, depth)) visit(node.key, []);
+  const term = query.trim().toLowerCase();
+  if (!term) visit(root, []);
+  else {
+    for (const node of nodes.values()) {
+      if (
+        node !== root &&
+        [node.key, node.name, node.version].some((value) => value.toLowerCase().includes(term))
+      ) {
+        visit(node, []);
+      }
+    }
+  }
   return rows;
 }
 
@@ -69,8 +73,7 @@ export interface ModulesState {
 }
 
 function selection(snapshot: ModulesSnapshot | null, key: string | null) {
-  const selected =
-    snapshot?.root.key === key ? snapshot.root : snapshot?.modules.find((node) => node.key === key);
+  const selected = snapshot && key ? modulesByKey(snapshot.root).get(key) : null;
   return { selected: selected ?? null, explanation: null, repos: null };
 }
 

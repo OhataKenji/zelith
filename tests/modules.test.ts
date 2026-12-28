@@ -1,37 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createModules, moduleRows, type ModuleDepth } from "../src/lib/modules.ts";
+import { createModules, moduleRows } from "../src/lib/modules.ts";
 import type { ModuleExplanation, ModulesSnapshot } from "../src/lib/types.ts";
 
 const workspace = "/demo";
-const a = {
-  key: "alpha@1",
-  name: "alpha",
-  version: "1",
-  direct: true,
-  requiredBy: ["<root>"],
-  dependencies: ["beta@2"],
-};
-const b = {
-  key: "beta@2",
-  name: "beta",
-  version: "2",
-  direct: false,
-  requiredBy: [a.key],
-  dependencies: [],
-};
+const b = { key: "beta@2", name: "beta", version: "2", dependencies: [] };
+const a = { key: "alpha@1", name: "alpha", version: "1", dependencies: [b] };
 const snapshot: ModulesSnapshot = {
   root: {
     key: "<root>",
     name: "workspace",
     version: "1",
-    direct: false,
-    requiredBy: [],
-    dependencies: [a.key],
+    dependencies: [a],
     extensionUsages: [{ key: "@@tools+//:extensions.bzl%ext", used_repos: ["jq"] }],
   },
   warning: null,
-  modules: [a, b],
 };
 const partialExplanation: ModuleExplanation = {
   text: "why alpha",
@@ -141,17 +124,17 @@ test("loads can be retried, failed refreshes preserve the last good snapshot", a
 
 test("refresh clears explanations without re-explaining, preserving only an existing selection", async () => {
   const h = await loadedModules();
-  for (const modules of [[a, b], [b]]) {
+  for (const dependencies of [[a], [b]]) {
     h.select(a.key);
     const explain = h.explain();
     h.succeed(partialExplanation);
     await explain;
     assert.equal(h.state.explanation, partialExplanation);
     const refresh = h.load();
-    h.succeed({ ...snapshot, modules });
+    h.succeed({ ...snapshot, root: { ...snapshot.root, dependencies } });
     await refresh;
     assert.equal(h.state.explanation, null);
-    assert.equal(h.state.selected, modules.includes(a) ? a : null);
+    assert.equal(h.state.selected, dependencies[0] === a ? a : null);
   }
   assert.equal(h.calls.length, 5);
 });
@@ -204,18 +187,15 @@ test("disposal suppresses late callbacks and new commands", async () => {
 });
 
 test("the table starts with the root expanded and searches across depths", () => {
-  const roots = (query: string, depth: ModuleDepth) =>
-    moduleRows(snapshot, query, depth, new Set()).map((row) => row.node);
-  assert.deepEqual(roots("", "all"), [snapshot.root, a]);
-  assert.deepEqual(roots(" ALPHA@1 ", "direct"), [a]);
-  assert.deepEqual(roots("alpha", "transitive"), []);
-  assert.deepEqual(roots("", "transitive"), [b]);
-  assert.deepEqual(roots("2", "all"), [b]);
+  const roots = (query: string) => moduleRows(snapshot, query, new Set()).map((row) => row.node);
+  assert.deepEqual(roots(""), [snapshot.root, a]);
+  assert.deepEqual(roots(" ALPHA@1 "), [a]);
+  assert.deepEqual(roots("2"), [b]);
 });
 
-test("expanding a match shows dependencies outside the filters", () => {
-  const [alpha] = moduleRows(snapshot, "alpha", "direct", new Set());
-  const rows = moduleRows(snapshot, "alpha", "direct", new Set([alpha.path]));
+test("expanding a match shows dependencies outside the search results", () => {
+  const [alpha] = moduleRows(snapshot, "alpha", new Set());
+  const rows = moduleRows(snapshot, "alpha", new Set([alpha.path]));
   assert.deepEqual(
     rows.map((row) => [row.node.key, row.level]),
     [
@@ -226,22 +206,25 @@ test("expanding a match shows dependencies outside the filters", () => {
 });
 
 test("shared dependencies open independently and cycles stop at the repeated row", () => {
-  const other = { ...a, key: "other@1", name: "other" };
-  const shared = { ...b, requiredBy: [a.key, other.key], dependencies: [a.key, snapshot.root.key] };
-  const alpha = { ...a, requiredBy: [snapshot.root.key, shared.key] };
+  const shared = {
+    ...b,
+    dependencies: [{ ...a, unexpanded: true, dependencies: [] }],
+    cycles: [{ ...snapshot.root, unexpanded: true, dependencies: [] }],
+  };
+  const alpha = { ...a, dependencies: [shared] };
+  const other = { ...a, key: "other@1", name: "other", dependencies: [{ ...b, unexpanded: true }] };
   const graph = {
     ...snapshot,
-    root: { ...snapshot.root, dependencies: [a.key, other.key] },
-    modules: [alpha, other, shared],
+    root: { ...snapshot.root, dependencies: [alpha, other] },
   };
   const expanded = new Set(
-    moduleRows(graph, "", "all", new Set())
+    moduleRows(graph, "", new Set())
       .slice(1)
       .map((row) => row.path),
   );
-  const first = moduleRows(graph, "", "all", expanded)[2];
+  const first = moduleRows(graph, "", expanded)[2];
   expanded.add(first.path);
-  const rows = moduleRows(graph, "", "all", expanded);
+  const rows = moduleRows(graph, "", expanded);
   assert.deepEqual(
     rows.map((row) => row.node.key),
     [snapshot.root.key, a.key, b.key, a.key, snapshot.root.key, other.key, b.key],
@@ -250,15 +233,16 @@ test("shared dependencies open independently and cycles stop at the repeated row
     rows.filter((row) => row.cycle).map((row) => row.node.key),
     [a.key, snapshot.root.key],
   );
+  assert.equal(rows.at(-1)?.node, shared);
   assert.equal(rows.at(-1)?.open, false);
   expanded.add(rows[3].path);
-  assert.deepEqual(moduleRows(graph, "", "all", expanded), rows);
+  assert.deepEqual(moduleRows(graph, "", expanded), rows);
 });
 
 test("the root collapses", () => {
-  const [root] = moduleRows(snapshot, "", "all", new Set());
+  const [root] = moduleRows(snapshot, "", new Set());
   assert.deepEqual(
-    moduleRows(snapshot, "", "all", new Set([root.path])).map((r) => r.node),
+    moduleRows(snapshot, "", new Set([root.path])).map((r) => r.node),
     [snapshot.root],
   );
 });

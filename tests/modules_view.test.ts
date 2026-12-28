@@ -17,7 +17,7 @@ test("module page and browser preview", async (t) => {
   installPreview();
   const workspace = (await invoke<AppState>("get_state")).lastWorkspace;
   const snapshot = await invoke<ModulesSnapshot>("get_modules", { workspace });
-  const module = snapshot.modules.find((node) => node.direct && node.dependencies.length);
+  const module = snapshot.root.dependencies.find((node) => node.dependencies.length);
   assert.ok(module);
   const explanation = await invoke<ModuleExplanation>("explain_module", {
     workspace,
@@ -78,13 +78,16 @@ test("module page and browser preview", async (t) => {
     () => {
       const root = {
         ...snapshot.root,
-        dependencies: [module.key],
+        dependencies: [module],
+        cycles: [snapshot.root],
         extensionUsages: [{ key: "tools", used_repos: ["a", "b", "c"] }, { key: "other" }],
       };
       const html = output({ snapshot: { ...snapshot, root } });
       assert.match(html, />Module extensions<\/th>/);
-      assert.match(html, />root<\/td>\s*<td[^>]*>1<\/td>\s*<td[^>]*>2<\/td>/);
-      assert.match(html, />direct<\/td>\s*<td[^>]*>\d+<\/td>\s*<td[^>]*>0<\/td>/);
+      assert.doesNotMatch(html, /Reverse dependencies|Dependency depth|>Dependency</);
+      const counts = Array.from(html.matchAll(/<td[^>]*>(\d+)<\/td>/g), (m) => m[1]);
+      assert.deepEqual(counts.slice(0, 2), ["1", "2"]);
+      assert.match(html, />Cycle<\/span>/);
     },
   );
 
@@ -116,22 +119,16 @@ test("module page and browser preview", async (t) => {
     assert.match(aside, /<pre[^>]*>&lt;root> -> dependency@1<\/pre>/);
   });
 
-  await t.test("inspector links to the root, including a cycle back to root", () => {
-    const root = { ...snapshot.root, key: "workspace@1", name: "my_project", version: "1.2.3" };
-    const selected = {
-      ...module,
-      requiredBy: [root.key],
-      dependencies: [...module.dependencies, root.key],
-    };
+  await t.test("inspector lists direct dependencies and escapes explanations", () => {
     const html = output({
-      snapshot: { ...snapshot, root, modules: [selected] },
-      selected,
+      snapshot,
+      selected: module,
       explanation: { text: "<script>example</script>", warning: null },
     });
     const aside = html.match(/<\/main>\s*(<aside[\s\S]*?<\/aside>)/)?.[1];
     assert.ok(aside);
-    assert.equal(aside.match(/>my_project@1\.2\.3<\/button>/g)?.length, 2);
-    assert.ok(aside.includes(`${module.dependencies[0]}</button>`));
+    assert.doesNotMatch(aside, /Reverse dependencies|Transitive dependency/);
+    assert.ok(aside.includes(`${module.dependencies[0].key}</button>`));
     assert.match(aside, /<pre[^>]*>&lt;script/);
   });
 
@@ -180,7 +177,7 @@ test("module page and browser preview", async (t) => {
       assert.match(ambiguous, /Multiple matches/);
       assert.doesNotMatch(ambiguous, /@jq|http_file/);
       assert.doesNotMatch(panel([...repos, ...repos]), /@jq|http_file/);
-      const tools = snapshot.modules.find((n) => n.key === "build_tools@_");
+      const tools = snapshot.root.dependencies.find((n) => n.key === "build_tools@_");
       assert.ok(tools);
       const sub = await invoke<ModuleRepo[]>("get_module_repos", {
         workspace,

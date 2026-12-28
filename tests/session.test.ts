@@ -130,12 +130,9 @@ const MODULES_SNAPSHOT: ModulesSnapshot = {
     key: "<root>",
     name: "workspace",
     version: "1",
-    direct: false,
-    requiredBy: [],
     dependencies: [],
   },
   warning: null,
-  modules: [],
 };
 const THIRD = "/third";
 const OFF_WINDOW_ID = "123e4567-e89b-42d3-a456-426614174000";
@@ -1772,11 +1769,10 @@ test("Back restores module keys without loading the graph and reports vanished k
     key: "dep@1",
     name: "dep",
     version: "1",
-    direct: true,
-    requiredBy: [],
     dependencies: [],
   };
-  pendingRequest(h, "get_modules").reply.resolve({ ...MODULES_SNAPSHOT, modules: [node] });
+  const graph = { ...MODULES_SNAPSHOT, root: { ...MODULES_SNAPSHOT.root, dependencies: [node] } };
+  pendingRequest(h, "get_modules").reply.resolve(graph);
   await loaded;
   h.session.selectModule(node.key);
   h.session.selectModule(node.key);
@@ -1797,7 +1793,7 @@ test("Back restores module keys without loading the graph and reports vanished k
   h.session.navigate("back");
   const restored = h.session.loadModules();
   h.session.navigate("forward");
-  lastPendingRequest(h, "get_modules").reply.resolve({ ...MODULES_SNAPSHOT, modules: [node] });
+  lastPendingRequest(h, "get_modules").reply.resolve(graph);
   await restored;
   assert.equal(h.view.modules?.selected, node);
   const reload = h.session.loadModules();

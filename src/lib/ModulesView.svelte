@@ -6,7 +6,7 @@
   import NoticeDetails from "./NoticeDetails.svelte";
   import ModuleExtensions from "./ModuleExtensions.svelte";
   import { tabKeydown } from "./tabs";
-  import { moduleRows, type ModuleDepth, type ModulesState } from "./modules";
+  import { moduleRows, type ModulesState } from "./modules";
 
   let {
     view,
@@ -27,12 +27,11 @@
   } = $props();
 
   const toggled = new SvelteSet<string>();
-  let depth = $state<ModuleDepth>("all");
   let query = $state("");
   const snapshot = $derived(view.snapshot);
   const selected = $derived(view.selected);
   const root = $derived(snapshot?.root);
-  const rows = $derived(snapshot ? moduleRows(snapshot, query, depth, toggled) : []);
+  const rows = $derived(snapshot ? moduleRows(snapshot, query, toggled) : []);
   const disabled = $derived(!bazelAvailable || view.busy !== null);
 
   function label(key: string) {
@@ -50,21 +49,6 @@
     Bazel returned a partial {subject}. Some module extensions failed.
     <NoticeDetails text={output} summary="Show Bazel output" preClass="code-block code-box" />
   </Notice>
-{/snippet}
-
-{#snippet relations(title: string, keys: string[])}
-  <section class="section">
-    <h3>{title}</h3>
-    <ul class="list mono">
-      {#each keys as key (key)}
-        <li>
-          <button type="button" class="table-link" onclick={() => onselect(key)}>{label(key)}</button>
-        </li>
-      {:else}
-        <li class="dim">None</li>
-      {/each}
-    </ul>
-  </section>
 {/snippet}
 
 <main class="content" data-focus-region="list" tabindex="-1" aria-label="Modules">
@@ -113,35 +97,25 @@
         </button>
       {/if}
     {:else}
-      <div class="row wrap module-filters">
-        <input
-          class="input"
-          type="search"
-          aria-label="Search modules"
-          placeholder="Search modules…"
-          bind:value={query}
-        />
-        <select class="input" aria-label="Dependency depth" bind:value={depth}>
-          <option value="all">All</option>
-          <option value="direct">Direct</option>
-          <option value="transitive">Transitive</option>
-        </select>
-      </div>
+      <input
+        class="input full module-search"
+        type="search"
+        aria-label="Search modules"
+        placeholder="Search modules…"
+        bind:value={query}
+      />
       <div class="scroll-x">
         <table class="lens-table" aria-label="Module dependencies">
           <thead>
             <tr>
               <th>Module</th>
-              <th>Dependency</th>
               <th>Direct dependencies</th>
               <th>Module extensions</th>
-              <th>Reverse dependencies</th>
             </tr>
           </thead>
           <tbody>
             {#each rows as { node, path, cycle, open, level } (path)}
-              {const isRoot = $derived(node === root)}
-              {const expandable = $derived(!cycle && node.dependencies.length)}
+              {const expandable = $derived(!cycle && (node.dependencies.length || node.cycles?.length))}
               <tr
                 class={{ selectable: true, selected: node === selected }}
                 onclick={(event) => {
@@ -176,13 +150,11 @@
                     {#if cycle}<span class="caption">Cycle</span>{/if}
                   </div>
                 </td>
-                <td class="dim">{isRoot ? "root" : node.direct ? "direct" : "transitive"}</td>
                 <td>{node.dependencies.length}</td>
                 <td>{node.extensionUsages?.length ?? 0}</td>
-                <td>{isRoot && !node.requiredBy.length ? "—" : node.requiredBy.length}</td>
               </tr>
             {:else}
-              <tr><td colspan="5" class="dim">No modules to display.</td></tr>
+              <tr><td colspan="3" class="dim">No modules to display.</td></tr>
             {/each}
           </tbody>
         </table>
@@ -199,7 +171,7 @@
       <header class="row view-head">
         <div>
           <h2 class="view-title mono">{label(selected.key)}</h2>
-          <span class="dim">{isRoot ? "Root module" : selected.direct ? "Direct dependency" : "Transitive dependency"}</span>
+          {#if isRoot}<span class="dim">Root module</span>{/if}
         </div>
         <button
           type="button"
@@ -226,10 +198,20 @@
         {#if tab === "Extensions"}
           <ModuleExtensions {view} {disabled} {onrepos} />
         {:else}
-          {#if !isRoot || selected.requiredBy.length}
-            {@render relations("Reverse dependencies", selected.requiredBy)}
-          {/if}
-          {@render relations("Direct dependencies", selected.dependencies)}
+          <section class="section">
+            <h3>Direct dependencies</h3>
+            <ul class="list mono">
+              {#each selected.dependencies as child}
+                <li>
+                  <button type="button" class="table-link" onclick={() => onselect(child.key)}
+                    >{label(child.key)}</button
+                  >
+                </li>
+              {:else}
+                <li class="dim">None</li>
+              {/each}
+            </ul>
+          </section>
           {#if !isRoot}
             <section class="section">
               <div class="row section-head">
@@ -284,14 +266,7 @@
   .caret[aria-expanded="true"] {
     color: var(--primary);
   }
-  .module-filters {
+  .module-search {
     margin-bottom: 12px;
-  }
-  select.input {
-    flex: none;
-    width: auto;
-  }
-  input.input {
-    flex: 1 1 12em;
   }
 </style>

@@ -372,960 +372,1888 @@
     ]
   },
   "modules": {
-    "modules": [
-      {
-        "dependencies": [
-          "bazel_features@1.28.0",
-          "bazel_skylib@1.7.1",
-          "platforms@0.0.10",
-          "rules_cc@0.2.13"
-        ],
-        "direct": true,
-        "key": "apple_support@1.24.5",
-        "name": "apple_support",
-        "requiredBy": [
-          "<root>",
-          "grpc@1.71.0",
-          "re2@2024-07-02",
-          "rules_apple@3.16.0",
-          "rules_swift@2.1.1",
-          "swift_argument_parser@1.3.1.1"
-        ],
-        "version": "1.24.5"
-      },
-      {
-        "dependencies": [],
-        "direct": true,
-        "extensionUsages": [
-          {
-            "key": "@@build_tools+//:extensions.bzl%tools",
-            "unused_repos": ["jq_linux_s390x"],
-            "used_repos": ["jq_linux_amd64"]
-          }
-        ],
-        "key": "build_tools@_",
-        "name": "build_tools",
-        "requiredBy": ["<root>"],
-        "version": "1.2.0"
-      },
-      {
-        "dependencies": [
-          "abseil-cpp@20240722.0",
-          "apple_support@1.24.5",
-          "bazel_skylib@1.7.1",
-          "boringssl@0.20241024.0",
-          "c-ares@1.19.1",
-          "cython@3.0.11-1",
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "googleapis@0.0.0-20240819-fe8ba054a",
-          "googletest@1.15.2",
-          "opencensus-cpp@0.0.0-20230502-50eb5de",
-          "opentelemetry-cpp@1.19.0",
-          "platforms@0.0.10",
-          "protobuf@29.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "re2@2024-07-02",
-          "rules_apple@3.16.0",
-          "rules_cc@0.2.13",
-          "rules_proto@7.0.2",
-          "rules_python@0.40.0",
-          "xds@0.0.0-20240423-555b57e",
-          "zlib@1.3.1.bcr.3"
-        ],
-        "direct": true,
-        "key": "grpc@1.71.0",
-        "name": "grpc",
-        "requiredBy": ["<root>"],
-        "version": "1.71.0"
-      },
-      {
-        "dependencies": [
-          "abseil-cpp@20240722.0",
-          "bazel_features@1.28.0",
-          "bazel_skylib@1.7.1",
-          "jsoncpp@1.9.5",
-          "platforms@0.0.10",
-          "rules_cc@0.2.13",
-          "rules_fuzzing@0.5.2",
-          "rules_java@7.12.2",
-          "rules_jvm_external@6.3",
-          "rules_kotlin@1.9.6",
-          "rules_license@1.0.0",
-          "rules_pkg@1.0.1",
-          "rules_python@0.40.0",
-          "rules_shell@0.2.0",
-          "zlib@1.3.1.bcr.3"
-        ],
-        "direct": true,
-        "key": "protobuf@29.0",
-        "name": "protobuf",
-        "requiredBy": [
-          "<root>",
-          "cel-spec@0.15.0",
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "gazelle@0.37.0",
-          "googleapis@0.0.0-20240819-fe8ba054a",
-          "grpc-java@1.69.0",
-          "grpc-proto@0.0.0-20240627-ec30f58",
-          "grpc@1.71.0",
-          "opencensus-cpp@0.0.0-20230502-50eb5de",
-          "opencensus-proto@0.4.1",
-          "opentelemetry-cpp@1.19.0",
-          "opentelemetry-proto@1.5.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "rules_cc@0.2.13",
-          "rules_go@0.50.1",
-          "rules_proto@7.0.2",
-          "rules_python@0.40.0",
-          "rules_swift@2.1.1",
-          "xds@0.0.0-20240423-555b57e"
-        ],
-        "version": "29.0"
-      },
-      {
-        "dependencies": [
-          "bazel_skylib@1.7.1",
-          "protobuf@29.0",
-          "rules_cc@0.2.13",
-          "rules_license@1.0.0"
-        ],
-        "direct": true,
-        "key": "rules_proto@7.0.2",
-        "name": "rules_proto",
-        "requiredBy": [
-          "<root>",
-          "cel-spec@0.15.0",
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "gazelle@0.37.0",
-          "googleapis@0.0.0-20240819-fe8ba054a",
-          "grpc-java@1.69.0",
-          "grpc-proto@0.0.0-20240627-ec30f58",
-          "grpc@1.71.0",
-          "opencensus-proto@0.4.1",
-          "opentelemetry-cpp@1.19.0",
-          "opentelemetry-proto@1.5.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "rules_go@0.50.1",
-          "rules_java@7.12.2",
-          "rules_kotlin@1.9.6",
-          "rules_python@0.40.0",
-          "rules_swift@2.1.1",
-          "xds@0.0.0-20240423-555b57e"
-        ],
-        "version": "7.0.2"
-      },
-      {
-        "dependencies": [
-          "bazel_features@1.28.0",
-          "bazel_skylib@1.7.1",
-          "platforms@0.0.10",
-          "protobuf@29.0",
-          "rules_cc@0.2.13",
-          "rules_proto@7.0.2",
-          "stardoc@0.7.1"
-        ],
-        "direct": true,
-        "key": "rules_python@0.40.0",
-        "name": "rules_python",
-        "requiredBy": [
-          "<root>",
-          "cel-spec@0.15.0",
-          "cython@3.0.11-1",
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "googleapis@0.0.0-20240819-fe8ba054a",
-          "grpc@1.71.0",
-          "opentelemetry-proto@1.5.0",
-          "protobuf@29.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "pybind11_bazel@2.12.0",
-          "re2@2024-07-02",
-          "rules_foreign_cc@0.10.1",
-          "rules_fuzzing@0.5.2",
-          "rules_kotlin@1.9.6",
-          "rules_pkg@1.0.1"
-        ],
-        "version": "0.40.0"
-      },
-      {
-        "dependencies": ["bazel_skylib@1.7.1", "googletest@1.15.2", "platforms@0.0.10"],
-        "direct": false,
-        "key": "abseil-cpp@20240722.0",
-        "name": "abseil-cpp",
-        "requiredBy": [
-          "cel-spec@0.15.0",
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "googletest@1.15.2",
-          "grpc@1.71.0",
-          "opencensus-cpp@0.0.0-20230502-50eb5de",
-          "opentelemetry-cpp@1.19.0",
-          "protobuf@29.0",
-          "re2@2024-07-02",
-          "rules_fuzzing@0.5.2",
-          "rules_java@7.12.2"
-        ],
-        "version": "20240722.0"
-      },
-      {
-        "dependencies": ["bazel_skylib@1.7.1"],
-        "direct": false,
-        "key": "bazel_features@1.28.0",
-        "name": "bazel_features",
-        "requiredBy": [
-          "apple_support@1.24.5",
-          "gazelle@0.37.0",
-          "protobuf@29.0",
-          "rules_cc@0.2.13",
-          "rules_go@0.50.1",
-          "rules_java@7.12.2",
-          "rules_jvm_external@6.3",
-          "rules_python@0.40.0",
-          "rules_shell@0.2.0",
-          "rules_swift@2.1.1"
-        ],
-        "version": "1.28.0"
-      },
-      {
-        "dependencies": ["platforms@0.0.10", "rules_license@1.0.0"],
-        "direct": false,
-        "key": "bazel_skylib@1.7.1",
-        "name": "bazel_skylib",
-        "requiredBy": [
-          "abseil-cpp@20240722.0",
-          "apple_support@1.24.5",
-          "bazel_features@1.28.0",
-          "c-ares@1.19.1",
-          "cel-spec@0.15.0",
-          "curl@8.8.0",
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "gazelle@0.37.0",
-          "google_benchmark@1.8.5",
-          "grpc-java@1.69.0",
-          "grpc@1.71.0",
-          "opencensus-cpp@0.0.0-20230502-50eb5de",
-          "opentelemetry-cpp@1.19.0",
-          "protobuf@29.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "pybind11_bazel@2.12.0",
-          "rules_apple@3.16.0",
-          "rules_cc@0.2.13",
-          "rules_foreign_cc@0.10.1",
-          "rules_fuzzing@0.5.2",
-          "rules_go@0.50.1",
-          "rules_java@7.12.2",
-          "rules_jvm_external@6.3",
-          "rules_kotlin@1.9.6",
-          "rules_pkg@1.0.1",
-          "rules_proto@7.0.2",
-          "rules_python@0.40.0",
-          "rules_shell@0.2.0",
-          "rules_swift@2.1.1",
-          "stardoc@0.7.1",
-          "xds@0.0.0-20240423-555b57e"
-        ],
-        "version": "1.7.1"
-      },
-      {
-        "dependencies": [
-          "googletest@1.15.2",
-          "platforms@0.0.10",
-          "rules_cc@0.2.13",
-          "rules_license@1.0.0"
-        ],
-        "direct": false,
-        "key": "boringssl@0.20241024.0",
-        "name": "boringssl",
-        "requiredBy": [
-          "civetweb@1.16",
-          "grpc@1.71.0",
-          "opencensus-cpp@0.0.0-20230502-50eb5de",
-          "prometheus-cpp@1.3.0"
-        ],
-        "version": "0.20241024.0"
-      },
-      {
-        "dependencies": ["bazel_skylib@1.7.1", "platforms@0.0.10"],
-        "direct": false,
-        "key": "c-ares@1.19.1",
-        "name": "c-ares",
-        "requiredBy": ["grpc@1.71.0"],
-        "version": "1.19.1"
-      },
-      {
-        "dependencies": [
-          "abseil-cpp@20240722.0",
-          "bazel_skylib@1.7.1",
-          "gazelle@0.37.0",
-          "protobuf@29.0",
-          "rules_cc@0.2.13",
-          "rules_go@0.50.1",
-          "rules_java@7.12.2",
-          "rules_pkg@1.0.1",
-          "rules_proto@7.0.2",
-          "rules_python@0.40.0"
-        ],
-        "direct": false,
-        "key": "cel-spec@0.15.0",
-        "name": "cel-spec",
-        "requiredBy": ["grpc-java@1.69.0", "xds@0.0.0-20240423-555b57e"],
-        "version": "0.15.0"
-      },
-      {
-        "dependencies": ["boringssl@0.20241024.0", "platforms@0.0.10"],
-        "direct": false,
-        "key": "civetweb@1.16",
-        "name": "civetweb",
-        "requiredBy": ["prometheus-cpp@1.3.0"],
-        "version": "1.16"
-      },
-      {
-        "dependencies": ["bazel_skylib@1.7.1", "mbedtls@3.6.0", "platforms@0.0.10"],
-        "direct": false,
-        "key": "curl@8.8.0",
-        "name": "curl",
-        "requiredBy": [
-          "opencensus-cpp@0.0.0-20230502-50eb5de",
-          "opentelemetry-cpp@1.19.0",
-          "prometheus-cpp@1.3.0"
-        ],
-        "version": "8.8.0"
-      },
-      {
-        "dependencies": ["rules_python@0.40.0"],
-        "direct": false,
-        "key": "cython@3.0.11-1",
-        "name": "cython",
-        "requiredBy": ["grpc@1.71.0"],
-        "version": "3.0.11-1"
-      },
-      {
-        "dependencies": [
-          "abseil-cpp@20240722.0",
-          "bazel_skylib@1.7.1",
-          "gazelle@0.37.0",
-          "googleapis@0.0.0-20240819-fe8ba054a",
-          "googletest@1.15.2",
-          "opencensus-proto@0.4.1",
-          "opentelemetry-proto@1.5.0",
-          "protobuf@29.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "re2@2024-07-02",
-          "rules_go@0.50.1",
-          "rules_proto@7.0.2",
-          "rules_python@0.40.0",
-          "xds@0.0.0-20240423-555b57e"
-        ],
-        "direct": false,
-        "key": "envoy_api@0.0.0-20250128-4de3c74",
-        "name": "envoy_api",
-        "requiredBy": ["grpc-java@1.69.0", "grpc@1.71.0"],
-        "version": "0.0.0-20250128-4de3c74"
-      },
-      {
-        "dependencies": [
-          "bazel_features@1.28.0",
-          "bazel_skylib@1.7.1",
-          "protobuf@29.0",
-          "rules_go@0.50.1",
-          "rules_proto@7.0.2"
-        ],
-        "direct": false,
-        "key": "gazelle@0.37.0",
-        "name": "gazelle",
-        "requiredBy": [
-          "cel-spec@0.15.0",
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "rules_go@0.50.1",
-          "xds@0.0.0-20240423-555b57e"
-        ],
-        "version": "0.37.0"
-      },
-      {
-        "dependencies": [
-          "bazel_skylib@1.7.1",
-          "libpfm@4.11.0",
-          "platforms@0.0.10",
-          "rules_cc@0.2.13",
-          "rules_foreign_cc@0.10.1"
-        ],
-        "direct": false,
-        "key": "google_benchmark@1.8.5",
-        "name": "google_benchmark",
-        "requiredBy": ["opencensus-cpp@0.0.0-20230502-50eb5de"],
-        "version": "1.8.5"
-      },
-      {
-        "dependencies": [
-          "grpc-java@1.69.0",
-          "protobuf@29.0",
-          "rules_go@0.50.1",
-          "rules_proto@7.0.2",
-          "rules_python@0.40.0"
-        ],
-        "direct": false,
-        "key": "googleapis@0.0.0-20240819-fe8ba054a",
-        "name": "googleapis",
-        "requiredBy": [
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "grpc@1.71.0",
-          "opencensus-cpp@0.0.0-20230502-50eb5de",
-          "xds@0.0.0-20240423-555b57e"
-        ],
-        "version": "0.0.0-20240819-fe8ba054a"
-      },
-      {
-        "dependencies": ["abseil-cpp@20240722.0", "platforms@0.0.10", "re2@2024-07-02"],
-        "direct": false,
-        "key": "googletest@1.15.2",
-        "name": "googletest",
-        "requiredBy": [
-          "abseil-cpp@20240722.0",
-          "boringssl@0.20241024.0",
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "grpc@1.71.0",
-          "opencensus-cpp@0.0.0-20230502-50eb5de",
-          "rapidjson@1.1.0.bcr.20241007"
-        ],
-        "version": "1.15.2"
-      },
-      {
-        "dependencies": [
-          "bazel_skylib@1.7.1",
-          "cel-spec@0.15.0",
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "grpc-proto@0.0.0-20240627-ec30f58",
-          "opencensus-proto@0.4.1",
-          "protobuf@29.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "rules_cc@0.2.13",
-          "rules_go@0.50.1",
-          "rules_java@7.12.2",
-          "rules_jvm_external@6.3",
-          "rules_proto@7.0.2",
-          "xds@0.0.0-20240423-555b57e"
-        ],
-        "direct": false,
-        "key": "grpc-java@1.69.0",
-        "name": "grpc-java",
-        "requiredBy": ["googleapis@0.0.0-20240819-fe8ba054a"],
-        "version": "1.69.0"
-      },
-      {
-        "dependencies": ["protobuf@29.0", "rules_proto@7.0.2"],
-        "direct": false,
-        "key": "grpc-proto@0.0.0-20240627-ec30f58",
-        "name": "grpc-proto",
-        "requiredBy": ["grpc-java@1.69.0"],
-        "version": "0.0.0-20240627-ec30f58"
-      },
-      {
-        "dependencies": [],
-        "direct": false,
-        "key": "jsoncpp@1.9.5",
-        "name": "jsoncpp",
-        "requiredBy": ["protobuf@29.0"],
-        "version": "1.9.5"
-      },
-      {
-        "dependencies": ["platforms@0.0.10", "rules_foreign_cc@0.10.1"],
-        "direct": false,
-        "key": "libpfm@4.11.0",
-        "name": "libpfm",
-        "requiredBy": ["google_benchmark@1.8.5"],
-        "version": "4.11.0"
-      },
-      {
-        "dependencies": ["platforms@0.0.10"],
-        "direct": false,
-        "key": "mbedtls@3.6.0",
-        "name": "mbedtls",
-        "requiredBy": ["curl@8.8.0"],
-        "version": "3.6.0"
-      },
-      {
-        "dependencies": [],
-        "direct": false,
-        "key": "nlohmann_json@3.11.3",
-        "name": "nlohmann_json",
-        "requiredBy": ["opentelemetry-cpp@1.19.0", "rules_swift@2.1.1"],
-        "version": "3.11.3"
-      },
-      {
-        "dependencies": [
-          "abseil-cpp@20240722.0",
-          "bazel_skylib@1.7.1",
-          "boringssl@0.20241024.0",
-          "curl@8.8.0",
-          "google_benchmark@1.8.5",
-          "googleapis@0.0.0-20240819-fe8ba054a",
-          "googletest@1.15.2",
-          "opencensus-proto@0.4.1",
-          "prometheus-cpp@1.3.0",
-          "protobuf@29.0",
-          "rapidjson@1.1.0.bcr.20241007",
-          "zlib@1.3.1.bcr.3"
-        ],
-        "direct": false,
-        "key": "opencensus-cpp@0.0.0-20230502-50eb5de",
-        "name": "opencensus-cpp",
-        "requiredBy": ["grpc@1.71.0"],
-        "version": "0.0.0-20230502-50eb5de"
-      },
-      {
-        "dependencies": ["protobuf@29.0", "rules_go@0.50.1", "rules_proto@7.0.2"],
-        "direct": false,
-        "key": "opencensus-proto@0.4.1",
-        "name": "opencensus-proto",
-        "requiredBy": [
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "grpc-java@1.69.0",
-          "opencensus-cpp@0.0.0-20230502-50eb5de"
-        ],
-        "version": "0.4.1"
-      },
-      {
-        "dependencies": [
-          "abseil-cpp@20240722.0",
-          "bazel_skylib@1.7.1",
-          "curl@8.8.0",
-          "nlohmann_json@3.11.3",
-          "opentelemetry-proto@1.5.0",
-          "opentracing-cpp@1.6.0",
-          "platforms@0.0.10",
-          "prometheus-cpp@1.3.0",
-          "protobuf@29.0",
-          "rules_proto@7.0.2",
-          "zlib@1.3.1.bcr.3"
-        ],
-        "direct": false,
-        "key": "opentelemetry-cpp@1.19.0",
-        "name": "opentelemetry-cpp",
-        "requiredBy": ["grpc@1.71.0"],
-        "version": "1.19.0"
-      },
-      {
-        "dependencies": [
-          "protobuf@29.0",
-          "rules_go@0.50.1",
-          "rules_proto@7.0.2",
-          "rules_python@0.40.0"
-        ],
-        "direct": false,
-        "key": "opentelemetry-proto@1.5.0",
-        "name": "opentelemetry-proto",
-        "requiredBy": ["envoy_api@0.0.0-20250128-4de3c74", "opentelemetry-cpp@1.19.0"],
-        "version": "1.5.0"
-      },
-      {
-        "dependencies": [],
-        "direct": false,
-        "key": "opentracing-cpp@1.6.0",
-        "name": "opentracing-cpp",
-        "requiredBy": ["opentelemetry-cpp@1.19.0"],
-        "version": "1.6.0"
-      },
-      {
-        "dependencies": ["rules_license@1.0.0"],
-        "direct": false,
-        "key": "platforms@0.0.10",
-        "name": "platforms",
-        "requiredBy": [
-          "abseil-cpp@20240722.0",
-          "apple_support@1.24.5",
-          "bazel_skylib@1.7.1",
-          "boringssl@0.20241024.0",
-          "c-ares@1.19.1",
-          "civetweb@1.16",
-          "curl@8.8.0",
-          "google_benchmark@1.8.5",
-          "googletest@1.15.2",
-          "grpc@1.71.0",
-          "libpfm@4.11.0",
-          "mbedtls@3.6.0",
-          "opentelemetry-cpp@1.19.0",
-          "prometheus-cpp@1.3.0",
-          "protobuf@29.0",
-          "pybind11_bazel@2.12.0",
-          "re2@2024-07-02",
-          "rules_apple@3.16.0",
-          "rules_cc@0.2.13",
-          "rules_foreign_cc@0.10.1",
-          "rules_fuzzing@0.5.2",
-          "rules_go@0.50.1",
-          "rules_java@7.12.2",
-          "rules_jvm_external@6.3",
-          "rules_kotlin@1.9.6",
-          "rules_python@0.40.0",
-          "rules_shell@0.2.0",
-          "rules_swift@2.1.1",
-          "zlib@1.3.1.bcr.3"
-        ],
-        "version": "0.0.10"
-      },
-      {
-        "dependencies": [
-          "boringssl@0.20241024.0",
-          "civetweb@1.16",
-          "curl@8.8.0",
-          "platforms@0.0.10",
-          "rules_cc@0.2.13",
-          "zlib@1.3.1.bcr.3"
-        ],
-        "direct": false,
-        "key": "prometheus-cpp@1.3.0",
-        "name": "prometheus-cpp",
-        "requiredBy": ["opencensus-cpp@0.0.0-20230502-50eb5de", "opentelemetry-cpp@1.19.0"],
-        "version": "1.3.0"
-      },
-      {
-        "dependencies": [
-          "bazel_skylib@1.7.1",
-          "gazelle@0.37.0",
-          "protobuf@29.0",
-          "re2@2024-07-02",
-          "rules_cc@0.2.13",
-          "rules_go@0.50.1",
-          "rules_java@7.12.2",
-          "rules_proto@7.0.2",
-          "rules_python@0.40.0"
-        ],
-        "direct": false,
-        "key": "protoc-gen-validate@1.2.1.bcr.1",
-        "name": "protoc-gen-validate",
-        "requiredBy": [
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "grpc-java@1.69.0",
-          "grpc@1.71.0",
-          "xds@0.0.0-20240423-555b57e"
-        ],
-        "version": "1.2.1.bcr.1"
-      },
-      {
-        "dependencies": [
-          "bazel_skylib@1.7.1",
-          "platforms@0.0.10",
-          "rules_cc@0.2.13",
-          "rules_python@0.40.0"
-        ],
-        "direct": false,
-        "key": "pybind11_bazel@2.12.0",
-        "name": "pybind11_bazel",
-        "requiredBy": ["re2@2024-07-02"],
-        "version": "2.12.0"
-      },
-      {
-        "dependencies": ["googletest@1.15.2", "rules_cc@0.2.13"],
-        "direct": false,
-        "key": "rapidjson@1.1.0.bcr.20241007",
-        "name": "rapidjson",
-        "requiredBy": ["opencensus-cpp@0.0.0-20230502-50eb5de"],
-        "version": "1.1.0.bcr.20241007"
-      },
-      {
-        "dependencies": [
-          "abseil-cpp@20240722.0",
-          "apple_support@1.24.5",
-          "platforms@0.0.10",
-          "pybind11_bazel@2.12.0",
-          "rules_cc@0.2.13",
-          "rules_python@0.40.0"
-        ],
-        "direct": false,
-        "key": "re2@2024-07-02",
-        "name": "re2",
-        "requiredBy": [
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "googletest@1.15.2",
-          "grpc@1.71.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "xds@0.0.0-20240423-555b57e"
-        ],
-        "version": "2024-07-02"
-      },
-      {
-        "dependencies": [],
-        "direct": false,
-        "key": "rules_android@0.1.1",
-        "name": "rules_android",
-        "requiredBy": ["rules_jvm_external@6.3"],
-        "version": "0.1.1"
-      },
-      {
-        "dependencies": [
-          "apple_support@1.24.5",
-          "bazel_skylib@1.7.1",
-          "platforms@0.0.10",
-          "rules_cc@0.2.13",
-          "rules_swift@2.1.1"
-        ],
-        "direct": false,
-        "key": "rules_apple@3.16.0",
-        "name": "rules_apple",
-        "requiredBy": ["grpc@1.71.0"],
-        "version": "3.16.0"
-      },
-      {
-        "dependencies": [
-          "bazel_features@1.28.0",
-          "bazel_skylib@1.7.1",
-          "platforms@0.0.10",
-          "protobuf@29.0"
-        ],
-        "direct": false,
-        "key": "rules_cc@0.2.13",
-        "name": "rules_cc",
-        "requiredBy": [
-          "apple_support@1.24.5",
-          "boringssl@0.20241024.0",
-          "cel-spec@0.15.0",
-          "google_benchmark@1.8.5",
-          "grpc-java@1.69.0",
-          "grpc@1.71.0",
-          "prometheus-cpp@1.3.0",
-          "protobuf@29.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "pybind11_bazel@2.12.0",
-          "rapidjson@1.1.0.bcr.20241007",
-          "re2@2024-07-02",
-          "rules_apple@3.16.0",
-          "rules_java@7.12.2",
-          "rules_kotlin@1.9.6",
-          "rules_proto@7.0.2",
-          "rules_python@0.40.0",
-          "rules_swift@2.1.1",
-          "zlib@1.3.1.bcr.3"
-        ],
-        "version": "0.2.13"
-      },
-      {
-        "dependencies": ["bazel_skylib@1.7.1", "platforms@0.0.10", "rules_python@0.40.0"],
-        "direct": false,
-        "key": "rules_foreign_cc@0.10.1",
-        "name": "rules_foreign_cc",
-        "requiredBy": ["google_benchmark@1.8.5", "libpfm@4.11.0"],
-        "version": "0.10.1"
-      },
-      {
-        "dependencies": [
-          "abseil-cpp@20240722.0",
-          "bazel_skylib@1.7.1",
-          "platforms@0.0.10",
-          "rules_java@7.12.2",
-          "rules_python@0.40.0"
-        ],
-        "direct": false,
-        "key": "rules_fuzzing@0.5.2",
-        "name": "rules_fuzzing",
-        "requiredBy": ["protobuf@29.0"],
-        "version": "0.5.2"
-      },
-      {
-        "dependencies": [
-          "bazel_features@1.28.0",
-          "bazel_skylib@1.7.1",
-          "gazelle@0.37.0",
-          "platforms@0.0.10",
-          "protobuf@29.0",
-          "rules_proto@7.0.2"
-        ],
-        "direct": false,
-        "key": "rules_go@0.50.1",
-        "name": "rules_go",
-        "requiredBy": [
-          "cel-spec@0.15.0",
-          "envoy_api@0.0.0-20250128-4de3c74",
-          "gazelle@0.37.0",
-          "googleapis@0.0.0-20240819-fe8ba054a",
-          "grpc-java@1.69.0",
-          "opencensus-proto@0.4.1",
-          "opentelemetry-proto@1.5.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "xds@0.0.0-20240423-555b57e"
-        ],
-        "version": "0.50.1"
-      },
-      {
-        "dependencies": [
-          "abseil-cpp@20240722.0",
-          "bazel_features@1.28.0",
-          "bazel_skylib@1.7.1",
-          "platforms@0.0.10",
-          "rules_cc@0.2.13",
-          "rules_license@1.0.0",
-          "rules_proto@7.0.2"
-        ],
-        "direct": false,
-        "key": "rules_java@7.12.2",
-        "name": "rules_java",
-        "requiredBy": [
-          "cel-spec@0.15.0",
-          "grpc-java@1.69.0",
-          "protobuf@29.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "rules_fuzzing@0.5.2",
-          "rules_jvm_external@6.3",
-          "rules_kotlin@1.9.6",
-          "stardoc@0.7.1"
-        ],
-        "version": "7.12.2"
-      },
-      {
-        "dependencies": [
-          "bazel_features@1.28.0",
-          "bazel_skylib@1.7.1",
-          "platforms@0.0.10",
-          "rules_android@0.1.1",
-          "rules_java@7.12.2",
-          "rules_kotlin@1.9.6",
-          "rules_license@1.0.0"
-        ],
-        "direct": false,
-        "key": "rules_jvm_external@6.3",
-        "name": "rules_jvm_external",
-        "requiredBy": ["grpc-java@1.69.0", "protobuf@29.0", "stardoc@0.7.1"],
-        "version": "6.3"
-      },
-      {
-        "dependencies": [
-          "bazel_skylib@1.7.1",
-          "platforms@0.0.10",
-          "rules_cc@0.2.13",
-          "rules_java@7.12.2",
-          "rules_proto@7.0.2",
-          "rules_python@0.40.0"
-        ],
-        "direct": false,
-        "key": "rules_kotlin@1.9.6",
-        "name": "rules_kotlin",
-        "requiredBy": ["protobuf@29.0", "rules_jvm_external@6.3"],
-        "version": "1.9.6"
-      },
-      {
-        "dependencies": [],
-        "direct": false,
-        "key": "rules_license@1.0.0",
-        "name": "rules_license",
-        "requiredBy": [
-          "bazel_skylib@1.7.1",
-          "boringssl@0.20241024.0",
-          "platforms@0.0.10",
-          "protobuf@29.0",
-          "rules_java@7.12.2",
-          "rules_jvm_external@6.3",
-          "rules_pkg@1.0.1",
-          "rules_proto@7.0.2",
-          "stardoc@0.7.1"
-        ],
-        "version": "1.0.0"
-      },
-      {
-        "dependencies": ["bazel_skylib@1.7.1", "rules_license@1.0.0", "rules_python@0.40.0"],
-        "direct": false,
-        "key": "rules_pkg@1.0.1",
-        "name": "rules_pkg",
-        "requiredBy": ["cel-spec@0.15.0", "protobuf@29.0"],
-        "version": "1.0.1"
-      },
-      {
-        "dependencies": ["bazel_features@1.28.0", "bazel_skylib@1.7.1", "platforms@0.0.10"],
-        "direct": false,
-        "key": "rules_shell@0.2.0",
-        "name": "rules_shell",
-        "requiredBy": ["protobuf@29.0"],
-        "version": "0.2.0"
-      },
-      {
-        "dependencies": [
-          "apple_support@1.24.5",
-          "bazel_features@1.28.0",
-          "bazel_skylib@1.7.1",
-          "nlohmann_json@3.11.3",
-          "platforms@0.0.10",
-          "protobuf@29.0",
-          "rules_cc@0.2.13",
-          "rules_proto@7.0.2",
-          "swift_argument_parser@1.3.1.1"
-        ],
-        "direct": false,
-        "key": "rules_swift@2.1.1",
-        "name": "rules_swift",
-        "requiredBy": ["rules_apple@3.16.0"],
-        "version": "2.1.1"
-      },
-      {
-        "dependencies": [
-          "bazel_skylib@1.7.1",
-          "rules_java@7.12.2",
-          "rules_jvm_external@6.3",
-          "rules_license@1.0.0"
-        ],
-        "direct": false,
-        "key": "stardoc@0.7.1",
-        "name": "stardoc",
-        "requiredBy": ["rules_python@0.40.0"],
-        "version": "0.7.1"
-      },
-      {
-        "dependencies": ["apple_support@1.24.5"],
-        "direct": false,
-        "key": "swift_argument_parser@1.3.1.1",
-        "name": "swift_argument_parser",
-        "requiredBy": ["rules_swift@2.1.1"],
-        "version": "1.3.1.1"
-      },
-      {
-        "dependencies": [
-          "bazel_skylib@1.7.1",
-          "cel-spec@0.15.0",
-          "gazelle@0.37.0",
-          "googleapis@0.0.0-20240819-fe8ba054a",
-          "protobuf@29.0",
-          "protoc-gen-validate@1.2.1.bcr.1",
-          "re2@2024-07-02",
-          "rules_go@0.50.1",
-          "rules_proto@7.0.2"
-        ],
-        "direct": false,
-        "key": "xds@0.0.0-20240423-555b57e",
-        "name": "xds",
-        "requiredBy": ["envoy_api@0.0.0-20250128-4de3c74", "grpc-java@1.69.0", "grpc@1.71.0"],
-        "version": "0.0.0-20240423-555b57e"
-      },
-      {
-        "dependencies": ["platforms@0.0.10", "rules_cc@0.2.13"],
-        "direct": false,
-        "key": "zlib@1.3.1.bcr.3",
-        "name": "zlib",
-        "requiredBy": [
-          "grpc@1.71.0",
-          "opencensus-cpp@0.0.0-20230502-50eb5de",
-          "opentelemetry-cpp@1.19.0",
-          "prometheus-cpp@1.3.0",
-          "protobuf@29.0"
-        ],
-        "version": "1.3.1.bcr.3"
-      }
-    ],
     "root": {
+      "key": "<root>",
+      "name": "parcel_desk",
+      "version": "0.1.0",
       "dependencies": [
-        "apple_support@1.24.5",
-        "build_tools@_",
-        "grpc@1.71.0",
-        "protobuf@29.0",
-        "rules_proto@7.0.2",
-        "rules_python@0.40.0"
+        {
+          "key": "apple_support@1.24.5",
+          "name": "apple_support",
+          "version": "1.24.5",
+          "dependencies": [
+            {
+              "key": "bazel_features@1.28.0",
+              "name": "bazel_features",
+              "version": "1.28.0",
+              "dependencies": [
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "bazel_skylib@1.7.1",
+              "name": "bazel_skylib",
+              "version": "1.7.1",
+              "dependencies": [
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_license@1.0.0",
+                  "name": "rules_license",
+                  "version": "1.0.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "platforms@0.0.10",
+              "name": "platforms",
+              "version": "0.0.10",
+              "dependencies": [
+                {
+                  "key": "rules_license@1.0.0",
+                  "name": "rules_license",
+                  "version": "1.0.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "rules_cc@0.2.13",
+              "name": "rules_cc",
+              "version": "0.2.13",
+              "dependencies": [
+                {
+                  "key": "bazel_features@1.28.0",
+                  "name": "bazel_features",
+                  "version": "1.28.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "protobuf@29.0",
+                  "name": "protobuf",
+                  "version": "29.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "build_tools@_",
+          "name": "build_tools",
+          "version": "1.2.0",
+          "dependencies": [],
+          "extensionUsages": [
+            {
+              "key": "@@build_tools+//:extensions.bzl%tools",
+              "unused_repos": ["jq_linux_s390x"],
+              "used_repos": ["jq_linux_amd64"]
+            }
+          ]
+        },
+        {
+          "key": "grpc@1.71.0",
+          "name": "grpc",
+          "version": "1.71.0",
+          "dependencies": [
+            {
+              "key": "abseil-cpp@20240722.0",
+              "name": "abseil-cpp",
+              "version": "20240722.0",
+              "dependencies": [
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "googletest@1.15.2",
+                  "name": "googletest",
+                  "version": "1.15.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "apple_support@1.24.5",
+              "name": "apple_support",
+              "version": "1.24.5",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "bazel_skylib@1.7.1",
+              "name": "bazel_skylib",
+              "version": "1.7.1",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "boringssl@0.20241024.0",
+              "name": "boringssl",
+              "version": "0.20241024.0",
+              "dependencies": [
+                {
+                  "key": "googletest@1.15.2",
+                  "name": "googletest",
+                  "version": "1.15.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_cc@0.2.13",
+                  "name": "rules_cc",
+                  "version": "0.2.13",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_license@1.0.0",
+                  "name": "rules_license",
+                  "version": "1.0.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "c-ares@1.19.1",
+              "name": "c-ares",
+              "version": "1.19.1",
+              "dependencies": [
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "cython@3.0.11-1",
+              "name": "cython",
+              "version": "3.0.11-1",
+              "dependencies": [
+                {
+                  "key": "rules_python@0.40.0",
+                  "name": "rules_python",
+                  "version": "0.40.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "envoy_api@0.0.0-20250128-4de3c74",
+              "name": "envoy_api",
+              "version": "0.0.0-20250128-4de3c74",
+              "dependencies": [
+                {
+                  "key": "abseil-cpp@20240722.0",
+                  "name": "abseil-cpp",
+                  "version": "20240722.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "gazelle@0.37.0",
+                  "name": "gazelle",
+                  "version": "0.37.0",
+                  "dependencies": [
+                    {
+                      "key": "bazel_features@1.28.0",
+                      "name": "bazel_features",
+                      "version": "1.28.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "bazel_skylib@1.7.1",
+                      "name": "bazel_skylib",
+                      "version": "1.7.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "protobuf@29.0",
+                      "name": "protobuf",
+                      "version": "29.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_go@0.50.1",
+                      "name": "rules_go",
+                      "version": "0.50.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_proto@7.0.2",
+                      "name": "rules_proto",
+                      "version": "7.0.2",
+                      "dependencies": [],
+                      "unexpanded": true
+                    }
+                  ]
+                },
+                {
+                  "key": "googleapis@0.0.0-20240819-fe8ba054a",
+                  "name": "googleapis",
+                  "version": "0.0.0-20240819-fe8ba054a",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "googletest@1.15.2",
+                  "name": "googletest",
+                  "version": "1.15.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "opencensus-proto@0.4.1",
+                  "name": "opencensus-proto",
+                  "version": "0.4.1",
+                  "dependencies": [
+                    {
+                      "key": "protobuf@29.0",
+                      "name": "protobuf",
+                      "version": "29.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_go@0.50.1",
+                      "name": "rules_go",
+                      "version": "0.50.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_proto@7.0.2",
+                      "name": "rules_proto",
+                      "version": "7.0.2",
+                      "dependencies": [],
+                      "unexpanded": true
+                    }
+                  ]
+                },
+                {
+                  "key": "opentelemetry-proto@1.5.0",
+                  "name": "opentelemetry-proto",
+                  "version": "1.5.0",
+                  "dependencies": [
+                    {
+                      "key": "protobuf@29.0",
+                      "name": "protobuf",
+                      "version": "29.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_go@0.50.1",
+                      "name": "rules_go",
+                      "version": "0.50.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_proto@7.0.2",
+                      "name": "rules_proto",
+                      "version": "7.0.2",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_python@0.40.0",
+                      "name": "rules_python",
+                      "version": "0.40.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    }
+                  ]
+                },
+                {
+                  "key": "protobuf@29.0",
+                  "name": "protobuf",
+                  "version": "29.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "protoc-gen-validate@1.2.1.bcr.1",
+                  "name": "protoc-gen-validate",
+                  "version": "1.2.1.bcr.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "re2@2024-07-02",
+                  "name": "re2",
+                  "version": "2024-07-02",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_go@0.50.1",
+                  "name": "rules_go",
+                  "version": "0.50.1",
+                  "dependencies": [
+                    {
+                      "key": "bazel_features@1.28.0",
+                      "name": "bazel_features",
+                      "version": "1.28.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "bazel_skylib@1.7.1",
+                      "name": "bazel_skylib",
+                      "version": "1.7.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "gazelle@0.37.0",
+                      "name": "gazelle",
+                      "version": "0.37.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "platforms@0.0.10",
+                      "name": "platforms",
+                      "version": "0.0.10",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "protobuf@29.0",
+                      "name": "protobuf",
+                      "version": "29.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_proto@7.0.2",
+                      "name": "rules_proto",
+                      "version": "7.0.2",
+                      "dependencies": [],
+                      "unexpanded": true
+                    }
+                  ]
+                },
+                {
+                  "key": "rules_proto@7.0.2",
+                  "name": "rules_proto",
+                  "version": "7.0.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_python@0.40.0",
+                  "name": "rules_python",
+                  "version": "0.40.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "xds@0.0.0-20240423-555b57e",
+                  "name": "xds",
+                  "version": "0.0.0-20240423-555b57e",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "googleapis@0.0.0-20240819-fe8ba054a",
+              "name": "googleapis",
+              "version": "0.0.0-20240819-fe8ba054a",
+              "dependencies": [
+                {
+                  "key": "grpc-java@1.69.0",
+                  "name": "grpc-java",
+                  "version": "1.69.0",
+                  "dependencies": [
+                    {
+                      "key": "bazel_skylib@1.7.1",
+                      "name": "bazel_skylib",
+                      "version": "1.7.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "cel-spec@0.15.0",
+                      "name": "cel-spec",
+                      "version": "0.15.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "envoy_api@0.0.0-20250128-4de3c74",
+                      "name": "envoy_api",
+                      "version": "0.0.0-20250128-4de3c74",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "grpc-proto@0.0.0-20240627-ec30f58",
+                      "name": "grpc-proto",
+                      "version": "0.0.0-20240627-ec30f58",
+                      "dependencies": [
+                        {
+                          "key": "protobuf@29.0",
+                          "name": "protobuf",
+                          "version": "29.0",
+                          "dependencies": [],
+                          "unexpanded": true
+                        },
+                        {
+                          "key": "rules_proto@7.0.2",
+                          "name": "rules_proto",
+                          "version": "7.0.2",
+                          "dependencies": [],
+                          "unexpanded": true
+                        }
+                      ]
+                    },
+                    {
+                      "key": "opencensus-proto@0.4.1",
+                      "name": "opencensus-proto",
+                      "version": "0.4.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "protobuf@29.0",
+                      "name": "protobuf",
+                      "version": "29.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "protoc-gen-validate@1.2.1.bcr.1",
+                      "name": "protoc-gen-validate",
+                      "version": "1.2.1.bcr.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_cc@0.2.13",
+                      "name": "rules_cc",
+                      "version": "0.2.13",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_go@0.50.1",
+                      "name": "rules_go",
+                      "version": "0.50.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_java@7.12.2",
+                      "name": "rules_java",
+                      "version": "7.12.2",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_jvm_external@6.3",
+                      "name": "rules_jvm_external",
+                      "version": "6.3",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_proto@7.0.2",
+                      "name": "rules_proto",
+                      "version": "7.0.2",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "xds@0.0.0-20240423-555b57e",
+                      "name": "xds",
+                      "version": "0.0.0-20240423-555b57e",
+                      "dependencies": [],
+                      "unexpanded": true
+                    }
+                  ]
+                },
+                {
+                  "key": "protobuf@29.0",
+                  "name": "protobuf",
+                  "version": "29.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_go@0.50.1",
+                  "name": "rules_go",
+                  "version": "0.50.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_proto@7.0.2",
+                  "name": "rules_proto",
+                  "version": "7.0.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_python@0.40.0",
+                  "name": "rules_python",
+                  "version": "0.40.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "googletest@1.15.2",
+              "name": "googletest",
+              "version": "1.15.2",
+              "dependencies": [
+                {
+                  "key": "abseil-cpp@20240722.0",
+                  "name": "abseil-cpp",
+                  "version": "20240722.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "re2@2024-07-02",
+                  "name": "re2",
+                  "version": "2024-07-02",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "opencensus-cpp@0.0.0-20230502-50eb5de",
+              "name": "opencensus-cpp",
+              "version": "0.0.0-20230502-50eb5de",
+              "dependencies": [
+                {
+                  "key": "abseil-cpp@20240722.0",
+                  "name": "abseil-cpp",
+                  "version": "20240722.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "boringssl@0.20241024.0",
+                  "name": "boringssl",
+                  "version": "0.20241024.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "curl@8.8.0",
+                  "name": "curl",
+                  "version": "8.8.0",
+                  "dependencies": [
+                    {
+                      "key": "bazel_skylib@1.7.1",
+                      "name": "bazel_skylib",
+                      "version": "1.7.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "mbedtls@3.6.0",
+                      "name": "mbedtls",
+                      "version": "3.6.0",
+                      "dependencies": [
+                        {
+                          "key": "platforms@0.0.10",
+                          "name": "platforms",
+                          "version": "0.0.10",
+                          "dependencies": [],
+                          "unexpanded": true
+                        }
+                      ]
+                    },
+                    {
+                      "key": "platforms@0.0.10",
+                      "name": "platforms",
+                      "version": "0.0.10",
+                      "dependencies": [],
+                      "unexpanded": true
+                    }
+                  ]
+                },
+                {
+                  "key": "google_benchmark@1.8.5",
+                  "name": "google_benchmark",
+                  "version": "1.8.5",
+                  "dependencies": [
+                    {
+                      "key": "bazel_skylib@1.7.1",
+                      "name": "bazel_skylib",
+                      "version": "1.7.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "libpfm@4.11.0",
+                      "name": "libpfm",
+                      "version": "4.11.0",
+                      "dependencies": [
+                        {
+                          "key": "platforms@0.0.10",
+                          "name": "platforms",
+                          "version": "0.0.10",
+                          "dependencies": [],
+                          "unexpanded": true
+                        },
+                        {
+                          "key": "rules_foreign_cc@0.10.1",
+                          "name": "rules_foreign_cc",
+                          "version": "0.10.1",
+                          "dependencies": [],
+                          "unexpanded": true
+                        }
+                      ]
+                    },
+                    {
+                      "key": "platforms@0.0.10",
+                      "name": "platforms",
+                      "version": "0.0.10",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_cc@0.2.13",
+                      "name": "rules_cc",
+                      "version": "0.2.13",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_foreign_cc@0.10.1",
+                      "name": "rules_foreign_cc",
+                      "version": "0.10.1",
+                      "dependencies": [
+                        {
+                          "key": "bazel_skylib@1.7.1",
+                          "name": "bazel_skylib",
+                          "version": "1.7.1",
+                          "dependencies": [],
+                          "unexpanded": true
+                        },
+                        {
+                          "key": "platforms@0.0.10",
+                          "name": "platforms",
+                          "version": "0.0.10",
+                          "dependencies": [],
+                          "unexpanded": true
+                        },
+                        {
+                          "key": "rules_python@0.40.0",
+                          "name": "rules_python",
+                          "version": "0.40.0",
+                          "dependencies": [],
+                          "unexpanded": true
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "key": "googleapis@0.0.0-20240819-fe8ba054a",
+                  "name": "googleapis",
+                  "version": "0.0.0-20240819-fe8ba054a",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "googletest@1.15.2",
+                  "name": "googletest",
+                  "version": "1.15.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "opencensus-proto@0.4.1",
+                  "name": "opencensus-proto",
+                  "version": "0.4.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "prometheus-cpp@1.3.0",
+                  "name": "prometheus-cpp",
+                  "version": "1.3.0",
+                  "dependencies": [
+                    {
+                      "key": "boringssl@0.20241024.0",
+                      "name": "boringssl",
+                      "version": "0.20241024.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "civetweb@1.16",
+                      "name": "civetweb",
+                      "version": "1.16",
+                      "dependencies": [
+                        {
+                          "key": "boringssl@0.20241024.0",
+                          "name": "boringssl",
+                          "version": "0.20241024.0",
+                          "dependencies": [],
+                          "unexpanded": true
+                        },
+                        {
+                          "key": "platforms@0.0.10",
+                          "name": "platforms",
+                          "version": "0.0.10",
+                          "dependencies": [],
+                          "unexpanded": true
+                        }
+                      ]
+                    },
+                    {
+                      "key": "curl@8.8.0",
+                      "name": "curl",
+                      "version": "8.8.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "platforms@0.0.10",
+                      "name": "platforms",
+                      "version": "0.0.10",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_cc@0.2.13",
+                      "name": "rules_cc",
+                      "version": "0.2.13",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "zlib@1.3.1.bcr.3",
+                      "name": "zlib",
+                      "version": "1.3.1.bcr.3",
+                      "dependencies": [],
+                      "unexpanded": true
+                    }
+                  ]
+                },
+                {
+                  "key": "protobuf@29.0",
+                  "name": "protobuf",
+                  "version": "29.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rapidjson@1.1.0.bcr.20241007",
+                  "name": "rapidjson",
+                  "version": "1.1.0.bcr.20241007",
+                  "dependencies": [
+                    {
+                      "key": "googletest@1.15.2",
+                      "name": "googletest",
+                      "version": "1.15.2",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_cc@0.2.13",
+                      "name": "rules_cc",
+                      "version": "0.2.13",
+                      "dependencies": [],
+                      "unexpanded": true
+                    }
+                  ]
+                },
+                {
+                  "key": "zlib@1.3.1.bcr.3",
+                  "name": "zlib",
+                  "version": "1.3.1.bcr.3",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "opentelemetry-cpp@1.19.0",
+              "name": "opentelemetry-cpp",
+              "version": "1.19.0",
+              "dependencies": [
+                {
+                  "key": "abseil-cpp@20240722.0",
+                  "name": "abseil-cpp",
+                  "version": "20240722.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "curl@8.8.0",
+                  "name": "curl",
+                  "version": "8.8.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "nlohmann_json@3.11.3",
+                  "name": "nlohmann_json",
+                  "version": "3.11.3",
+                  "dependencies": []
+                },
+                {
+                  "key": "opentelemetry-proto@1.5.0",
+                  "name": "opentelemetry-proto",
+                  "version": "1.5.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "opentracing-cpp@1.6.0",
+                  "name": "opentracing-cpp",
+                  "version": "1.6.0",
+                  "dependencies": []
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "prometheus-cpp@1.3.0",
+                  "name": "prometheus-cpp",
+                  "version": "1.3.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "protobuf@29.0",
+                  "name": "protobuf",
+                  "version": "29.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_proto@7.0.2",
+                  "name": "rules_proto",
+                  "version": "7.0.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "zlib@1.3.1.bcr.3",
+                  "name": "zlib",
+                  "version": "1.3.1.bcr.3",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "platforms@0.0.10",
+              "name": "platforms",
+              "version": "0.0.10",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "protobuf@29.0",
+              "name": "protobuf",
+              "version": "29.0",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "protoc-gen-validate@1.2.1.bcr.1",
+              "name": "protoc-gen-validate",
+              "version": "1.2.1.bcr.1",
+              "dependencies": [
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "gazelle@0.37.0",
+                  "name": "gazelle",
+                  "version": "0.37.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "protobuf@29.0",
+                  "name": "protobuf",
+                  "version": "29.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "re2@2024-07-02",
+                  "name": "re2",
+                  "version": "2024-07-02",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_cc@0.2.13",
+                  "name": "rules_cc",
+                  "version": "0.2.13",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_go@0.50.1",
+                  "name": "rules_go",
+                  "version": "0.50.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_java@7.12.2",
+                  "name": "rules_java",
+                  "version": "7.12.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_proto@7.0.2",
+                  "name": "rules_proto",
+                  "version": "7.0.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_python@0.40.0",
+                  "name": "rules_python",
+                  "version": "0.40.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "re2@2024-07-02",
+              "name": "re2",
+              "version": "2024-07-02",
+              "dependencies": [
+                {
+                  "key": "abseil-cpp@20240722.0",
+                  "name": "abseil-cpp",
+                  "version": "20240722.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "apple_support@1.24.5",
+                  "name": "apple_support",
+                  "version": "1.24.5",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "pybind11_bazel@2.12.0",
+                  "name": "pybind11_bazel",
+                  "version": "2.12.0",
+                  "dependencies": [
+                    {
+                      "key": "bazel_skylib@1.7.1",
+                      "name": "bazel_skylib",
+                      "version": "1.7.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "platforms@0.0.10",
+                      "name": "platforms",
+                      "version": "0.0.10",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_cc@0.2.13",
+                      "name": "rules_cc",
+                      "version": "0.2.13",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_python@0.40.0",
+                      "name": "rules_python",
+                      "version": "0.40.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    }
+                  ]
+                },
+                {
+                  "key": "rules_cc@0.2.13",
+                  "name": "rules_cc",
+                  "version": "0.2.13",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_python@0.40.0",
+                  "name": "rules_python",
+                  "version": "0.40.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "rules_apple@3.16.0",
+              "name": "rules_apple",
+              "version": "3.16.0",
+              "dependencies": [
+                {
+                  "key": "apple_support@1.24.5",
+                  "name": "apple_support",
+                  "version": "1.24.5",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_cc@0.2.13",
+                  "name": "rules_cc",
+                  "version": "0.2.13",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_swift@2.1.1",
+                  "name": "rules_swift",
+                  "version": "2.1.1",
+                  "dependencies": [
+                    {
+                      "key": "apple_support@1.24.5",
+                      "name": "apple_support",
+                      "version": "1.24.5",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "bazel_features@1.28.0",
+                      "name": "bazel_features",
+                      "version": "1.28.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "bazel_skylib@1.7.1",
+                      "name": "bazel_skylib",
+                      "version": "1.7.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "nlohmann_json@3.11.3",
+                      "name": "nlohmann_json",
+                      "version": "3.11.3",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "platforms@0.0.10",
+                      "name": "platforms",
+                      "version": "0.0.10",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "protobuf@29.0",
+                      "name": "protobuf",
+                      "version": "29.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_cc@0.2.13",
+                      "name": "rules_cc",
+                      "version": "0.2.13",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_proto@7.0.2",
+                      "name": "rules_proto",
+                      "version": "7.0.2",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "swift_argument_parser@1.3.1.1",
+                      "name": "swift_argument_parser",
+                      "version": "1.3.1.1",
+                      "dependencies": [
+                        {
+                          "key": "apple_support@1.24.5",
+                          "name": "apple_support",
+                          "version": "1.24.5",
+                          "dependencies": [],
+                          "unexpanded": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "key": "rules_cc@0.2.13",
+              "name": "rules_cc",
+              "version": "0.2.13",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "rules_proto@7.0.2",
+              "name": "rules_proto",
+              "version": "7.0.2",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "rules_python@0.40.0",
+              "name": "rules_python",
+              "version": "0.40.0",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "xds@0.0.0-20240423-555b57e",
+              "name": "xds",
+              "version": "0.0.0-20240423-555b57e",
+              "dependencies": [
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "cel-spec@0.15.0",
+                  "name": "cel-spec",
+                  "version": "0.15.0",
+                  "dependencies": [
+                    {
+                      "key": "abseil-cpp@20240722.0",
+                      "name": "abseil-cpp",
+                      "version": "20240722.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "bazel_skylib@1.7.1",
+                      "name": "bazel_skylib",
+                      "version": "1.7.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "gazelle@0.37.0",
+                      "name": "gazelle",
+                      "version": "0.37.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "protobuf@29.0",
+                      "name": "protobuf",
+                      "version": "29.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_cc@0.2.13",
+                      "name": "rules_cc",
+                      "version": "0.2.13",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_go@0.50.1",
+                      "name": "rules_go",
+                      "version": "0.50.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_java@7.12.2",
+                      "name": "rules_java",
+                      "version": "7.12.2",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_pkg@1.0.1",
+                      "name": "rules_pkg",
+                      "version": "1.0.1",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_proto@7.0.2",
+                      "name": "rules_proto",
+                      "version": "7.0.2",
+                      "dependencies": [],
+                      "unexpanded": true
+                    },
+                    {
+                      "key": "rules_python@0.40.0",
+                      "name": "rules_python",
+                      "version": "0.40.0",
+                      "dependencies": [],
+                      "unexpanded": true
+                    }
+                  ]
+                },
+                {
+                  "key": "gazelle@0.37.0",
+                  "name": "gazelle",
+                  "version": "0.37.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "googleapis@0.0.0-20240819-fe8ba054a",
+                  "name": "googleapis",
+                  "version": "0.0.0-20240819-fe8ba054a",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "protobuf@29.0",
+                  "name": "protobuf",
+                  "version": "29.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "protoc-gen-validate@1.2.1.bcr.1",
+                  "name": "protoc-gen-validate",
+                  "version": "1.2.1.bcr.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "re2@2024-07-02",
+                  "name": "re2",
+                  "version": "2024-07-02",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_go@0.50.1",
+                  "name": "rules_go",
+                  "version": "0.50.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_proto@7.0.2",
+                  "name": "rules_proto",
+                  "version": "7.0.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "zlib@1.3.1.bcr.3",
+              "name": "zlib",
+              "version": "1.3.1.bcr.3",
+              "dependencies": [
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_cc@0.2.13",
+                  "name": "rules_cc",
+                  "version": "0.2.13",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "protobuf@29.0",
+          "name": "protobuf",
+          "version": "29.0",
+          "dependencies": [
+            {
+              "key": "abseil-cpp@20240722.0",
+              "name": "abseil-cpp",
+              "version": "20240722.0",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "bazel_features@1.28.0",
+              "name": "bazel_features",
+              "version": "1.28.0",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "bazel_skylib@1.7.1",
+              "name": "bazel_skylib",
+              "version": "1.7.1",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "jsoncpp@1.9.5",
+              "name": "jsoncpp",
+              "version": "1.9.5",
+              "dependencies": []
+            },
+            {
+              "key": "platforms@0.0.10",
+              "name": "platforms",
+              "version": "0.0.10",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "rules_cc@0.2.13",
+              "name": "rules_cc",
+              "version": "0.2.13",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "rules_fuzzing@0.5.2",
+              "name": "rules_fuzzing",
+              "version": "0.5.2",
+              "dependencies": [
+                {
+                  "key": "abseil-cpp@20240722.0",
+                  "name": "abseil-cpp",
+                  "version": "20240722.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_java@7.12.2",
+                  "name": "rules_java",
+                  "version": "7.12.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_python@0.40.0",
+                  "name": "rules_python",
+                  "version": "0.40.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "rules_java@7.12.2",
+              "name": "rules_java",
+              "version": "7.12.2",
+              "dependencies": [
+                {
+                  "key": "abseil-cpp@20240722.0",
+                  "name": "abseil-cpp",
+                  "version": "20240722.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "bazel_features@1.28.0",
+                  "name": "bazel_features",
+                  "version": "1.28.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_cc@0.2.13",
+                  "name": "rules_cc",
+                  "version": "0.2.13",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_license@1.0.0",
+                  "name": "rules_license",
+                  "version": "1.0.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_proto@7.0.2",
+                  "name": "rules_proto",
+                  "version": "7.0.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "rules_jvm_external@6.3",
+              "name": "rules_jvm_external",
+              "version": "6.3",
+              "dependencies": [
+                {
+                  "key": "bazel_features@1.28.0",
+                  "name": "bazel_features",
+                  "version": "1.28.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_android@0.1.1",
+                  "name": "rules_android",
+                  "version": "0.1.1",
+                  "dependencies": []
+                },
+                {
+                  "key": "rules_java@7.12.2",
+                  "name": "rules_java",
+                  "version": "7.12.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_kotlin@1.9.6",
+                  "name": "rules_kotlin",
+                  "version": "1.9.6",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_license@1.0.0",
+                  "name": "rules_license",
+                  "version": "1.0.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "rules_kotlin@1.9.6",
+              "name": "rules_kotlin",
+              "version": "1.9.6",
+              "dependencies": [
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_cc@0.2.13",
+                  "name": "rules_cc",
+                  "version": "0.2.13",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_java@7.12.2",
+                  "name": "rules_java",
+                  "version": "7.12.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_proto@7.0.2",
+                  "name": "rules_proto",
+                  "version": "7.0.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_python@0.40.0",
+                  "name": "rules_python",
+                  "version": "0.40.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "rules_license@1.0.0",
+              "name": "rules_license",
+              "version": "1.0.0",
+              "dependencies": []
+            },
+            {
+              "key": "rules_pkg@1.0.1",
+              "name": "rules_pkg",
+              "version": "1.0.1",
+              "dependencies": [
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_license@1.0.0",
+                  "name": "rules_license",
+                  "version": "1.0.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_python@0.40.0",
+                  "name": "rules_python",
+                  "version": "0.40.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "rules_python@0.40.0",
+              "name": "rules_python",
+              "version": "0.40.0",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "rules_shell@0.2.0",
+              "name": "rules_shell",
+              "version": "0.2.0",
+              "dependencies": [
+                {
+                  "key": "bazel_features@1.28.0",
+                  "name": "bazel_features",
+                  "version": "1.28.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "platforms@0.0.10",
+                  "name": "platforms",
+                  "version": "0.0.10",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            },
+            {
+              "key": "zlib@1.3.1.bcr.3",
+              "name": "zlib",
+              "version": "1.3.1.bcr.3",
+              "dependencies": [],
+              "unexpanded": true
+            }
+          ]
+        },
+        {
+          "key": "rules_proto@7.0.2",
+          "name": "rules_proto",
+          "version": "7.0.2",
+          "dependencies": [
+            {
+              "key": "bazel_skylib@1.7.1",
+              "name": "bazel_skylib",
+              "version": "1.7.1",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "protobuf@29.0",
+              "name": "protobuf",
+              "version": "29.0",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "rules_cc@0.2.13",
+              "name": "rules_cc",
+              "version": "0.2.13",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "rules_license@1.0.0",
+              "name": "rules_license",
+              "version": "1.0.0",
+              "dependencies": [],
+              "unexpanded": true
+            }
+          ]
+        },
+        {
+          "key": "rules_python@0.40.0",
+          "name": "rules_python",
+          "version": "0.40.0",
+          "dependencies": [
+            {
+              "key": "bazel_features@1.28.0",
+              "name": "bazel_features",
+              "version": "1.28.0",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "bazel_skylib@1.7.1",
+              "name": "bazel_skylib",
+              "version": "1.7.1",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "platforms@0.0.10",
+              "name": "platforms",
+              "version": "0.0.10",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "protobuf@29.0",
+              "name": "protobuf",
+              "version": "29.0",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "rules_cc@0.2.13",
+              "name": "rules_cc",
+              "version": "0.2.13",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "rules_proto@7.0.2",
+              "name": "rules_proto",
+              "version": "7.0.2",
+              "dependencies": [],
+              "unexpanded": true
+            },
+            {
+              "key": "stardoc@0.7.1",
+              "name": "stardoc",
+              "version": "0.7.1",
+              "dependencies": [
+                {
+                  "key": "bazel_skylib@1.7.1",
+                  "name": "bazel_skylib",
+                  "version": "1.7.1",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_java@7.12.2",
+                  "name": "rules_java",
+                  "version": "7.12.2",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_jvm_external@6.3",
+                  "name": "rules_jvm_external",
+                  "version": "6.3",
+                  "dependencies": [],
+                  "unexpanded": true
+                },
+                {
+                  "key": "rules_license@1.0.0",
+                  "name": "rules_license",
+                  "version": "1.0.0",
+                  "dependencies": [],
+                  "unexpanded": true
+                }
+              ]
+            }
+          ]
+        }
       ],
-      "direct": false,
       "extensionUsages": [
         {
           "key": "@@build_tools+//:extensions.bzl%tools",
           "used_repos": ["jq_linux_arm64"]
         }
-      ],
-      "key": "<root>",
-      "name": "parcel_desk",
-      "requiredBy": [],
-      "version": "0.1.0"
+      ]
     },
     "warning": null
   },
