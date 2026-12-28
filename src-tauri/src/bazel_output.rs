@@ -180,16 +180,25 @@ pub(crate) fn run_bazel_bounded(
             let mut pipe = DeadlinePipe(err_pipe, deadline);
             capture_tail(&mut pipe, STDERR_TAIL_CAP)
         });
-        // `?` still joins both readers on the way out; DeadlinePipe ends them
-        // at the deadline even when a descendant keeps a pipe open. Once
-        // `wait_with_timeout` returns, the child is reaped and its pid — and
-        // process group id — may be recycled, so nothing may be signalled.
-        let status = wait_with_timeout(&mut child, pid, deadline, &label, &cancelled)?;
+        // DeadlinePipe ends the readers at the deadline even when a
+        // descendant keeps a pipe open. Once `wait_with_timeout` returns,
+        // the child is reaped and its pid — and process group id — may be
+        // recycled, so nothing may be signalled. The result is stored so the
+        // reader joins below stay inside the drain span even on wait failure.
+        let waited = wait_with_timeout(&mut child, pid, deadline, &label, &cancelled);
         // The child is reaped; joining the readers is the post-exit drain,
         // still bounded by the deadline for descendants holding a pipe open.
-        let _drain = tracing::info_span!(target: "zelith::operations", "bazel.drain").entered();
-        let (stdout, stdout_truncated) = join_reader(out, &label, "stdout")?;
-        let stderr = utf8_tail(&join_reader(err, &label, "stderr")?);
+        // Neither join propagates yet: wait, stdout then stderr keep order.
+        let (stdout, stderr) = {
+            let _drain = tracing::info_span!(target: "zelith::operations", "bazel.drain").entered();
+            (
+                join_reader(out, &label, "stdout"),
+                join_reader(err, &label, "stderr"),
+            )
+        };
+        let status = waited?;
+        let (stdout, stdout_truncated) = stdout?;
+        let stderr = utf8_tail(&stderr?);
         Ok(BoundedOutput {
             stdout,
             stdout_truncated,
@@ -436,16 +445,33 @@ mod tests {
         use tracing_subscriber::layer::SubscriberExt;
 
         let dir = TempDir::new();
-        let bazel = fake_bazel(dir.path(), "bazel", "#!/bin/sh\nprintf 'ok'\\n");
         let names = SpanNames::default();
         let subscriber = tracing_subscriber::registry().with(names.clone());
         tracing::subscriber::with_default(subscriber, || {
             tracing::callsite::rebuild_interest_cache();
+            let bazel = fake_bazel(dir.path(), "bazel", "#!/bin/sh\nprintf 'ok'\\n");
             run(&bazel, dir.path(), &["info"], 1024).unwrap();
+            assert_eq!(
+                names.0.lock().unwrap().as_slice(),
+                ["bazel.spawn", "bazel.wait", "bazel.drain"]
+            );
+
+            // A timed-out wait still joins the readers inside the drain span.
+            names.0.lock().unwrap().clear();
+            let bazel = fake_bazel(dir.path(), "bazel-sleep", "#!/bin/sh\nsleep 30\n");
+            run_bazel_bounded(
+                &Core::new(),
+                &bazel,
+                dir.path(),
+                &["info"],
+                Instant::now(),
+                1024,
+            )
+            .unwrap_err();
+            assert_eq!(
+                names.0.lock().unwrap().as_slice(),
+                ["bazel.spawn", "bazel.wait", "bazel.drain"]
+            );
         });
-        assert_eq!(
-            names.0.lock().unwrap().as_slice(),
-            ["bazel.spawn", "bazel.wait", "bazel.drain"]
-        );
     }
 }
