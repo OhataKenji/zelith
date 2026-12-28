@@ -11,6 +11,27 @@ fn main() {
         .to_string_lossy()
         .into_owned();
     let includes = ["proto", bazel_proto_root, protobuf_include.as_str()];
+    // Keep the ProtoJSON field names and presence of Bazel's rule_class_info.
+    for message in [
+        "RuleInfo",
+        "AttributeInfo",
+        "ProviderNameGroup",
+        "OriginKey",
+    ] {
+        let path = format!(".stardoc_output.{message}");
+        config.message_attribute(
+            &path,
+            r#"#[derive(serde::Serialize)] #[serde(rename_all = "camelCase")]"#,
+        );
+        config.field_attribute(
+            path,
+            r#"#[serde(skip_serializing_if = "crate::protocol::is_default")]"#,
+        );
+    }
+    config.field_attribute(
+        ".stardoc_output.AttributeInfo.type",
+        r#"#[serde(serialize_with = "crate::protocol::serialize_attribute_type")]"#,
+    );
     for message in [
         "Attribute",
         "License",

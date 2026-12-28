@@ -5,7 +5,7 @@
 
 use crate::label;
 use crate::label::LabelParts;
-use crate::protocol::generated::stardoc_output::{AttributeType, RuleInfo};
+use crate::protocol::generated::stardoc_output::RuleInfo;
 use crate::protocol::query::{self as proto, attribute::Discriminator as Kind};
 use crate::query_proto::ParsedQuery;
 use serde::Serialize;
@@ -39,30 +39,6 @@ pub struct Attribute {
     pub name: String,
     #[serde(flatten)]
     pub value: AttributeValue,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RuleAttribute {
-    pub name: String,
-    pub r#type: Option<String>,
-    pub doc: Option<String>,
-    pub mandatory: bool,
-    pub default_value: String,
-    pub values: Vec<String>,
-    pub required_providers: Vec<Vec<String>>,
-    pub natively_defined: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RuleClassInfo {
-    pub doc: Option<String>,
-    pub file: Option<String>,
-    pub test: bool,
-    pub executable: bool,
-    pub advertised_providers: Vec<String>,
-    pub attributes: Vec<RuleAttribute>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -107,7 +83,7 @@ pub struct TargetIndex {
 #[serde(rename_all = "camelCase")]
 pub struct TargetDetail {
     pub target: Target,
-    pub rule_class_info: Option<RuleClassInfo>,
+    pub rule_class_info: Option<RuleInfo>,
     pub attributes: Vec<Attribute>,
     pub rule_output: Vec<String>,
     pub status: Status,
@@ -179,7 +155,7 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
         .map(|s| label::normalize(s))
         .collect();
     Some(TargetDetail {
-        rule_class_info: rule.info.map(rule_class_info),
+        rule_class_info: rule.info,
         target: Target {
             label: label.into(),
             pkg: package,
@@ -193,46 +169,6 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
         rule_output: rule.rule_output,
         status,
     })
-}
-
-fn nonblank(doc: String) -> Option<String> {
-    (!doc.trim().is_empty()).then_some(doc)
-}
-
-fn rule_class_info(info: RuleInfo) -> RuleClassInfo {
-    let attributes = info
-        .attribute
-        .into_iter()
-        .map(|attr| {
-            let kind = attr.r#type();
-            RuleAttribute {
-                name: attr.name,
-                r#type: (kind != AttributeType::Unknown)
-                    .then(|| kind.as_str_name().to_ascii_lowercase()),
-                doc: nonblank(attr.doc_string),
-                mandatory: attr.mandatory,
-                default_value: attr.default_value,
-                values: attr.values,
-                required_providers: attr
-                    .provider_name_group
-                    .into_iter()
-                    .map(|g| g.provider_name)
-                    .collect(),
-                natively_defined: attr.natively_defined,
-            }
-        })
-        .collect();
-    RuleClassInfo {
-        doc: nonblank(info.doc_string),
-        file: info.origin_key.and_then(|key| nonblank(key.file)),
-        test: info.test,
-        executable: info.executable,
-        advertised_providers: info
-            .advertised_providers
-            .map(|g| g.provider_name)
-            .unwrap_or_default(),
-        attributes,
-    }
 }
 
 pub(crate) fn rule_attributes(

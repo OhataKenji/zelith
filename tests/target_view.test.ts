@@ -5,8 +5,6 @@ import assert from "node:assert/strict";
 import type { SessionView } from "../src/lib/session.ts";
 import type {
   ConfiguredTarget,
-  RuleAttribute,
-  RuleClassInfo,
   Target,
   TargetDetail,
   TargetIndex,
@@ -41,23 +39,10 @@ const DETAIL: TargetDetail = {
   ruleOutput: [],
   status: "ok",
 };
-const RULE: RuleClassInfo = {
-  doc: "Compiles **Java**.",
-  file: "//rules:java.bzl",
-  test: false,
-  executable: false,
-  advertisedProviders: ["JavaInfo"],
-  attributes: [],
-};
-const ATTR: RuleAttribute = {
-  name: "srcs",
-  type: "label_list",
-  doc: null,
-  mandatory: false,
-  defaultValue: "[]",
-  values: [],
-  requiredProviders: [],
-  nativelyDefined: false,
+const RULE = {
+  ruleName: "java_library",
+  docString: "Compiles **Java**.",
+  originKey: { name: "_java_library", file: "//rules:java.bzl" },
 };
 const NORMAL = { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef0123", isTool: false };
 const EXEC = { mnemonic: "k8-opt-exec", checksum: "a1b2c3def5678", isTool: true };
@@ -194,42 +179,34 @@ test("TargetView renders target details", async (t) => {
     assert.doesNotMatch(actions, />Attributes</);
   });
 
-  await t.test("Rule class shows the API even when the target has no attribute values", () => {
+  await t.test("Rule class preserves Bazel field names, nested values and attribute order", () => {
     const html = view({
       tab: "ruleClass",
       detail: {
         ...DETAIL,
         ruleClassInfo: {
           ...RULE,
-          test: true,
-          executable: true,
-          attributes: [
-            { ...ATTR, name: "tags", nativelyDefined: true },
+          attribute: [
+            { name: "tags", nativelyDefined: true },
             {
-              ...ATTR,
-              mandatory: true,
-              doc: "Use `*.java`.",
-              requiredProviders: [["A", "B"], ["C"]],
-            },
-            {
-              ...ATTR,
-              name: "mode",
-              type: "string",
-              defaultValue: "fast",
-              values: ["fast", "full"],
+              name: "deps",
+              type: "LABEL_LIST",
+              nonconfigurable: true,
+              providerNameGroup: [
+                { providerName: ["JavaInfo"], originKey: [{ name: "JavaInfo", file: "<native>" }] },
+              ],
             },
           ],
         },
       },
     });
-    assert.match(
-      html,
-      /java\.bzl.*?>Test<.*?>Executable<.*?Compiles <strong>Java<\/strong>.*?JavaInfo/s,
-    );
-    assert.match(html, />srcs<.*?>label_list<.*?>Yes<.*?Use <code>\*\.java<\/code>/s);
-    assert.match(html, /A and B or C/);
-    assert.match(html, />mode<.*?>fast<.*?>fast, full<.*?<details[^>]*>.*?>tags</s);
-    assert.doesNotMatch(html, /flag-bar|Show defaults|Rule outputs/);
+    const text = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    assert.ok(text.includes("ruleName java_library docString Compiles **Java**."));
+    assert.ok(text.includes("originKey name _java_library file //rules:java.bzl"));
+    assert.ok(text.includes("attribute name tags nativelyDefined true name deps type LABEL_LIST"));
+    assert.ok(text.includes("nonconfigurable true providerNameGroup providerName JavaInfo"));
+    assert.ok(text.includes("originKey name JavaInfo file &lt;native>"));
+    assert.doesNotMatch(html, /flag-bar|Show defaults|Rule outputs|Defined in/);
   });
 
   await t.test("flag indicators mark the expensive tabs only when flags apply", () => {
@@ -302,10 +279,10 @@ test("TargetView renders target details", async (t) => {
         ...DETAIL,
         ruleClassInfo: {
           ...RULE,
-          attributes: [
-            { ...ATTR, doc: "Use <filename>.\n  Keep indentation." },
-            { ...ATTR, name: "malloc", type: "label" },
-            { ...ATTR, name: "data", type: null, doc: "Runtime files." },
+          attribute: [
+            { name: "srcs", type: "LABEL_LIST", docString: "Use <filename>.\n  Keep indentation." },
+            { name: "malloc", type: "LABEL" },
+            { name: "data", docString: "Runtime files." },
           ],
         },
         attributes: [
@@ -328,7 +305,7 @@ test("TargetView renders target details", async (t) => {
       html,
       /aria-label="Documentation for malloc" aria-expanded="false" aria-controls="attribute-type-definition-1"/,
     );
-    assert.match(html, /id="attribute-type-definition-1" hidden="">label<\/small>/);
+    assert.match(html, /id="attribute-type-definition-1" hidden="">LABEL<\/small>/);
     assert.doesNotMatch(html, /attribute-doc-definition-1/);
     assert.match(
       html,
@@ -336,7 +313,7 @@ test("TargetView renders target details", async (t) => {
     );
     assert.match(
       html,
-      /id="attribute-type-definition-0" hidden="">label_list<\/small>\s*<\/dt>.*?Parser\.java.*?id="attribute-doc-definition-0"[^>]* hidden="">\s*<\/div>/s,
+      /id="attribute-type-definition-0" hidden="">LABEL_LIST<\/small>\s*<\/dt>.*?Parser\.java.*?id="attribute-doc-definition-0"[^>]* hidden="">\s*<\/div>/s,
     );
     assert.match(html, /id="attribute-doc-definition-2"[^>]* hidden="">\s*<\/div>/);
     assert.doesNotMatch(html, /Documentation for (deps|outs)/);
@@ -351,9 +328,7 @@ test("TargetView renders target details", async (t) => {
           ...DETAIL,
           ruleClassInfo: {
             ...RULE,
-            attributes: [
-              { ...ATTR, name: "stamp", type: "int", doc: ":::{warning}\nCache hits\n:::" },
-            ],
+            attribute: [{ name: "stamp", type: "INT", docString: ":::{warning}\nCache hits\n:::" }],
           },
           attributes: [
             { name: "hidden", value: 0, explicitlySpecified: false },
@@ -630,7 +605,7 @@ test("TargetView renders target details", async (t) => {
           ...DETAIL,
           ruleClassInfo: {
             ...RULE,
-            attributes: [{ ...ATTR, name: "stamp", type: "int", doc: "Choose stamping." }],
+            attribute: [{ name: "stamp", type: "INT", docString: "Choose stamping." }],
           },
           attributes: [
             { name: "tags", value: [], explicitlySpecified: false },

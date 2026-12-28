@@ -2200,14 +2200,7 @@ test("rapid target selection queues the newest target without concurrent detail 
   // The newest selection waits; no second detail call runs concurrently.
   assert.equal(requestCount(h, "get_target_detail"), 1);
   const stale = targetDetail("//app:first");
-  stale.ruleClassInfo = {
-    doc: "Stale docs",
-    file: null,
-    test: false,
-    executable: false,
-    advertisedProviders: [],
-    attributes: [],
-  };
+  stale.ruleClassInfo = { docString: "Stale docs" };
   first.reply.resolve(stale);
   await settle();
   assert.equal(h.view.targetDetail, null);

@@ -88,9 +88,9 @@
     new Map(index.targets.map((target) => [target.label, target])),
   );
   let showDefaults = $state(false);
-  const ruleDoc = $derived(tab !== "ruleClass" && detail?.ruleClassInfo?.doc);
+  const ruleDoc = $derived(tab !== "ruleClass" && detail?.ruleClassInfo?.docString);
   const definitions = $derived(
-    new Map(detail?.ruleClassInfo?.attributes.map((attr) => [attr.name, attr])),
+    new Map(detail?.ruleClassInfo?.attribute?.map((attr) => [attr.name, attr])),
   );
   const defaults = $derived(
     new Set(detail?.attributes.filter((attr) => !attr.explicitlySpecified).map((attr) => attr.name)),
@@ -163,9 +163,9 @@
         {@const name = attr.name}
         {@const metadata = definitions.get(name)}
         {@const type = attr.type ?? metadata?.type}
-        {@const text = metadata?.doc}
+        {@const text = metadata?.docString}
         {@const typeId = type && `attribute-type-${tab}-${i}`}
-        {@const docId = text && `attribute-doc-${tab}-${i}`}
+        {@const docId = text?.trim() && `attribute-doc-${tab}-${i}`}
         {@const controls = [typeId, docId].filter(Boolean).join(" ")}
         <dt>{name}{#if controls}
             {@render help(name, controls)}
@@ -360,7 +360,7 @@
     <div class="grow">
       <h1>{target.label}</h1>
       <div class="row wrap target-head-meta">
-        <span class="rule-class">{target.ruleClass}{#if ruleDoc}
+        <span class="rule-class">{target.ruleClass}{#if ruleDoc && ruleDoc.trim()}
             {@render help(target.ruleClass, "rule-doc")}
           {/if}</span>
         {#if target.location}
@@ -384,7 +384,7 @@
         {onopenflags}
       />
     {/if}
-    {#if ruleDoc}
+    {#if ruleDoc && ruleDoc.trim()}
       {@render documentation("rule-doc", ruleDoc, expanded.has("rule-doc"))}
     {/if}
   </header>

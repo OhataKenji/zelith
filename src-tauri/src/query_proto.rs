@@ -147,13 +147,14 @@ mod tests {
     }
 
     #[test]
-    fn keeps_rule_documentation_even_for_attributes_absent_from_the_target() {
+    fn serializes_rule_class_info_as_proto_json() {
         use crate::protocol::generated::stardoc_output::{AttributeInfo, AttributeType as DocType};
 
         let mut selected = rule("//app:chosen");
         let text = "Use <filename>.\n  Keep this line.";
         selected.attribute = vec![attr("srcs", AttributeType::LabelList)];
         selected.rule_class_info = Some(RuleInfo {
+            rule_name: "cc_library".into(),
             doc_string: text.into(),
             attribute: vec![
                 AttributeInfo {
@@ -164,7 +165,7 @@ mod tests {
                 },
                 AttributeInfo {
                     name: "deps".into(),
-                    doc_string: "  ".into(),
+                    nonconfigurable: true,
                     r#type: DocType::LabelList as i32,
                     default_value: "[]".into(),
                     ..Default::default()
@@ -176,17 +177,18 @@ mod tests {
         let detail =
             crate::snapshot::select_detail(query, crate::snapshot::Status::Ok, "//app:chosen")
                 .unwrap();
-        let info = detail.rule_class_info.unwrap();
-        assert_eq!(info.doc.as_deref(), Some(text));
-        assert!(info.attributes[0].r#type.is_none());
-        assert_eq!(info.attributes[0].doc.as_deref(), Some(text));
-        let deps = &info.attributes[1];
+        let json = serde_json::to_value(&detail).unwrap();
         assert_eq!(
-            (deps.name.as_str(), deps.default_value.as_str()),
-            ("deps", "[]")
+            json["ruleClassInfo"],
+            serde_json::json!({
+                "ruleName": "cc_library",
+                "docString": text,
+                "attribute": [
+                    {"name": "srcs", "docString": text, "type": 999},
+                    {"name": "deps", "type": "LABEL_LIST", "defaultValue": "[]", "nonconfigurable": true}
+                ]
+            })
         );
-        assert_eq!(deps.r#type.as_deref(), Some("label_list"));
-        assert!(deps.doc.is_none());
         assert_eq!(detail.attributes.len(), 1);
     }
 

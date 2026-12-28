@@ -6,7 +6,8 @@ VARIABLES target, page, tab, detail, tabData, build, showBuild, job, current, do
 loader == <<target,page,tab,detail,tabData,build,showBuild,job,current>>
 vars == <<loader, docOpen>>
 Tabs == {"ruleClass","definition","actions","configured"}
-Ready == {"plain","documented"}
+\* RuleInfo can be present even when there is no documentation to open.
+Ready == {"plain","ruleInfo","documented"}
 Init == /\ docOpen = FALSE
         /\ target = FALSE /\ page = TRUE /\ tab = "definition"
         /\ detail = "empty" /\ tabData = "empty" /\ job = "idle" /\ current = FALSE

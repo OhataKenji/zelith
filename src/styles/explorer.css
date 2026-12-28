@@ -249,15 +249,46 @@
   white-space: pre-wrap;
 }
 
-.rule-attributes > tbody > tr:not(:last-child) > td {
-  border-bottom: 0;
-  padding-bottom: 0;
+.rule-info {
+  margin-top: 16px;
 }
 
-.rule-attributes .target-doc {
-  background: none;
+.rule-info .card > dl,
+.rule-info .card > ol > li {
+  padding: 10px 16px;
+}
+
+.rule-info dl {
+  display: grid;
+  grid-template-columns: min(38%, 21ch) minmax(0, 1fr);
+  gap: 4px 12px;
   margin: 0;
-  padding: 0;
+}
+
+.rule-info dl dl {
+  grid-template-columns: fit-content(42%) minmax(0, 1fr);
+}
+
+.rule-info dt,
+.rule-info li::marker {
+  color: var(--muted-foreground);
+}
+
+.rule-info dd {
+  margin: 0;
+}
+
+.rule-info span {
+  white-space: pre-wrap;
+}
+
+.rule-info ol {
+  margin: 0;
+  padding-left: 4ch;
+}
+
+.rule-info li + li {
+  border-top: var(--divider);
 }
 
 .chips {

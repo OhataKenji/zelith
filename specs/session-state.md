@@ -32,7 +32,7 @@ that protobuf result. Dependency reads use the original root as
 `--universe_scope`. Bazel selects the configuration with `config(label, checksum)`.
 Actions filters one `aquery` result by the same checksum.
 
-[TargetLoader](TargetLoader.tla) models a successful detail reply as `plain` or `documented`. Both carry the attribute values. The BUILD query starts on demand in Definition. Its result survives a tab change and expires with the selection. `RuleClassIsLocal` checks that Rule class schedules no further work with either reply, even when a visit remembers BUILD. `NoDetailReload` rules out a second current detail read while either result is ready. `NoRetiredPublication` prevents a retired reply from publishing either result.
+[TargetLoader](TargetLoader.tla) models detail replies without `ruleClassInfo` as `plain`, with metadata alone as `ruleInfo`, and with documentation as `documented`. All three carry the attribute values. The BUILD query starts on demand in Definition. Its result survives a tab change and expires with the selection. `RuleClassIsLocal` checks that Rule class schedules no further work in all three cases, even when a visit remembers BUILD. `NoDetailReload` rules out a second current detail read while a result is ready. `NoRetiredPublication` prevents a retired reply from publishing a result.
 
 The rapid selection test in `tests/session.test.ts` switches A → B → A. The first A reply includes documentation. The view stays empty until the second A reply arrives without documentation. Rust and view tests cover how each attribute is matched and rendered.
 

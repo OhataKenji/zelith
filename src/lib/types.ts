@@ -78,30 +78,22 @@ export type TargetAttribute = {
   type?: string;
 } & ({ inputs: TargetInput[] } | { value: unknown });
 
-export interface RuleAttribute {
-  name: string;
-  type: string | null;
-  doc: string | null;
-  mandatory: boolean;
-  defaultValue: string;
-  values: string[];
-  requiredProviders: string[][];
-  nativelyDefined: boolean;
-}
-
-export interface RuleClassInfo {
-  doc: string | null;
-  file: string | null;
-  test: boolean;
-  executable: boolean;
-  advertisedProviders: string[];
-  attributes: RuleAttribute[];
+/** Stardoc RuleInfo in ProtoJSON. Only help lookups need specific fields. */
+export interface RuleInfo {
+  [field: string]: unknown;
+  docString?: string;
+  attribute?: {
+    [field: string]: unknown;
+    name: string;
+    type?: string | number;
+    docString?: string;
+  }[];
 }
 
 /** Query attributes and rule documentation loaded only after selecting a target. */
 export interface TargetDetail {
   target: Target;
-  ruleClassInfo: RuleClassInfo | null;
+  ruleClassInfo: RuleInfo | null;
   attributes: (TargetAttribute & { explicitlySpecified: boolean })[];
   ruleOutput: string[];
   status: "ok" | "partial";
