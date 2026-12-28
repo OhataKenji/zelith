@@ -69,7 +69,8 @@ keep their state in their views.
   `ComparisonPanel` owns the input and fetched data.
 - Timing loads profiles on demand without caching them in the session.
 - The selected workspace keeps the module graph and selection across navigation.
-  The tree starts with the root expanded. Search chooses the starting modules.
+  The tree opens `<root>` and its `dependencies`. Nonempty arrays expand under
+  their JSON names. Search chooses the starting modules.
   Each path expands independently. Expansion and search reset on leaving Modules.
   The Module extensions tab reads extension usages from the graph and loads repository rules on demand
   for the selected module. Changing selection or refreshing the graph clears

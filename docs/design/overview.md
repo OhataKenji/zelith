@@ -91,9 +91,10 @@ snapshot は表示中の workspace についてメモリに持ち、対象一覧
 Modules は画面を開いただけではモジュールグラフを取得しません。
 履歴から戻ったときにグラフがなければ、利用者が読み込んだ後に移動先のモジュールを選択します。
 利用者が読み込みを選ぶとコアが `bazel mod graph` で依存関係を取得し、結果はその画面だけが保持します。
-最初はルートを展開し、直下に直接依存を表示します。検索すると、条件に合う依存モジュールが並びます。
-`Direct dependencies` 列には `dependencies` の件数を、`Module extensions` 列には `extensionUsages` の件数を表示します。
-行を展開すると、検索条件にかかわらず、JSON の順に依存先を表示し、末尾に `cycles` を表示します。
+最初は `<root>` とその `dependencies` を展開します。検索すると、条件に合う依存モジュールが並びます。
+ツリーには JSON の `key` を表示します。`dependencies`、`cycles`、`extensionUsages` は、要素がある場合に配列名を表示します。
+配列を開くと、要素が JSON の順に並びます。拡張の下では `used_repos` と `unused_repos` も展開できます。
+`unexpanded: true` の行には、別の場所にある同じキーの子要素を補いません。
 モジュール名を選ぶと直接の依存先を表示します。ルート以外では `Explain` で選定理由を確認できます。
 `Module extensions` には `bazel mod graph --extension_info=all` の JSON にある拡張とリポジトリを表示します。
 選択中のモジュールがリポジトリを取り込んでいる場合、このタブを開くと `bazel mod show_repo` を実行します。

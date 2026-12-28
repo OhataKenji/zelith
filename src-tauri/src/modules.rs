@@ -41,6 +41,8 @@ const GRAPH_ARGS: &[&str] = &[
 pub struct ExtensionUsage {
     pub key: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub unexpanded: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub used_repos: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unused_repos: Option<Vec<String>>,
@@ -70,8 +72,8 @@ pub struct ModuleNode {
     pub name: String,
     #[serde(default)]
     pub version: String,
-    #[serde(default)]
-    pub unexpanded: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unexpanded: Option<bool>,
     #[serde(default)]
     pub dependencies: Vec<ModuleNode>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -363,8 +365,8 @@ mod tests {
         assert_eq!(b.key, "mod_b@_");
         assert_eq!(a.dependencies[0].key, "mod_c@3.0.0");
         assert_eq!(a.dependencies[1].key, "mod_e@2.0.0");
-        assert!(!a.dependencies[0].unexpanded);
-        assert!(b.dependencies[0].unexpanded);
+        assert_eq!(a.dependencies[0].unexpanded, None);
+        assert_eq!(b.dependencies[0].unexpanded, Some(true));
     }
 
     #[test]
@@ -406,12 +408,11 @@ mod tests {
         });
         let snapshot = parse_mod_graph(&serde_json::to_vec(&graph).unwrap()).unwrap();
         let json = serde_json::to_value(snapshot).unwrap();
-        let root_usage = &json["root"]["extensionUsages"][0];
-        assert_eq!(root_usage["key"], "@@build_tools+//:extensions.bzl%tools");
-        assert_eq!(root_usage["used_repos"][0], "jq_linux_arm64");
-        let usage = &json["root"]["dependencies"][0]["extensionUsages"][0];
-        assert_eq!(usage["used_repos"][0], "jq_linux_amd64");
-        assert_eq!(usage["unused_repos"][0], "jq_linux_s390x");
+        assert_eq!(json["root"]["extensionUsages"], graph["extensionUsages"]);
+        assert_eq!(
+            json["root"]["dependencies"][0]["extensionUsages"],
+            graph["dependencies"][0]["extensionUsages"]
+        );
         assert!(
             json["root"]["dependencies"][1]
                 .get("extensionUsages")

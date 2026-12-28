@@ -1,7 +1,13 @@
 import { COMMANDS } from "./commands.ts";
 import type { Transport } from "./query.ts";
 import { traceparent } from "./target.ts";
-import type { ModuleExplanation, ModuleNode, ModuleRepo, ModulesSnapshot } from "./types.ts";
+import type {
+  ExtensionUsage,
+  ModuleExplanation,
+  ModuleNode,
+  ModuleRepo,
+  ModulesSnapshot,
+} from "./types.ts";
 
 /** A shared dependency may have just one expanded occurrence in Bazel's JSON. */
 function modulesByKey(root: ModuleNode) {
@@ -14,42 +20,59 @@ function modulesByKey(root: ModuleNode) {
   return nodes;
 }
 
+type Entry = ModuleNode | ExtensionUsage | string;
+
 interface ModuleRow {
-  node: ModuleNode;
   path: string;
   level: number;
-  cycle: boolean;
-  open: boolean;
+  label: string;
+  module?: ModuleNode;
+  unexpanded?: boolean;
+  open?: boolean;
 }
 
-/** Search chooses starting rows. Nested rows follow Bazel's dependency order. */
+/** Only search and selection resolve a module by key. Each branch shows its own JSON. */
 export function moduleRows(
   { root }: ModulesSnapshot,
   query: string,
   toggled: ReadonlySet<string>,
 ): ModuleRow[] {
-  const nodes = modulesByKey(root);
   const rows: ModuleRow[] = [];
 
-  function visit(node: ModuleNode, ancestors: string[], cycle = false) {
-    const branch = [...ancestors, node.key];
-    const path = JSON.stringify(branch);
-    const open = !cycle && (node === root ? !toggled.has(path) : toggled.has(path));
-    rows.push({ node, path, level: ancestors.length, cycle, open });
-    if (!open) return;
-    for (const child of node.dependencies) {
-      const target = child.unexpanded ? (nodes.get(child.key) ?? child) : child;
-      visit(target, branch, child.key === root.key || branch.includes(child.key));
+  function visit(node: Entry, parents: string[]) {
+    if (typeof node === "string") {
+      rows.push({ path: JSON.stringify([...parents, node]), level: parents.length, label: node });
+      return;
     }
-    for (const child of node.cycles ?? []) {
-      visit(nodes.get(child.key) ?? child, branch, true);
+    const branch = [...parents, node.key];
+    const path = JSON.stringify(branch);
+    const fields = Object.entries(node).filter(
+      (entry): entry is [string, Entry[]] => Array.isArray(entry[1]) && entry[1].length > 0,
+    );
+    const open = fields.length ? (node === root) !== toggled.has(path) : undefined;
+    rows.push({
+      path,
+      level: parents.length,
+      label: node.key,
+      open,
+      module: "dependencies" in node ? node : undefined,
+      unexpanded: node.unexpanded,
+    });
+    if (!open) return;
+
+    for (const [field, entries] of fields) {
+      const group = [...branch, field];
+      const path = JSON.stringify(group);
+      const open = (node === root && field === "dependencies") !== toggled.has(path);
+      rows.push({ path, level: branch.length, label: field, open });
+      if (open) entries.forEach((entry) => visit(entry, group));
     }
   }
 
   const term = query.trim().toLowerCase();
   if (!term) visit(root, []);
   else {
-    for (const node of nodes.values()) {
+    for (const node of modulesByKey(root).values()) {
       if (
         node !== root &&
         [node.key, node.name, node.version].some((value) => value.toLowerCase().includes(term))

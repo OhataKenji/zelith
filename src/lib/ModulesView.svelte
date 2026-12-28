@@ -34,11 +34,6 @@
   const rows = $derived(snapshot ? moduleRows(snapshot, query, toggled) : []);
   const disabled = $derived(!bazelAvailable || view.busy !== null);
 
-  function label(key: string) {
-    if (key !== root?.key || !root.name || root.name === key) return key;
-    return root.version ? root.name + "@" + root.version : root.name;
-  }
-
   function toggle(path: string) {
     if (!toggled.delete(path)) toggled.add(path);
   }
@@ -105,33 +100,31 @@
         bind:value={query}
       />
       <div class="scroll-x">
-        <table class="lens-table" aria-label="Module dependencies">
-          <thead>
-            <tr>
-              <th>Module</th>
-              <th>Direct dependencies</th>
-              <th>Module extensions</th>
-            </tr>
-          </thead>
+        <table class="lens-table" aria-label="Module graph">
+          <thead><tr><th>Module</th></tr></thead>
           <tbody>
-            {#each rows as { node, path, cycle, open, level } (path)}
-              {const expandable = $derived(!cycle && (node.dependencies.length || node.cycles?.length))}
+            {#each rows as { module, label, path, level, open, unexpanded } (path)}
+              {const expandable = $derived(open !== undefined)}
               <tr
-                class={{ selectable: true, selected: node === selected }}
+                class={{ selectable: expandable || !!module, selected: module === selected }}
                 onclick={(event) => {
                   if ((event.target as Element).closest("button")) return;
                   if (expandable) toggle(path);
-                  else onselect(node.key);
+                  else if (module) onselect(module.key);
                 }}
               >
                 <td>
-                  <div class="row dense branch" style:--level={level}>
+                  <div class="row dense branch mono" style:--level={level}>
                     {#if expandable}
                       <button
                         type="button"
                         class="button button-ghost caret"
                         aria-expanded={open}
-                        aria-label="{open ? 'Collapse' : 'Expand'} {label(node.key)}"
+                        aria-label="{open ? 'Collapse' : 'Expand'} {label}"
+                        data-list-row={module ? undefined : true}
+                        onkeydown={(event) => {
+                          if (!module && event.key !== "Enter") rowKeydown(event);
+                        }}
                         onclick={() => toggle(path)}
                       >
                         {#if open}<CaretDown size={12} />{:else}<CaretRight size={12} />{/if}
@@ -139,22 +132,24 @@
                     {:else}
                       <span class="caret"></span>
                     {/if}
-                    <button
-                      type="button"
-                      class="table-link mono"
-                      data-list-row
-                      aria-pressed={node === selected}
-                      onkeydown={rowKeydown}
-                      onclick={() => onselect(node.key)}
-                    >{label(node.key)}</button>
-                    {#if cycle}<span class="caption">Cycle</span>{/if}
+                    {#if module}
+                      <button
+                        type="button"
+                        class="table-link mono"
+                        data-list-row
+                        aria-pressed={module === selected}
+                        onkeydown={rowKeydown}
+                        onclick={() => onselect(module.key)}
+                      >{module.key}</button>
+                    {:else}
+                      <span class={{ dim: expandable }}>{label}</span>
+                    {/if}
+                    {#if unexpanded !== undefined}<span class="caption">unexpanded: {unexpanded}</span>{/if}
                   </div>
                 </td>
-                <td>{node.dependencies.length}</td>
-                <td>{node.extensionUsages?.length ?? 0}</td>
               </tr>
             {:else}
-              <tr><td colspan="3" class="dim">No modules to display.</td></tr>
+              <tr><td class="dim">No modules to display.</td></tr>
             {/each}
           </tbody>
         </table>
@@ -170,7 +165,7 @@
     <aside data-focus-region="content" tabindex="-1" class="stack inspector" aria-label="Module details">
       <header class="row view-head">
         <div>
-          <h2 class="view-title mono">{label(selected.key)}</h2>
+          <h2 class="view-title mono">{selected.key}</h2>
           {#if isRoot}<span class="dim">Root module</span>{/if}
         </div>
         <button
@@ -204,7 +199,7 @@
               {#each selected.dependencies as child}
                 <li>
                   <button type="button" class="table-link" onclick={() => onselect(child.key)}
-                    >{label(child.key)}</button
+                    >{child.key}</button
                   >
                 </li>
               {:else}
@@ -252,16 +247,15 @@
     background: repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 24px);
     pointer-events: none;
   }
+  .branch .caption {
+    margin-left: 8px;
+  }
   .caret {
     flex: none;
     width: 24px;
     height: 24px;
     padding: 0;
     color: var(--muted-foreground);
-  }
-  th:first-child {
-    min-width: 240px;
-    width: 100%;
   }
   .caret[aria-expanded="true"] {
     color: var(--primary);

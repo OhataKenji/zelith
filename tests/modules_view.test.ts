@@ -73,23 +73,18 @@ test("module page and browser preview", async (t) => {
     assert.match(error, /role="alert"[^>]*>[\s\S]*graph failed[\s\S]*Retry/);
   });
 
-  await t.test(
-    "Module extensions counts usages per module, including those without use_repo",
-    () => {
-      const root = {
-        ...snapshot.root,
-        dependencies: [module],
-        cycles: [snapshot.root],
-        extensionUsages: [{ key: "tools", used_repos: ["a", "b", "c"] }, { key: "other" }],
-      };
-      const html = output({ snapshot: { ...snapshot, root } });
-      assert.match(html, />Module extensions<\/th>/);
-      assert.doesNotMatch(html, /Reverse dependencies|Dependency depth|>Dependency</);
-      const counts = Array.from(html.matchAll(/<td[^>]*>(\d+)<\/td>/g), (m) => m[1]);
-      assert.deepEqual(counts.slice(0, 2), ["1", "2"]);
-      assert.match(html, />Cycle<\/span>/);
-    },
-  );
+  await t.test("one column shows the raw root key and expandable array names", () => {
+    const html = output({ snapshot });
+    assert.equal(html.match(/<th\b/g)?.length, 1);
+    assert.doesNotMatch(
+      html,
+      /Direct dependencies|Module extensions|Reverse dependencies|parcel_desk@/,
+    );
+    assert.match(html, /&lt;root><\/button>/);
+    assert.match(html, /aria-label="Collapse dependencies"/);
+    assert.match(html, /aria-label="Expand extensionUsages"/);
+    assert.doesNotMatch(html, /unexpanded: false/);
+  });
 
   await t.test("unnamed workspaces keep the root key as the label", () => {
     const root = { ...snapshot.root, name: "", version: "" };
@@ -108,11 +103,11 @@ test("module page and browser preview", async (t) => {
     assert.match(aside, /<aside[^>]*data-focus-region="content"[^>]*tabindex="-1"/);
     assert.match(main, /role="status"[^>]*>[\s\S]*Bazel returned a partial module graph/);
     assert.match(main, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Graph extension failed/);
-    assert.match(main, /<table[^>]*aria-label="Module dependencies"/);
-    assert.equal(main.match(/data-list-row/g)?.length, snapshot.root.dependencies.length + 1);
+    assert.match(main, /<table[^>]*aria-label="Module graph"/);
+    assert.equal(main.match(/aria-pressed=/g)?.length, snapshot.root.dependencies.length + 1);
     assert.ok(main.includes(`aria-label="Expand ${module.key}"`));
     assert.ok(main.includes(`>${module.key}</button>`));
-    assert.equal(main.match(/aria-expanded="true"/g)?.length, 1);
+    assert.equal(main.match(/aria-expanded="true"/g)?.length, 2);
     assert.match(main, /<button[^>]*data-list-row[^>]*aria-pressed="true"/);
     assert.match(aside, /role="status"[^>]*>[\s\S]*Bazel returned a partial explanation/);
     assert.match(aside, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Explain extension failed/);
@@ -137,7 +132,7 @@ test("module page and browser preview", async (t) => {
     async () => {
       const { root } = snapshot;
       const aside = output({ snapshot, selected: root }).split("</main>")[1];
-      assert.match(aside, /parcel_desk@0.1.0/);
+      assert.match(aside, /&lt;root><\/h2>/);
       assert.match(aside, />Module extensions<\/button>/);
       assert.doesNotMatch(aside, /Explain/);
       const { default: Extensions } = await load("/src/lib/ModuleExtensions.svelte");
