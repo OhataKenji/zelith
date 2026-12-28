@@ -50,8 +50,7 @@ Finish(v) ==
     /\ job' = Needed' /\ current' = (job' # "idle")
 LoaderStep == Navigate \/ Toggle \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
         (\E v \in (IF job = "detail" THEN Ready ELSE {"ready"}) \cup {"failed"} : Finish(v))
-\* Rule class renders the rule docString inline. Expanding an attribute
-\* shows its docString from the same detail, without a separate read.
+\* Expanding an attribute or its help uses the current detail.
 CanExpand == page /\ (detail = "documented" \/ (tab = "ruleClass" /\ detail = "ruleInfo"))
 ToggleDisclosure == /\ CanExpand /\ expanded' = ~expanded /\ UNCHANGED loader
 Next == ToggleDisclosure \/ (LoaderStep /\ expanded' = (expanded /\ tab' = tab /\ CanExpand'))
@@ -63,6 +62,9 @@ NoBusyLeak == job = "idle" => Needed = "idle"
 TabReadAfterDetail == current /\ job = "tabData" =>
                       target /\ tab \in {"configured","actions"} /\ detail \in Ready
 RuleClassIsLocal == tab = "ruleClass" /\ detail \in Ready => Needed = "idle"
+\* The header and the tab both select Rule class through Configure.
+HeaderOpensRuleClass == page /\ target /\ detail # "failed" =>
+    ENABLED (Next /\ tab' = "ruleClass" /\ page' /\ target' /\ detail' = detail)
 BuildAfterDetail == current /\ job = "build" => target /\ detail \in Ready /\ build = "empty"
 NoDetailReload == detail \in Ready => ~(current /\ job = "detail")
 BuildOnlyFromQuery == [][(build # "ready" /\ build' = "ready") =>
