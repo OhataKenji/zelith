@@ -3,7 +3,7 @@
 \* under DISPLAY_LIMIT. Models runner_counts (none | empty | nonEmpty), the
 \* three atomic CacheMetrics groups (local, artifacts, remote), the tracked
 \* JSON budget, and the monotone truncated flag.
-EXTENDS Naturals
+EXTENDS Naturals, FiniteSets
 
 Limit == 4
 RunnerStates == {"none", "empty", "nonEmpty"}
@@ -53,11 +53,7 @@ ReceiveCacheMetrics(incoming) ==
     /\ incoming \in SUBSET GroupNames
     /\ incoming # {}
     /\ LET merged == groups \cup incoming
-           added == merged \ groups
-           delta == IF "local" \in added THEN 1 ELSE 0
-                  + IF "artifacts" \in added THEN 1 ELSE 0
-                  + IF "remote" \in added THEN 1 ELSE 0
-           candidate == size + delta
+           candidate == size + Cardinality(merged \ groups)
        IN IF candidate <= Limit THEN
             /\ groups' = merged
             /\ size' = candidate
@@ -79,7 +75,7 @@ TypeOK ==
     /\ size \in 0..Limit
     /\ truncated \in BOOLEAN
 
-BudgetInvariant == size <= Limit
+BudgetInvariant == RunnerCost(runnerCounts) + Cardinality(groups) <= size /\ size <= Limit
 
 TruncatedMonotone == [][truncated => truncated']_vars
 
@@ -88,7 +84,12 @@ NonEmptyRunnersPreserved ==
 
 MergedGroupsMonotone == [][groups \subseteq groups']_vars
 
+\* A silently dropped write would stutter. Check the action for each
+\* oversized input directly, including when the flag is already set.
 RejectedWriteMarksTruncated ==
-    [][(runnerCounts' = runnerCounts /\ groups' = groups /\ size' = size /\ ~truncated)
-        => (truncated' \/ UNCHANGED vars)]_vars
+    /\ (size = Limit /\ runnerCounts = "none" =>
+          ENABLED (ReceiveRunners("nonEmpty") /\ truncated' /\ UNCHANGED <<runnerCounts, groups, size>>))
+    /\ \A g \in SUBSET GroupNames :
+        size + Cardinality(g \ groups) > Limit =>
+          ENABLED (ReceiveCacheMetrics(g) /\ truncated' /\ UNCHANGED <<runnerCounts, groups, size>>)
 =============================================================================
