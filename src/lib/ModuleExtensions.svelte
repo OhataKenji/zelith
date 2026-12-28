@@ -14,6 +14,10 @@
   const usages = $derived(view.selected?.extensionUsages ?? []);
   const names = $derived(usages.flatMap((usage) => usage.used_repos ?? []));
 
+  $effect(() => {
+    if (names.length && !disabled && view.repos === null) onrepos();
+  });
+
   // show_repo has no extension ID. Only match original names unique on both sides.
   const byName = $derived.by(() => {
     const matches = new Map<string, ModuleRepo | null>();
@@ -33,18 +37,13 @@
   const current = $derived(byName.get(selected ?? names[0]));
 </script>
 
-<div class="split wrap section-head">
-  <h3>Module extensions</h3>
-  {#if names.length && view.repos === null && view.busy !== "repos"}
-    <button type="button" class="button mono" {disabled} onclick={onrepos}>bazel mod show_repo</button>
-  {/if}
-</div>
+<h3 class="section-head">Module extensions</h3>
 {#if view.repos && "error" in view.repos}
   <Notice tone="warning" onaction={disabled ? undefined : onrepos}>
     <code>bazel mod show_repo</code> failed.
     <NoticeDetails text={view.repos.error} />
   </Notice>
-{:else if view.busy === "repos"}
+{:else if names.length && view.busy === "repos"}
   <p class="dim" role="status">Running <code>bazel mod show_repo</code>…</p>
 {/if}
 {#each usages as usage}

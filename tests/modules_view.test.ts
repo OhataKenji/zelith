@@ -134,7 +134,14 @@ test("module page and browser preview", async (t) => {
         aside,
         /@@build_tools\+\/\/:extensions.bzl%tools.*unexpanded: true.*used_repos.*jq_linux_arm64/s,
       );
-      assert.match(aside, /bazel mod show_repo<\/button>/);
+      assert.doesNotMatch(aside, /bazel mod show_repo<\/button>/);
+      const loading = output({ snapshot, selected: root, busy: "repos" }).split("</main>")[1];
+      assert.match(loading, /Running .*bazel mod show_repo.*jq_linux_arm64/s);
+      const unused = {
+        ...root,
+        extensionUsages: [{ key: "tools", used_repos: [], unused_repos: ["jq"] }],
+      };
+      assert.doesNotMatch(output({ snapshot, selected: unused, busy: "repos" }), /show_repo/);
       assert.doesNotMatch(aside, /Explain|tablist|Apparent name|Repository rule/);
       const repos = await invoke<ModuleRepo[]>("get_module_repos", {
         workspace,

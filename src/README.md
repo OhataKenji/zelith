@@ -72,7 +72,7 @@ keep their state in their views.
   The tree opens `<root>` and follows only `dependencies`. Search chooses the starting modules.
   Each path expands independently. Expansion and search reset on leaving Modules.
   The inspector shows dependencies and module extensions together.
-  It loads repository rules on request. Changing selection or refreshing the graph clears
+  It loads repository rules automatically when a usage has a nonempty `used_repos` array. Changing selection or refreshing the graph clears
   both the explanation and the repository details.
 - Query input changes clear results; execution is explicit.
 - Clipboard actions use `CopyButton` with a target-specific accessible label.

@@ -16,13 +16,18 @@ Init == /\ desired = "none" /\ graph = {} /\ used = {} /\ selected = "none"
 Select(k) == /\ phase # "disposed" /\ desired # k
              /\ desired' = k /\ selected' = Resolve(k, graph) /\ UNCHANGED <<phase, graph, used>>
              /\ details' = Empty /\ changed' = TRUE /\ UNCHANGED requested
-\* Both sections share the selection. Explain and show_repo run on request.
+\* The inspector is visible and Bazel is available. Explain and retries are explicit.
 Read(kind) == /\ phase = "idle" /\ selected \in graph
               /\ IF kind = "repos" THEN selected \in used ELSE selected # "root"
               /\ phase' = kind /\ requested' = selected /\ changed' = FALSE
               /\ details' = [details EXCEPT ![kind] = "none"] /\ UNCHANGED view
+NeedsRepos == phase = "idle" /\ selected \in used /\ details.repos = "none"
+AutoRepos == NeedsRepos /\ Read("repos")
+Retry == details.repos = "failed" /\ Read("repos")
 Reply == /\ phase \in Reads /\ phase' = "idle"
-         /\ details' = IF changed THEN details ELSE [details EXCEPT ![phase] = requested]
+         /\ IF changed THEN details' = details
+            ELSE IF phase = "repos" THEN details' \in {[details EXCEPT !.repos = r] : r \in {requested, "failed"}}
+            ELSE details' = [details EXCEPT !.explanation = requested]
          /\ requested' = "none" /\ UNCHANGED <<view, changed>>
 
 Load == /\ phase = "idle" /\ phase' = "loading"
@@ -37,13 +42,14 @@ Dispose == /\ phase # "disposed" /\ phase' = "disposed"
            /\ UNCHANGED <<view, requested, details, changed>>
 Quiet == /\ phase = "disposed" /\ UNCHANGED vars
 Next == (\E k \in Keys \cup {"root","none"} : Select(k))
-        \/ (\E kind \in Reads : Read(kind)) \/ Reply \/ Load \/ Loaded \/ LoadFailed \/ Dispose \/ Quiet
-Spec == Init /\ [][Next]_vars
+        \/ Read("explanation") \/ AutoRepos \/ Retry \/ Reply \/ Load \/ Loaded \/ LoadFailed \/ Dispose \/ Quiet
+Spec == Init /\ [][Next]_vars /\ WF_vars(AutoRepos)
+LookupProgress == NeedsRepos ~> ~NeedsRepos
 
 SelectionMatchesView == selected = Resolve(desired, graph)
-DetailsOwned == \A t \in Reads : details[t] # "none" => details[t] = selected /\ ~changed
+DetailsOwned == \A t \in Reads : details[t] # "none" => details[t] \in {selected,"failed"} /\ ~changed
 Eligible == /\ details.explanation # "root"
-            /\ details.repos \in used \cup {"none"}
+            /\ (details.repos # "none" => selected \in used)
             /\ (phase = "explanation" => requested \in Keys)
             /\ (phase = "repos" => requested \in used)
 KeepGraphOnFailure == [][LoadFailed => UNCHANGED <<graph, used, selected, details>>]_vars
