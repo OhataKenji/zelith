@@ -27,8 +27,7 @@ AutoRepos == NeedsRepos /\ Read("repos")
 Retry == details.repos = "failed" /\ Read("repos")
 Reply == /\ phase \in Reads /\ phase' = "idle"
          /\ IF changed THEN details' = details
-            ELSE IF phase = "repos" THEN details' \in {[details EXCEPT !.repos = r] : r \in {requested, "failed"}}
-            ELSE details' = [details EXCEPT !.explanation = requested]
+            ELSE details' \in {[details EXCEPT ![phase] = r] : r \in {requested, "failed"}}
          /\ requested' = "none" /\ UNCHANGED <<view, changed>>
 
 Load == /\ phase = "idle" /\ phase' = "loading"
@@ -49,7 +48,7 @@ LookupProgress == NeedsRepos ~> ~NeedsRepos
 
 SelectionMatchesView == selected = Resolve(desired, graph)
 DetailsOwned == \A t \in Reads : details[t] # "none" => details[t] \in {selected,"failed"} /\ ~changed
-Eligible == /\ details.explanation # "root"
+Eligible == /\ (details.explanation # "none" => selected \in Keys /\ phase # "explanation")
             /\ (details.repos # "none" => selected \in used /\ phase # "repos")
             /\ (phase = "explanation" => requested \in Keys)
             /\ (phase = "repos" => requested \in used)
