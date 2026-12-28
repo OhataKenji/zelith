@@ -122,10 +122,39 @@
     border-radius: var(--radius-lg) 0 0 var(--radius-lg);
   }
 
-  .lens-workspace > :is(.content:not(:has(+ .inspector)), .inspector) {
+  .lens-workspace > :is(.content, .inspector):not(:has(+ .inspector)) {
     border-right: var(--divider);
     border-top-right-radius: var(--radius-lg);
     border-bottom-right-radius: var(--radius-lg);
+  }
+
+  .lens-workspace:has(> .inspector + .inspector) {
+    grid-template-columns: var(--nav-width) auto repeat(3, minmax(0, 1fr));
+  }
+
+  .inspector:has(+ .inspector),
+  .inspector + .inspector {
+    width: auto;
+    padding-inline: clamp(16px, 2vw, 28px);
+  }
+
+  .inspector + .inspector {
+    grid-column: 5;
+    background: var(--background);
+  }
+}
+
+@media (761px <= width < 1180px) {
+  .lens-workspace:has(> .inspector + .inspector) {
+    grid-template-columns: var(--nav-width) auto 0 repeat(2, minmax(0, 1fr));
+  }
+
+  .content:has(+ .inspector + .inspector) {
+    display: none;
+  }
+
+  .inspector:has(+ .inspector) {
+    border-radius: var(--radius-lg) 0 0 var(--radius-lg);
   }
 }
 
@@ -309,7 +338,8 @@
   }
 
   /* An open inspector replaces the reading area instead of clipping offscreen. */
-  .lens-workspace:has(> .inspector) > :is(.sidebar, .content) {
+  .lens-workspace:has(> .inspector) > :is(.sidebar, .content),
+  .inspector:has(+ .inspector) {
     display: none;
   }
 

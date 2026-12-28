@@ -1,13 +1,20 @@
-<script lang="ts">
-  import type { ModulesState } from "./modules";
+<script module lang="ts">
   import type { ModuleRepo } from "./types";
+
+  export type RepoSelection = { repo: ModuleRepo; trigger: HTMLButtonElement };
+</script>
+
+<script lang="ts">
+  import { CaretRight } from "phosphor-svelte";
+  import type { ModulesState } from "./modules";
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
 
-  let { view, disabled, onrepos }: {
+  let { view, disabled, onrepos, selection = $bindable() }: {
     view: ModulesState;
     disabled: boolean;
     onrepos: () => void;
+    selection: RepoSelection | null;
   } = $props();
 
   const usages = $derived(view.selected?.extensionUsages ?? []);
@@ -44,7 +51,13 @@
   <p class="dim" role="status">Running <code>bazel mod show_repo</code>…</p>
 {/if}
 {#each usages as usage}
-  <details>
+  <details
+    ontoggle={({ currentTarget }) => {
+      if (!currentTarget.open && selection && currentTarget.contains(selection.trigger)) {
+        selection = null;
+      }
+    }}
+  >
     <summary class="card mono">{usage.key}</summary>
     {#if usage.unexpanded !== undefined}
       <p class="mono dim">unexpanded: {usage.unexpanded}</p>
@@ -56,17 +69,16 @@
           {const repo = $derived(byName.get(name))}
           <li>
             {#if repo}
-              <details>
-                <summary class="mono">{name}</summary>
-                <dl class="properties">
-                  <dt>Apparent name</dt><dd class="mono">{repo.apparentName ?? "—"}</dd>
-                  <dt>Repository rule</dt><dd class="mono">{repo.repoRuleName}</dd>
-                  <dt>Canonical name</dt><dd class="mono">{repo.canonicalName}</dd>
-                  {#if repo.repoRuleBzlLabel}
-                    <dt>.bzl file</dt><dd class="mono">{repo.repoRuleBzlLabel}</dd>
-                  {/if}
-                </dl>
-              </details>
+              {const selected = $derived(selection?.repo === repo)}
+              <button
+                type="button"
+                class={["selectable row mono", { selected }]}
+                aria-pressed={selected}
+                onclick={({ currentTarget }) => selection = selected ? null : { repo, trigger: currentTarget }}
+              >
+                <span class="grow">{name}</span>
+                <CaretRight size={12} aria-hidden="true" />
+              </button>
             {:else}
               <span class="mono">{name}</span>
               {#if repo === null}<span class="dim">Multiple matches</span>{/if}
@@ -94,21 +106,13 @@
     padding: 10px 12px;
     overflow-wrap: anywhere;
   }
-  li details {
-    width: 100%;
-    min-width: 0;
+  .selectable {
+    padding: 6px 8px;
   }
   h4 {
     margin: 16px 0 8px;
   }
   details p {
     margin-top: 8px;
-  }
-  .properties {
-    grid-template-columns: min(11em, 36%) 1fr;
-    margin-top: 8px;
-  }
-  .properties > * {
-    padding: 8px 12px;
   }
 </style>

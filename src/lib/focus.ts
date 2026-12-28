@@ -58,8 +58,9 @@ export function onFocusKeydown(event: KeyboardEvent): void {
   // Capture before xterm can send the key to a running command.
   event.stopPropagation();
   if (event.repeat || document.querySelector("dialog[open]")) return;
-  const regions = Array.from(
-    document.querySelectorAll<HTMLElement>("[data-focus-region]:not([hidden], [hidden] *)"),
+  // A narrow window can hide earlier panes with CSS while retaining their state.
+  const regions = Array.from(document.querySelectorAll<HTMLElement>("[data-focus-region]")).filter(
+    (region) => region.getClientRects().length > 0,
   );
   const current = regions.find((region) => region.contains(document.activeElement));
   const next = nextRegion(regions, current, event.shiftKey);

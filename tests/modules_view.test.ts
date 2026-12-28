@@ -124,7 +124,7 @@ test("module page and browser preview", async (t) => {
   });
 
   await t.test(
-    "root inspector and extension rows use the captured Bazel names and rule",
+    "module extensions link to repository details only for unique used_repos matches",
     async () => {
       const { root } = snapshot;
       const aside = output({ snapshot, selected: root }).split("</main>")[1];
@@ -157,15 +157,12 @@ test("module page and browser preview", async (t) => {
       }
       const html = panel(repos);
       assert.match(html, />used_repos<\/h4>/);
-      assert.doesNotMatch(html, /<table|aria-pressed/);
+      assert.doesNotMatch(html, /<table|Repository details|http_file/);
       assert.match(html, /@@build_tools\+\/\/:extensions.bzl%tools/);
-      assert.match(
-        html,
-        /jq_linux_arm64<\/summary>.*@jq.*http_file.*build_tools\+\+tools\+jq_linux_arm64.*http.bzl/s,
-      );
+      assert.match(html, /<button[^>]*aria-pressed="false"[^>]*>\s*<span[^>]*>jq_linux_arm64/);
       const unmatched = panel([]);
       assert.match(unmatched, /jq_linux_arm64/);
-      assert.doesNotMatch(unmatched, /<summary[^>]*>jq_linux_arm64/);
+      assert.doesNotMatch(unmatched, /aria-pressed/);
       const error = panel({ error: "unavailable" });
       assert.match(error, /Retry/);
       assert.match(error, /jq_linux_arm64/);
@@ -175,8 +172,8 @@ test("module page and browser preview", async (t) => {
         { key: "other", used_repos: ["jq_linux_arm64"] },
       ]);
       assert.match(ambiguous, /Multiple matches/);
-      assert.doesNotMatch(ambiguous, /@jq|http_file/);
-      assert.doesNotMatch(panel([...repos, ...repos]), /@jq|http_file/);
+      assert.doesNotMatch(ambiguous, /aria-pressed/);
+      assert.doesNotMatch(panel([...repos, ...repos]), /aria-pressed/);
       const tools = snapshot.root.dependencies.find((n) => n.key === "build_tools@_");
       assert.ok(tools);
       const sub = await invoke<ModuleRepo[]>("get_module_repos", {
@@ -187,13 +184,24 @@ test("module page and browser preview", async (t) => {
         [...repos, ...sub],
         [{ key: "tools", used_repos: ["jq_linux_arm64", "jq_linux_amd64"] }],
       );
-      const [arm, amd] = both.split("</details>");
-      assert.match(arm, /jq_linux_arm64<\/summary>.*@jq<\/dd>/s);
-      assert.match(amd, /jq_linux_amd64<\/summary>.*@jq_linux_amd64<\/dd>/s);
-      assert.match(
-        panel(sub, tools.extensionUsages),
-        /@jq_linux_amd64.*unused_repos.*jq_linux_s390x/s,
-      );
+      assert.equal(both.match(/aria-pressed="false"/g)?.length, 2);
+      const extras = panel(sub, tools.extensionUsages);
+      assert.match(extras, /jq_linux_amd64.*unused_repos.*jq_linux_s390x/s);
+      assert.equal(extras.match(/aria-pressed=/g)?.length, 1);
     },
   );
+
+  await t.test("repository details show the original name and show_repo fields", async () => {
+    const { default: RepositoryDetails } = await load("/src/lib/RepositoryDetails.svelte");
+    const [repo] = await invoke<ModuleRepo[]>("get_module_repos", {
+      workspace,
+      moduleKey: snapshot.root.key,
+    });
+    const { body } = render(RepositoryDetails, { props: { repo, onclose: () => {} } });
+    assert.match(body, /aria-label="Repository details"/);
+    assert.match(
+      body,
+      /jq_linux_arm64<\/h2>.*@jq.*http_file.*build_tools\+\+tools\+jq_linux_arm64.*http.bzl/s,
+    );
+  });
 });
