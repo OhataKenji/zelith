@@ -14,27 +14,27 @@ Init == /\ workspace = FALSE /\ surface = "none" /\ opening = FALSE /\ edited = 
 Show(s) == /\ surface' = s /\ edited' = FALSE /\ focusInput' = (s = "palette")
 Keep == /\ UNCHANGED <<surface, edited>> /\ focusInput' = FALSE
 
-\* k means Ctrl/Meta+K without shift/alt/repeat. ignored includes composing,
-\* missing Ctrl/Meta, extra K modifiers/repeat, and R without shift.
+\* matchAppShortcut filters modifiers, composition, repeat and non-Mac
+\* text editing. Menu accelerators arrive separately through Activate.
 \* eligible means Run is allowed for this selection (R), or a sidebar exists
 \* and the event has not already been handled (B).
 Key(k, eligible) ==
     /\ UNCHANGED <<workspace, opening>>
     /\ prevented' = CASE k = "o" -> TRUE [] k = "r" -> workspace
-                      [] k = "k" -> PaletteAllowed
                       [] k = "b" -> workspace /\ surface = "none" /\ eligible
                       [] OTHER -> FALSE
     /\ CASE k = "o" /\ workspace /\ ~opening /\ surface # "workspace" -> Show("workspace")
          [] k = "r" /\ PaletteAllowed /\ eligible -> Show("run")
-         [] k = "k" /\ PaletteAllowed -> Show(IF surface = "palette" THEN "none" ELSE "palette")
          [] OTHER -> Keep
 
 \* By contrast with the O shortcut, an explicit pick can seed a new path.
 PickPath == /\ ~opening /\ Show("workspace")
             /\ UNCHANGED <<workspace, opening, prevented>>
-Toolbar == /\ PaletteAllowed
-           /\ IF surface = "palette" THEN Keep ELSE Show("palette")
-           /\ UNCHANGED <<workspace, opening, prevented>>
+\* Quick Open and Commands share a dialog. Switching mode edits only the
+\* query, which is outside this model. blocked represents another open dialog.
+Activate(blocked) ==
+    /\ IF workspace /\ surface = "none" /\ ~blocked THEN Show("palette") ELSE Keep
+    /\ UNCHANGED <<workspace, opening, prevented>>
 RunButton == /\ workspace /\ surface = "none" /\ Show("run")
              /\ UNCHANGED <<workspace, opening, prevented>>
 Edit == /\ Form /\ edited' = TRUE /\ UNCHANGED <<workspace, surface, opening, prevented, focusInput>>
@@ -62,13 +62,14 @@ FinishOpen(ok) ==
     /\ IF ok /\ surface = "workspace" THEN Show("none") ELSE Keep
     /\ UNCHANGED <<workspace, prevented>>
 Publish(hasWorkspace) ==
-    /\ hasWorkspace # workspace /\ workspace' = hasWorkspace
+    \* A path change can also replace one workspace with another.
+    /\ (hasWorkspace \/ workspace) /\ workspace' = hasWorkspace
     /\ IF surface = "workspace" THEN Keep ELSE Show("none")
     /\ UNCHANGED <<opening, prevented>>
 
-Keys == {"k", "o", "r", "b", "ignored"}
+Keys == {"o", "r", "b", "ignored"}
 Next == \/ \E k \in Keys, b \in BOOLEAN : Key(k,b)
-        \/ PickPath \/ Toolbar \/ RunButton \/ Edit
+        \/ PickPath \/ (\E b \in BOOLEAN : Activate(b)) \/ RunButton \/ Edit
         \/ \E a \in {"open", "run", "other"}, b, c \in BOOLEAN : Choose(a,b,c)
         \/ \E s \in Owners \ {"none"}, b \in BOOLEAN : Close(s,b)
         \/ BeginOpen \/ \E b \in BOOLEAN : FinishOpen(b) \/ Publish(b)
@@ -79,20 +80,21 @@ GuardedClose == [][\A s \in Owners \ {"none"}, b \in BOOLEAN :
     Close(s,b) /\ (s # surface \/ (s = "palette" /\ b)) => UNCHANGED <<surface, edited>>]_vars
 ShortcutsRespectOwner == [][\A k \in Keys, b \in BOOLEAN :
     Key(k,b) /\ (~workspace \/ k \in {"ignored", "b"} \/
-                 (k \in {"k", "r"} /\ surface \in {"run", "workspace"}) \/
+                 (k = "r" /\ surface \in {"run", "workspace"}) \/
                  (k = "r" /\ ~b) \/ (k = "o" /\ (opening \/ surface = "workspace")))
     => UNCHANGED <<surface, edited>>]_vars
 KeyDisposition == [][\A k \in Keys, b \in BOOLEAN : Key(k,b) =>
     /\ prevented' = (k = "o" \/ (workspace /\ k = "r") \/
-                      (workspace /\ k = "b" /\ surface = "none" /\ b) \/
-                      (workspace /\ k = "k" /\ surface \in {"none", "palette"}))
-    /\ focusInput' = (k = "k" /\ workspace /\ surface = "none")
-    /\ (focusInput' => surface' = "palette")
-    /\ (k = "k" /\ surface = "palette" => surface' = "none")
+                      (workspace /\ k = "b" /\ surface = "none" /\ b))
+    /\ ~focusInput'
     /\ (k = "o" /\ workspace /\ ~opening /\ surface # "workspace" => surface' = "workspace")
     /\ (k = "r" /\ workspace /\ b /\ surface \in {"none", "palette"} => surface' = "run")]_vars
-ExplicitPromptSurvivesLoss == [][Publish(FALSE) /\ surface = "workspace" =>
-                                 UNCHANGED <<surface, edited>>]_vars
+WorkspaceChange == [][\A b \in BOOLEAN : Publish(b) =>
+    IF surface = "workspace" THEN UNCHANGED <<surface, edited>> ELSE surface' = "none"]_vars
+PaletteActivation == [][\A b \in BOOLEAN : Activate(b) =>
+    /\ (surface' = "palette") = (surface = "palette" \/ (PaletteAllowed /\ ~b))
+    /\ focusInput' = (surface' = "palette" /\ surface # "palette")
+    /\ (~focusInput' => UNCHANGED <<surface, edited>>)]_vars
 PaletteDispatch == [][\A a \in {"open", "run", "other"}, b, c \in BOOLEAN :
     Choose(a,b,c) =>
     /\ (surface' = "palette") = ~c
