@@ -1733,7 +1733,10 @@ test("a chart day links two visits to Invocations without losing the chart break
   h.session.setInvocationFilter({ ...DEFAULT_FILTER, status: "running" });
   h.session.showPage("analytics");
   h.session.setAnalyticsFilter({ ...DEFAULT_FILTER, outcome: "failed" });
+  const { analyticsFilter, invocations } = h.view;
   h.session.setBreakdown("workspace");
+  assert.equal(h.view.analyticsFilter, analyticsFilter);
+  assert.equal(h.view.invocations, invocations);
   h.session.openHistoryDay("2026-11-01");
   const day = { ...DEFAULT_FILTER, start: "2026-11-01", end: "2026-11-01", outcome: "failed" };
   assert.deepEqual(h.view.invocationFilter, day);
