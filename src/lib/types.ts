@@ -28,11 +28,6 @@ export interface ModulesSnapshot {
   warning: string | null;
 }
 
-export interface ModuleExplanation {
-  text: string;
-  warning: string | null;
-}
-
 /** The analyzed root and exact configuration of one dependency in its graph. */
 export interface TargetContext {
   root: string;

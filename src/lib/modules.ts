@@ -1,10 +1,10 @@
 import { COMMANDS } from "./commands.ts";
 import type { Transport } from "./query.ts";
 import { traceparent } from "./target.ts";
-import type { ModuleExplanation, ModuleNode, ModuleRepo, ModulesSnapshot } from "./types.ts";
+import type { ModuleNode, ModuleRepo, ModulesSnapshot } from "./types.ts";
 
 /** A shared dependency may have just one expanded occurrence in Bazel's JSON. */
-function modulesByKey(root: ModuleNode) {
+export function modulesByKey(root: ModuleNode): Map<string, ModuleNode> {
   const nodes = new Map<string, ModuleNode>();
   function index(node: ModuleNode) {
     if (!node.unexpanded || !nodes.has(node.key)) nodes.set(node.key, node);
@@ -59,15 +59,14 @@ type Result<T> = T | { error: string } | null;
 export interface ModulesState {
   snapshot: ModulesSnapshot | null;
   selected: ModuleNode | null;
-  busy: "load" | "explanation" | "repos" | null;
+  busy: "load" | "repos" | null;
   loadError: string | null;
-  explanation: Result<ModuleExplanation>;
   repos: Result<ModuleRepo[]>;
 }
 
 function selection(snapshot: ModulesSnapshot | null, key: string | null) {
   const selected = snapshot && key ? modulesByKey(snapshot.root).get(key) : null;
-  return { selected: selected ?? null, explanation: null, repos: null };
+  return { selected: selected ?? null, repos: null };
 }
 
 export function emptyModulesState(): ModulesState {
@@ -82,7 +81,6 @@ export function emptyModulesState(): ModulesState {
 export interface Modules {
   load: (desiredKey: () => string | null) => Promise<void>;
   select: (key: string | null) => void;
-  explain: () => Promise<void>;
   loadRepos: () => Promise<void>;
   readonly state: ModulesState;
   dispose: () => void;
@@ -124,34 +122,29 @@ export function createModules(
     if (next.selected !== state.selected) update(next);
   }
 
-  async function readDetail(kind: "explanation" | "repos") {
+  async function loadRepos() {
     const moduleKey = state.selected?.key;
     if (!moduleKey || !canRun()) return;
-    if (kind === "explanation" && moduleKey === state.snapshot?.root.key) return;
-    update({ busy: kind, [kind]: null });
+    update({ busy: "repos", repos: null });
     // Selection is the only change possible while busy. Even A → B → A replaces this state.
     const owner = state;
-    const args = { workspace, moduleKey };
     let result;
     try {
-      result =
-        kind === "explanation"
-          ? await transport.invoke<ModuleExplanation>(COMMANDS.explainModule, args)
-          : await transport.invoke<ModuleRepo[]>(COMMANDS.getModuleRepos, {
-              ...args,
-              traceparent: traceparent(),
-            });
+      result = await transport.invoke<ModuleRepo[]>(COMMANDS.getModuleRepos, {
+        workspace,
+        moduleKey,
+        traceparent: traceparent(),
+      });
     } catch (error) {
       result = { error: String(error) };
     }
-    update(state === owner ? { busy: null, [kind]: result } : { busy: null });
+    update(state === owner ? { busy: null, repos: result } : { busy: null });
   }
 
   return {
     load,
     select,
-    explain: () => readDetail("explanation"),
-    loadRepos: () => readDetail("repos"),
+    loadRepos,
     get state(): ModulesState {
       return state;
     },

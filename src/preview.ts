@@ -7,6 +7,7 @@ import {
 } from "./preview/actions.ts";
 // Browser-only preview. Never loaded by the production Tauri build.
 import { displayPath } from "./lib/model";
+import { modulesByKey } from "./lib/modules.ts";
 import { isTauri } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
@@ -47,7 +48,6 @@ interface WorkspaceCapture {
   files: { owner: string; path: string; role: string }[];
   modules: ModulesSnapshot;
   moduleRepos: Record<string, ModuleRepo[]>;
-  explanations: Record<string, string>;
   attributeTypes: Record<string, string>;
   actions: CapturedAction[];
   transitions: Record<string, { label: string; transition: string | null }[]>;
@@ -57,6 +57,8 @@ const WORKSPACE = "/demo/parcel-desk";
 const history: CapturedInvocation[] = JSON.parse(historyRaw);
 const capture: WorkspaceCapture = JSON.parse(workspaceRaw);
 const queries: QueryPreset[] = JSON.parse(queriesRaw);
+
+const MODULES_BY_KEY = modulesByKey(capture.modules.root);
 const NOW = Date.now();
 // History timestamps are shifted so the newest capture ends "now"; trace
 // event timings inside each entry stay at their original values.
@@ -447,28 +449,10 @@ export function installPreview(): void {
     get_module_repos: (payload) => {
       wsEntry(payload?.workspace);
       const key = payload?.moduleKey;
-      if (
-        typeof key !== "string" ||
-        (key !== capture.modules.root.key && !Object.hasOwn(capture.explanations, key))
-      ) {
+      if (typeof key !== "string" || !MODULES_BY_KEY.has(key)) {
         throw new Error("Unknown module");
       }
       return structuredClone(capture.moduleRepos[key] ?? []);
-    },
-    explain_module: (payload) => {
-      wsEntry(payload?.workspace);
-      const key = payload?.moduleKey;
-      if (
-        typeof key !== "string" ||
-        !key ||
-        key.length > 256 ||
-        key.startsWith("-") ||
-        /[^a-zA-Z0-9._+@~-]/.test(key)
-      ) {
-        throw new Error("Invalid module key");
-      }
-      if (!Object.hasOwn(capture.explanations, key)) throw new Error(`Unknown module: ${key}`);
-      return { text: capture.explanations[key], warning: capture.modules.warning };
     },
     get_workspace_info: (payload): WorkspaceInfo => {
       const entry = wsEntry(payload?.workspace);

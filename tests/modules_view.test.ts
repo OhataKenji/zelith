@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { invoke } from "@tauri-apps/api/core";
 import { emptyModulesState, type ModulesState } from "../src/lib/modules.ts";
-import type { AppState, ModuleExplanation, ModuleRepo, ModulesSnapshot } from "../src/lib/types.ts";
+import type { AppState, ModuleRepo, ModulesSnapshot } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
 test("module page and browser preview", async (t) => {
@@ -19,31 +19,18 @@ test("module page and browser preview", async (t) => {
   const snapshot = await invoke<ModulesSnapshot>("get_modules", { workspace });
   const module = snapshot.root.dependencies.find((node) => node.dependencies.length);
   assert.ok(module);
-  const explanation = await invoke<ModuleExplanation>("explain_module", {
-    workspace,
-    moduleKey: module.key,
-  });
-  assert.ok(explanation.text.includes(module.key));
-  assert.equal(explanation.warning, null);
 
-  await t.test(
-    "preview rejects unopened workspaces, malformed keys and unknown modules",
-    async () => {
-      for (const command of ["get_modules", "explain_module", "get_module_repos"]) {
-        await assert.rejects(
-          invoke(command, { workspace: "/unknown", moduleKey: module.key }),
-          /workspace/i,
-        );
-      }
-      for (const moduleKey of ["--flag", "x".repeat(257), "x\n", ""]) {
-        await assert.rejects(invoke("explain_module", { workspace, moduleKey }), /invalid/i);
-      }
+  await t.test("preview rejects unopened workspaces and unknown modules", async () => {
+    for (const command of ["get_modules", "get_module_repos"]) {
       await assert.rejects(
-        invoke("explain_module", { workspace, moduleKey: "unknown@1" }),
-        /unknown/i,
+        invoke(command, { workspace: "/unknown", moduleKey: module.key }),
+        /workspace/i,
       );
-    },
-  );
+    }
+    for (const moduleKey of ["--flag", "x".repeat(257), "x\n", "", "unknown@1"]) {
+      await assert.rejects(invoke("get_module_repos", { workspace, moduleKey }), /unknown/i);
+    }
+  });
 
   function output(overrides: Partial<ModulesState> = {}, bazelAvailable = true): string {
     return render(ModulesView, {
@@ -53,7 +40,6 @@ test("module page and browser preview", async (t) => {
         bazelAvailable,
         onload: () => {},
         onselect: () => {},
-        onexplain: () => {},
         onrepos: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
@@ -89,11 +75,10 @@ test("module page and browser preview", async (t) => {
     assert.match(html, /&lt;root><\/h2>/);
   });
 
-  await t.test("partial results show the module tree and explanation with their warnings", () => {
+  await t.test("partial results show the module tree with its warning", () => {
     const html = output({
       snapshot: { ...snapshot, warning: "Graph extension failed" },
       selected: module,
-      explanation: { text: "<root> -> dependency@1", warning: "Explain extension failed" },
     });
     const [main, aside] = html.split("</main>");
     assert.match(aside, /<aside[^>]*data-focus-region="content"[^>]*tabindex="-1"/);
@@ -105,22 +90,18 @@ test("module page and browser preview", async (t) => {
     assert.ok(main.includes(`>${module.key}</button>`));
     assert.equal(main.match(/aria-expanded="true"/g)?.length, 1);
     assert.match(main, /<button[^>]*data-list-row[^>]*aria-pressed="true"/);
-    assert.match(aside, /role="status"[^>]*>[\s\S]*Bazel returned a partial explanation/);
-    assert.match(aside, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Explain extension failed/);
-    assert.match(aside, /<pre[^>]*>&lt;root> -> dependency@1<\/pre>/);
   });
 
-  await t.test("inspector lists direct dependencies and escapes explanations", () => {
+  await t.test("inspector lists direct dependencies without an explanation section", () => {
     const html = output({
       snapshot,
       selected: module,
-      explanation: { text: "<script>example</script>", warning: null },
     });
     const aside = html.match(/<\/main>\s*(<aside[\s\S]*?<\/aside>)/)?.[1];
     assert.ok(aside);
     assert.doesNotMatch(aside, /Reverse dependencies|Transitive dependency/);
+    assert.doesNotMatch(aside, /explain/i);
     assert.ok(aside.includes(`${module.dependencies[0].key}</button>`));
-    assert.match(aside, /<pre[^>]*>&lt;script/);
   });
 
   await t.test(
@@ -143,7 +124,7 @@ test("module page and browser preview", async (t) => {
         extensionUsages: [{ key: "tools", used_repos: [], unused_repos: ["jq"] }],
       };
       assert.doesNotMatch(output({ snapshot, selected: unused, busy: "repos" }), /show_repo/);
-      assert.doesNotMatch(aside, /Explain|tablist|Apparent name|Repository rule/);
+      assert.doesNotMatch(aside, /tablist|Apparent name|Repository rule/);
       const repos = await invoke<ModuleRepo[]>("get_module_repos", {
         workspace,
         moduleKey: root.key,

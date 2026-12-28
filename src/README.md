@@ -75,8 +75,7 @@ keep their state in their views.
   It loads repository rules automatically when a usage has a nonempty `used_repos` array.
   Selecting a uniquely matched name opens a third pane with the repository definition.
   Narrow windows show the most recent panes. Closing the repository keeps the module
-  and its data. Changing modules or refreshing the graph clears both the explanation
-  and the repository details.
+  and its data. Changing modules or refreshing the graph clears the repository details.
 - Query input changes clear results; execution is explicit.
 - Clipboard actions use `CopyButton` with a target-specific accessible label.
   Inline and overlay placement share the same copy, success, and failure
