@@ -40,6 +40,7 @@ pub struct ConfiguredTarget {
 }
 
 /// Resolve the selected target and its inputs by their dump-local configuration IDs.
+#[tracing::instrument(target = "zelith::operations", name = "configured.parse", skip_all)]
 pub(crate) fn parse_configuration(mut input: impl Read) -> Result<ConfiguredTarget, String> {
     let mut bytes = Vec::new();
     input

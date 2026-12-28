@@ -75,6 +75,8 @@ impl Capture {
     pub fn finish(&mut self) -> io::Result<()> {
         self.done.store(true, Ordering::Release);
         self.worker.take().map_or(Ok(()), |worker| {
+            // Joining the worker is the post-exit output drain.
+            let _drain = tracing::info_span!(target: "zelith::operations", "bazel.drain").entered();
             worker
                 .join()
                 .map_err(|_| io::Error::other("terminal capture failed"))?
@@ -102,7 +104,7 @@ pub fn session_log() -> io::Result<File> {
     Ok(log)
 }
 
-#[tracing::instrument(target = "zelith::operations", name = "bazel.spawn", skip_all)]
+#[tracing::instrument(target = "zelith::operations", name = "terminal.spawn", skip_all)]
 pub fn spawn(command: &mut Command, log: &File) -> io::Result<(Child, Control, Capture)> {
     let mut log = log.try_clone()?;
     let size = Winsize {
@@ -142,7 +144,8 @@ pub fn spawn(command: &mut Command, log: &File) -> io::Result<(Child, Control, C
             Ok(())
         });
     }
-    let mut child = command.spawn()?;
+    let mut child = tracing::info_span!(target: "zelith::operations", "bazel.spawn")
+        .in_scope(|| command.spawn())?;
     let done = Arc::new(AtomicBool::new(false));
     let finished = done.clone();
     let failed = Arc::new(AtomicBool::new(false));
