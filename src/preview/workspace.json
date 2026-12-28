@@ -378,6 +378,20 @@
       "version": "0.1.0",
       "dependencies": [
         {
+          "key": "build_tools@_",
+          "name": "build_tools",
+          "version": "1.2.0",
+          "dependencies": [],
+          "extensionUsages": [
+            {
+              "key": "@@build_tools+//:extensions.bzl%tools",
+              "unexpanded": false,
+              "used_repos": ["jq_linux_amd64"],
+              "unused_repos": ["jq_linux_s390x"]
+            }
+          ]
+        },
+        {
           "key": "grpc@1.71.0",
           "name": "grpc",
           "version": "1.71.0",
@@ -389,6 +403,13 @@
               "dependencies": []
             }
           ]
+        }
+      ],
+      "extensionUsages": [
+        {
+          "key": "@@build_tools+//:extensions.bzl%tools",
+          "unexpanded": true,
+          "used_repos": ["jq_linux_arm64"]
         }
       ]
     },
@@ -2293,7 +2314,28 @@
       }
     ]
   },
+  "moduleRepos": {
+    "<root>": [
+      {
+        "apparentName": "@jq",
+        "canonicalName": "build_tools++tools+jq_linux_arm64",
+        "originalName": "jq_linux_arm64",
+        "repoRuleBzlLabel": "@@bazel_tools//tools/build_defs/repo:http.bzl",
+        "repoRuleName": "http_file"
+      }
+    ],
+    "build_tools@_": [
+      {
+        "apparentName": "@jq_linux_amd64",
+        "canonicalName": "build_tools++tools+jq_linux_amd64",
+        "originalName": "jq_linux_amd64",
+        "repoRuleBzlLabel": "@@bazel_tools//tools/build_defs/repo:http.bzl",
+        "repoRuleName": "http_file"
+      }
+    ]
+  },
   "explanations": {
+    "build_tools@_": "<root> (parcel_desk@0.1.0)\n└───build_tools@_ # (was 1.2.0, cause non_registry_override)\n\n",
     "grpc@1.71.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n",
     "c-ares@1.19.1": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───c-ares@1.19.1\n"
   },

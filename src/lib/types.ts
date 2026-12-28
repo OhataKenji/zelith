@@ -5,6 +5,22 @@ export interface ModuleNode {
   unexpanded?: boolean;
   dependencies: ModuleNode[];
   cycles?: ModuleNode[];
+  extensionUsages?: ExtensionUsage[];
+}
+
+export interface ExtensionUsage {
+  key: string;
+  unexpanded?: boolean;
+  used_repos?: string[];
+  unused_repos?: string[];
+}
+
+export interface ModuleRepo {
+  canonicalName: string;
+  apparentName?: string;
+  originalName: string;
+  repoRuleName: string;
+  repoRuleBzlLabel?: string;
 }
 
 export interface ModulesSnapshot {

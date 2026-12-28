@@ -4,6 +4,7 @@
   import { rowKeydown } from "./focus";
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
+  import ModuleExtensions from "./ModuleExtensions.svelte";
   import { moduleRows, type ModulesState } from "./modules";
 
   let {
@@ -13,6 +14,7 @@
     onload,
     onselect,
     onexplain,
+    onrepos,
   }: {
     view: ModulesState;
     missingKey: string | null;
@@ -20,6 +22,7 @@
     onload: () => void;
     onselect: (key: string | null) => void;
     onexplain: () => void;
+    onrepos: () => void;
   } = $props();
 
   const toggled = new SvelteSet<string>();
@@ -178,6 +181,9 @@
             {#each selected.cycles as child}<li>{child.key}</li>{/each}
           </ul>
         {/if}
+      </section>
+      <section class="section">
+        <ModuleExtensions {view} {disabled} {onrepos} />
       </section>
       {#if !isRoot}
         <section>

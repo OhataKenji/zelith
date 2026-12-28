@@ -18,6 +18,7 @@ import type {
   AppState,
   InvocationRecord,
   ModulesSnapshot,
+  ModuleRepo,
   ZelithOwnedInvocation,
   Target,
   ActionPage,
@@ -45,6 +46,7 @@ interface WorkspaceCapture {
   edges: { from: string; to: string; attr: string }[];
   files: { owner: string; path: string; role: string }[];
   modules: ModulesSnapshot;
+  moduleRepos: Record<string, ModuleRepo[]>;
   explanations: Record<string, string>;
   attributeTypes: Record<string, string>;
   actions: CapturedAction[];
@@ -441,6 +443,17 @@ export function installPreview(): void {
     get_modules: (payload) => {
       wsEntry(payload?.workspace);
       return structuredClone(capture.modules);
+    },
+    get_module_repos: (payload) => {
+      wsEntry(payload?.workspace);
+      const key = payload?.moduleKey;
+      if (
+        typeof key !== "string" ||
+        (key !== capture.modules.root.key && !Object.hasOwn(capture.explanations, key))
+      ) {
+        throw new Error("Unknown module");
+      }
+      return structuredClone(capture.moduleRepos[key] ?? []);
     },
     explain_module: (payload) => {
       wsEntry(payload?.workspace);

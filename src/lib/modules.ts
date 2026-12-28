@@ -1,6 +1,7 @@
 import { COMMANDS } from "./commands.ts";
 import type { Transport } from "./query.ts";
-import type { ModuleExplanation, ModuleNode, ModulesSnapshot } from "./types.ts";
+import { traceparent } from "./target.ts";
+import type { ModuleExplanation, ModuleNode, ModuleRepo, ModulesSnapshot } from "./types.ts";
 
 /** A shared dependency may have just one expanded occurrence in Bazel's JSON. */
 function modulesByKey(root: ModuleNode) {
@@ -58,14 +59,15 @@ type Result<T> = T | { error: string } | null;
 export interface ModulesState {
   snapshot: ModulesSnapshot | null;
   selected: ModuleNode | null;
-  busy: "load" | "explanation" | null;
+  busy: "load" | "explanation" | "repos" | null;
   loadError: string | null;
   explanation: Result<ModuleExplanation>;
+  repos: Result<ModuleRepo[]>;
 }
 
 function selection(snapshot: ModulesSnapshot | null, key: string | null) {
   const selected = snapshot && key ? modulesByKey(snapshot.root).get(key) : null;
-  return { selected: selected ?? null, explanation: null };
+  return { selected: selected ?? null, explanation: null, repos: null };
 }
 
 export function emptyModulesState(): ModulesState {
@@ -81,6 +83,7 @@ export interface Modules {
   load: (desiredKey: () => string | null) => Promise<void>;
   select: (key: string | null) => void;
   explain: () => Promise<void>;
+  loadRepos: () => Promise<void>;
   readonly state: ModulesState;
   dispose: () => void;
 }
@@ -121,28 +124,34 @@ export function createModules(
     if (next.selected !== state.selected) update(next);
   }
 
-  async function explain() {
+  async function readDetail(kind: "explanation" | "repos") {
     const moduleKey = state.selected?.key;
-    if (!moduleKey || moduleKey === state.snapshot?.root.key || !canRun()) return;
-    update({ busy: "explanation", explanation: null });
+    if (!moduleKey || !canRun()) return;
+    if (kind === "explanation" && moduleKey === state.snapshot?.root.key) return;
+    update({ busy: kind, [kind]: null });
     // Selection is the only change possible while busy. Even A → B → A replaces this state.
     const owner = state;
-    let explanation;
+    const args = { workspace, moduleKey };
+    let result;
     try {
-      explanation = await transport.invoke<ModuleExplanation>(COMMANDS.explainModule, {
-        workspace,
-        moduleKey,
-      });
+      result =
+        kind === "explanation"
+          ? await transport.invoke<ModuleExplanation>(COMMANDS.explainModule, args)
+          : await transport.invoke<ModuleRepo[]>(COMMANDS.getModuleRepos, {
+              ...args,
+              traceparent: traceparent(),
+            });
     } catch (error) {
-      explanation = { error: String(error) };
+      result = { error: String(error) };
     }
-    update(state === owner ? { busy: null, explanation } : { busy: null });
+    update(state === owner ? { busy: null, [kind]: result } : { busy: null });
   }
 
   return {
     load,
     select,
-    explain,
+    explain: () => readDetail("explanation"),
+    loadRepos: () => readDetail("repos"),
     get state(): ModulesState {
       return state;
     },

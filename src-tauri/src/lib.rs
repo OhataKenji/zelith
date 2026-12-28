@@ -87,6 +87,22 @@ async fn get_modules(
         .map_err(|_| "modules worker failed".to_string())?
 }
 
+/// Extension repositories as visible to a single module.
+#[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "modules.repos", skip_all)]
+async fn get_module_repos(
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    module_key: String,
+    traceparent: String,
+) -> Result<Vec<modules::ModuleRepo>, String> {
+    let span = telemetry::ipc_span(traceparent);
+    let op = modules::ModulesOperation::acquire(core.inner(), &workspace)?;
+    tauri::async_runtime::spawn_blocking(move || span.in_scope(|| op.repos(&module_key)))
+        .await
+        .map_err(|_| "module repositories worker failed".to_string())?
+}
+
 /// `bazel mod explain --verbose` for one module key in a registered
 /// workspace, under the same per-workspace fail-fast guard.
 #[tauri::command]
@@ -712,6 +728,7 @@ pub fn run() {
             get_state,
             get_workspace_info,
             get_modules,
+            get_module_repos,
             explain_module,
             get_target_detail,
             read_target,

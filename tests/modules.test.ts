@@ -12,6 +12,7 @@ const snapshot: ModulesSnapshot = {
     name: "workspace",
     version: "1",
     dependencies: [a],
+    extensionUsages: [{ key: "@@tools+//:extensions.bzl%ext", used_repos: ["jq"] }],
   },
   warning: null,
 };
@@ -42,6 +43,7 @@ function harness(available = true) {
     load: () => controller.load(() => controller.state.selected?.key ?? null),
     select: controller.select,
     explain: controller.explain,
+    loadRepos: controller.loadRepos,
     dispose: controller.dispose,
     calls,
     get state() {
@@ -225,9 +227,33 @@ test("search matches any depth and expands only the matched module's dependencie
   );
 });
 
-test("the root module has no explanation", async () => {
+test("root repository reads discard stale replies, retry errors and reset on refresh", async () => {
   const h = await loadedModules();
   h.select(snapshot.root.key);
   await h.explain();
   assert.equal(h.calls.length, 1);
+  const lookup = h.loadRepos();
+  assert.equal(h.calls[1].command, "get_module_repos");
+  assert.equal(h.calls[1].args?.moduleKey, "<root>");
+  assert.ok(h.calls[1].args?.traceparent);
+  h.select(a.key);
+  h.select(snapshot.root.key);
+  await h.loadRepos();
+  assert.equal(h.calls.length, 2);
+  h.succeed([]);
+  await lookup;
+  assert.equal(h.state.repos, null);
+  const retry = h.loadRepos();
+  h.fail();
+  await retry;
+  assert.deepEqual(h.state.repos, { error: "Error: server busy" });
+  const again = h.loadRepos();
+  h.succeed([]);
+  await again;
+  assert.deepEqual(h.state.repos, []);
+  const refresh = h.load();
+  h.succeed(snapshot);
+  await refresh;
+  assert.equal(h.state.selected, snapshot.root);
+  assert.equal(h.state.repos, null);
 });

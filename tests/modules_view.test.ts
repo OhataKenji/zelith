@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { invoke } from "@tauri-apps/api/core";
 import { emptyModulesState, type ModulesState } from "../src/lib/modules.ts";
-import type { AppState, ModuleExplanation, ModulesSnapshot } from "../src/lib/types.ts";
+import type { AppState, ModuleExplanation, ModuleRepo, ModulesSnapshot } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
 test("module page and browser preview", async (t) => {
@@ -29,7 +29,7 @@ test("module page and browser preview", async (t) => {
   await t.test(
     "preview rejects unopened workspaces, malformed keys and unknown modules",
     async () => {
-      for (const command of ["get_modules", "explain_module"]) {
+      for (const command of ["get_modules", "explain_module", "get_module_repos"]) {
         await assert.rejects(
           invoke(command, { workspace: "/unknown", moduleKey: module.key }),
           /workspace/i,
@@ -54,6 +54,7 @@ test("module page and browser preview", async (t) => {
         onload: () => {},
         onselect: () => {},
         onexplain: () => {},
+        onrepos: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
@@ -78,6 +79,7 @@ test("module page and browser preview", async (t) => {
     assert.match(html, /&lt;root><\/button>/);
     assert.match(html, /aria-label="Collapse &lt;root>/);
     assert.doesNotMatch(html, /dependencies|extensionUsages|used_repos|unexpanded|parcel_desk@/);
+    assert.doesNotMatch(html, /Expand build_tools@_/);
   });
 
   await t.test("unnamed workspaces keep the root key as the label", () => {
@@ -120,4 +122,77 @@ test("module page and browser preview", async (t) => {
     assert.ok(aside.includes(`${module.dependencies[0].key}</button>`));
     assert.match(aside, /<pre[^>]*>&lt;script/);
   });
+
+  await t.test(
+    "root inspector and extension rows use the captured Bazel names and rule",
+    async () => {
+      const { root } = snapshot;
+      const aside = output({ snapshot, selected: root }).split("</main>")[1];
+      assert.match(aside, /&lt;root><\/h2>/);
+      assert.match(aside, />Dependencies<\/h3>.*build_tools@_.*>Module extensions<\/h3>/s);
+      assert.match(
+        aside,
+        /@@build_tools\+\/\/:extensions.bzl%tools.*unexpanded: true.*used_repos.*jq_linux_arm64/s,
+      );
+      assert.doesNotMatch(aside, /bazel mod show_repo<\/button>/);
+      const loading = output({ snapshot, selected: root, busy: "repos" }).split("</main>")[1];
+      assert.match(loading, /Running .*bazel mod show_repo.*jq_linux_arm64/s);
+      const unused = {
+        ...root,
+        extensionUsages: [{ key: "tools", used_repos: [], unused_repos: ["jq"] }],
+      };
+      assert.doesNotMatch(output({ snapshot, selected: unused, busy: "repos" }), /show_repo/);
+      assert.doesNotMatch(aside, /Explain|tablist|Apparent name|Repository rule/);
+      const repos = await invoke<ModuleRepo[]>("get_module_repos", {
+        workspace,
+        moduleKey: root.key,
+      });
+      function panel(result: ModulesState["repos"], usages = root.extensionUsages) {
+        return output({
+          snapshot,
+          selected: { ...root, extensionUsages: usages },
+          repos: result,
+        }).split("</main>")[1];
+      }
+      const html = panel(repos);
+      assert.match(html, />used_repos<\/h4>/);
+      assert.doesNotMatch(html, /<table|aria-pressed/);
+      assert.match(html, /@@build_tools\+\/\/:extensions.bzl%tools/);
+      assert.match(
+        html,
+        /jq_linux_arm64<\/summary>.*@jq.*http_file.*build_tools\+\+tools\+jq_linux_arm64.*http.bzl/s,
+      );
+      const unmatched = panel([]);
+      assert.match(unmatched, /jq_linux_arm64/);
+      assert.doesNotMatch(unmatched, /<summary[^>]*>jq_linux_arm64/);
+      const error = panel({ error: "unavailable" });
+      assert.match(error, /Retry/);
+      assert.match(error, /jq_linux_arm64/);
+      assert.doesNotMatch(error, /http_file/);
+      const ambiguous = panel(repos, [
+        ...root.extensionUsages!,
+        { key: "other", used_repos: ["jq_linux_arm64"] },
+      ]);
+      assert.match(ambiguous, /Multiple matches/);
+      assert.doesNotMatch(ambiguous, /@jq|http_file/);
+      assert.doesNotMatch(panel([...repos, ...repos]), /@jq|http_file/);
+      const tools = snapshot.root.dependencies.find((n) => n.key === "build_tools@_");
+      assert.ok(tools);
+      const sub = await invoke<ModuleRepo[]>("get_module_repos", {
+        workspace,
+        moduleKey: tools.key,
+      });
+      const both = panel(
+        [...repos, ...sub],
+        [{ key: "tools", used_repos: ["jq_linux_arm64", "jq_linux_amd64"] }],
+      );
+      const [arm, amd] = both.split("</details>");
+      assert.match(arm, /jq_linux_arm64<\/summary>.*@jq<\/dd>/s);
+      assert.match(amd, /jq_linux_amd64<\/summary>.*@jq_linux_amd64<\/dd>/s);
+      assert.match(
+        panel(sub, tools.extensionUsages),
+        /@jq_linux_amd64.*unused_repos.*jq_linux_s390x/s,
+      );
+    },
+  );
 });
