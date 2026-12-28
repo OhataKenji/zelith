@@ -52,10 +52,12 @@ Export is debug-only and opt-in. Inputs, artifacts and inherited OTLP credential
 Exit may drop traces.
 
 The Vite dev build inside Tauri adds coarse `ui.*` spans when the debug core
-exports. `ui.startup` covers module evaluation through session init.
-`ui.refresh` covers a refresh through snapshot publication, `ui.query` the
-query calls and `ui.graph` the graph worker render. Frontend spans nest with
-the native ones. A refresh looks like this:
+exports. `ui.startup` covers module evaluation through session init. An
+initial snapshot error marks startup as failed unless the session already
+received state through a notification. `ui.refresh` covers a refresh
+through snapshot publication, `ui.query` the query calls and `ui.graph` the
+graph worker render. Frontend spans nest with the native ones. A refresh
+produces this trace.
 
 ```text
 ui.refresh
@@ -64,19 +66,22 @@ ui.refresh
         ├── bazel.spawn
         ├── bazel.query
         │   ├── bazel.wait
+        │   ├── bazel.drain
         │   └── query.label_kind_parse
         └── snapshot.index_build
 ```
 
 `ipc.*` measures the invoke wall time and the native handler adopts its
-context. `query.label_kind_parse` includes the streamed output read.
+context. `query.label_kind_parse` includes the streamed output-file read.
 `ui.query` covers `ipc.run_query` once, or twice for a successful plain
 query, labels then DOT. Preview and release builds record no frontend spans.
 
 Add a span per major operation and per expensive handoff between phases,
 never per item or per poll. `bazel.wait` includes the Bazel server queue
-until the client exits. `bazel.drain` is separate for the bounded
-`bazel info` and `bazel mod` runs and the PTY capture. Keep parse and decode
+until the client exits. `bazel.drain` covers the post-exit waits for
+bounded `bazel info` and `bazel mod` pipe joins, the PTY capture join,
+query editor stdout/stderr reads, and the stderr join before output-file
+parsing in target and snapshot fetches. Keep parse and decode
 spans apart from disk reads. Do not sum nested or concurrent spans or treat
 a span's residual time as CPU. `invocation.start` returns after launch. The
 detached `invocation.execute` keeps `bazel.wait` in the launch trace.
