@@ -23,9 +23,10 @@ Request(s) ==
     /\ IF s \in Busy
        THEN /\ queued' = queued \cup {s} /\ UNCHANGED outstanding
        ELSE /\ outstanding' = [outstanding EXCEPT ![s] = @ + 1] /\ UNCHANGED queued
-    /\ UNCHANGED <<visible, stale, rows, pin, failed>>
+    /\ failed' = IF s = H /\ s \notin Busy THEN FALSE ELSE failed
+    /\ UNCHANGED <<visible, stale, rows, pin>>
 
-\* setInvocationFilter and setPage replace only the History reader. Retired
+\* setInvocationFilter and present replace only the History reader. Retired
 \* replies are indistinguishable, so keep one representative per list.
 Replace(show, p, currentRows) ==
     /\ failed' = FALSE
@@ -34,13 +35,14 @@ Replace(show, p, currentRows) ==
     /\ outstanding' = [outstanding EXCEPT ![H] = IF show THEN 1 ELSE 0]
     /\ queued' = queued \ {H}
     /\ rows' = [rows EXCEPT ![H] = currentRows]
-Filter == Replace(visible, pin, rows[H])
+Filter(keep) == Replace(visible, IF keep THEN pin ELSE None, rows[H])
 \* Changing scope drops saved results. A palette selection may supply a new pin.
 ChangeScope(p) == Replace(TRUE, p, None)
 Navigate == Replace(~visible, pin, rows[H])
 \* A palette row replaces the pin. An ID-only lookup clears it.
 Open(p) == Replace(TRUE, p, rows[H])
-Reopen == Filter \/ Navigate \/ (\E p \in Results \cup {None} : Open(p) \/ ChangeScope(p))
+Reopen == (\E keep \in BOOLEAN : Filter(keep)) \/ Navigate \/
+          (\E p \in Results \cup {None} : Open(p) \/ ChangeScope(p))
 SwitchWorkspace == /\ visible' = FALSE /\ outstanding' = Idle /\ queued' = {}
                    /\ rows' = Empty /\ pin' = None /\ failed' = FALSE
                    /\ stale' = stale \cup Busy
@@ -49,11 +51,12 @@ Late(s) ==
     /\ UNCHANGED <<visible, outstanding, queued, rows, pin, failed>>
 
 \* A changed selection missing from the reply needs one more read.
-\* This retry also serves any queued notification. Diagnostics are
+\* Observe the loop after it returns or starts a follow-up. A queued read
+\* clears the transient error published just before it starts. Diagnostics are
 \* independent of the saved result and modeled in DiagnosticRetention.
 Reply(s, result) ==
     /\ s \in Busy
-    /\ failed' = IF s # H \/ result = "retry" THEN failed ELSE result = "error"
+    /\ failed' = IF s # H THEN failed ELSE result = "error" /\ s \notin queued
     /\ outstanding' = [outstanding EXCEPT ![s] =
            IF s \in queued \/ result = "retry" THEN 1 ELSE 0]
     /\ queued' = queued \ {s}
@@ -68,9 +71,10 @@ Next == Reopen \/ SwitchWorkspace \/ Reply(H, "retry")
 Spec == Init /\ [][Next]_vars /\ (\A s \in Lists : WF_vars(Complete(s)))
 
 \* The main pane must not report an empty history after a failed lookup.
-EmptyMessage == visible /\ ~failed /\ rows[H] = None /\ pin = None
+EmptyMessage == visible /\ H \notin Busy /\ ~failed /\ rows[H] = None /\ pin = None
 HistoryFailure == [][Reply(H, "error") =>
-    (visible' /\ failed' /\ ~EmptyMessage' /\ UNCHANGED <<rows, pin>>)]_vars
+    (visible' /\ (failed' = (H \notin queued)) /\ ~EmptyMessage' /\ UNCHANGED <<rows, pin>>)]_vars
+RetryClearsError == H \in Busy => ~failed
 SingleFlight == outstanding \in [Lists -> 0..1]
 Accounting == queued \subseteq Busy /\ (H \in Busy => visible)
 FollowUp == \A s \in Lists : (s \in queued) ~> (s \notin queued)
@@ -88,7 +92,8 @@ Independent == [][/\ Reopen => UNCHANGED Slot(R)
                          UNCHANGED Slot(IF s = H THEN R ELSE H)]_vars
 StaleSilent == [][(\E s \in Lists : Late(s)) =>
                    UNCHANGED <<visible, outstanding, queued, rows, pin, failed>>]_vars
-KeepSaved == [][/\ (Filter \/ Navigate \/ Reply(H, "retry")) => UNCHANGED <<rows, pin>>
+KeepSaved == [][/\ (Filter(TRUE) \/ Navigate \/ Reply(H, "retry")) => UNCHANGED <<rows, pin>>
+                /\ Filter(FALSE) => (pin' = None /\ UNCHANGED rows)
                 /\ \A s \in Lists : (Request(s) \/ Reply(s, "error")) => UNCHANGED <<rows, pin>>
                 /\ \A p \in Results \cup {None} : Open(p) => (pin' = p /\ UNCHANGED rows)]_vars
 Publish == [][\A s \in Lists, v \in Results : Reply(s, v) =>

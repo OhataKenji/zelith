@@ -7,7 +7,7 @@ None == "none"
 Pages == {"targets", "history", "analytics", "workspace"}
 Tabs == {"all", "targets", "details", "logs", "timing", "compare"}
 ReaderPhases == {"empty", "loading", "ready", "failed"}
-ComparePhases == {"idle", "loading", "ready", "failed"}
+ComparePhases == {"idle", "loading", "ready", "noMatch", "failed"}
 
 VARIABLES
   ws,
@@ -113,7 +113,7 @@ StartCompare(other) ==
   /\ selected \notin running
   /\ detail = "ready"
   /\ compare # "loading"
-  /\ other \in Inv
+  /\ other \in Inv \cup {None}
   /\ IF other \in running
      THEN /\ compare' = "failed"
           /\ compareTarget' = None
@@ -121,11 +121,18 @@ StartCompare(other) ==
           /\ compareTarget' = other
   /\ UNCHANGED <<ws, page, selected, tab, detail, baseline, running>>
 
-FinishCompare(ok) ==
+\* An automatic lookup sends no right ID. The store chooses an older
+\* successful run or returns no match. Explicit missing IDs are errors.
+FinishCompare(result) ==
   /\ compare = "loading"
-  /\ compare' = IF ok THEN "ready" ELSE "failed"
-  /\ baseline' = IF ok THEN compareTarget ELSE baseline
-  /\ compareTarget' = IF ok THEN compareTarget ELSE None
+  /\ result = "error" \/ result \in (IF compareTarget = None
+                                     THEN (Inv \ {selected}) \cup {None}
+                                     ELSE {compareTarget})
+  /\ compare' = CASE result = "error" -> "failed"
+                  [] result = None -> "noMatch"
+                  [] OTHER -> "ready"
+  /\ baseline' = IF result \in Inv THEN result ELSE baseline
+  /\ compareTarget' = IF result \in Inv THEN result ELSE None
   /\ UNCHANGED <<ws, page, selected, tab, detail, running>>
 
 StartRun(i) ==
@@ -151,12 +158,10 @@ Next ==
   \/ StartDetail
   \/ FinishDetail(TRUE)
   \/ FinishDetail(FALSE)
-  \* Restore before accepting a new choice. With no saved ID the first
-  \* successful read may come from automatic or manual selection.
-  \/ IF compare = "idle" /\ baseline # None THEN StartCompare(baseline)
+  \* The mounted panel requests its saved ID or an automatic match first.
+  \/ IF compare = "idle" THEN StartCompare(baseline)
      ELSE \E i \in Inv : StartCompare(i)
-  \/ FinishCompare(TRUE)
-  \/ FinishCompare(FALSE)
+  \/ \E result \in Inv \cup {None, "error"} : FinishCompare(result)
   \/ \E i \in Inv : StartRun(i)
   \/ \E i \in Inv : FinishRun(i)
 
@@ -168,12 +173,13 @@ SavedReadsOnlyWhenSettled ==
     (selected # None /\ selected \notin running)
 
 CompareRequiresReadyLeft ==
-  compare \in {"loading", "ready"} =>
+  compare \in {"loading", "ready", "noMatch"} =>
     (page = "history" /\ tab = "compare" /\ selected # None /\ selected \notin running /\ detail = "ready")
 
 \* Running right ids hide the displayed right-hand values without evicting
 \* the chosen baseline or cancelling an already admitted request.
-CompareTargetKnown == compare \in {"loading","ready"} => compareTarget \in Inv
+CompareTargetKnown == compare = "ready" => compareTarget \in Inv
+NoMatchHasNoBaseline == compare = "noMatch" => baseline = None /\ compareTarget = None
 RightAdmission == [][compare # "loading" /\ compare' = "loading" =>
                       compareTarget' \notin running]_vars
 RightVisibilityOnly == [][running # running' /\ selected \notin (running' \ running) =>
@@ -185,10 +191,11 @@ ComparisonMountedOnlyOnCompareTab ==
 ReadyBaseline == compare = "ready" => baseline = compareTarget
 
 RestoreSavedBaseline ==
-  [][compare = "idle" /\ baseline # None /\ compare' = "loading" =>
+  [][compare = "idle" /\ compare' = "loading" =>
        compareTarget' = baseline]_vars
 
 OnlyActiveFinishChangesBaseline ==
   [][UNCHANGED <<ws, selected>> /\ baseline' # baseline =>
-      compare = "loading" /\ compare' = "ready" /\ baseline' = compareTarget]_vars
+      compare = "loading" /\ compare' = "ready" /\
+      (IF compareTarget = None THEN baseline' # selected ELSE baseline' = compareTarget)]_vars
 =============================================================================
