@@ -118,18 +118,11 @@
     const top = Math.min(rect.bottom + 6, window.innerHeight - panel.offsetHeight - 8);
     panel.style.left = Math.max(8, left) + "px";
     panel.style.top = Math.max(8, top) + "px";
-    // A single-day query supplies the full workspace list even
-    // when the list has only a few recent rows from one checkout.
     if (loading) return;
     loading = true;
     loadError = false;
     try {
-      const today = dateRange(DEFAULT_FILTER).end;
-      const data = await invoke<DailyAnalytics>(COMMANDS.getAnalytics, {
-        workspace,
-        filter: { start: today, end: today },
-      });
-      candidates = data.workspaces;
+      candidates = await invoke<DailyAnalytics["workspaces"]>(COMMANDS.listInvocationWorkspaces, { workspace });
     } catch {
       loadError = true;
     } finally {

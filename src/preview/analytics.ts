@@ -250,6 +250,16 @@ function rankCommandArguments(
     .slice(0, 10);
 }
 
+export function previewWorkspaces(
+  records: readonly AnalyticsRecord[],
+): DailyAnalytics["workspaces"] {
+  const roots = new Map<string, string | null>();
+  for (const { workspace, rootRelpath } of records) {
+    roots.set(workspace, rootRelpath ?? null);
+  }
+  return Array.from(roots, ([path, rootRelpath]) => ({ id: path, path, rootRelpath }));
+}
+
 /** Computes preview analytics without mutating records or reading the system clock. */
 export function previewAnalytics(
   records: readonly AnalyticsRecord[],
@@ -258,13 +268,13 @@ export function previewAnalytics(
   currentWorkspace?: string,
 ): Omit<DailyAnalytics, "filter"> & { filter: ResolvedFilter } {
   const { filter, first, spanDays } = resolveFilter(requested, now);
-  const roots = new Map<string, string | null>();
-  for (const { workspace, rootRelpath } of records) {
-    roots.set(workspace, rootRelpath ?? null);
-  }
-  const workspaces = Array.from(roots, ([path, rootRelpath]) => ({ id: path, path, rootRelpath }));
+  const workspaces = previewWorkspaces(records);
   const selected = filter.workspaceId ?? currentWorkspace;
-  if (filter.workspaceId != null && filter.workspaceId !== "*" && !roots.has(filter.workspaceId)) {
+  if (
+    filter.workspaceId != null &&
+    filter.workspaceId !== "*" &&
+    !workspaces.some((w) => w.id === filter.workspaceId)
+  ) {
     throw new Error("invalid analytics filter");
   }
   const ranking = { ...filter, commandArguments: null };

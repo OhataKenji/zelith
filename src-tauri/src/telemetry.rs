@@ -253,6 +253,7 @@ const FRONTEND_SPAN_NAMES: &[&str] = &[
     "ipc.start_invocation",
     "ipc.stop_invocation",
     "ipc.list_invocations",
+    "ipc.list_invocation_workspaces",
     "ipc.list_history",
     "ipc.get_analytics",
     "ipc.get_invocation",

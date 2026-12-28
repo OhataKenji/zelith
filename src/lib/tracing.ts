@@ -33,6 +33,7 @@ const TRACED_COMMANDS: ReadonlySet<string> = new Set([
   COMMANDS.startInvocation,
   COMMANDS.stopInvocation,
   COMMANDS.listInvocations,
+  COMMANDS.listInvocationWorkspaces,
   COMMANDS.listHistory,
   COMMANDS.getAnalytics,
   COMMANDS.getInvocation,
