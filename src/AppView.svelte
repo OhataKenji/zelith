@@ -738,6 +738,7 @@
             missingKey={view.missingModule}
             bazelAvailable={core.bazel !== null}
             onload={session.loadModules}
+            onexplain={session.explainModule}
             onselect={session.selectModule}
             onrepos={session.loadModuleRepos}
           />
