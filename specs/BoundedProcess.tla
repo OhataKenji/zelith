@@ -8,9 +8,9 @@ PipeStates(s) == [p \in Streams |-> s]
 
 \* src-tauri/src/bazel_output.rs: run_bazel_bounded samples the flag before
 \* spawn (not atomically with it); the deadline is supplied by the caller.
-\* modules.rs passes its operation flag; workspace.rs currently supplies a
-\* fresh false flag for info. This is the helper contract, with cancellation
-\* unconstrained for either use, not an assertion that info has a stop API.
+\* Both module and workspace info reads observe the shared shutdown flag.
+\* ShutdownJoin checks admission and the lifetime of the guard. This model
+\* starts at the second check, after admission but before spawn.
 \* Deadline is one absolute logical instant shared by wait and both readers.
 \* Byte caps, OS scheduling and the duration/success of kill/wait syscalls
 \* are outside this finite control model. "ok" returns a status, not exit 0.
