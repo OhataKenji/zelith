@@ -44,7 +44,7 @@
   <p class="dim" role="status">Running <code>bazel mod show_repo</code>…</p>
 {/if}
 {#each usages as usage}
-  <details open>
+  <details>
     <summary class="card mono">{usage.key}</summary>
     {#if usage.unexpanded !== undefined}
       <p class="mono dim">unexpanded: {usage.unexpanded}</p>
