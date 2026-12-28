@@ -372,26 +372,26 @@
     ]
   },
   "modules": {
-    "modules": [
-      {
-        "dependencies": ["c-ares@1.19.1"],
-        "direct": true,
-        "key": "grpc@1.71.0",
-        "name": "grpc",
-        "requiredBy": ["<root>"],
-        "version": "1.71.0"
-      },
-      {
-        "dependencies": [],
-        "direct": false,
-        "key": "c-ares@1.19.1",
-        "name": "c-ares",
-        "requiredBy": ["grpc@1.71.0"],
-        "version": "1.19.1"
-      }
-    ],
-    "rootKey": "<root>",
-    "rootLabel": "<root> (parcel_desk@0.1.0)",
+    "root": {
+      "key": "<root>",
+      "name": "parcel_desk",
+      "version": "0.1.0",
+      "dependencies": [
+        {
+          "key": "grpc@1.71.0",
+          "name": "grpc",
+          "version": "1.71.0",
+          "dependencies": [
+            {
+              "key": "c-ares@1.19.1",
+              "name": "c-ares",
+              "version": "1.19.1",
+              "dependencies": []
+            }
+          ]
+        }
+      ]
+    },
     "warning": null
   },
   "actions": [

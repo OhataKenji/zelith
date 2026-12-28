@@ -17,7 +17,7 @@ test("module page and browser preview", async (t) => {
   installPreview();
   const workspace = (await invoke<AppState>("get_state")).lastWorkspace;
   const snapshot = await invoke<ModulesSnapshot>("get_modules", { workspace });
-  const module = snapshot.modules.find((node) => node.direct && node.dependencies.length);
+  const module = snapshot.root.dependencies.find((node) => node.dependencies.length);
   assert.ok(module);
   const explanation = await invoke<ModuleExplanation>("explain_module", {
     workspace,
@@ -72,60 +72,52 @@ test("module page and browser preview", async (t) => {
     assert.match(error, /role="alert"[^>]*>[\s\S]*graph failed[\s\S]*Retry/);
   });
 
+  await t.test("only modules appear in the tree and only parents expand", () => {
+    const html = output({ snapshot });
+    assert.equal(html.match(/<th\b/g)?.length, 1);
+    assert.match(html, /&lt;root><\/button>/);
+    assert.match(html, /aria-label="Collapse &lt;root>/);
+    assert.doesNotMatch(html, /dependencies|extensionUsages|used_repos|unexpanded|parcel_desk@/);
+  });
+
+  await t.test("unnamed workspaces keep the root key as the label", () => {
+    const root = { ...snapshot.root, name: "", version: "" };
+    const html = output({ snapshot: { ...snapshot, root }, selected: root });
+    assert.match(html, /&lt;root><\/button>/);
+    assert.match(html, /&lt;root><\/h2>/);
+  });
+
   await t.test("partial results show the module tree and explanation with their warnings", () => {
     const html = output({
       snapshot: { ...snapshot, warning: "Graph extension failed" },
-      selectedKey: module.key,
+      selected: module,
       explanation: { text: "<root> -> dependency@1", warning: "Explain extension failed" },
     });
     const [main, aside] = html.split("</main>");
     assert.match(aside, /<aside[^>]*data-focus-region="content"[^>]*tabindex="-1"/);
     assert.match(main, /role="status"[^>]*>[\s\S]*Bazel returned a partial module graph/);
     assert.match(main, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Graph extension failed/);
-    assert.match(main, /<table[^>]*aria-label="Module dependencies"/);
-    assert.equal(
-      main.match(/data-list-row/g)?.length,
-      snapshot.modules.filter((n) => n.direct).length,
-    );
+    assert.match(main, /<table[^>]*aria-label="Module graph"/);
+    assert.equal(main.match(/aria-pressed=/g)?.length, snapshot.root.dependencies.length + 1);
     assert.ok(main.includes(`aria-label="Expand ${module.key}"`));
     assert.ok(main.includes(`>${module.key}</button>`));
-    assert.doesNotMatch(main, /aria-expanded="true"/);
+    assert.equal(main.match(/aria-expanded="true"/g)?.length, 1);
     assert.match(main, /<button[^>]*data-list-row[^>]*aria-pressed="true"/);
     assert.match(aside, /role="status"[^>]*>[\s\S]*Bazel returned a partial explanation/);
     assert.match(aside, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Explain extension failed/);
     assert.match(aside, /<pre[^>]*>&lt;root> -> dependency@1<\/pre>/);
   });
 
-  await t.test(
-    "inspector links to modules but never to root, including a cycle back to root",
-    () => {
-      const cyclic = {
-        ...snapshot,
-        rootKey: "workspace@1",
-        rootLabel: "workspace@1 (my_project@1.2.3)",
-        modules: snapshot.modules.map((node) =>
-          node.key === module.key
-            ? {
-                ...node,
-                requiredBy: ["workspace@1"],
-                dependencies: [...node.dependencies, "workspace@1"],
-              }
-            : node,
-        ),
-      };
-      const html = output({
-        snapshot: cyclic,
-        selectedKey: module.key,
-        explanation: { text: "<script>example</script>", warning: null },
-      });
-      const aside = html.match(/<\/main>\s*(<aside[\s\S]*?<\/aside>)/)?.[1];
-      assert.ok(aside);
-      assert.equal(
-        aside.match(/<li[^>]*>\s*workspace@1 \(my_project@1\.2\.3\)\s*<\/li>/g)?.length,
-        2,
-      );
-      assert.ok(aside.includes(`${module.dependencies[0]}</button>`));
-      assert.match(aside, /<pre[^>]*>&lt;script/);
-    },
-  );
+  await t.test("inspector lists direct dependencies and escapes explanations", () => {
+    const html = output({
+      snapshot,
+      selected: module,
+      explanation: { text: "<script>example</script>", warning: null },
+    });
+    const aside = html.match(/<\/main>\s*(<aside[\s\S]*?<\/aside>)/)?.[1];
+    assert.ok(aside);
+    assert.doesNotMatch(aside, /Reverse dependencies|Transitive dependency/);
+    assert.ok(aside.includes(`${module.dependencies[0].key}</button>`));
+    assert.match(aside, /<pre[^>]*>&lt;script/);
+  });
 });
