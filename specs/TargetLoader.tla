@@ -50,7 +50,7 @@ Finish(v) ==
     /\ job' = Needed' /\ current' = (job' # "idle")
 LoaderStep == Navigate \/ Toggle \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
         (\E v \in (IF job = "detail" THEN Ready ELSE {"ready"}) \cup {"failed"} : Finish(v))
-\* One visible attribute row in Rule class, or a help disclosure on the other tabs.
+\* A disclosure belongs to the selected target, independent of the row's position.
 CanExpand == page /\ (detail = "documented" \/ (tab = "ruleClass" /\ detail = "ruleInfo"))
 ToggleDisclosure == /\ CanExpand /\ expanded' = ~expanded /\ UNCHANGED loader
 Next == ToggleDisclosure \/ (LoaderStep /\ expanded' = (expanded /\ tab' = tab /\ CanExpand'))

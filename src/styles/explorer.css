@@ -254,8 +254,7 @@
 }
 
 .rule-info dl,
-.rule-info dd,
-.rule-info ol {
+.rule-info dd {
   margin: 0;
 }
 
@@ -269,8 +268,7 @@
   gap: 12px;
 }
 
-.rule-info dt,
-.rule-info li::marker {
+.rule-info dt {
   color: var(--muted-foreground);
 }
 
@@ -294,31 +292,8 @@
   padding-left: 16px;
 }
 
-.rule-info ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-  padding: 0;
-}
-
-.rule-group > dd > ol {
-  display: block;
-  padding-left: 4ch;
-}
-
-.rule-group > dd > ol > li + li {
+.rule-group > dd > ul > li + li {
   margin-top: 12px;
-}
-
-.rule-info li:has(> span) {
-  display: block;
-  background: var(--surface-panel);
-  border-radius: 4px;
-  padding: 1px 6px;
-}
-
-.rule-group > dd > ol > li::marker {
-  content: "[" counter(list-item) "] ";
 }
 
 .rule-info dd span {
@@ -326,8 +301,6 @@
 }
 
 .rule-info [data-field="ruleName"] dd {
-  color: var(--primary);
-  font-size: 14px;
   font-weight: 600;
 }
 
@@ -335,31 +308,30 @@
   font: 13px/1.5 var(--font-sans);
 }
 
-.rule-info :is([data-field="file"], [data-field="defaultValue"], [data-field="values"]) dd {
-  color: var(--success);
-}
-
 .rule-type {
   color: var(--info);
 }
 
-.rule-literal {
-  color: var(--warning);
-}
-
 .rule-columns {
+  position: relative;
   display: grid;
-  grid-template-columns: 7ch minmax(0, 1fr) 35%;
+  grid-template-columns: minmax(0, 1fr) 35%;
   align-items: center;
   gap: 12px;
-  padding: 9px 16px;
+  padding: 9px 16px 9px 36px;
+}
+
+.rule-columns svg {
+  position: absolute;
+  left: 16px;
+  color: var(--muted-foreground);
 }
 
 .rule-attributes > * + * {
   border-top: var(--divider);
 }
 
-.rule-attributes summary:hover,
+.rule-attributes details:not([open]) summary:hover,
 .rule-attributes details[open] {
   background: var(--hover);
 }
@@ -369,7 +341,7 @@
 }
 
 .rule-attributes details > dl {
-  padding: 4px 16px 14px calc(28px + 7ch);
+  padding: 4px 16px 14px 36px;
 }
 
 .chips {

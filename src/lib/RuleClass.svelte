@@ -7,11 +7,11 @@
 
 {#snippet value(item: unknown)}
   {#if Array.isArray(item)}
-    <ol start="0">
+    <ul>
       {#each item as entry}
         <li>{@render value(entry)}</li>
       {/each}
-    </ol>
+    </ul>
   {:else if item !== null && typeof item === "object"}
     <dl>
       {#each Object.entries(item) as [key, field]}
@@ -23,7 +23,7 @@
       {/each}
     </dl>
   {:else}
-    <span class={{ "rule-literal": typeof item !== "string" }}>{String(item)}</span>
+    <span>{String(item)}</span>
   {/if}
 {/snippet}
 
@@ -35,27 +35,25 @@
       <h2 class="target-section-head">attribute <span class="dim">({attribute.length})</span></h2>
       <div class="card rule-attributes">
         <div class="rule-columns dim" aria-hidden="true">
-          <span></span><span>name</span><span>type</span>
+          <span>name</span><span>type</span>
         </div>
-        {#each attribute as attr, index (attr)}
+        {#each attribute as attr (attr)}
           {const { name, type, ...fields } = $derived(attr)}
-          {#snippet row(expandable: boolean)}
-            <span class="row dim">
-              {#if expandable}<CaretRight size={12} weight="bold" />{/if}
-              [{index}]
-            </span>
-            <strong><span class="sr-only">name </span>{name}</strong>
+          {#snippet row()}
+            <span><span class="sr-only">name </span>{name}</span>
             {#if type !== undefined}
               <span class="rule-type"><span class="sr-only">type </span>{type}</span>
             {/if}
           {/snippet}
           {#if Object.keys(fields).length}
             <details>
-              <summary class="rule-columns custom-summary">{@render row(true)}</summary>
+              <summary class="rule-columns custom-summary">
+                <CaretRight size={12} />{@render row()}
+              </summary>
               {@render value(fields)}
             </details>
           {:else}
-            <div class="rule-columns">{@render row(false)}</div>
+            <div class="rule-columns">{@render row()}</div>
           {/if}
         {/each}
       </div>
