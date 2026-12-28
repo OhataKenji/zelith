@@ -6,7 +6,7 @@
 use crate::bazel_output;
 use crate::state::Core;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -21,9 +21,6 @@ const EXPLAIN_TRUNCATION_NOTE: &str = "\n\n… (output truncated at 2 MiB)";
 const MAX_GRAPH_DEPTH: usize = 60;
 const MAX_MODULES: usize = 2000;
 const MAX_EDGES: usize = 20_000;
-/// Every graph key — root included, even one seen only as an edge endpoint —
-/// is cloned into the output, so unbounded keys would amplify the input
-/// without limit.
 const MAX_KEY_LEN: usize = 256;
 
 const GRAPH_ARGS: &[&str] = &[
@@ -39,26 +36,26 @@ const GRAPH_ARGS: &[&str] = &[
     "--extension_info=hidden",
 ];
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// The fields rendered from bazel mod graph, in Bazel's tree order.
+#[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModuleNode {
     pub key: String,
+    #[serde(default)]
     pub name: String,
+    #[serde(default)]
     pub version: String,
-    /// `true` if this module is a direct dependency of the root module.
-    pub direct: bool,
-    /// Parent module keys, sorted and deduplicated; may contain `root_key`.
-    pub required_by: Vec<String>,
-    /// Child module keys, sorted and deduplicated.
-    pub dependencies: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unexpanded: Option<bool>,
+    #[serde(default)]
+    pub dependencies: Vec<ModuleNode>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cycles: Vec<ModuleNode>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Serialize)]
 pub struct ModulesSnapshot {
-    pub root_key: String,
-    pub root_label: String,
-    pub modules: Vec<ModuleNode>,
+    pub root: ModuleNode,
     pub warning: Option<String>,
 }
 
@@ -203,151 +200,35 @@ fn explain_output(stdout: &[u8], truncated: bool) -> String {
     text
 }
 
-/// One node of `bazel mod graph --output=json`. Unknown fields (`apparentName`,
-/// verbose extras, `extensionUsages`) are ignored; `indirectDependencies` is
-/// always empty under the fixed arguments used here.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawNode {
-    key: String,
-    name: Option<String>,
-    version: Option<String>,
-    #[serde(default)]
-    dependencies: Vec<RawNode>,
-    #[serde(default)]
-    cycles: Vec<RawNode>,
-    #[serde(default)]
-    unexpanded: bool,
-}
-
-/// Record `node` under the graph caps and merge its explicit metadata — a
-/// repeated occurrence may supply fields an earlier stub lacked, while
-/// missing fields never overwrite known ones.
-fn observe_node<'a>(
-    nodes: &mut BTreeMap<&'a str, ModuleNode>,
-    node: &'a RawNode,
-) -> Result<(), String> {
-    let key = node.key.as_str();
-    if key.len() > MAX_KEY_LEN {
-        return Err(format!("bazel mod graph key exceeds {MAX_KEY_LEN} bytes"));
-    }
-    let module = nodes.entry(key).or_insert_with(|| {
-        let (name, version) = key.split_once('@').unwrap_or((key, ""));
-        ModuleNode {
-            key: key.into(),
-            name: name.into(),
-            version: normalize_version(version),
-            direct: false,
-            required_by: Vec::new(),
-            dependencies: Vec::new(),
-        }
-    });
-    if let Some(name) = &node.name {
-        module.name.clone_from(name);
-    }
-    if let Some(version) = &node.version {
-        module.version = normalize_version(version);
-    }
-    // The root occupies one slot but is excluded only at projection.
-    if nodes.len() > MAX_MODULES + 1 {
-        return Err(format!("bazel mod graph exceeds {MAX_MODULES} modules"));
-    }
-    Ok(())
-}
-
-fn normalize_version(version: &str) -> String {
-    if version == "_" {
-        String::new()
-    } else {
-        version.to_string()
-    }
-}
-
-/// Fold the collected relation into the snapshot. Sorted unique edges make
-/// both adjacency lists sorted for free; the root was removed above, so its
-/// edge endpoints resolve to `None` and are skipped.
-fn project(
-    mut nodes: BTreeMap<&str, ModuleNode>,
-    mut edges: Vec<(&str, &str)>,
-    root_key: &str,
-    root_label: String,
-) -> ModulesSnapshot {
-    nodes.remove(root_key);
-    edges.sort_unstable();
-    edges.dedup();
-    for (parent, child) in edges {
-        if let Some(module) = nodes.get_mut(parent) {
-            module.dependencies.push(child.into());
-        }
-        if let Some(module) = nodes.get_mut(child) {
-            module.required_by.push(parent.into());
-            module.direct |= parent == root_key;
-        }
-    }
-    let mut modules: Vec<ModuleNode> = nodes.into_values().collect();
-    modules.sort_by(|a, b| {
-        b.direct
-            .cmp(&a.direct)
-            .then_with(|| a.name.cmp(&b.name))
-            .then_with(|| a.version.cmp(&b.version))
-            .then_with(|| a.key.cmp(&b.key))
-    });
-    ModulesSnapshot {
-        root_key: root_key.to_string(),
-        root_label,
-        modules,
-        warning: None,
-    }
-}
-
-/// Parse `bazel mod graph --output=json` into a snapshot. Collection walks
-/// the tree once — every observed node merges metadata and every raw
-/// parent→child occurrence records an edge — then projection folds the
-/// edge relation into adjacency lists.
 fn parse_mod_graph(stdout: &[u8]) -> Result<ModulesSnapshot, String> {
-    let root: RawNode =
+    let root: ModuleNode =
         serde_json::from_slice(stdout).map_err(|e| format!("invalid bazel mod graph JSON: {e}"))?;
-    let mut nodes = BTreeMap::new();
-    let mut edges = Vec::new();
-    let mut expanded = BTreeSet::new();
-    // (node, depth, expand): cycle-sourced occurrences are observed for
-    // metadata but their subtrees are never walked.
-    let mut pending = vec![(&root, 0usize, true)];
-    while let Some((node, depth, expand)) = pending.pop() {
-        observe_node(&mut nodes, node)?;
-        if !expand || node.unexpanded || !expanded.insert(node.key.as_str()) {
-            continue;
-        }
+    let mut keys = BTreeSet::new();
+    let mut edges = 0;
+    let mut pending = vec![(&root, 0)];
+    while let Some((node, depth)) = pending.pop() {
         if depth > MAX_GRAPH_DEPTH {
             return Err(format!("bazel mod graph exceeds depth {MAX_GRAPH_DEPTH}"));
         }
-        let children = node.dependencies.len() + node.cycles.len();
-        if edges.len() + children > MAX_EDGES {
+        if node.key.len() > MAX_KEY_LEN {
+            return Err(format!("bazel mod graph key exceeds {MAX_KEY_LEN} bytes"));
+        }
+        keys.insert(&node.key);
+        if keys.len() > MAX_MODULES + 1 {
+            return Err(format!("bazel mod graph exceeds {MAX_MODULES} modules"));
+        }
+        edges += node.dependencies.len() + node.cycles.len();
+        if edges > MAX_EDGES {
             return Err(format!("bazel mod graph exceeds {MAX_EDGES} edges"));
         }
-        // Push reversed so the stack pops dependencies before cycles, each
-        // in listed order — the preorder the recursive walk used.
-        for child in node.cycles.iter().rev() {
-            edges.push((node.key.as_str(), child.key.as_str()));
-            pending.push((child, depth + 1, false));
-        }
-        for child in node.dependencies.iter().rev() {
-            edges.push((node.key.as_str(), child.key.as_str()));
-            pending.push((child, depth + 1, true));
+        for child in node.dependencies.iter().chain(&node.cycles) {
+            pending.push((child, depth + 1));
         }
     }
-    let root_label = match root.name.as_deref() {
-        Some(name) if !name.is_empty() => {
-            let version = root
-                .version
-                .as_deref()
-                .filter(|v| !v.is_empty())
-                .unwrap_or("_");
-            format!("{} ({name}@{version})", root.key)
-        }
-        _ => root.key.clone(),
-    };
-    Ok(project(nodes, edges, &root.key, root_label))
+    Ok(ModulesSnapshot {
+        root,
+        warning: None,
+    })
 }
 
 /// Module keys travel to `bazel mod explain` as a single argv element after
@@ -376,10 +257,6 @@ mod tests {
     /// share `mod_c@3.0.0` and the MVS winner `mod_e@2.0.0`.
     const GRAPH_JSON: &[u8] = include_bytes!("../tests/fixtures/modules-graph.json");
 
-    fn by_key(modules: &[ModuleNode]) -> BTreeMap<&str, &ModuleNode> {
-        modules.iter().map(|m| (m.key.as_str(), m)).collect()
-    }
-
     /// The committed real-Bazel capture, parsed fresh per test.
     fn fixture() -> ModulesSnapshot {
         parse_mod_graph(GRAPH_JSON).unwrap()
@@ -397,123 +274,41 @@ mod tests {
     }
 
     #[test]
-    fn parse_mod_graph_folds_captured_bazel_output() {
-        let snap = fixture();
-        assert_eq!(snap.root_key, "<root>");
-        assert_eq!(snap.root_label, "<root> (zelith_bzlmod_fixture@0.0.1)");
-        // Direct dependencies first, then name order.
-        let keys: Vec<&str> = snap.modules.iter().map(|m| m.key.as_str()).collect();
-        assert_eq!(keys, ["mod_a@_", "mod_b@_", "mod_c@3.0.0", "mod_e@2.0.0"]);
-        let by_key = by_key(&snap.modules);
-        assert!(by_key["mod_a@_"].direct && by_key["mod_b@_"].direct);
-        assert!(!by_key["mod_c@3.0.0"].direct && !by_key["mod_e@2.0.0"].direct);
-        assert_eq!(by_key["mod_a@_"].version, "");
-        assert_eq!(by_key["mod_c@3.0.0"].version, "3.0.0");
+    fn graph_keeps_the_root_module() {
+        let root = fixture().root;
+        assert_eq!(root.key, "<root>");
+        assert_eq!(root.name, "zelith_bzlmod_fixture");
+        assert_eq!(root.version, "0.0.1");
     }
 
     #[test]
-    fn parse_mod_graph_merges_diamond_edges_across_stubs() {
-        let snap = fixture();
-        let by_key = by_key(&snap.modules);
-        // The diamond merges edges recorded under the expanded occurrence
-        // (mod_a) and the `unexpanded` stubs (mod_b).
-        for key in ["mod_c@3.0.0", "mod_e@2.0.0"] {
-            assert_eq!(by_key[key].required_by, ["mod_a@_", "mod_b@_"], "{key}");
-            assert!(by_key[key].dependencies.is_empty(), "{key}");
-        }
-        for key in ["mod_a@_", "mod_b@_"] {
-            assert_eq!(
-                by_key[key].dependencies,
-                ["mod_c@3.0.0", "mod_e@2.0.0"],
-                "{key}"
-            );
-            assert_eq!(by_key[key].required_by, ["<root>"], "{key}");
-        }
+    fn shared_dependencies_keep_their_unexpanded_references() {
+        let root = fixture().root;
+        let [a, b] = root.dependencies.as_slice() else {
+            panic!("expected two dependencies")
+        };
+        assert_eq!(a.key, "mod_a@_");
+        assert_eq!(b.key, "mod_b@_");
+        assert_eq!(a.dependencies[0].key, "mod_c@3.0.0");
+        assert_eq!(a.dependencies[1].key, "mod_e@2.0.0");
+        assert_eq!(a.dependencies[0].unexpanded, None);
+        assert_eq!(b.dependencies[0].unexpanded, Some(true));
     }
 
     #[test]
-    fn parse_mod_graph_falls_back_to_key_parts_and_normalizes_underscore() {
-        let json = r#"{"key":"<root>","dependencies":[
-            {"key":"odd@9.9","dependencies":[]},
-            {"key":"under@_","name":"under","version":"_","dependencies":[]}
-        ]}"#;
-        let snap = parse_mod_graph(json.as_bytes()).unwrap();
-        assert_eq!(snap.root_label, "<root>");
-        let modules = snap.modules;
-        assert_eq!(modules.len(), 2);
-        let odd = modules.iter().find(|m| m.key == "odd@9.9").unwrap();
-        assert_eq!(odd.name, "odd");
-        assert_eq!(odd.version, "9.9");
-        let under = modules.iter().find(|m| m.key == "under@_").unwrap();
-        assert_eq!(under.version, "");
-    }
-
-    #[test]
-    fn parse_mod_graph_labels_root_with_fallback_version() {
-        // A named root without a usable version keeps Bazel's `name@_` shape.
-        for json in [
-            r#"{"key":"<root>","name":"demo","dependencies":[]}"#,
-            r#"{"key":"<root>","name":"demo","version":"","dependencies":[]}"#,
-        ] {
-            let snap = parse_mod_graph(json.as_bytes()).unwrap();
-            assert_eq!(snap.root_label, "<root> (demo@_)");
-        }
-    }
-
-    #[test]
-    fn parse_mod_graph_keeps_metadata_a_stub_lacked() {
-        // The `unexpanded` stub is observed first; the later expanded
-        // occurrence must still supply the version its key fallback lacks.
-        let json = r#"{"key":"<root>","dependencies":[
-            {"key":"a@1","dependencies":[
-                {"key":"late@_","unexpanded":true}
-            ]},
-            {"key":"b@1","dependencies":[
-                {"key":"late@_","name":"late","version":"2","dependencies":[]}
-            ]}
-        ]}"#;
-        let modules = parse_mod_graph(json.as_bytes()).unwrap().modules;
-        let late = modules.iter().find(|m| m.key == "late@_").unwrap();
-        assert_eq!(late.name, "late");
-        assert_eq!(late.version, "2");
-        assert_eq!(late.required_by, ["a@1", "b@1"]);
-    }
-
-    #[test]
-    fn parse_mod_graph_records_cycle_edges_without_recursing() {
-        // Bzlmod forbids dependency cycles, but a `cycles` entry still
-        // contributes its edge in both directions without re-walking `a@1`.
-        let json = r#"{"key":"<root>","dependencies":[
-            {"key":"a@1","dependencies":[
-                {"key":"b@1","dependencies":[],
-                 "cycles":[{"key":"a@1","unexpanded":true}]}
-            ]}
-        ]}"#;
-        let modules = parse_mod_graph(json.as_bytes()).unwrap().modules;
-        assert_eq!(modules.len(), 2);
-        let by_key = by_key(&modules);
-        assert_eq!(by_key["a@1"].required_by, ["<root>", "b@1"]);
-        assert_eq!(by_key["b@1"].required_by, ["a@1"]);
-        assert_eq!(by_key["b@1"].dependencies, ["a@1"]);
-    }
-
-    #[test]
-    fn parse_mod_graph_survives_back_edge_stubs() {
-        // A stub pointing back at an expanded ancestor must not recurse or
-        // lose the edge.
-        let json = r#"{"key":"<root>","dependencies":[
-            {"key":"a@1","dependencies":[
-                {"key":"b@1","dependencies":[
-                    {"key":"a@1","unexpanded":true}
-                ]}
-            ]}
-        ]}"#;
-        let modules = parse_mod_graph(json.as_bytes()).unwrap().modules;
-        let a = modules.iter().find(|m| m.key == "a@1").unwrap();
-        assert_eq!(a.required_by, ["<root>", "b@1"]);
-        let b = modules.iter().find(|m| m.key == "b@1").unwrap();
-        assert_eq!(b.required_by, ["a@1"]);
-        assert_eq!(b.dependencies, ["a@1"]);
+    fn graph_preserves_dependency_order_and_keeps_cycles_separate() {
+        let root = parse_mod_graph(
+            br#"{"key":"<root>","dependencies":[
+            {"key":"z@1","cycles":[{"key":"<root>"}]},
+            {"key":"a@_","version":"_"}
+        ]}"#,
+        )
+        .unwrap()
+        .root;
+        assert_eq!(root.dependencies[0].key, "z@1");
+        assert!(root.dependencies[0].dependencies.is_empty());
+        assert_eq!(root.dependencies[0].cycles[0].key, "<root>");
+        assert_eq!(root.dependencies[1].version, "_");
     }
 
     #[test]
@@ -525,8 +320,6 @@ mod tests {
 
     #[test]
     fn parse_mod_graph_rejects_oversized_keys() {
-        // A huge key would be cloned into every edge list referencing it,
-        // amplifying a small input without bound.
         let key = format!("k{}@1", "x".repeat(MAX_KEY_LEN));
         let json = format!(
             "{{\"key\":\"<root>\",\"dependencies\":[{{\"key\":\"{key}\",\"dependencies\":[]}}]}}"
@@ -650,8 +443,8 @@ mod tests {
             fs::write(dir.path().join("graph.json"), GRAPH_JSON).unwrap();
             let op = operation(&dir, "#!/bin/sh\necho \"$2\" >> calls\ncat graph.json\n");
             let snapshot = op.snapshot().unwrap();
-            assert_eq!(snapshot.root_key, "<root>");
-            assert_eq!(snapshot.modules.len(), 4);
+            assert_eq!(snapshot.root.key, "<root>");
+            assert_eq!(snapshot.root.dependencies.len(), 2);
             assert_eq!(
                 fs::read_to_string(dir.path().join("calls")).unwrap(),
                 "graph\n"
@@ -681,7 +474,7 @@ mod tests {
                  echo \"${ts}ERROR: Results may be incomplete as 1 extension failed.\" >&2\nexit 2\n",
             );
             let snapshot = op.snapshot().unwrap();
-            assert_eq!(snapshot.modules, fixture().modules);
+            assert_eq!(snapshot.root, fixture().root);
             assert!(
                 snapshot
                     .warning

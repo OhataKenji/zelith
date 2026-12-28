@@ -1,30 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createModules, moduleRows, type ModuleDepth } from "../src/lib/modules.ts";
+import { createModules, moduleRows } from "../src/lib/modules.ts";
 import type { ModuleExplanation, ModulesSnapshot } from "../src/lib/types.ts";
 
 const workspace = "/demo";
-const a = {
-  key: "alpha@1",
-  name: "alpha",
-  version: "1",
-  direct: true,
-  requiredBy: ["<root>"],
-  dependencies: ["beta@2"],
-};
-const b = {
-  key: "beta@2",
-  name: "beta",
-  version: "2",
-  direct: false,
-  requiredBy: [a.key],
-  dependencies: [],
-};
+const b = { key: "beta@2", name: "beta", version: "2", dependencies: [] };
+const a = { key: "alpha@1", name: "alpha", version: "1", dependencies: [b] };
 const snapshot: ModulesSnapshot = {
-  rootKey: "<root>",
-  rootLabel: "<root>",
+  root: {
+    key: "<root>",
+    name: "workspace",
+    version: "1",
+    dependencies: [a],
+  },
   warning: null,
-  modules: [a, b],
 };
 const partialExplanation: ModuleExplanation = {
   text: "why alpha",
@@ -50,7 +39,7 @@ function harness(available = true) {
     () => {},
   );
   return {
-    load: () => controller.load(() => controller.state.selectedKey),
+    load: () => controller.load(() => controller.state.selected?.key ?? null),
     select: controller.select,
     explain: controller.explain,
     dispose: controller.dispose,
@@ -72,52 +61,46 @@ test("opening and browsing are local; Bazel must be available for an explicit re
   assert.deepEqual(h.calls, []);
 });
 
+async function loadedModules() {
+  const h = harness();
+  const load = h.load();
+  h.succeed(snapshot);
+  await load;
+  return h;
+}
+
+test("only one graph load runs at a time", async () => {
+  const h = harness();
+  const load = h.load();
+  assert.equal(h.state.busy, "load");
+  await h.load();
+  h.succeed(snapshot);
+  await load;
+  assert.deepEqual(h.calls, [{ command: "get_modules", args: { workspace } }]);
+});
+
 for (const outcome of ["success", "error"]) {
-  test(`busy explain discards a stale ${outcome} without queuing another command`, async () => {
-    const h = harness();
-    const load = h.load();
-    assert.equal(h.state.busy, "load");
-    await h.load();
-    h.succeed(snapshot);
-    await load;
-    h.select(a.key);
-    assert.deepEqual(h.calls, [{ command: "get_modules", args: { workspace } }]);
-
-    const explain = h.explain();
-    h.select(b.key);
-    await h.explain();
-    await h.load();
-    assert.equal(h.state.busy, "explain");
-    if (outcome === "error") h.fail();
-    else h.succeed(partialExplanation);
-    await explain;
-    assert.equal(h.state.selectedKey, b.key);
-    assert.equal(h.state.busy, null);
-    assert.equal(h.state.explanation, null);
-    assert.deepEqual(h.calls.slice(1), [
-      { command: "explain_module", args: { workspace, moduleKey: a.key } },
-    ]);
-  });
-
-  test(`returning to the original module still discards a late ${outcome}`, async () => {
-    const h = harness();
-    h.select(a.key);
-    const pending = h.explain();
-    h.select(b.key);
-    h.select(a.key);
-    assert.equal(h.state.busy, "explain");
-    await h.load();
-    await h.explain();
-    if (outcome === "error") h.fail();
-    else h.succeed(partialExplanation);
-    await pending;
-    assert.equal(h.state.selectedKey, a.key);
-    assert.equal(h.state.busy, null);
-    assert.equal(h.state.explanation, null);
-    assert.deepEqual(h.calls, [
-      { command: "explain_module", args: { workspace, moduleKey: a.key } },
-    ]);
-  });
+  for (const path of [[b], [b, a]]) {
+    const keys = [a, ...path].map((node) => node.key).join(" → ");
+    test(`${keys} discards a late ${outcome}`, async () => {
+      const h = await loadedModules();
+      h.select(a.key);
+      const pending = h.explain();
+      for (const node of path) h.select(node.key);
+      assert.equal(h.state.busy, "explanation");
+      await h.load();
+      await h.explain();
+      if (outcome === "error") h.fail();
+      else h.succeed(partialExplanation);
+      await pending;
+      assert.equal(h.state.selected, path.at(-1));
+      assert.equal(h.state.busy, null);
+      assert.equal(h.state.explanation, null);
+      assert.deepEqual(h.calls.slice(1), [
+        { command: "explain_module", args: { workspace, moduleKey: a.key } },
+      ]);
+    });
+  }
 }
 
 test("loads can be retried, failed refreshes preserve the last good snapshot", async () => {
@@ -138,30 +121,24 @@ test("loads can be retried, failed refreshes preserve the last good snapshot", a
 });
 
 test("refresh clears explanations without re-explaining, preserving only an existing selection", async () => {
-  const h = harness();
-  const initial = h.load();
-  h.succeed(snapshot);
-  await initial;
-  for (const modules of [[a, b], [b]]) {
+  const h = await loadedModules();
+  for (const dependencies of [[a], [b]]) {
     h.select(a.key);
     const explain = h.explain();
     h.succeed(partialExplanation);
     await explain;
     assert.equal(h.state.explanation, partialExplanation);
     const refresh = h.load();
-    h.succeed({ ...snapshot, modules });
+    h.succeed({ ...snapshot, root: { ...snapshot.root, dependencies } });
     await refresh;
     assert.equal(h.state.explanation, null);
-    assert.equal(h.state.selectedKey, modules.includes(a) ? a.key : null);
+    assert.equal(h.state.selected, dependencies[0] === a ? a : null);
   }
   assert.equal(h.calls.length, 5);
 });
 
 test("a failed explanation can be retried, but returning to a selection does not restore a cache", async () => {
-  const h = harness();
-  const load = h.load();
-  h.succeed(snapshot);
-  await load;
+  const h = await loadedModules();
   h.select(b.key);
   const first = h.explain();
   h.fail();
@@ -179,14 +156,11 @@ test("a failed explanation can be retried, but returning to a selection does not
 });
 
 test("explain stores the partial result without an error", async () => {
-  const h = harness();
-  const load = h.load();
-  h.succeed(snapshot);
-  await load;
+  const h = await loadedModules();
   h.select(a.key);
   const pending = h.explain();
   h.select(a.key);
-  assert.equal(h.state.busy, "explain");
+  assert.equal(h.state.busy, "explanation");
   assert.equal(h.state.snapshot, snapshot);
   h.succeed(partialExplanation);
   await pending;
@@ -210,46 +184,50 @@ test("disposal suppresses late callbacks and new commands", async () => {
   assert.equal(h.calls.length, 1);
 });
 
-test("the table starts with direct dependencies and searches across depths", () => {
-  const roots = (query: string, depth: ModuleDepth) =>
-    moduleRows(snapshot, query, depth, new Set()).map((row) => row.node);
-  assert.deepEqual(roots("", "all"), [a]);
-  assert.deepEqual(roots(" ALPHA@1 ", "direct"), [a]);
-  assert.deepEqual(roots("alpha", "transitive"), []);
-  assert.deepEqual(roots("", "transitive"), [b]);
-  assert.deepEqual(roots("2", "all"), [b]);
-});
-
-test("expanding a match shows dependencies outside the filters", () => {
-  const [alpha] = moduleRows(snapshot, "alpha", "direct", new Set());
-  const rows = moduleRows(snapshot, "alpha", "direct", new Set([alpha.path]));
+test("the tree follows only dependencies in Bazel order, starting with the root open", () => {
+  const stub = { ...a, dependencies: [], unexpanded: true };
+  const other = { ...b, dependencies: [stub], cycles: [snapshot.root] };
+  const graph = { ...snapshot, root: { ...snapshot.root, dependencies: [other, a] } };
+  const toggled = new Set<string>();
+  const rows = () => moduleRows(graph, "", toggled);
+  const [root, beta] = rows();
   assert.deepEqual(
-    rows.map((row) => [row.key, row.level]),
+    rows().map((row) => row.module),
+    [graph.root, other, a],
+  );
+  toggled.add(beta.path);
+  assert.deepEqual(
+    rows().map(({ module, level }) => [module, level]),
     [
-      [a.key, 0],
-      [b.key, 1],
+      [graph.root, 0],
+      [other, 1],
+      [stub, 2],
+      [a, 1],
     ],
   );
+  toggled.add(root.path);
+  assert.deepEqual(
+    rows().map((row) => row.module),
+    [graph.root],
+  );
 });
 
-test("shared dependencies open independently and cycles stop at the repeated row", () => {
-  const other = { ...a, key: "other@1", name: "other" };
-  const shared = { ...b, requiredBy: [a.key, other.key], dependencies: [a.key, snapshot.rootKey] };
-  const alpha = { ...a, requiredBy: [snapshot.rootKey, shared.key] };
-  const graph = { ...snapshot, modules: [alpha, other, shared] };
-  const expanded = new Set(moduleRows(graph, "", "all", new Set()).map((row) => row.path));
-  const first = moduleRows(graph, "", "all", expanded)[1];
-  expanded.add(first.path);
-  const rows = moduleRows(graph, "", "all", expanded);
+test("search matches any depth and expands only the matched module's dependencies", () => {
+  const [alpha] = moduleRows(snapshot, " ALPHA@1 ", new Set());
+  assert.equal(alpha.module, a);
   assert.deepEqual(
-    rows.map((row) => row.key),
-    [a.key, b.key, a.key, snapshot.rootKey, other.key, b.key],
+    moduleRows(snapshot, "alpha", new Set([alpha.path])).map((row) => row.module),
+    [a, b],
   );
   assert.deepEqual(
-    rows.filter((row) => row.cycle).map((row) => row.key),
-    [a.key, snapshot.rootKey],
+    moduleRows(snapshot, "2", new Set()).map((row) => row.module),
+    [b],
   );
-  assert.equal(rows.at(-1)?.open, false);
-  expanded.add(rows[2].path);
-  assert.deepEqual(moduleRows(graph, "", "all", expanded), rows);
+});
+
+test("the root module has no explanation", async () => {
+  const h = await loadedModules();
+  h.select(snapshot.root.key);
+  await h.explain();
+  assert.equal(h.calls.length, 1);
 });

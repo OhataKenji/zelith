@@ -19,7 +19,7 @@ Reply == /\ phase \in {"explaining","draining"} /\ phase' = "idle"
 Load == /\ phase = "idle" /\ phase' = "loading"
         /\ UNCHANGED <<desired, graph, selected, requested, explanation, changed>>
 Loaded == /\ phase = "loading" /\ phase' = "idle"
-          /\ graph' \in SUBSET Keys
+          /\ graph' \in {nodes \cup {"root"} : nodes \in SUBSET Keys}
           /\ selected' = Resolve(desired, graph') /\ explanation' = "none"
           /\ UNCHANGED <<desired, requested, changed>>
 LoadFailed == /\ phase = "loading" /\ phase' = "idle"
@@ -27,7 +27,7 @@ LoadFailed == /\ phase = "loading" /\ phase' = "idle"
 Dispose == /\ phase # "disposed" /\ phase' = "disposed"
            /\ UNCHANGED <<desired, graph, selected, requested, explanation, changed>>
 Quiet == /\ phase = "disposed" /\ UNCHANGED vars
-Next == (\E k \in Keys \cup {"none"} : Select(k))
+Next == (\E k \in Keys \cup {"root","none"} : Select(k))
         \/ Explain \/ Reply \/ Load \/ Loaded \/ LoadFailed \/ Dispose \/ Quiet
 Spec == Init /\ [][Next]_vars
 KeepGraphOnFailure == [][LoadFailed => UNCHANGED <<graph, selected, explanation>>]_vars

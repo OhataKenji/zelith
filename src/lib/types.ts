@@ -2,15 +2,13 @@ export interface ModuleNode {
   key: string;
   name: string;
   version: string;
-  direct: boolean;
-  requiredBy: string[];
-  dependencies: string[];
+  unexpanded?: boolean;
+  dependencies: ModuleNode[];
+  cycles?: ModuleNode[];
 }
 
 export interface ModulesSnapshot {
-  rootKey: string;
-  rootLabel: string;
-  modules: ModuleNode[];
+  root: ModuleNode;
   warning: string | null;
 }
 

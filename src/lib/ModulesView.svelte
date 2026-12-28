@@ -4,7 +4,7 @@
   import { rowKeydown } from "./focus";
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
-  import { moduleRows, type ModuleDepth, type ModulesState } from "./modules";
+  import { moduleRows, type ModulesState } from "./modules";
 
   let {
     view,
@@ -22,16 +22,16 @@
     onexplain: () => void;
   } = $props();
 
-  const expanded = new SvelteSet<string>();
-  let depth = $state<ModuleDepth>("all");
+  const toggled = new SvelteSet<string>();
   let query = $state("");
   const snapshot = $derived(view.snapshot);
-  const selected = $derived(snapshot?.modules.find((node) => node.key === view.selectedKey));
-  const rows = $derived(snapshot ? moduleRows(snapshot, query, depth, expanded) : []);
+  const selected = $derived(view.selected);
+  const root = $derived(snapshot?.root);
+  const rows = $derived(snapshot ? moduleRows(snapshot, query, toggled) : []);
   const disabled = $derived(!bazelAvailable || view.busy !== null);
 
   function toggle(path: string) {
-    if (!expanded.delete(path)) expanded.add(path);
+    if (!toggled.delete(path)) toggled.add(path);
   }
 </script>
 
@@ -40,25 +40,6 @@
     Bazel returned a partial {subject}. Some module extensions failed.
     <NoticeDetails text={output} summary="Show Bazel output" preClass="code-block code-box" />
   </Notice>
-{/snippet}
-
-{#snippet relations(title: string, keys: string[])}
-  <section class="section">
-    <h3>{title}</h3>
-    <ul class="list mono">
-      {#each keys as key (key)}
-        <li>
-          {#if key === snapshot?.rootKey}
-            {snapshot.rootLabel}
-          {:else}
-            <button type="button" class="table-link" onclick={() => onselect(key)}>{key}</button>
-          {/if}
-        </li>
-      {:else}
-        <li class="dim">None</li>
-      {/each}
-    </ul>
-  </section>
 {/snippet}
 
 <main class="content" data-focus-region="list" tabindex="-1" aria-label="Modules">
@@ -107,73 +88,53 @@
         </button>
       {/if}
     {:else}
-      <div class="row wrap module-filters">
-        <input
-          class="input"
-          type="search"
-          aria-label="Search modules"
-          placeholder="Search modules…"
-          bind:value={query}
-        />
-        <select class="input" aria-label="Dependency depth" bind:value={depth}>
-          <option value="all">All</option>
-          <option value="direct">Direct</option>
-          <option value="transitive">Transitive</option>
-        </select>
-      </div>
+      <input
+        class="input full module-search"
+        type="search"
+        aria-label="Search modules"
+        placeholder="Search modules…"
+        bind:value={query}
+      />
       <div class="scroll-x">
-        <table class="lens-table" aria-label="Module dependencies">
-          <thead>
-            <tr><th>Module</th><th>From root</th><th>Dependencies</th><th>Required by</th></tr>
-          </thead>
+        <table class="lens-table" aria-label="Module graph">
+          <thead><tr><th>Module</th></tr></thead>
           <tbody>
-            {#each rows as row (row.path)}
-              {const node = $derived(row.node)}
-              {const expandable = $derived(!row.cycle && node?.dependencies.length)}
+            {#each rows as { module, path, level, open } (path)}
+              {const active = $derived(module.key === selected?.key)}
               <tr
-                class={{ selectable: !!node, selected: row.key === view.selectedKey }}
+                class={{ selectable: true, selected: active }}
                 onclick={(event) => {
-                  if ((event.target as Element).closest("button")) return;
-                  if (expandable) toggle(row.path);
-                  else if (node) onselect(row.key);
+                  if (!(event.target as Element).closest("button")) onselect(module.key);
                 }}
               >
                 <td>
-                  <div class="row dense branch" style:--level={row.level}>
-                    {#if expandable}
+                  <div class="row dense branch mono" style:--level={level}>
+                    {#if module.dependencies.length}
                       <button
                         type="button"
                         class="button button-ghost caret"
-                        aria-expanded={row.open}
-                        aria-label="{row.open ? 'Collapse' : 'Expand'} {row.key}"
-                        onclick={() => toggle(row.path)}
+                        aria-expanded={open}
+                        aria-label="{open ? 'Collapse' : 'Expand'} {module.key}"
+                        onclick={() => toggle(path)}
                       >
-                        {#if row.open}<CaretDown size={12} />{:else}<CaretRight size={12} />{/if}
+                        {#if open}<CaretDown size={12} />{:else}<CaretRight size={12} />{/if}
                       </button>
                     {:else}
                       <span class="caret"></span>
                     {/if}
-                    {#if node}
-                      <button
-                        type="button"
-                        class="table-link mono"
-                        data-list-row
-                        aria-pressed={row.key === view.selectedKey}
-                        onkeydown={rowKeydown}
-                        onclick={() => onselect(row.key)}
-                      >{row.key}</button>
-                    {:else}
-                      <span class="mono">{snapshot.rootLabel}</span>
-                    {/if}
-                    {#if row.cycle}<span class="caption">Cycle</span>{/if}
+                    <button
+                      type="button"
+                      class="table-link mono"
+                      data-list-row
+                      aria-pressed={active}
+                      onkeydown={rowKeydown}
+                      onclick={() => onselect(module.key)}
+                    >{module.key}</button>
                   </div>
                 </td>
-                <td class="dim">{node ? (node.direct ? "direct" : "transitive") : "root"}</td>
-                <td>{node?.dependencies.length ?? "—"}</td>
-                <td>{node?.requiredBy.length ?? "—"}</td>
               </tr>
             {:else}
-              <tr><td colspan="4" class="dim">No modules to display.</td></tr>
+              <tr><td class="dim">No modules to display.</td></tr>
             {/each}
           </tbody>
         </table>
@@ -183,41 +144,64 @@
 </main>
 
 {#if selected}
-  <aside data-focus-region="content" tabindex="-1" class="stack inspector" aria-label="Module details">
-    <header class="row view-head">
-      <div>
-        <h2 class="view-title mono">{selected.key}</h2>
-        <span class="badge">{selected.direct ? "direct" : "transitive"}</span>
-      </div>
-      <button
-        type="button"
-        class="button button-ghost icon-button"
-        aria-label="Close"
-        onclick={() => onselect(null)}>✕</button
-      >
-    </header>
-    {@render relations("Required by", selected.requiredBy)}
-    {@render relations("Dependencies", selected.dependencies)}
-    <section class="section">
-      <div class="row section-head">
-        <h3>Explain (MVS)</h3>
-        <button type="button" class="button" {disabled} onclick={onexplain}>
-          {view.busy === "explain" ? "Explanation in progress…" : "Explain"}
-        </button>
-      </div>
-      {#if view.explanation && "error" in view.explanation}
-        <Notice tone="error" onaction={disabled ? undefined : onexplain}>
-          Could not explain the selected module.
-          <NoticeDetails text={view.explanation.error} />
-        </Notice>
-      {:else if view.explanation !== null}
-        {#if view.explanation.warning}
-          {@render bazelWarning("explanation", view.explanation.warning)}
+  {#key selected.key}
+    {const isRoot = $derived(selected === root)}
+    <aside data-focus-region="content" tabindex="-1" class="stack inspector" aria-label="Module details">
+      <header class="split view-head">
+        <div>
+          <h2 class="view-title mono">{selected.key}</h2>
+          {#if isRoot}<span class="dim">Root module</span>{/if}
+        </div>
+        <button
+          type="button"
+          class="button button-ghost icon-button"
+          aria-label="Close"
+          onclick={() => onselect(null)}>✕</button
+        >
+      </header>
+      <section class="section">
+        <h3 class="section-head">Dependencies</h3>
+        <ul class="list mono">
+          {#each selected.dependencies as child}
+            <li>
+              <button type="button" class="table-link mono" onclick={() => onselect(child.key)}
+                >{child.key}</button
+              >
+            </li>
+          {:else}
+            <li class="dim">None</li>
+          {/each}
+        </ul>
+        {#if selected.cycles?.length}
+          <h4 class="mono">cycles</h4>
+          <ul class="list mono">
+            {#each selected.cycles as child}<li>{child.key}</li>{/each}
+          </ul>
         {/if}
-        <pre class="code-block code-box">{view.explanation.text}</pre>
+      </section>
+      {#if !isRoot}
+        <section>
+          <div class="split wrap section-head">
+            <h3 class="mono">bazel mod explain</h3>
+            <button type="button" class="button" {disabled} onclick={onexplain}>
+              {view.busy === "explanation" ? "Explanation in progress…" : "Explain"}
+            </button>
+          </div>
+          {#if view.explanation && "error" in view.explanation}
+            <Notice tone="error" onaction={disabled ? undefined : onexplain}>
+              Could not explain the selected module.
+              <NoticeDetails text={view.explanation.error} />
+            </Notice>
+          {:else if view.explanation !== null}
+            {#if view.explanation.warning}
+              {@render bazelWarning("explanation", view.explanation.warning)}
+            {/if}
+            <pre class="code-block code-box">{view.explanation.text}</pre>
+          {/if}
+        </section>
       {/if}
-    </section>
-  </aside>
+    </aside>
+  {/key}
 {/if}
 
 <style>
@@ -240,23 +224,10 @@
     padding: 0;
     color: var(--muted-foreground);
   }
-  th {
-    white-space: nowrap;
-  }
-  th:first-child {
-    width: 100%;
-  }
   .caret[aria-expanded="true"] {
     color: var(--primary);
   }
-  .module-filters {
+  .module-search {
     margin-bottom: 12px;
-  }
-  select.input {
-    flex: none;
-    width: auto;
-  }
-  input.input {
-    flex: 1 1 12em;
   }
 </style>
