@@ -46,13 +46,14 @@ Poll == /\ wait = "running"
                /\ wait' = IF cancel THEN "cancelled" ELSE "timeout")
         /\ UNCHANGED <<now, cancel, pipes, result, drain>>
 \* The wait span ends at reap; the post-exit pipe drain is a separate phase
-\* that can only begin once the wait has reached a terminal state.
+\* that begins once the wait is terminal — even when both readers already
+\* finished — and ends before the result is produced.
 Drain == /\ wait \in TerminalWait
          /\ ~drain
-         /\ \E p \in Streams : pipes[p] = "reading"
          /\ drain' = TRUE
          /\ UNCHANGED <<now, cancel, wait, pipes, result, signalled>>
 Join == /\ wait \in TerminalWait
+        /\ drain
         /\ \A p \in Streams : pipes[p] # "reading"
         /\ result' = CASE wait # "exited" -> wait
                         [] pipes["stdout"] # "eof" -> pipes["stdout"]
