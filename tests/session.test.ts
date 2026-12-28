@@ -2110,6 +2110,24 @@ test("Back supersedes a pending scope save and refuses a now unregistered Forwar
   assert.equal(h.view.canGoForward, true);
 });
 
+test("refreshing on another page defers target detail until Targets opens", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  h.session.select({ kind: "target", label: "//app:first" });
+  pendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  await settle();
+
+  h.session.showPage("query");
+  h.session.refresh();
+  await loadSnapshot(h);
+  assert.equal(requestCount(h, "get_target_detail"), 1);
+
+  h.session.showPage("targets");
+  assert.equal(requestCount(h, "get_target_detail"), 2);
+  assert.equal(lastPendingRequest(h, "get_target_detail").args?.label, "//app:first");
+});
+
 test("an accepted refresh re-reads the selected target even when fetchedAt is unchanged", async () => {
   const h = harness();
   await initReady(h);
