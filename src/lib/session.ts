@@ -27,7 +27,7 @@ import { createModules, type Modules } from "./modules.ts";
 import type { QueryKind, QueryOutput } from "./query.ts";
 import type { Page } from "./pages.ts";
 import { isExternalTarget, targetError } from "./target.ts";
-import { startSpan, type SpanContext } from "./tracing.ts";
+import { startSpan, type Span, type SpanContext } from "./tracing.ts";
 import type {
   AppState,
   BazelCommand,
@@ -427,7 +427,7 @@ export function emptyView(page?: Page): SessionView {
 }
 
 export interface Session {
-  init: (startupParent?: SpanContext | null) => Promise<void>;
+  init: (startupSpan?: Span | null) => Promise<void>;
   dispose: () => void;
   start: (cmd: BazelCommand, pattern: string, argumentsText?: string) => void;
   stop: (id: string) => void;
@@ -1328,16 +1328,12 @@ export function createSession(
     }
   }
 
-  async function initialize(startupParent?: SpanContext | null) {
+  async function initialize(startupSpan?: Span | null) {
     const subscribed = initialization.unlistens.length > 0 || (await subscribe());
     if (!subscribed || disposed) return;
     initialization.phase = "fetchingSnapshot";
     try {
-      const snapshot = await transport.invoke<AppState>(
-        COMMANDS.getState,
-        undefined,
-        startupParent,
-      );
+      const snapshot = await transport.invoke<AppState>(COMMANDS.getState, undefined, startupSpan);
       if (disposed) return;
       applyState(snapshot);
       initialization.phase = "ready";
@@ -1351,7 +1347,7 @@ export function createSession(
     }
   }
 
-  function init(startupParent?: SpanContext | null): Promise<void> {
+  function init(startupSpan?: Span | null): Promise<void> {
     if (disposed) return Promise.resolve();
     if (initialization.phase !== "new" && initialization.phase !== "failed") {
       return initialization.promise;
@@ -1362,7 +1358,15 @@ export function createSession(
       start = resolve;
     });
     initialization.promise = promise;
-    start(initialize(startupParent));
+    start(
+      initialize(startupSpan).then(
+        () => startupSpan?.end(initialization.phase === "failed"),
+        (error: unknown) => {
+          startupSpan?.end(true);
+          throw error;
+        },
+      ),
+    );
     return promise;
   }
 

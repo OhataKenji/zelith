@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { canSend, createSession, emptyView, type Transport } from "../src/lib/session.ts";
 import type { Page } from "../src/lib/pages.ts";
-import type { SpanContext } from "../src/lib/tracing.ts";
+import type { Span, SpanContext } from "../src/lib/tracing.ts";
 import type {
   AppState,
   InvocationDetail,
@@ -185,6 +185,22 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+/** A Span that records its effective outcome once, like the real one. */
+function fakeSpan() {
+  const ends: boolean[] = [];
+  let ended = false;
+  const span: Span = {
+    traceId: "0".repeat(32),
+    spanId: "1".repeat(16),
+    end(failed = false) {
+      if (ended) return;
+      ended = true;
+      ends.push(failed);
+    },
+  };
+  return { span, ends };
+}
+
 const cleanup: Array<() => void> = [];
 afterEach(() => {
   cleanup.splice(0).forEach((dispose) => dispose());
@@ -350,14 +366,56 @@ test("initial page survives the initial state fetch", async () => {
   assert.equal(h.view.page, "query");
 });
 
-test("the startup span parents the initial get_state", async () => {
-  const startup: SpanContext = {
-    traceId: "0".repeat(32),
-    spanId: "1".repeat(16),
-  };
+test("the startup span parents the initial get_state and ends successfully", async () => {
+  const { span: startup, ends } = fakeSpan();
   const h = harness();
   await h.session.init(startup);
-  assert.deepEqual(h.stateParent, startup);
+  assert.equal(h.stateParent, startup);
+  assert.deepEqual(ends, [false]);
+});
+
+test("the startup span ends failed when a listener cannot register", async () => {
+  const { span, ends } = fakeSpan();
+  const session = createSession(
+    {
+      listen: async (name: string) => {
+        if (name === "app-state") throw new Error("listener unavailable");
+        return () => {};
+      },
+      invoke: async <T>() => coreState() as T,
+    },
+    () => {},
+  );
+  cleanup.push(session.dispose);
+  await session.init(span);
+  assert.deepEqual(ends, [true]);
+});
+
+test("the startup span ends failed when the snapshot fails and stays failed on retry", async () => {
+  const initial = deferred<AppState>();
+  const h = harness(initial.promise);
+  const { span, ends } = fakeSpan();
+  const initialized = h.session.init(span);
+  await h.stateRequested;
+  initial.reject(new Error("snapshot unavailable"));
+  await initialized;
+  assert.deepEqual(ends, [true]);
+  await h.session.init(span);
+  assert.equal(h.stateReads(), 2);
+  assert.deepEqual(ends, [true]);
+});
+
+test("the startup span stays successful when a push beats a rejected snapshot", async () => {
+  const initial = deferred<AppState>();
+  const h = harness(initial.promise);
+  const { span, ends } = fakeSpan();
+  const initialized = h.session.init(span);
+  await h.stateRequested;
+  h.emit("app-state", coreState({ revision: 7 }));
+  await settle();
+  initial.reject(new Error("ipc down"));
+  await initialized;
+  assert.deepEqual(ends, [false]);
 });
 
 test("concurrent and subsequent init calls share one mounted subscription", async () => {

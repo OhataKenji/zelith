@@ -32,10 +32,7 @@
     initialPage,
   );
   onMount(() => {
-    void session.init(startupSpan).then(
-      () => startupSpan?.end(),
-      () => startupSpan?.end(true),
-    );
+    void session.init(startupSpan).catch(() => {});
     return () => session.dispose();
   });
 </script>
