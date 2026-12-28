@@ -57,7 +57,7 @@
   </ul>
 </section>
 <section class="section">
-  <h3 class="section-head">Repositories</h3>
+  <h3 class="section-head">show_repo</h3>
   {#if view.repos && "error" in view.repos}
     <Notice tone="warning" onaction={disabled ? undefined : onrepos}>
       <code>bazel mod show_repo</code> failed.

@@ -122,7 +122,7 @@ test("module page and browser preview", async (t) => {
     const usages = root.extensionUsages ?? [];
     const aside = output({ snapshot, selected: root, repos: rows }).split("</main>")[1];
     assert.match(aside, />Module extensions<\/h3>/);
-    assert.match(aside, />Repositories<\/h3>/);
+    assert.match(aside, />show_repo<\/h3>/);
     assert.doesNotMatch(aside, /<details\b/);
     assert.equal(aside.match(/aria-pressed="false"/g)?.length, usages.length + rows.length);
     for (const usage of usages) assert.ok(aside.includes(`>${usage.key}</span>`));
