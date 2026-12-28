@@ -126,7 +126,7 @@ test("module page and browser preview", async (t) => {
       const { root } = snapshot;
       const aside = output({ snapshot, selected: root }).split("</main>")[1];
       assert.match(aside, /parcel_desk@0.1.0/);
-      assert.match(aside, /Extensions/);
+      assert.match(aside, />Module extensions<\/button>/);
       assert.doesNotMatch(aside, /Explain/);
       const { default: Extensions } = await load("/src/lib/ModuleExtensions.svelte");
       const repos = await invoke<ModuleRepo[]>("get_module_repos", {
@@ -147,6 +147,8 @@ test("module page and browser preview", async (t) => {
         }).body;
       }
       const html = panel(repos);
+      assert.match(html, />use_repo<\/h3>/);
+      assert.match(html, /Original name.*Apparent name.*Repository rule/s);
       assert.match(html, /@@build_tools\+\/\/:extensions.bzl%tools/);
       assert.match(
         html,
@@ -171,7 +173,7 @@ test("module page and browser preview", async (t) => {
       });
       assert.match(
         panel(sub, tools.extensionUsages),
-        /@jq_linux_amd64.*Not imported by any module.*jq_linux_s390x/s,
+        /@jq_linux_amd64.*unused_repos.*jq_linux_s390x/s,
       );
     },
   );

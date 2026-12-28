@@ -36,14 +36,13 @@
   const current = $derived(byName.get(selected ?? names[0]));
 </script>
 
-<h3>Extensions used</h3>
 {#if view.repos && "error" in view.repos}
   <Notice tone="warning" onaction={disabled ? undefined : onrepos}>
-    Could not load repository rules.
+    <code>bazel mod show_repo</code> failed.
     <NoticeDetails text={view.repos.error} />
   </Notice>
 {:else if view.busy === "repos"}
-  <p class="dim" role="status">Loading repository rules…</p>
+  <p class="dim" role="status">Running <code>bazel mod show_repo</code>…</p>
 {/if}
 {#each usages as usage}
   <details open>
@@ -53,12 +52,12 @@
       <strong>{usage.key.split("%").at(-1)}</strong>
     </summary>
     <dl class="properties">
-      <dt>Extension ID</dt><dd class="mono">{usage.key}</dd>
+      <dt>Extension identity</dt><dd class="mono">{usage.key}</dd>
     </dl>
     {#if usage.used_repos?.length}
-      <h4>Imported repositories</h4>
-      <table class="lens-table" aria-label="Repositories imported from {usage.key}">
-        <thead><tr><th>Repository</th><th>Imported as</th><th>Repository rule</th></tr></thead>
+      <h3 class="mono">use_repo</h3>
+      <table class="lens-table" aria-label="use_repo {usage.key}">
+        <thead><tr><th>Original name</th><th>Apparent name</th><th>Repository rule</th></tr></thead>
         <tbody class="mono breakable">
           {#each usage.used_repos as name}
             {const repo = $derived(byName.get(name))}
@@ -94,29 +93,26 @@
         <dl class="properties">
           <dt>Canonical name</dt><dd class="mono">{current.canonicalName}</dd>
           {#if current.repoRuleBzlLabel}
-            <dt>Rule definition</dt><dd class="mono">{current.repoRuleBzlLabel}</dd>
+            <dt>.bzl file</dt><dd class="mono">{current.repoRuleBzlLabel}</dd>
           {/if}
         </dl>
       {/if}
     {:else}
-      <p class="dim">No repositories imported by this module.</p>
+      <p class="dim">No <code>use_repo</code> entries for this module extension.</p>
     {/if}
     {#if usage.unused_repos?.length}
-      <h4>Not imported by any module</h4>
+      <h3 class="mono">unused_repos</h3>
       <ul class="list mono breakable">
         {#each usage.unused_repos as name}<li>{name}</li>{/each}
       </ul>
     {/if}
   </details>
 {:else}
-  <p class="dim">Bazel reported no extension usages for this module.</p>
+  <p class="dim">No module extensions.</p>
 {/each}
 
 <style>
-  h3 {
-    font-size: 19px;
-  }
-  details {
+  details + details {
     margin-top: 16px;
   }
   summary {
@@ -128,12 +124,12 @@
   details[open] > summary :global(.chevron) {
     transform: rotate(90deg);
   }
-  h4 {
+  h3 {
     margin: 24px 0 12px;
     font-size: 16px;
   }
   .properties {
-    grid-template-columns: 9.5em 1fr;
+    grid-template-columns: 11em 1fr;
     margin-top: 12px;
     font-size: 13px;
   }

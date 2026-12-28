@@ -130,7 +130,7 @@
       <div class="scroll-x">
         <table class="lens-table" aria-label="Module dependencies">
           <thead>
-            <tr><th>Module</th><th>From root</th><th>Dependencies</th><th>Required by</th></tr>
+            <tr><th>Module</th><th>Dependency</th><th>Direct dependencies</th><th>Reverse dependencies</th></tr>
           </thead>
           <tbody>
             {#each rows as { node, path, cycle, open, level } (path)}
@@ -211,7 +211,7 @@
             tabindex={tab === name ? 0 : -1}
             aria-controls={tab === name ? "module-panel" : undefined}
             onclick={() => (tab = name)}
-            onkeydown={tabKeydown}>{name}</button
+            onkeydown={tabKeydown}>{name === "Extensions" ? "Module extensions" : name}</button
           >
         {/each}
       </div>
@@ -220,13 +220,13 @@
           <ModuleExtensions {view} {disabled} {onrepos} />
         {:else}
           {#if !isRoot || selected.requiredBy.length}
-            {@render relations("Required by", selected.requiredBy)}
+            {@render relations("Reverse dependencies", selected.requiredBy)}
           {/if}
-          {@render relations("Dependencies", selected.dependencies)}
+          {@render relations("Direct dependencies", selected.dependencies)}
           {#if !isRoot}
             <section class="section">
               <div class="row section-head">
-                <h3>Explain (MVS)</h3>
+                <h3 class="mono">bazel mod explain</h3>
                 <button type="button" class="button" {disabled} onclick={onexplain}>
                   {view.busy === "explanation" ? "Explanation in progress…" : "Explain"}
                 </button>
@@ -269,9 +269,6 @@
     height: 24px;
     padding: 0;
     color: var(--muted-foreground);
-  }
-  th {
-    white-space: nowrap;
   }
   th:first-child {
     min-width: 240px;

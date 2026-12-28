@@ -71,7 +71,7 @@ keep their state in their views.
 - The selected workspace keeps the module graph and selection across navigation.
   The tree starts with the root expanded. Filters choose starting dependencies.
   Each path expands independently. Expansion and filters reset on leaving Modules.
-  Extensions reads usages from the graph and loads repository rules on demand
+  The Module extensions tab reads extension usages from the graph and loads repository rules on demand
   for the selected module. Changing selection or refreshing the graph clears
   both the explanation and the repository details.
 - Query input changes clear results; execution is explicit.

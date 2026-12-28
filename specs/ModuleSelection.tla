@@ -18,7 +18,7 @@ Select(k) == /\ phase # "disposed" /\ desired # k
              /\ tab' = "dependencies" /\ details' = Empty /\ changed' = TRUE /\ UNCHANGED requested
 Switch == /\ phase # "disposed" /\ selected \in graph /\ tab' \in Tabs \ {tab}
           /\ UNCHANGED <<phase, view, requested, details, changed>>
-\* Explain is explicit. Opening Extensions with used repositories admits a lookup.
+\* Explain is explicit. The Module extensions tab runs show_repo only for nonempty used_repos.
 Read == /\ phase = "idle" /\ selected \in graph
         /\ IF tab = "extensions" THEN selected \in used ELSE selected # "root"
         /\ phase' = tab /\ requested' = selected /\ changed' = FALSE
