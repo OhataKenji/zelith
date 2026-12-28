@@ -130,7 +130,13 @@
       <div class="scroll-x">
         <table class="lens-table" aria-label="Module dependencies">
           <thead>
-            <tr><th>Module</th><th>Dependency</th><th>Direct dependencies</th><th>Reverse dependencies</th></tr>
+            <tr>
+              <th>Module</th>
+              <th>Dependency</th>
+              <th>Direct dependencies</th>
+              <th>Module extensions</th>
+              <th>Reverse dependencies</th>
+            </tr>
           </thead>
           <tbody>
             {#each rows as { node, path, cycle, open, level } (path)}
@@ -172,10 +178,11 @@
                 </td>
                 <td class="dim">{isRoot ? "root" : node.direct ? "direct" : "transitive"}</td>
                 <td>{node.dependencies.length}</td>
+                <td>{node.extensionUsages?.length ?? 0}</td>
                 <td>{isRoot && !node.requiredBy.length ? "—" : node.requiredBy.length}</td>
               </tr>
             {:else}
-              <tr><td colspan="4" class="dim">No modules to display.</td></tr>
+              <tr><td colspan="5" class="dim">No modules to display.</td></tr>
             {/each}
           </tbody>
         </table>

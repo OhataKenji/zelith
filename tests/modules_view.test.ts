@@ -73,6 +73,21 @@ test("module page and browser preview", async (t) => {
     assert.match(error, /role="alert"[^>]*>[\s\S]*graph failed[\s\S]*Retry/);
   });
 
+  await t.test(
+    "Module extensions counts usages per module, including those without use_repo",
+    () => {
+      const root = {
+        ...snapshot.root,
+        dependencies: [module.key],
+        extensionUsages: [{ key: "tools", used_repos: ["a", "b", "c"] }, { key: "other" }],
+      };
+      const html = output({ snapshot: { ...snapshot, root } });
+      assert.match(html, />Module extensions<\/th>/);
+      assert.match(html, />root<\/td>\s*<td[^>]*>1<\/td>\s*<td[^>]*>2<\/td>/);
+      assert.match(html, />direct<\/td>\s*<td[^>]*>\d+<\/td>\s*<td[^>]*>0<\/td>/);
+    },
+  );
+
   await t.test("unnamed workspaces keep the root key as the label", () => {
     const root = { ...snapshot.root, name: "", version: "" };
     const html = output({ snapshot: { ...snapshot, root }, selected: root });

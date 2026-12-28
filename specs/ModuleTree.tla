@@ -6,6 +6,8 @@ Children == [root |-> <<"a","b">>, a |-> <<"c">>, b |-> <<"c">>, c |-> <<"a","ro
 VARIABLES top, expanded
 vars == <<top, expanded>>
 
+\* Each row reads the module at Last(p), including its extensionUsages count.
+\* This metadata is fixed for the graph and independent of the expanded paths.
 Last(p) == p[Len(p)]
 Cycle(p) == (Len(p) > 1 /\ Last(p) = "root") \/ \E i \in 1..(Len(p)-1) : p[i] = Last(p)
 RECURSIVE Walk(_, _)
