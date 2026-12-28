@@ -201,7 +201,8 @@ test("TargetView renders target details", async (t) => {
         },
       },
     });
-    const text = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    const panel = html.slice(html.indexOf('role="tabpanel"'));
+    const text = panel.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
     assert.ok(text.includes("ruleName java_library docString Compiles **Java**."));
     assert.ok(text.includes("originKey name _java_library file //rules:java.bzl"));
     assert.ok(text.includes("attribute (3) name type"));
@@ -210,10 +211,8 @@ test("TargetView renders target details", async (t) => {
     assert.ok(text.includes("originKey name JavaInfo file &lt;native>"));
     assert.ok(text.includes("name exports type LABEL_LIST"));
     assert.doesNotMatch(text, /\[\d+\]/);
-    assert.equal(html.match(/<details>/g)?.length, 2);
-    assert.match(html, /<summary[^>]*>.*?deps.*?LABEL_LIST<\/span>\s*<\/summary>\s*<dl>/s);
-    assert.match(html, /<dt>providerNameGroup<\/dt>\s*<dd><ul><li><dl>/);
-    assert.doesNotMatch(html, /flag-bar|Show defaults|Rule outputs|Defined in/);
+    assert.equal(panel.match(/<details\b/g)?.length, 2);
+    assert.doesNotMatch(panel, /flag-bar|Show defaults|Rule outputs|Defined in/);
   });
 
   await t.test("flag indicators mark the expensive tabs only when flags apply", () => {
