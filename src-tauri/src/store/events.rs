@@ -603,8 +603,8 @@ fn save_tool_logs(event: &bep::BuildEvent, dir: &Dir, workspace: Option<&Path>) 
 
 #[tracing::instrument(target = "zelith::operations", name = "bes.save.profile", skip_all)]
 fn copy_profile(uri: &str, dir: &Dir) -> io::Result<()> {
-    let (source, ..) = open_local_artifact(uri)?;
-    copy_tool_log(source, dir.file("profile.json.gz", true)?)
+    copy_tool_log(uri, dir, "profile.json.gz")?;
+    Ok(())
 }
 
 #[tracing::instrument(
@@ -613,11 +613,7 @@ fn copy_profile(uri: &str, dir: &Dir) -> io::Result<()> {
     skip_all
 )]
 fn copy_execution_log(uri: &str, dir: &Dir, workspace: Option<&Path>) -> io::Result<()> {
-    let (source, size, path) = open_local_artifact(uri)?;
-    if size > TOOL_LOG_STORAGE_LIMIT {
-        return Err(io::ErrorKind::FileTooLarge.into());
-    }
-    copy_tool_log(source, dir.file(EXECUTION_LOG, true)?)?;
+    let path = copy_tool_log(uri, dir, EXECUTION_LOG)?;
     if let Some(workspace) = workspace
         && path.ends_with(TEMP_EXECUTION_LOG)
         && let Some(parent) = path.parent()
@@ -629,12 +625,18 @@ fn copy_execution_log(uri: &str, dir: &Dir, workspace: Option<&Path>) -> io::Res
     Ok(())
 }
 
-fn copy_tool_log(source: File, mut dest: File) -> io::Result<()> {
+fn copy_tool_log(uri: &str, dir: &Dir, name: &str) -> io::Result<PathBuf> {
+    let (source, size, path) = open_local_artifact(uri)?;
+    if size > TOOL_LOG_STORAGE_LIMIT {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    let mut dest = dir.file(name, true)?;
+    // The file may grow after the metadata check.
     let size = io::copy(&mut source.take(TOOL_LOG_STORAGE_LIMIT + 1), &mut dest)?;
     if size > TOOL_LOG_STORAGE_LIMIT {
         return Err(io::Error::other("artifact exceeds byte limit"));
     }
-    Ok(())
+    Ok(path)
 }
 
 /// Reserve a new attempt before opening its files. Completed receipts are replayed read-only.
@@ -853,23 +855,18 @@ mod tests {
     }
 
     #[test]
-    fn oversized_profile_copy_stops_at_the_limit_probe() {
+    fn rejects_oversized_profiles_before_creating_the_copy() {
         let fixture = Fixture::new();
         let source = fixture.root.join("source");
         File::create(&source)
             .unwrap()
-            .set_len(TOOL_LOG_STORAGE_LIMIT + 2)
+            .set_len(TOOL_LOG_STORAGE_LIMIT + 1)
             .unwrap();
         let dir = Dir::root(&fixture.root.join("attempt")).unwrap();
-        assert!(copy_profile(Url::from_file_path(source).unwrap().as_str(), &dir).is_err());
-        assert_eq!(
-            dir.artifact("profile.json.gz")
-                .unwrap()
-                .metadata()
-                .unwrap()
-                .len(),
-            TOOL_LOG_STORAGE_LIMIT + 1
-        );
+        let uri = Url::from_file_path(source).unwrap();
+        let error = copy_profile(uri.as_str(), &dir).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::FileTooLarge);
+        assert!(!dir.exists("profile.json.gz").unwrap());
     }
 
     fn tool_log_event(name: &str, path: &Path) -> bep::BuildEvent {
