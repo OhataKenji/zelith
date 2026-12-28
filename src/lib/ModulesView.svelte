@@ -1,10 +1,12 @@
 <script lang="ts">
   import { ArrowClockwise, CaretDown, CaretRight } from "phosphor-svelte";
+  import { tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { rowKeydown } from "./focus";
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
-  import ModuleExtensions from "./ModuleExtensions.svelte";
+  import ModuleExtensions, { type RepoSelection } from "./ModuleExtensions.svelte";
+  import RepositoryDetails from "./RepositoryDetails.svelte";
   import { moduleRows, type ModulesState } from "./modules";
 
   let {
@@ -27,11 +29,23 @@
 
   const toggled = new SvelteSet<string>();
   let query = $state("");
+  let repoSelection = $state.raw<RepoSelection | null>(null);
   const snapshot = $derived(view.snapshot);
   const selected = $derived(view.selected);
   const root = $derived(snapshot?.root);
   const rows = $derived(snapshot ? moduleRows(snapshot, query, toggled) : []);
   const disabled = $derived(!bazelAvailable || view.busy !== null);
+
+  $effect.pre(() => {
+    if (!view.repos) repoSelection = null;
+  });
+
+  async function closeRepo() {
+    const trigger = repoSelection?.trigger;
+    repoSelection = null;
+    await tick();
+    trigger?.focus();
+  }
 
   function toggle(path: string) {
     if (!toggled.delete(path)) toggled.add(path);
@@ -158,7 +172,7 @@
         <button
           type="button"
           class="button button-ghost icon-button"
-          aria-label="Close"
+          aria-label="Close module details"
           onclick={() => onselect(null)}>✕</button
         >
       </header>
@@ -183,7 +197,7 @@
         {/if}
       </section>
       <section class="section">
-        <ModuleExtensions {view} {disabled} {onrepos} />
+        <ModuleExtensions {view} {disabled} {onrepos} bind:selection={repoSelection} />
       </section>
       {#if !isRoot}
         <section>
@@ -207,6 +221,11 @@
         </section>
       {/if}
     </aside>
+    {#if repoSelection}
+      {#key repoSelection}
+        <RepositoryDetails repo={repoSelection.repo} onclose={closeRepo} />
+      {/key}
+    {/if}
   {/key}
 {/if}
 
