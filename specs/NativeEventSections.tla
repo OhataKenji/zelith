@@ -1,46 +1,51 @@
 ---- MODULE NativeEventSections ----
-\* detail::invocation_detail reads one saved file snapshot. A display cap on
-\* the BEP projection does not end decoding and does not truncate log status.
-VARIABLES phase, complete, seen, capped, cause, log, bep
-vars == <<phase, complete, seen, capped, cause, log, bep>>
+\* One saved snapshot supplies three views. The two display budgets are independent.
+VARIABLES phase, complete, seen, capped, cause, log, bep, artifacts
+views == <<log, bep, artifacts>>
+vars == <<phase, complete, seen, capped, cause, views>>
 Sections == {"none","missing","pending","readError","parseError","partial","ok"}
+Limits == {"bep", "artifacts"}
 Init == /\ phase = "opening" /\ complete \in BOOLEAN /\ seen = FALSE
-        /\ capped = FALSE /\ cause = "none" /\ log = "none" /\ bep = "none"
+        /\ capped = {} /\ cause = "none" /\ log = "none" /\ bep = "none" /\ artifacts = "none"
+SetAll(s) == /\ log' = s /\ bep' = s /\ artifacts' = s
 OpenFail(kind) == /\ phase = "opening" /\ phase' = "done" /\ cause' = kind
-                  /\ log' = kind /\ bep' = kind /\ UNCHANGED <<complete,seen,capped>>
+                  /\ SetAll(kind) /\ UNCHANGED <<complete,seen,capped>>
 Pending == /\ phase = "opening" /\ ~complete /\ phase' = "done" /\ cause' = "unflushed"
-           /\ log' = "pending" /\ bep' = "pending" /\ UNCHANGED <<complete,seen,capped>>
+           /\ SetAll("pending") /\ UNCHANGED <<complete,seen,capped>>
 Open == /\ phase = "opening" /\ phase' = "scanning"
-        /\ UNCHANGED <<complete,seen,capped,cause,log,bep>>
-Frame(hitCap) == /\ phase = "scanning" /\ seen' = TRUE /\ capped' = (capped \/ hitCap)
-                 /\ UNCHANGED <<phase,complete,cause,log,bep>>
+        /\ UNCHANGED <<complete,seen,capped,cause,views>>
+Frame(hitCaps) == /\ phase = "scanning" /\ seen' = TRUE /\ capped' = capped \cup hitCaps
+                  /\ UNCHANGED <<phase,complete,cause,views>>
 End(reason) ==
     LET invalid == reason # "eof"
-        wholeFailure == invalid /\ ~seen
+        result(view) == IF invalid /\ ~seen THEN reason
+                        ELSE IF invalid \/ ~complete \/ view \in capped THEN "partial" ELSE "ok"
     IN /\ phase = "scanning" /\ phase' = "done" /\ cause' = reason
-       /\ log' = IF wholeFailure THEN reason ELSE IF invalid \/ ~complete THEN "partial" ELSE "ok"
-       /\ bep' = IF wholeFailure THEN reason ELSE IF invalid \/ ~complete \/ capped THEN "partial" ELSE "ok"
+       /\ log' = result("log") /\ bep' = result("bep") /\ artifacts' = result("artifacts")
        /\ UNCHANGED <<complete,seen,capped>>
 Next == \/ Open \/ Pending \/ \E k \in {"missing","readError"} : OpenFail(k)
-        \/ \E cap \in BOOLEAN : Frame(cap)
+        \/ \E caps \in SUBSET Limits : Frame(caps)
         \/ \E r \in {"eof","readError","parseError"} : End(r)
         \/ (phase = "done" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars
-TypeOK == /\ phase \in {"opening","scanning","done"} /\ {seen, complete, capped} \subseteq BOOLEAN
+TypeOK == /\ phase \in {"opening","scanning","done"} /\ {seen, complete} \subseteq BOOLEAN
+          /\ capped \subseteq Limits
           /\ cause \in {"none","missing","unflushed","readError","parseError","eof"}
-          /\ log \in Sections /\ bep \in Sections
+          /\ {log, bep, artifacts} \subseteq Sections
 KeepPrefix == phase = "done" /\ seen /\ cause \in {"readError","parseError"} =>
-              log = "partial" /\ bep = "partial"
+              views = <<"partial", "partial", "partial">>
 ExplainFirstFailure == phase = "done" /\ ~seen /\ cause \in {"readError","parseError"} =>
-                       log = cause /\ bep = cause
-CapIsLocal == phase = "done" /\ cause = "eof" /\ complete /\ capped =>
-              log = "ok" /\ bep = "partial"
-PendingUnsealed == (log = "pending" \/ bep = "pending") =>
+                       views = <<cause, cause, cause>>
+CapIsLocal == phase = "done" /\ cause = "eof" /\ complete =>
+              /\ log = "ok"
+              /\ bep = (IF "bep" \in capped THEN "partial" ELSE "ok")
+              /\ artifacts = (IF "artifacts" \in capped THEN "partial" ELSE "ok")
+PendingUnsealed == "pending" \in {log, bep, artifacts} =>
                    ~complete /\ cause = "unflushed" /\ ~seen
 CompleteLog == log = "ok" => complete /\ cause = "eof"
 \* Both reads scan the same sections. Only the IPC response differs.
-Detail == [record |-> "saved", log |-> log, bep |-> bep]
+Detail == [record |-> "saved", log |-> log, bep |-> bep, artifacts |-> artifacts]
 Comparison == [record |-> Detail.record, bep |-> Detail.bep]
-ComparisonOmitsLog == phase = "done" =>
-    Comparison = [k \in (DOMAIN Detail \ {"log"}) |-> Detail[k]]
+ComparisonIsCompact == phase = "done" =>
+    Comparison = [k \in (DOMAIN Detail \ {"log", "artifacts"}) |-> Detail[k]]
 ====

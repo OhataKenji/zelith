@@ -10,6 +10,7 @@ function detail(
   return {
     record: { id: "left-id", ...record },
     log: { status: "missing" },
+    artifacts: { status: "missing" },
     bep,
   };
 }
@@ -144,7 +145,7 @@ test("ComparisonPanel renders the comparison form for the selected invocation", 
     }).body.replace(/<!--[\s\S]*?-->/g, "");
     assert.match(html, /id="invocation-tab-Compare"/);
     assert.ok(!html.includes("compare-invocation-id"));
-    for (const section of ["Targets", "Details", "Logs", "Timing"]) {
+    for (const section of ["Targets", "Artifacts", "Details", "Logs", "Timing"]) {
       assert.ok(
         html.includes(`id="invocation-heading-${section}"`),
         `missing section heading ${section}`,

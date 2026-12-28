@@ -11,6 +11,7 @@
     sectionNoticeTone,
     type InvocationTab,
   } from "./invocation";
+  import ArtifactsPanel from "./invocation/ArtifactsPanel.svelte";
   import BuildMetricsDetails from "./invocation/BuildMetricsDetails.svelte";
   import ComparisonPanel from "./invocation/ComparisonPanel.svelte";
   import LogPanel from "./invocation/LogPanel.svelte";
@@ -162,6 +163,10 @@
                       ? (pattern) => triggerRerun("test", pattern)
                       : undefined}
                   />
+                {/key}
+              {:else if section === "Artifacts"}
+                {#key detail?.artifacts}
+                  <ArtifactsPanel section={detail?.artifacts} />
                 {/key}
               {:else if section === "Logs"}
                 <LogPanel section={view.detail?.log} loading={view.detailLoading} />

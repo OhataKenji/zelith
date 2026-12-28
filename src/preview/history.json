@@ -888,6 +888,84 @@
         }
       ]
     },
+    "artifacts": {
+      "targets": [
+        {
+          "label": "//dispatch:quote",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
+          "ok": true,
+          "outputGroup": [
+            {
+              "name": "default",
+              "fileSets": [{ "id": "0" }],
+              "inlineFiles": [],
+              "incomplete": false
+            }
+          ],
+          "directoryOutput": []
+        },
+        {
+          "label": "//rates:rate_server",
+          "configuration": "c0ffee5000000000000000000000000000000000000000000000000000000000",
+          "ok": true,
+          "outputGroup": [
+            {
+              "name": "default",
+              "fileSets": [{ "id": "2" }],
+              "inlineFiles": [],
+              "incomplete": false
+            }
+          ],
+          "directoryOutput": []
+        },
+        {
+          "label": "//dispatch:quote_contract_test",
+          "configuration": "c0ffee6000000000000000000000000000000000000000000000000000000000",
+          "ok": true,
+          "outputGroup": [
+            {
+              "name": "default",
+              "fileSets": [{ "id": "1" }],
+              "inlineFiles": [],
+              "incomplete": false
+            }
+          ],
+          "directoryOutput": []
+        }
+      ],
+      "namedSetOfFiles": [
+        {
+          "id": "0",
+          "files": [
+            {
+              "pathPrefix": ["bazel-out", "darwin_arm64-fastbuild", "bin"],
+              "name": "dispatch/quote"
+            }
+          ],
+          "fileSets": []
+        },
+        {
+          "id": "2",
+          "files": [
+            {
+              "pathPrefix": ["bazel-out", "darwin_arm64-fastbuild", "bin"],
+              "name": "rates/rate_server"
+            }
+          ],
+          "fileSets": []
+        },
+        {
+          "id": "1",
+          "files": [
+            {
+              "pathPrefix": ["bazel-out", "darwin_arm64-fastbuild", "bin"],
+              "name": "dispatch/quote_contract_test"
+            }
+          ],
+          "fileSets": []
+        }
+      ]
+    },
     "bep": {
       "options": {
         "cmdLine": [
@@ -1421,6 +1499,36 @@
           "endUs": 2920080,
           "name": "Complete build",
           "startUs": 2918367
+        }
+      ]
+    },
+    "artifacts": {
+      "targets": [
+        {
+          "label": "//dispatch:quote_contract_test",
+          "configuration": "c0ffee7000000000000000000000000000000000000000000000000000000000",
+          "ok": true,
+          "outputGroup": [
+            {
+              "name": "default",
+              "fileSets": [{ "id": "1" }],
+              "inlineFiles": [],
+              "incomplete": false
+            }
+          ],
+          "directoryOutput": []
+        }
+      ],
+      "namedSetOfFiles": [
+        {
+          "id": "1",
+          "files": [
+            {
+              "pathPrefix": ["bazel-out", "darwin_arm64-fastbuild", "bin"],
+              "name": "dispatch/quote_contract_test"
+            }
+          ],
+          "fileSets": []
         }
       ]
     },
@@ -8683,6 +8791,36 @@
         }
       ]
     },
+    "artifacts": {
+      "targets": [
+        {
+          "label": "//rates:rate_server",
+          "configuration": "c0ffee1000000000000000000000000000000000000000000000000000000000",
+          "ok": true,
+          "outputGroup": [
+            {
+              "name": "default",
+              "fileSets": [{ "id": "2" }],
+              "inlineFiles": [],
+              "incomplete": false
+            }
+          ],
+          "directoryOutput": []
+        }
+      ],
+      "namedSetOfFiles": [
+        {
+          "id": "2",
+          "files": [
+            {
+              "pathPrefix": ["bazel-out", "darwin_arm64-fastbuild", "bin"],
+              "name": "rates/rate_server"
+            }
+          ],
+          "fileSets": []
+        }
+      ]
+    },
     "bep": {
       "options": {
         "cmdLine": ["--experimental_build_event_upload_strategy=local", "--bes_timeout=5s"],
@@ -9897,6 +10035,7 @@
         }
       ]
     },
+    "artifacts": { "targets": [], "namedSetOfFiles": [] },
     "bep": {
       "options": {
         "cmdLine": [],
@@ -11179,6 +11318,36 @@
         }
       ]
     },
+    "artifacts": {
+      "targets": [
+        {
+          "label": "//dispatch:quote_contract_test",
+          "configuration": "c0ffee7000000000000000000000000000000000000000000000000000000000",
+          "ok": true,
+          "outputGroup": [
+            {
+              "name": "default",
+              "fileSets": [{ "id": "1" }],
+              "inlineFiles": [],
+              "incomplete": false
+            }
+          ],
+          "directoryOutput": []
+        }
+      ],
+      "namedSetOfFiles": [
+        {
+          "id": "1",
+          "files": [
+            {
+              "pathPrefix": ["bazel-out", "darwin_arm64-fastbuild", "bin"],
+              "name": "dispatch/quote_contract_test"
+            }
+          ],
+          "fileSets": []
+        }
+      ]
+    },
     "bep": {
       "options": {
         "cmdLine": ["--cache_test_results=0"],
@@ -11690,6 +11859,36 @@
         }
       ]
     },
+    "artifacts": {
+      "targets": [
+        {
+          "label": "//dispatch:quote",
+          "configuration": "c0ffee1000000000000000000000000000000000000000000000000000000000",
+          "ok": true,
+          "outputGroup": [
+            {
+              "name": "default",
+              "fileSets": [{ "id": "0" }],
+              "inlineFiles": [],
+              "incomplete": false
+            }
+          ],
+          "directoryOutput": []
+        }
+      ],
+      "namedSetOfFiles": [
+        {
+          "id": "0",
+          "files": [
+            {
+              "pathPrefix": ["bazel-out", "darwin_arm64-fastbuild", "bin"],
+              "name": "dispatch/quote"
+            }
+          ],
+          "fileSets": []
+        }
+      ]
+    },
     "bep": {
       "options": {
         "cmdLine": [],
@@ -12001,6 +12200,36 @@
           "endUs": 309632,
           "name": "Complete build",
           "startUs": 309632
+        }
+      ]
+    },
+    "artifacts": {
+      "targets": [
+        {
+          "label": "//dispatch:quote",
+          "configuration": "c0ffee1000000000000000000000000000000000000000000000000000000000",
+          "ok": true,
+          "outputGroup": [
+            {
+              "name": "default",
+              "fileSets": [{ "id": "0" }],
+              "inlineFiles": [],
+              "incomplete": false
+            }
+          ],
+          "directoryOutput": []
+        }
+      ],
+      "namedSetOfFiles": [
+        {
+          "id": "0",
+          "files": [
+            {
+              "pathPrefix": ["bazel-out", "darwin_arm64-fastbuild", "bin"],
+              "name": "dispatch/quote"
+            }
+          ],
+          "fileSets": []
         }
       ]
     },

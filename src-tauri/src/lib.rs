@@ -475,7 +475,7 @@ async fn get_analytics(
     .map_err(|_| "analytics worker failed".to_string())?
 }
 
-/// Return the saved record, log and build results.
+/// Return the saved record, log, build results and artifacts.
 #[tauri::command]
 #[tracing::instrument(
     target = "zelith::operations",
@@ -487,9 +487,12 @@ async fn get_invocation(
     core: State<'_, Arc<Core>>,
     workspace: String,
     id: String,
+    traceparent: String,
 ) -> Result<InvocationDetail, String> {
+    let span = telemetry::ipc_span(traceparent);
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _entered = span.enter();
         let ws = store::invocation_workspace(&data, &ws, &id).map_err(|e| e.to_string())?;
         detail::invocation_detail(&data, &ws, &id).map_err(|e| e.to_string())
     })
