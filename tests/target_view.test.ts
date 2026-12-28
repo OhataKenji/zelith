@@ -195,6 +195,7 @@ test("TargetView renders target details", async (t) => {
               providerNameGroup: [
                 { providerName: ["JavaInfo"], originKey: [{ name: "JavaInfo", file: "<native>" }] },
               ],
+              docString: "Use `JavaInfo`.",
             },
             { name: "exports", type: "LABEL_LIST" },
           ],
@@ -203,7 +204,9 @@ test("TargetView renders target details", async (t) => {
     });
     const panel = html.slice(html.indexOf('role="tabpanel"'));
     const text = panel.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-    assert.ok(text.includes("ruleName java_library docString Compiles **Java**."));
+    assert.ok(text.includes("ruleName java_library docString"));
+    assert.ok(panel.includes("Compiles <strong>Java</strong>."));
+    assert.ok(panel.includes("Use <code>JavaInfo</code>."));
     assert.ok(text.includes("originKey name _java_library file //rules:java.bzl"));
     assert.ok(text.includes("attribute (3) name type"));
     assert.ok(text.includes("name tags nativelyDefined true name deps type LABEL_LIST"));

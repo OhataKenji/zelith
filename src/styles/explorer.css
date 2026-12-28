@@ -304,7 +304,9 @@
   font-weight: 600;
 }
 
-.rule-info [data-field="docString"] dd {
+.rule-info .target-doc {
+  background: none;
+  padding: 0;
   font: 13px/1.5 var(--font-sans);
 }
 

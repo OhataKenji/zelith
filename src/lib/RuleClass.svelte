@@ -1,5 +1,6 @@
 <script lang="ts">
   import { CaretRight } from "phosphor-svelte";
+  import TargetDoc from "./TargetDoc.svelte";
   import type { RuleInfo } from "./types";
 
   let { info }: { info: RuleInfo | null } = $props();
@@ -18,7 +19,11 @@
         {const group = $derived(typeof (Array.isArray(field) ? field[0] : field) === "object")}
         <div class={{ "rule-group": group }} data-field={key}>
           <dt>{key}</dt>
-          <dd>{@render value(field)}</dd>
+          {#if key === "docString" && typeof field === "string"}
+            <dd class="target-doc"><TargetDoc text={field} /></dd>
+          {:else}
+            <dd>{@render value(field)}</dd>
+          {/if}
         </div>
       {/each}
     </dl>
