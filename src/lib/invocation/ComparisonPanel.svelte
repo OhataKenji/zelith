@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { onDestroy } from "svelte";
   import { COMMANDS } from "../commands";
+  import { invoke } from "../tracing";
   import {
     comparisonLabels,
     comparisonRows,

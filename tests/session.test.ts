@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { canSend, createSession, emptyView, type Transport } from "../src/lib/session.ts";
 import type { Page } from "../src/lib/pages.ts";
+import type { Span, SpanContext } from "../src/lib/tracing.ts";
 import type {
   AppState,
   InvocationDetail,
@@ -184,6 +185,22 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+/** A Span that records its effective outcome once, like the real one. */
+function fakeSpan() {
+  const ends: boolean[] = [];
+  let ended = false;
+  const span: Span = {
+    traceId: "0".repeat(32),
+    spanId: "1".repeat(16),
+    end(failed = false) {
+      if (ended) return;
+      ended = true;
+      ends.push(failed);
+    },
+  };
+  return { span, ends };
+}
+
 const cleanup: Array<() => void> = [];
 afterEach(() => {
   cleanup.splice(0).forEach((dispose) => dispose());
@@ -201,11 +218,13 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
   let coreState = READY;
   let initialRequested = false;
   let stateReads = 0;
+  let stateParent: SpanContext | null | undefined;
   const listeners = new Map<string, (payload: unknown) => void>();
   const unlistened: string[] = [];
   const pending: Array<{
     command: string;
     args?: Record<string, unknown>;
+    parent?: SpanContext | null;
     reply: ReturnType<typeof deferred<unknown>>;
   }> = [];
   const stateRequested = deferred<void>();
@@ -219,10 +238,13 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
     return Promise.resolve(coreState);
   }
   const transport: Transport = {
-    invoke: <T>(command: string, args?: Record<string, unknown>) => {
-      if (command === "get_state") return readState() as Promise<T>;
+    invoke: <T>(command: string, args?: Record<string, unknown>, parent?: SpanContext | null) => {
+      if (command === "get_state") {
+        stateParent = parent;
+        return readState() as Promise<T>;
+      }
       const reply = deferred<unknown>();
-      pending.push({ command, args, reply });
+      pending.push({ command, args, parent, reply });
       return reply.promise as Promise<T>;
     },
     listen: async <T>(name: string, callback: (payload: T) => void) => {
@@ -251,6 +273,9 @@ function sessionHarness(initial: Promise<AppState>, page?: Page) {
     detailStatuses,
     get view() {
       return view;
+    },
+    get stateParent() {
+      return stateParent;
     },
     listeners,
     unlistened,
@@ -339,6 +364,58 @@ test("initial page survives the initial state fetch", async () => {
   const h = harness(Promise.resolve(READY), "query");
   await h.session.init();
   assert.equal(h.view.page, "query");
+});
+
+test("the startup span parents the initial get_state and ends successfully", async () => {
+  const { span: startup, ends } = fakeSpan();
+  const h = harness();
+  await h.session.init(startup);
+  assert.equal(h.stateParent, startup);
+  assert.deepEqual(ends, [false]);
+});
+
+test("the startup span ends failed when a listener cannot register", async () => {
+  const { span, ends } = fakeSpan();
+  const session = createSession(
+    {
+      listen: async (name: string) => {
+        if (name === "app-state") throw new Error("listener unavailable");
+        return () => {};
+      },
+      invoke: async <T>() => coreState() as T,
+    },
+    () => {},
+  );
+  cleanup.push(session.dispose);
+  await session.init(span);
+  assert.deepEqual(ends, [true]);
+});
+
+test("the startup span ends failed when the snapshot fails and stays failed on retry", async () => {
+  const initial = deferred<AppState>();
+  const h = harness(initial.promise);
+  const { span, ends } = fakeSpan();
+  const initialized = h.session.init(span);
+  await h.stateRequested;
+  initial.reject(new Error("snapshot unavailable"));
+  await initialized;
+  assert.deepEqual(ends, [true]);
+  await h.session.init(span);
+  assert.equal(h.stateReads(), 2);
+  assert.deepEqual(ends, [true]);
+});
+
+test("the startup span stays successful when a push beats a rejected snapshot", async () => {
+  const initial = deferred<AppState>();
+  const h = harness(initial.promise);
+  const { span, ends } = fakeSpan();
+  const initialized = h.session.init(span);
+  await h.stateRequested;
+  h.emit("app-state", coreState({ revision: 7 }));
+  await settle();
+  initial.reject(new Error("ipc down"));
+  await initialized;
+  assert.deepEqual(ends, [false]);
 });
 
 test("concurrent and subsequent init calls share one mounted subscription", async () => {
@@ -1002,7 +1079,6 @@ test("stopping a sibling build while opening Compare keeps late saved data with 
   h.session.setInvocationTab("Compare");
   const siblingDetail = lastPendingRequest(h, "get_invocation");
   assert.partialDeepStrictEqual(siblingDetail.args, { workspace: WS, id: sibling.id });
-  assert.ok(siblingDetail.args?.traceparent);
   localDetail.reply.resolve(COMPLETED);
   await settle();
   assert.equal(h.view.detail?.record.id, undefined);
@@ -2331,7 +2407,6 @@ test("Rule class shares Definition detail. Only Configured and Actions read the 
   assert.equal(configured.args?.workspace, WS);
   assert.equal(configured.args?.label, "//app:first");
   assert.equal(configured.args?.flags, "");
-  assert.ok(configured.args?.traceparent);
   await resolveConfigured(h);
   assert.deepEqual(h.view.targetTabData, CONFIGURED_DATA);
   assert.equal(requestCount(h, "read_target"), 1);

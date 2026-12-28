@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { SlidersHorizontal } from "phosphor-svelte";
   import { OUTCOMES, analyticsDateError, type DailyAnalytics } from "./analytics";
   import { COMMANDS } from "./commands";
+  import { invoke } from "./tracing";
   import { ALL_WORKSPACES, DEFAULT_FILTER, dateRange, type InvocationFilter } from "./invocation";
 
   let {

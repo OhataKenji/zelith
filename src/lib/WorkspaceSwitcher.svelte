@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { ArrowUUpLeft, CaretUpDown, Check, FolderSimple } from "phosphor-svelte";
   import { COMMANDS } from "./commands";
+  import { invoke } from "./tracing";
   import Notice from "./Notice.svelte";
 
   let {

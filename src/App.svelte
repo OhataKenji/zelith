@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import AppView from "./AppView.svelte";
   import { createSession, emptyView } from "./lib/session";
+  import { invoke, type Span } from "./lib/tracing";
+
+  const { startupSpan = null }: { startupSpan?: Span | null } = $props();
 
   const requestedPage = typeof location === "undefined"
     ? null
@@ -30,7 +32,7 @@
     initialPage,
   );
   onMount(() => {
-    void session.init();
+    void session.init(startupSpan).catch(() => {});
     return () => session.dispose();
   });
 </script>

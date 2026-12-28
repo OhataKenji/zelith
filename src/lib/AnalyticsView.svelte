@@ -2,7 +2,7 @@
   import { onDestroy, untrack, type Snippet } from "svelte";
   import { ArrowClockwise } from "phosphor-svelte";
   import Notice from "./Notice.svelte";
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "./tracing";
   import { analyticsQuery, commandArgumentChoice, type InvocationFilter } from "./invocation";
   import InvocationFilters from "./InvocationFilters.svelte";
   import {

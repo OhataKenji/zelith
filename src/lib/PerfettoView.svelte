@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { COMMANDS } from "./commands";
+  import { invoke } from "./tracing";
   import Notice from "./Notice.svelte";
 
   let {

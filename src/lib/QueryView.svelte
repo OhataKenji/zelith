@@ -1,9 +1,9 @@
 <script lang="ts">
   import VizWorker from "./viz-worker?worker";
   import { createGraphRenderer } from "./graph-renderer";
+  import { invoke } from "./tracing";
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
-  import { invoke } from "@tauri-apps/api/core";
   import { Bookmarks, CaretDown } from "phosphor-svelte";
   import { onDestroy, untrack } from "svelte";
   import { createIndex, type SearchIndex } from "./search";
