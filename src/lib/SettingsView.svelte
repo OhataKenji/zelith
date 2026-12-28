@@ -50,7 +50,7 @@
       Enter one Bazel target pattern per line to choose which rules appear in the target tree and search.
     </p>
     <textarea
-      class="input mono text-sm scope-input"
+      class="input mono"
       rows="3"
       aria-label="Target patterns"
       aria-describedby="settings-scope-help"

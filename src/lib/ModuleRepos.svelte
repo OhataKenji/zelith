@@ -34,7 +34,7 @@
   <li>
     <button
       type="button"
-      class={["selectable row mono", { selected: active }]}
+      class="selectable row mono"
       aria-pressed={active}
       onclick={({ currentTarget }) =>
         selection = active ? null : { item, trigger: currentTarget }}

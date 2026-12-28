@@ -715,7 +715,7 @@ test("TargetView renders target details", async (t) => {
         ]),
       },
     });
-    assert.match(html, /<span class="badge action-exec" title="Exec configuration">exec<\/span>/);
+    assert.match(html, /<span class="badge" title="Exec configuration">exec<\/span>/);
     assert.match(html, /\+2<\/span>/);
     assert.match(html, /2 additional outputs/);
   });
@@ -769,7 +769,7 @@ test("TargetView renders target details", async (t) => {
         location: { file: "/ws/app/lib/BUILD.bazel", line: 14 },
       },
     });
-    assert.match(html, /<h1>\/\/app\/lib:parser<\/h1>/);
+    assert.match(html, /<h1\b[^>]*>\/\/app\/lib:parser<\/h1>/);
     assert.ok(html.includes(PARSER.ruleClass));
     assert.match(html, />\s*app\/lib\/BUILD\.bazel:14\s*</);
 

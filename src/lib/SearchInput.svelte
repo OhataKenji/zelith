@@ -69,6 +69,7 @@
 
 <div class="search-input">
   <input
+    class="input mono"
     {...rest}
     type="text"
     autocomplete="off"

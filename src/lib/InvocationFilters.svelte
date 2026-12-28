@@ -139,25 +139,25 @@
 </script>
 
 {#snippet fields()}
-  <div class="fields caption">
-    <label>Start date<input class="field" type="date" aria-invalid={!!error} value={inputs.start}
+  <div class="fields">
+    <label>Start date<input class="input full" type="date" aria-invalid={!!error} value={inputs.start}
       onchange={(e) => editDate("start", e.currentTarget.value)} /></label>
     <div class="date-end">
-      <label>End date<input class="field" type="date" aria-invalid={!!error} value={inputs.end}
+      <label>End date<input class="input full" type="date" aria-invalid={!!error} value={inputs.end}
         onchange={(e) => editDate("end", e.currentTarget.value)} /></label>
       {#if hasDates || draft}
         <button type="button" class="plain clear-date" aria-label="Reset dates to last 30 days"
           title="Reset dates to last 30 days" onclick={() => patch({ start: null, end: null })}>×</button>
       {/if}
     </div>
-    <label>Git-relative path<select title={rootLabel} class="field" value={value.rootRelpath ?? allRoots}
+    <label>Git-relative path<select title={rootLabel} class="input full" value={value.rootRelpath ?? allRoots}
       onchange={(e) => patch({ rootRelpath: e.currentTarget.value === allRoots ? null : e.currentTarget.value })}>
       <option value={allRoots}>All paths</option>
       {#each roots as root}<option value={root}>{root || "Unknown"}</option>{/each}
     </select></label>
     {#if compact}
       <label>Status
-        <select class="field" value={value.status}
+        <select class="input full" value={value.status}
           onchange={(e) => patch({ status: e.currentTarget.value as InvocationFilter["status"] })}>
           {#each Object.entries(statuses) as [status, label]}
             <option value={status}>{label}</option>
@@ -165,7 +165,7 @@
         </select>
       </label>
     {/if}
-    <label class:wide={compact}>Workspace <select title={workspaceLabel} class="field" aria-label="Workspace path" value={value.workspace?.id ?? ""}
+    <label class:wide={compact}>Workspace <select title={workspaceLabel} class="input full" aria-label="Workspace path" value={value.workspace?.id ?? ""}
       onchange={(e) => patch({workspace:choices.find(w => w.id === e.currentTarget.value) ?? null})}>
       <option value="">Current repository</option>
       {#if value.workspace?.path && !options.some(w => w.id === value.workspace?.id)}
@@ -177,7 +177,7 @@
     </select></label>
     <label>Command
       {#if editingCommand}
-        <input class="field" placeholder="e.g. coverage" value={custom ? value.cmd : ""}
+        <input class="input full" placeholder="e.g. coverage" value={custom ? value.cmd : ""}
           maxlength="64" use:focusCommand
           onblur={(e) => finishCommand(e.currentTarget)}
           onkeydown={(e) => {
@@ -189,7 +189,7 @@
             }
           }} />
       {:else}
-        <select class="field" value={value.cmd ?? ""}
+        <select class="input full" value={value.cmd ?? ""}
           onchange={(e) => {
             const cmd = e.currentTarget.value;
             if (cmd === "other:") editingCommand = true;
@@ -203,32 +203,31 @@
         </select>
       {/if}
     </label>
-    <label>Result<select class="field" value={value.outcome ?? ""}
+    <label>Result<select class="input full" value={value.outcome ?? ""}
       onchange={(e) => patch({outcome:OUTCOMES.find(kind => kind === e.currentTarget.value) ?? null})}>
       <option value="">All</option>
       {#each OUTCOMES as kind}<option>{kind}</option>{/each}
     </select></label>
-    <label class="wide">Command arguments<input class="field" placeholder="//app:server" value={value.commandArguments ?? ""}
+    <label class="wide">Command arguments<input class="input full" placeholder="//app:server" value={value.commandArguments ?? ""}
       onchange={(e) => patch({commandArguments:e.currentTarget.value || null})} /></label>
   </div>
-  {#if error}<p class="error caption" role="alert">{error}</p>{/if}
-  {#if loadError}<p class="error caption" role="alert">Unable to load workspaces.</p>{/if}
+  {#if error}<p class="field-error" role="alert">{error}</p>{/if}
+  {#if loadError}<p class="field-error" role="alert">Unable to load workspaces.</p>{/if}
 {/snippet}
 
 {#if compact}
-  <div class="split sidebar-head">
+  <div class="row wrap view-head">
     <h1 class="view-title">Invocations</h1>
     <button
       type="button"
-      class="button button-ghost trigger"
-      class:changed={changes > 0}
+      class={["button button-ghost push trigger", { changed: changes > 0 }]}
       title={summary}
       onclick={(e) => open(e.currentTarget)}
     >
       <SlidersHorizontal size={14}/> Filters{changes ? ` (${changes})` : ""}
     </button>
   </div>
-  <div popover="auto" bind:this={panel} class="panel" ontoggle={(e) => { if (e.newState === "closed") discardDrafts(); }}>
+  <div popover="auto" bind:this={panel} class="popover panel" ontoggle={(e) => { if (e.newState === "closed") discardDrafts(); }}>
     {@render fields()}
     <div class="row actions">
       <button type="button" class="button button-ghost" onclick={resetFilters}>Reset filters</button>
@@ -249,7 +248,7 @@
     top: -3px;
     right: 0;
     color: var(--muted-foreground);
-    font-size: 14px;
+    font-size: var(--text-base);
     line-height: 18px;
     padding-inline: 4px;
   }
@@ -278,13 +277,11 @@
     }
   }
   label {
-    display: grid;
-    gap: 5px;
     color: var(--muted-foreground);
-    min-width: 0;
-  }
-  .field {
-    width: 100%;
+    display: grid;
+    gap: 6px;
+    font-size: var(--text-xs);
+    font-weight: 500;
     min-width: 0;
   }
   .panel {
@@ -294,23 +291,12 @@
     width: min(344px, calc(100vw - 16px));
     max-height: calc(100vh - 16px);
     padding: 16px;
-    border: var(--control-border);
-    border-radius: var(--radius-md);
-    color: var(--foreground);
-    background: var(--surface-panel);
-    box-shadow: 0 8px 30px #0003;
   }
   .actions {
     margin-top: 16px;
     justify-content: space-between;
   }
-  .sidebar-head {
-    padding: 6px 6px 6px 12px;
-  }
   .trigger {
-    height: 28px;
-    padding-inline: 6px;
-    gap: 4px;
     color: var(--muted-foreground);
   }
   .trigger.changed {

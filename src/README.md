@@ -87,5 +87,11 @@ See [tests](../tests) for behavior and [development](../docs/development.md) for
 
 ## Styling
 
-Shared colors and typography live in `styles/base.css`. Use the button and
-input classes in `styles/controls.css`. The interface uses the operating system’s default UI font.
+Use plain CSS and the system UI font. `styles/base.css` defines the color
+palette, typography, radii and control height.
+
+Reuse `.button`, `.input`, `.menu-item`, `.tabs` and `.sub-switch` from
+`styles/controls.css`. Use `.lens-table` from `styles/data.css` for data
+tables. Keep page-specific layout in the view. Style selection with
+`aria-current`, `aria-pressed` or `aria-selected` so the highlight follows
+the state announced to assistive technology.
