@@ -800,7 +800,9 @@ pub fn run() {
             get_invocation,
             get_comparison,
             prepare_invocation_timing,
-            get_test_log
+            get_test_log,
+            telemetry::tracing_enabled,
+            telemetry::record_frontend_span
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
