@@ -308,10 +308,6 @@
   font: 13px/1.5 var(--font-sans);
 }
 
-.rule-type {
-  color: var(--info);
-}
-
 .rule-columns {
   position: relative;
   display: grid;

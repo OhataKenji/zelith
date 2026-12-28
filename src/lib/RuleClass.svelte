@@ -42,7 +42,7 @@
           {#snippet row()}
             <span><span class="sr-only">name </span>{name}</span>
             {#if type !== undefined}
-              <span class="rule-type"><span class="sr-only">type </span>{type}</span>
+              <span><span class="sr-only">type </span>{type}</span>
             {/if}
           {/snippet}
           {#if Object.keys(fields).length}
