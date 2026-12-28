@@ -20,6 +20,7 @@
     isTestRule,
   } from "./model";
   import { isExternalTarget } from "./target";
+  import RuleClass from "./RuleClass.svelte";
   import TargetDoc from "./TargetDoc.svelte";
   import { tabKeydown } from "./tabs";
   import ActionPair from "./ActionPair.svelte";
@@ -73,6 +74,7 @@
   );
   const customFlags = $derived(flags.trim() !== "");
   const tabs = [
+    { id: "ruleClass" as const, label: "Rule class" },
     { id: "definition" as const, label: "Definition" },
     { id: "configured" as const, label: "Configured" },
     { id: "actions" as const, label: "Actions" },
@@ -86,7 +88,13 @@
     new Map(index.targets.map((target) => [target.label, target])),
   );
   let showDefaults = $state(false);
-  const definitions = $derived(new Map(detail?.attributes.map((attr) => [attr.name, attr])));
+  const ruleDoc = $derived(tab !== "ruleClass" && detail?.ruleClassInfo?.doc);
+  const definitions = $derived(
+    new Map(detail?.ruleClassInfo?.attributes.map((attr) => [attr.name, attr])),
+  );
+  const defaults = $derived(
+    new Set(detail?.attributes.filter((attr) => !attr.explicitlySpecified).map((attr) => attr.name)),
+  );
   const expanded = new SvelteSet<string>();
   function toggle(id: string) {
     if (expanded.has(id)) expanded.delete(id);
@@ -140,13 +148,12 @@
 {/snippet}
 
 {#snippet attributes(rows: TargetAttribute[])}
-  {@const defaults = rows.some((attr) => definitions.get(attr.name)?.explicitlySpecified === false)}
   {@const visible = Array.from(rows.entries()).filter(([, attr]) =>
-    showDefaults || definitions.get(attr.name)?.explicitlySpecified !== false
+    showDefaults || !defaults.has(attr.name)
   )}
   <div class="row target-section-head">
     <h2 class="caption grow">Attributes</h2>
-    {#if defaults}
+    {#if rows.some((attr) => defaults.has(attr.name))}
       <label class="row"><input type="checkbox" bind:checked={showDefaults} />Show defaults</label>
     {/if}
   </div>
@@ -156,7 +163,7 @@
         {@const name = attr.name}
         {@const metadata = definitions.get(name)}
         {@const type = attr.type ?? metadata?.type}
-        {@const text = attr.doc ?? metadata?.doc}
+        {@const text = metadata?.doc}
         {@const typeId = type && `attribute-type-${tab}-${i}`}
         {@const docId = text && `attribute-doc-${tab}-${i}`}
         {@const controls = [typeId, docId].filter(Boolean).join(" ")}
@@ -353,7 +360,7 @@
     <div class="grow">
       <h1>{target.label}</h1>
       <div class="row wrap target-head-meta">
-        <span class="rule-class">{target.ruleClass}{#if detail?.ruleDoc}
+        <span class="rule-class">{target.ruleClass}{#if ruleDoc}
             {@render help(target.ruleClass, "rule-doc")}
           {/if}</span>
         {#if target.location}
@@ -377,8 +384,8 @@
         {onopenflags}
       />
     {/if}
-    {#if detail?.ruleDoc}
-      {@render documentation("rule-doc", detail.ruleDoc, expanded.has("rule-doc"))}
+    {#if ruleDoc}
+      {@render documentation("rule-doc", ruleDoc, expanded.has("rule-doc"))}
     {/if}
   </header>
 {#if detail}
@@ -395,7 +402,7 @@
         onkeydown={tabKeydown}>{t.label}{#if t.id === "actions" && actions}<span
             class="dim"
             > ({actions.total})</span
-          >{/if}{#if customFlags && t.id !== "definition"}<span
+          >{/if}{#if customFlags && (t.id === "configured" || t.id === "actions")}<span
             class="tab-flag"
             aria-hidden="true">•</span
           >{/if}</button
@@ -403,7 +410,9 @@
     {/each}
   </div>
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
-    {#if tab === "definition"}
+    {#if tab === "ruleClass"}
+      <RuleClass info={detail.ruleClassInfo} />
+    {:else if tab === "definition"}
       <div class="sub-switch definition-switch" role="group" aria-label="Definition view">
         <button type="button" aria-pressed={targetBuild === null} onclick={() => onshowbuild(false)}>Attributes</button>
         <button type="button" aria-pressed={targetBuild !== null} title="bazel query --output=build" onclick={() => onshowbuild(true)}>BUILD</button>

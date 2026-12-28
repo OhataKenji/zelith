@@ -5,12 +5,12 @@
 
 use crate::label;
 use crate::label::LabelParts;
-use crate::protocol::generated::stardoc_output::AttributeType;
+use crate::protocol::generated::stardoc_output::{AttributeType, RuleInfo};
 use crate::protocol::query::{self as proto, attribute::Discriminator as Kind};
 use crate::query_proto::ParsedQuery;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::io::BufRead;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -39,8 +39,30 @@ pub struct Attribute {
     pub name: String,
     #[serde(flatten)]
     pub value: AttributeValue,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleAttribute {
+    pub name: String,
     pub r#type: Option<String>,
     pub doc: Option<String>,
+    pub mandatory: bool,
+    pub default_value: String,
+    pub values: Vec<String>,
+    pub required_providers: Vec<Vec<String>>,
+    pub natively_defined: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleClassInfo {
+    pub doc: Option<String>,
+    pub file: Option<String>,
+    pub test: bool,
+    pub executable: bool,
+    pub advertised_providers: Vec<String>,
+    pub attributes: Vec<RuleAttribute>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -85,7 +107,7 @@ pub struct TargetIndex {
 #[serde(rename_all = "camelCase")]
 pub struct TargetDetail {
     pub target: Target,
-    pub rule_doc: Option<String>,
+    pub rule_class_info: Option<RuleClassInfo>,
     pub attributes: Vec<Attribute>,
     pub rule_output: Vec<String>,
     pub status: Status,
@@ -156,9 +178,8 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
         .iter()
         .map(|s| label::normalize(s))
         .collect();
-    let attributes = rule_attributes(rule.attributes, rule.info.attribute, &sources);
     Some(TargetDetail {
-        rule_doc: nonblank(rule.info.doc_string),
+        rule_class_info: rule.info.map(rule_class_info),
         target: Target {
             label: label.into(),
             pkg: package,
@@ -168,7 +189,7 @@ pub fn select_detail(query: ParsedQuery, status: Status, label: &str) -> Option<
                 .location
                 .map(|(file, line)| TargetLocation { file, line }),
         },
-        attributes,
+        attributes: rule_attributes(rule.attributes, &sources),
         rule_output: rule.rule_output,
         status,
     })
@@ -178,29 +199,52 @@ fn nonblank(doc: String) -> Option<String> {
     (!doc.trim().is_empty()).then_some(doc)
 }
 
-pub(crate) fn rule_attributes(
-    attributes: Vec<proto::Attribute>,
-    info: Vec<crate::protocol::generated::stardoc_output::AttributeInfo>,
-    sources: &HashSet<String>,
-) -> Vec<Attribute> {
-    let mut docs: BTreeMap<_, _> = info
+fn rule_class_info(info: RuleInfo) -> RuleClassInfo {
+    let attributes = info
+        .attribute
         .into_iter()
         .map(|attr| {
             let kind = attr.r#type();
-            let ty =
-                (kind != AttributeType::Unknown).then(|| kind.as_str_name().to_ascii_lowercase());
-            (attr.name, (ty, nonblank(attr.doc_string)))
+            RuleAttribute {
+                name: attr.name,
+                r#type: (kind != AttributeType::Unknown)
+                    .then(|| kind.as_str_name().to_ascii_lowercase()),
+                doc: nonblank(attr.doc_string),
+                mandatory: attr.mandatory,
+                default_value: attr.default_value,
+                values: attr.values,
+                required_providers: attr
+                    .provider_name_group
+                    .into_iter()
+                    .map(|g| g.provider_name)
+                    .collect(),
+                natively_defined: attr.natively_defined,
+            }
         })
         .collect();
+    RuleClassInfo {
+        doc: nonblank(info.doc_string),
+        file: info.origin_key.and_then(|key| nonblank(key.file)),
+        test: info.test,
+        executable: info.executable,
+        advertised_providers: info
+            .advertised_providers
+            .map(|g| g.provider_name)
+            .unwrap_or_default(),
+        attributes,
+    }
+}
+
+pub(crate) fn rule_attributes(
+    attributes: Vec<proto::Attribute>,
+    sources: &HashSet<String>,
+) -> Vec<Attribute> {
     attributes
         .into_iter()
         .map(|mut attr| {
             let name = std::mem::take(&mut attr.name);
-            let (r#type, doc) = docs.remove(&name).unwrap_or_default();
             Attribute {
                 name,
-                r#type,
-                doc,
                 explicitly_specified: attr.explicitly_specified(),
                 value: attribute_value(attr, sources),
             }
@@ -295,6 +339,7 @@ fn fetched_at() -> u64 {
 mod tests {
     use super::*;
     use crate::query_proto::RawRule;
+    use std::collections::BTreeMap;
     use std::io::Cursor;
 
     fn rule(label: &str, attrs: &[(&str, &str)]) -> RawRule {

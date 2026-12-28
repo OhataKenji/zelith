@@ -24,7 +24,7 @@ pub struct RawRule {
     pub location: Option<(String, u32)>,
     pub attributes: Vec<proto::Attribute>,
     pub rule_output: Vec<String>,
-    pub info: RuleInfo,
+    pub info: Option<RuleInfo>,
 }
 
 #[derive(Debug, Default)]
@@ -103,7 +103,7 @@ pub(crate) fn parse_rule(rule: proto::Rule) -> Result<RawRule, String> {
         location: rule.location.as_deref().and_then(parse_location),
         attributes: rule.attribute,
         rule_output: rule.rule_output,
-        info: rule.rule_class_info.unwrap_or_default(),
+        info: rule.rule_class_info,
     })
 }
 
@@ -147,47 +147,47 @@ mod tests {
     }
 
     #[test]
-    fn keeps_nonblank_attribute_docs_verbatim_on_the_selected_rule() {
+    fn keeps_rule_documentation_even_for_attributes_absent_from_the_target() {
         use crate::protocol::generated::stardoc_output::{AttributeInfo, AttributeType as DocType};
 
         let mut selected = rule("//app:chosen");
         let text = "Use <filename>.\n  Keep this line.";
-        selected.attribute = vec![
-            attr("srcs", AttributeType::LabelList),
-            attr("deps", AttributeType::LabelList),
-        ];
+        selected.attribute = vec![attr("srcs", AttributeType::LabelList)];
         selected.rule_class_info = Some(RuleInfo {
             doc_string: text.into(),
-            attribute: [
-                ("srcs", text),
-                ("deps", "  "),
-                ("outs", "Synthetic"),
-                ("unused", "Hidden"),
-            ]
-            .into_iter()
-            .map(|(name, doc)| AttributeInfo {
-                name: name.into(),
-                doc_string: doc.into(),
-                r#type: match name {
-                    "deps" => DocType::LabelList as i32,
-                    "srcs" => 999,
-                    _ => 0,
+            attribute: vec![
+                AttributeInfo {
+                    name: "srcs".into(),
+                    doc_string: text.into(),
+                    r#type: 999,
+                    ..Default::default()
                 },
-                ..Default::default()
-            })
-            .collect(),
+                AttributeInfo {
+                    name: "deps".into(),
+                    doc_string: "  ".into(),
+                    r#type: DocType::LabelList as i32,
+                    default_value: "[]".into(),
+                    ..Default::default()
+                },
+            ],
             ..Default::default()
         });
         let query = parse_query(&wrap_rule(selected)[..]).unwrap();
         let detail =
             crate::snapshot::select_detail(query, crate::snapshot::Status::Ok, "//app:chosen")
                 .unwrap();
-        assert_eq!(detail.rule_doc.as_deref(), Some(text));
-        assert_eq!(detail.attributes[1].r#type.as_deref(), Some("label_list"));
-        assert!(detail.attributes[0].r#type.is_none());
-        assert_eq!(detail.attributes[0].doc.as_deref(), Some(text));
-        assert!(detail.attributes[1].doc.is_none());
-        assert_eq!(detail.attributes.len(), 2);
+        let info = detail.rule_class_info.unwrap();
+        assert_eq!(info.doc.as_deref(), Some(text));
+        assert!(info.attributes[0].r#type.is_none());
+        assert_eq!(info.attributes[0].doc.as_deref(), Some(text));
+        let deps = &info.attributes[1];
+        assert_eq!(
+            (deps.name.as_str(), deps.default_value.as_str()),
+            ("deps", "[]")
+        );
+        assert_eq!(deps.r#type.as_deref(), Some("label_list"));
+        assert!(deps.doc.is_none());
+        assert_eq!(detail.attributes.len(), 1);
     }
 
     #[test]
@@ -257,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_non_dependency_attributes_and_scalar_docs() {
+    fn keeps_non_dependency_attributes_without_rule_class_info() {
         let mut r = rule("//app:main");
         let mut stamp = attr("stamp", AttributeType::Integer);
         stamp.int_value = Some(-1);
@@ -273,14 +273,6 @@ mod tests {
             attr("tags", AttributeType::StringList),
             attr("unset", AttributeType::Label),
         ];
-        r.rule_class_info = Some(RuleInfo {
-            attribute: vec![crate::protocol::generated::stardoc_output::AttributeInfo {
-                name: "stamp".into(),
-                doc_string: "Build information".into(),
-                ..Default::default()
-            }],
-            ..Default::default()
-        });
         let parsed = parse_query(&wrap_rule(r)[..]).unwrap();
         let detail =
             crate::snapshot::select_detail(parsed, crate::snapshot::Status::Ok, "//app:main")
@@ -288,7 +280,7 @@ mod tests {
         let rows = serde_json::to_value(detail.attributes).unwrap();
         assert_eq!(rows[0]["name"], "stamp");
         assert_eq!(rows[0]["value"], -1);
-        assert_eq!(rows[0]["doc"], "Build information");
+        assert!(detail.rule_class_info.is_none());
         assert_eq!(rows[1]["inputs"][0]["label"], "//visibility:public");
         assert_eq!(rows[2]["value"], false);
         assert_eq!(rows[3]["value"], serde_json::json!([]));

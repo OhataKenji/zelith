@@ -249,6 +249,17 @@
   white-space: pre-wrap;
 }
 
+.rule-attributes > tbody > tr:not(:last-child) > td {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.rule-attributes .target-doc {
+  background: none;
+  margin: 0;
+  padding: 0;
+}
+
 .chips {
   font: 12px/1.5 var(--mono);
   overflow-wrap: anywhere;

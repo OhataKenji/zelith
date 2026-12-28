@@ -3,7 +3,7 @@
 EXTENDS Naturals, Sequences
 CONSTANT Capacity
 Items == {"package", "app", "tool", "lib"}
-Tabs == {"definition", "configured"}
+Tabs == {"ruleClass", "definition", "configured"}
 Dependency == [app |-> "tool", tool |-> "lib"]
 Flags == {"default", "opt"}
 Checksums(flags) == IF flags = "default" THEN {"T1", "E1"} ELSE {"T2", "E2"}

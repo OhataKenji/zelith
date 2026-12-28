@@ -52,8 +52,9 @@ keep their state in their views.
   For 4–36 hex digits or hyphens, Quick Open also searches saved IDs across
   the repository and shows individual ID matches first. Selecting an older
   match pins it in Invocations.
-- Definition and its on-demand BUILD query belong to the label. Changing tabs
-  or build options retires the active tab reader and discards stale replies.
+- Rule class and Definition share the selected label's detail. Only Definition
+  can request BUILD. Changing tabs or build options retires the active
+  Configured or Actions reader and discards stale replies.
 - Configured uses one `cquery` for the configuration, resolved attributes and
   direct dependencies. Actions uses one `aquery`. Both tabs use the original
   root and the dependency's checksum when following a Direct dependencies link.

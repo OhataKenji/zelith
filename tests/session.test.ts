@@ -144,7 +144,7 @@ function offWindowRecord(id = OFF_WINDOW_ID): InvocationRecord {
 function targetDetail(label: string): TargetDetail {
   const target = SNAPSHOT.targets.find((item) => item.label === label);
   assert.ok(target);
-  return { target, ruleDoc: null, attributes: [], ruleOutput: [], status: "ok" };
+  return { target, ruleClassInfo: null, attributes: [], ruleOutput: [], status: "ok" };
 }
 
 const CONFIGURATION = {
@@ -162,7 +162,7 @@ const CONFIGURED_DATA = {
       fragments: [],
       fragmentOptions: [],
     },
-    attributes: [{ name: "stamp", value: -1, type: "int", doc: null }],
+    attributes: [{ name: "stamp", value: -1 }],
   },
 } satisfies TargetTabData;
 const ACTIONS_DATA = { actions: { id: 12, total: 0, rows: [] } } satisfies TargetTabData;
@@ -2200,13 +2200,14 @@ test("rapid target selection queues the newest target without concurrent detail 
   // The newest selection waits; no second detail call runs concurrently.
   assert.equal(requestCount(h, "get_target_detail"), 1);
   const stale = targetDetail("//app:first");
-  stale.attributes.push({
-    name: "srcs",
-    inputs: [],
-    type: null,
-    explicitlySpecified: true,
+  stale.ruleClassInfo = {
     doc: "Stale docs",
-  });
+    file: null,
+    test: false,
+    executable: false,
+    advertisedProviders: [],
+    attributes: [],
+  };
   first.reply.resolve(stale);
   await settle();
   assert.equal(h.view.targetDetail, null);
@@ -2300,7 +2301,7 @@ test("a late BUILD reply cannot replace a new target", async () => {
   assert.deepEqual(h.view.targetBuild, { phase: "loading", value: null });
 });
 
-test("Definition loads static detail and each other tab uses one read_target request", async () => {
+test("Rule class shares Definition detail. Only Configured and Actions read the target again", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -2310,6 +2311,11 @@ test("Definition loads static detail and each other tab uses one read_target req
   await settle();
   assert.equal(h.view.targetDetail?.target.label, "//app:first");
   assert.equal(h.view.targetTab, "definition");
+  h.session.setTargetTab("ruleClass");
+  await settle();
+  assert.equal(h.view.targetTab, "ruleClass");
+  assert.equal(requestCount(h, "get_target_detail"), 1);
+  assert.equal(requestCount(h, "run_query"), 0);
   assert.equal(requestCount(h, "read_target"), 0);
 
   h.session.setTargetTab("configured");

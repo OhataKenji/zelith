@@ -95,7 +95,7 @@ fn resolved_rule(
         }
     }
     let rule = query_proto::parse_rule(rule)?;
-    let attributes = snapshot::rule_attributes(rule.attributes, rule.info.attribute, &sources);
+    let attributes = snapshot::rule_attributes(rule.attributes, &sources);
     Ok((inputs, attributes))
 }
 

@@ -74,14 +74,34 @@ export interface TargetIndex {
 export type TargetInput = { label: string } | { file: string };
 export type TargetAttribute = {
   name: string;
+  /** The browser preview captured types without rule documentation. */
+  type?: string;
+} & ({ inputs: TargetInput[] } | { value: unknown });
+
+export interface RuleAttribute {
+  name: string;
   type: string | null;
   doc: string | null;
-} & ({ inputs: TargetInput[] } | { value: unknown });
+  mandatory: boolean;
+  defaultValue: string;
+  values: string[];
+  requiredProviders: string[][];
+  nativelyDefined: boolean;
+}
+
+export interface RuleClassInfo {
+  doc: string | null;
+  file: string | null;
+  test: boolean;
+  executable: boolean;
+  advertisedProviders: string[];
+  attributes: RuleAttribute[];
+}
 
 /** Query attributes and rule documentation loaded only after selecting a target. */
 export interface TargetDetail {
   target: Target;
-  ruleDoc: string | null;
+  ruleClassInfo: RuleClassInfo | null;
   attributes: (TargetAttribute & { explicitlySpecified: boolean })[];
   ruleOutput: string[];
   status: "ok" | "partial";
@@ -148,9 +168,7 @@ export interface ActionDetail {
   inputs: { paths: ArtifactPath[]; error?: never } | { error: string; paths?: never };
 }
 
-/** The selected inspector tab. `definition` is static; the other two run
- * configured-target reads under the applied build options. */
-export type TargetTab = "definition" | "configured" | "actions";
+export type TargetTab = "ruleClass" | "definition" | "configured" | "actions";
 
 export type ConfigurationSummary = Pick<ActionConfiguration, "checksum" | "mnemonic" | "isTool">;
 export type ConfiguredInput = ConfigurationSummary & { label: string };

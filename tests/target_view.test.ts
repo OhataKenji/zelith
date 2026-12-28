@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import type { SessionView } from "../src/lib/session.ts";
 import type {
   ConfiguredTarget,
+  RuleAttribute,
+  RuleClassInfo,
   Target,
   TargetDetail,
   TargetIndex,
@@ -34,10 +36,28 @@ const INDEX: TargetIndex = {
 };
 const DETAIL: TargetDetail = {
   target: PARSER,
-  ruleDoc: null,
+  ruleClassInfo: null,
   attributes: [],
   ruleOutput: [],
   status: "ok",
+};
+const RULE: RuleClassInfo = {
+  doc: "Compiles **Java**.",
+  file: "//rules:java.bzl",
+  test: false,
+  executable: false,
+  advertisedProviders: ["JavaInfo"],
+  attributes: [],
+};
+const ATTR: RuleAttribute = {
+  name: "srcs",
+  type: "label_list",
+  doc: null,
+  mandatory: false,
+  defaultValue: "[]",
+  values: [],
+  requiredProviders: [],
+  nativelyDefined: false,
 };
 const NORMAL = { mnemonic: "k8-fastbuild", checksum: "0123456789abcdef0123", isTool: false };
 const EXEC = { mnemonic: "k8-opt-exec", checksum: "a1b2c3def5678", isTool: true };
@@ -55,7 +75,7 @@ const CONFIGURED: ConfiguredTarget = {
     fragments: [],
     fragmentOptions: [],
   },
-  attributes: [{ name: "stamp", value: -1, type: "int", doc: null }],
+  attributes: [{ name: "stamp", value: -1 }],
 };
 
 function makeAction(overrides: Partial<CapturedAction> = {}): CapturedAction {
@@ -136,9 +156,7 @@ test("TargetView renders target details", async (t) => {
             {
               name: "deps",
               inputs: [{ label: "@@other+//:lib" }, { label: "//tools:protoc" }],
-              type: null,
               explicitlySpecified: true,
-              doc: null,
             },
           ],
         },
@@ -149,11 +167,13 @@ test("TargetView renders target details", async (t) => {
     assert.match(html, /<span[^>]*title="\/\/tools:protoc"/);
   });
 
-  await t.test("three tabs render; the tab prop selects the panel", () => {
+  await t.test("Rule class precedes Definition, which remains selected by default", () => {
     const html = view();
-    for (const label of ["Definition", "Configured", "Actions"]) {
-      assert.match(html, new RegExp(`role="tab"[^>]*>${label}`));
-    }
+    assert.deepEqual(
+      Array.from(html.matchAll(/role="tab"[^>]*>([^<]+)/g), (m) => m[1]),
+      ["Rule class", "Definition", "Configured", "Actions"],
+    );
+    assert.match(view({ tab: "ruleClass" }), /Bazel did not return rule class information/);
     assert.match(html, /id="target-tab-definition"[^>]*aria-selected="true"/);
     assert.match(html, /id="target-tab-configured"[^>]*aria-selected="false"/);
     assert.match(html, /id="target-tab-actions"[^>]*aria-selected="false"/);
@@ -172,6 +192,44 @@ test("TargetView renders target details", async (t) => {
     assert.match(actions, /id="target-tab-actions"[^>]*aria-selected="true"/);
     assert.match(actions, />None</);
     assert.doesNotMatch(actions, />Attributes</);
+  });
+
+  await t.test("Rule class shows the API even when the target has no attribute values", () => {
+    const html = view({
+      tab: "ruleClass",
+      detail: {
+        ...DETAIL,
+        ruleClassInfo: {
+          ...RULE,
+          test: true,
+          executable: true,
+          attributes: [
+            { ...ATTR, name: "tags", nativelyDefined: true },
+            {
+              ...ATTR,
+              mandatory: true,
+              doc: "Use `*.java`.",
+              requiredProviders: [["A", "B"], ["C"]],
+            },
+            {
+              ...ATTR,
+              name: "mode",
+              type: "string",
+              defaultValue: "fast",
+              values: ["fast", "full"],
+            },
+          ],
+        },
+      },
+    });
+    assert.match(
+      html,
+      /java\.bzl.*?>Test<.*?>Executable<.*?Compiles <strong>Java<\/strong>.*?JavaInfo/s,
+    );
+    assert.match(html, />srcs<.*?>label_list<.*?>Yes<.*?Use <code>\*\.java<\/code>/s);
+    assert.match(html, /A and B or C/);
+    assert.match(html, />mode<.*?>fast<.*?>fast, full<.*?<details[^>]*>.*?>tags</s);
+    assert.doesNotMatch(html, /flag-bar|Show defaults|Rule outputs/);
   });
 
   await t.test("flag indicators mark the expensive tabs only when flags apply", () => {
@@ -195,13 +253,11 @@ test("TargetView renders target details", async (t) => {
       detail: {
         ...DETAIL,
         attributes: [
-          { name: "out", value: "//app/lib:one", type: null, explicitlySpecified: true, doc: null },
+          { name: "out", value: "//app/lib:one", explicitlySpecified: true },
           {
             name: "outs",
             value: ["//app/lib:two"],
-            type: null,
             explicitlySpecified: true,
-            doc: null,
           },
         ],
         ruleOutput: ["//app/lib:one", "//app/lib:two"],
@@ -223,16 +279,12 @@ test("TargetView renders target details", async (t) => {
           {
             name: "srcs",
             inputs: [{ file: "app/lib/Parser.java" }, { file: "@other//:a.txt" }],
-            type: null,
             explicitlySpecified: true,
-            doc: null,
           },
           {
             name: "data",
             inputs: [{ file: "assets/test data.txt" }],
-            type: null,
             explicitlySpecified: true,
-            doc: null,
           },
         ],
       },
@@ -248,23 +300,22 @@ test("TargetView renders target details", async (t) => {
     const html = view({
       detail: {
         ...DETAIL,
-        ruleDoc: "Compiles **Java**.",
+        ruleClassInfo: {
+          ...RULE,
+          attributes: [
+            { ...ATTR, doc: "Use <filename>.\n  Keep indentation." },
+            { ...ATTR, name: "malloc", type: "label" },
+            { ...ATTR, name: "data", type: null, doc: "Runtime files." },
+          ],
+        },
         attributes: [
           {
             name: "srcs",
-            type: "label_list",
             inputs: [{ file: "app/lib/Parser.java" }],
             explicitlySpecified: true,
-            doc: "Use <filename>.\n  Keep indentation.",
           },
-          { name: "malloc", inputs: [], type: "label", explicitlySpecified: true, doc: null },
-          {
-            name: "data",
-            inputs: [],
-            type: null,
-            explicitlySpecified: true,
-            doc: "Runtime files.",
-          },
+          { name: "malloc", inputs: [], explicitlySpecified: true },
+          { name: "data", inputs: [], explicitlySpecified: true },
         ],
       },
     });
@@ -298,25 +349,23 @@ test("TargetView renders target details", async (t) => {
       const html = view({
         detail: {
           ...DETAIL,
+          ruleClassInfo: {
+            ...RULE,
+            attributes: [
+              { ...ATTR, name: "stamp", type: "int", doc: ":::{warning}\nCache hits\n:::" },
+            ],
+          },
           attributes: [
-            { name: "hidden", type: null, value: 0, explicitlySpecified: false, doc: null },
-            {
-              name: "stamp",
-              type: "int",
-              value: -1,
-              explicitlySpecified: true,
-              doc: ":::{warning}\nCache hits\n:::",
-            },
-            { name: "testonly", type: null, value: false, explicitlySpecified: true, doc: null },
+            { name: "hidden", value: 0, explicitlySpecified: false },
+            { name: "stamp", value: -1, explicitlySpecified: true },
+            { name: "testonly", value: false, explicitlySpecified: true },
             {
               name: "env",
-              type: null,
               value: { KEY: "<file>" },
               explicitlySpecified: true,
-              doc: null,
             },
-            { name: "tags", type: null, value: [], explicitlySpecified: true, doc: null },
-            { name: "outs", type: null, value: ["out"], explicitlySpecified: true, doc: null },
+            { name: "tags", value: [], explicitlySpecified: true },
+            { name: "outs", value: ["out"], explicitlySpecified: true },
           ],
         },
       });
@@ -561,7 +610,7 @@ test("TargetView renders target details", async (t) => {
   await t.test("configured links distinguish direct inputs with the same label", () => {
     const configured = {
       ...CONFIGURED,
-      attributes: [{ name: "tools", inputs: [{ label: HELPER.label }], type: null, doc: null }],
+      attributes: [{ name: "tools", inputs: [{ label: HELPER.label }] }],
       inputs: [NORMAL, EXEC].map((config) => ({ label: HELPER.label, ...config })),
     };
     const html = view({ tab: "configured", tabData: { configured } });
@@ -579,15 +628,13 @@ test("TargetView renders target details", async (t) => {
         tab: "configured",
         detail: {
           ...DETAIL,
+          ruleClassInfo: {
+            ...RULE,
+            attributes: [{ ...ATTR, name: "stamp", type: "int", doc: "Choose stamping." }],
+          },
           attributes: [
-            { name: "tags", value: [], type: null, doc: null, explicitlySpecified: false },
-            {
-              name: "stamp",
-              value: 0,
-              type: "int",
-              doc: "Choose stamping.",
-              explicitlySpecified: true,
-            },
+            { name: "tags", value: [], explicitlySpecified: false },
+            { name: "stamp", value: 0, explicitlySpecified: true },
           ],
         },
         tabData: { configured: CONFIGURED },
@@ -772,15 +819,11 @@ test("TargetView renders target details", async (t) => {
         {
           name: "attrdeps",
           inputs: deps.map(({ label }) => ({ label })),
-          type: null,
           explicitlySpecified: true,
-          doc: null,
         },
         {
           name: "srcs",
-          type: null,
           explicitlySpecified: true,
-          doc: null,
           inputs: Array.from({ length: 18 }, (_, i) => ({
             file: `app/lib/file${String(i).padStart(2, "0")}.ts`,
           })),

@@ -5,7 +5,7 @@
 VARIABLES target, page, tab, detail, tabData, build, showBuild, job, current, docOpen
 loader == <<target,page,tab,detail,tabData,build,showBuild,job,current>>
 vars == <<loader, docOpen>>
-Tabs == {"definition","actions","configured"}
+Tabs == {"ruleClass","definition","actions","configured"}
 Ready == {"plain","documented"}
 Init == /\ docOpen = FALSE
         /\ target = FALSE /\ page = TRUE /\ tab = "definition"
@@ -13,9 +13,9 @@ Init == /\ docOpen = FALSE
         /\ build = "empty" /\ showBuild = FALSE
 
 InspectorJob ==
-    IF tab = "definition"
-    THEN IF showBuild /\ build = "empty" THEN "build" ELSE "idle"
-    ELSE IF tabData = "empty" THEN "tabData" ELSE "idle"
+    CASE tab = "ruleClass" -> "idle"
+      [] tab = "definition" -> IF showBuild /\ build = "empty" THEN "build" ELSE "idle"
+      [] OTHER -> IF tabData = "empty" THEN "tabData" ELSE "idle"
 
 Needed == CASE ~target -> "idle"
             [] detail = "empty" -> "detail"
@@ -58,7 +58,9 @@ RetryOnReturn == [][~page /\ page' /\ detail = "failed" => job' = "detail" /\ cu
 OpeningIsLocal == [][(~docOpen /\ docOpen') => UNCHANGED loader]_vars
 Spec == Init /\ [][Next]_vars
 NoBusyLeak == job = "idle" => Needed = "idle"
-TabReadAfterDetail == current /\ job = "tabData" => target /\ tab # "definition" /\ detail \in Ready
+TabReadAfterDetail == current /\ job = "tabData" =>
+                      target /\ tab \in {"configured","actions"} /\ detail \in Ready
+RuleClassIsLocal == tab = "ruleClass" /\ detail \in Ready => Needed = "idle"
 BuildAfterDetail == current /\ job = "build" => target /\ detail \in Ready /\ build = "empty"
 NoDetailReload == detail \in Ready => ~(current /\ job = "detail")
 BuildOnlyFromQuery == [][(build # "ready" /\ build' = "ready") =>

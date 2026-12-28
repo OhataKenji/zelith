@@ -72,7 +72,7 @@ interface TargetReaders {
   /** Static detail: fetched once per selection, independent of tab/options. */
   detail: Reader<TargetDetail>;
   build: Reader<string>;
-  /** The active non-Definition tab's tagged result; replaced whenever its
+  /** The Configured or Actions result; replaced whenever its
    * tab (re)activates or the applied options change. */
   tabData: Reader<TargetTabData>;
 }
@@ -582,8 +582,8 @@ export function createSession(
         );
         if (!loaded) return;
       }
-      if (state.page !== "targets") return;
       const { tab, showBuild } = ws.nav.pages.targets;
+      if (state.page !== "targets" || tab === "ruleClass") return;
       if (tab !== "definition") await readTabData(ws, target.tabData, args, current);
       else if (showBuild) await readBuild(ws, target.build, args.label);
     } finally {
@@ -1102,8 +1102,8 @@ export function createSession(
     if (showBuild) loadTarget();
   }
 
-  /** Applies build options; the active non-Definition tab reloads, even
-   * for unchanged options. Definition keeps its static read. Malformed or
+  /** Applies build options. Configured or Actions reloads even for
+   * unchanged options. Static detail stays available. Malformed or
    * reserved options are rejected by the backend before any Bazel process
    * spawns and surface as the tab error. */
   function applyTargetFlags(flags: string) {
