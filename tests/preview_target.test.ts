@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { invoke } from "@tauri-apps/api/core";
+import type { AppState, ConfiguredTarget, TargetDetail, TargetTabData } from "../src/lib/types.ts";
+import { createSvelteHarness } from "./svelte.ts";
+
+test("preview target detail and configured tabs expose the real capture", async (t) => {
+  const { load } = await createSvelteHarness(t);
+  const { installPreview } = await load("/src/preview.ts");
+  Object.assign(globalThis, { window: {}, location: new URL("http://localhost/") });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "window");
+    Reflect.deleteProperty(globalThis, "location");
+  });
+  installPreview();
+  const workspace = (await invoke<AppState>("get_state")).lastWorkspace;
+
+  const detail = await invoke<TargetDetail>("get_target_detail", {
+    workspace,
+    label: "//rates:rate_server",
+  });
+  assert.equal(detail.ruleClassInfo?.ruleName, "cc_binary");
+  assert.ok(detail.attributes.some((attribute) => attribute.explicitlySpecified));
+
+  const data = await invoke<TargetTabData>("read_target", {
+    workspace,
+    label: "//ops:release_smoke_test",
+    tab: "configured",
+  });
+  assert.ok("configured" in data);
+  const configured: ConfiguredTarget = data.configured;
+  assert.ok(configured.configuration?.fragments.length);
+  assert.ok(configured.configuration?.fragmentOptions.length);
+  assert.ok(configured.inputs.some((input) => input.isTool));
+});

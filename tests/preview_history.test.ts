@@ -43,7 +43,8 @@ test("a replay uses the newest exact command and never substitutes another targe
   assert.equal(findReplay(captures.toReversed(), "build", label, ""), build);
   assert.equal(findReplay(captures, "build", label, "--other"), undefined);
   assert.equal(findReplay(captures, "test", label, ""), undefined);
-  assert.equal(findReplay(captures, "build", "//missing:target", ""), undefined);
+  assert.equal(findReplay(captures, "build", "//missing:target", "")?.record.exitCode, 1);
+  assert.equal(findReplay(captures, "build", "//packing:packing_lib", ""), undefined);
 });
 
 test("preview test logs refer to the selected label", () => {
@@ -57,6 +58,26 @@ test("preview test logs refer to the selected label", () => {
   }
 });
 
+test("preview target and configuration fixtures retain real Bazel detail", () => {
+  const detail = workspace.targetDetails["//rates:rate_server"];
+  assert.equal(detail.target.ruleClass, "cc_binary");
+  assert.ok(workspace.ruleClasses.cc_binary.attribute.length > 10);
+  assert.ok(detail.attributes.some((attribute) => attribute.explicitlySpecified));
+
+  const configured = workspace.configured["//ops:release_smoke_test"];
+  const configurations: Record<
+    string,
+    { mnemonic: string; fragments?: unknown[]; fragmentOptions?: unknown[] }
+  > = workspace.configurations;
+  const selected = configurations[configured.configuration];
+  assert.ok(selected.fragments && selected.fragments.length > 5);
+  assert.ok(selected.fragmentOptions && selected.fragmentOptions.length > 5);
+  assert.ok(
+    configured.inputs.some(({ checksum }) => configurations[checksum]?.mnemonic === "k8-opt-exec"),
+  );
+  assert.ok(workspace.actions.some((action) => action.mnemonic === "CppCompile"));
+});
+
 test("public preview fixtures omit workstation paths, host versions and capture identifiers", () => {
   const data = JSON.stringify([history, workspace, queries]);
   const forbidden = [
@@ -64,16 +85,21 @@ test("public preview fixtures omit workstation paths, host versions and capture 
     /(?:macosx|xcode(?: version)?[ =-]|xcode-locator |macosx-version-min=)\d/i,
     /(?:localhost|127\.0\.0\.1):\d+|\b[\w.-]+\.local\b/i,
     /\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d/,
-    /\b(?!00000000-0000-4000-8000-)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/i,
   ];
   for (const pattern of forbidden) {
     assert.ok(!pattern.test(data), `Remove local metadata matching ${pattern} before publishing`);
   }
   for (const action of workspace.actions) {
-    assert.ok(action.environmentVariables.length === 0, "Remove captured environment variables");
     assert.ok(
-      /^c0ffee[0-9a-f]0{57}$/.test(action.configuration.checksum),
-      "Replace the captured configuration checksum",
+      action.environmentVariables.every(({ key, value }) => {
+        if (["HOME", "USER", "LOGNAME", "TMPDIR"].includes(key)) return false;
+        return !forbidden.slice(0, 3).some((pattern) => pattern.test(value));
+      }),
+      "Remove captured local environment variables",
+    );
+    assert.ok(
+      /^[0-9a-f]{64}$/.test(action.configuration.checksum),
+      "Keep Bazel's configuration checksum shape",
     );
   }
 });

@@ -26,6 +26,7 @@ import type {
   Target,
   ActionPage,
   TargetDetail,
+  ConfiguredTarget,
   TargetTabData,
   TargetIndex,
   TargetInput,
@@ -35,17 +36,40 @@ import type {
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
 import { dateRange, matchesRecord, recordedOutcome } from "./lib/invocation";
 import type { AnalyticsFilter } from "./lib/analytics";
-import { previewAnalytics, sampleActivity } from "./preview/analytics.ts";
+import { previewAnalytics } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
 import { capturedRecord, findReplay, type CapturedInvocation } from "./preview/history.ts";
 
 /** The captured workspace: real `bazel query`/`mod graph`/`aquery`/`cquery`
- * output for the parcel-desk example, exported for the preview. Long action
- * argument lists are abbreviated for the preview. */
+ * output for the parcel-desk example, exported for the preview. PythonZipper
+ * implementation actions are omitted because Bazel expands their runfiles into
+ * very large argument lists. */
+interface CapturedConfiguration {
+  mnemonic: string;
+  platformName: string;
+  checksum: string;
+  isTool?: boolean;
+  fragments: { name: string; fragmentOptionNames: string[] }[];
+  fragmentOptions: {
+    name: string;
+    options: { name: string | null; value: string | null }[];
+  }[];
+}
+
+interface CapturedConfiguredTarget {
+  configuration: string | null;
+  inputs: { label: string; checksum: string }[];
+  attributes: TargetDetail["attributes"];
+}
+
 interface WorkspaceCapture {
   info: WorkspaceInfo;
   targets: Target[];
+  targetDetails: Record<string, TargetDetail>;
+  ruleClasses: Record<string, NonNullable<TargetDetail["ruleClassInfo"]>>;
+  configured: Record<string, CapturedConfiguredTarget>;
+  configurations: Record<string, CapturedConfiguration>;
   edges: { from: string; to: string; attr: string }[];
   files: { owner: string; path: string; role: string }[];
   modules: ModulesSnapshot;
@@ -75,7 +99,7 @@ type PreviewRecord = InvocationRecord & {
 const records: PreviewRecord[] = history
   .map((item) => ({ ...capturedRecord(item, WORKSPACE, shift), rootRelpath: "." }))
   .toSorted((a, b) => b.startedAt - a.startedAt);
-const analyticsSamples = sampleActivity(records, NOW);
+const analyticsSamples = records;
 const captured = new Map(history.map((h) => [h.record.id, h]));
 
 const SNAPSHOT: TargetIndex = {
@@ -347,6 +371,13 @@ function aqueryOutput(expr: string, exact: boolean, output: OutputFormat): Query
 }
 
 function previewTarget(label: string) {
+  const capturedDetail = capture.targetDetails[label];
+  if (capturedDetail) {
+    return {
+      ...structuredClone(capturedDetail),
+      ruleClassInfo: structuredClone(capture.ruleClasses[capturedDetail.target.ruleClass] ?? null),
+    };
+  }
   const selected = capture.targets.find((item) => item.label === label);
   if (!selected) throw new Error("Target not found");
   const attributes = new Map<string, TargetInput[]>();
@@ -378,7 +409,31 @@ function previewTarget(label: string) {
   };
 }
 
-function previewConfiguration(label: string) {
+function previewConfiguration(label: string): ConfiguredTarget {
+  const captured = capture.configured[label];
+  if (captured) {
+    const inflate = (checksum: string) => capture.configurations[checksum];
+    const selected = captured.configuration ? inflate(captured.configuration) : undefined;
+    return {
+      configuration: selected
+        ? { ...structuredClone(selected), id: 1, isTool: selected.isTool ?? false }
+        : null,
+      attributes: structuredClone(captured.attributes),
+      inputs: captured.inputs.flatMap((input) => {
+        const config = inflate(input.checksum);
+        return config
+          ? [
+              {
+                label: input.label,
+                checksum: config.checksum,
+                mnemonic: config.mnemonic,
+                isTool: config.isTool ?? false,
+              },
+            ]
+          : [];
+      }),
+    };
+  }
   const config = ownerConfig(label);
   return {
     configuration: config ? { ...config, id: 1, fragments: [], fragmentOptions: [] } : null,
@@ -395,11 +450,12 @@ function previewConfiguration(label: string) {
 function previewBuild(label: string): QueryOutput {
   const { target, attributes } = previewTarget(label);
   const lines = [`${target.ruleClass}(`, `    name = ${JSON.stringify(target.name)},`];
-  for (const { name, inputs } of attributes) {
-    const values = inputs.map((item) =>
+  for (const attribute of attributes) {
+    if (!("inputs" in attribute)) continue;
+    const values = attribute.inputs.map((item) =>
       JSON.stringify("label" in item ? item.label : displayPath(item.file, target.pkg)),
     );
-    lines.push(`    ${name} = [${values.join(", ")}],`);
+    lines.push(`    ${attribute.name} = [${values.join(", ")}],`);
   }
   return queryOk([...lines, ")"].join("\n"));
 }
