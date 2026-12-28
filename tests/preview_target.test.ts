@@ -32,4 +32,19 @@ test("preview target detail and configured tabs expose the real capture", async 
   assert.ok(configured.configuration?.fragments.length);
   assert.ok(configured.configuration?.fragmentOptions.length);
   assert.ok(configured.inputs.some((input) => input.isTool));
+
+  const unconfigured = await invoke<TargetDetail>("get_target_detail", {
+    workspace,
+    label: "//ops:release_smoke_test",
+  });
+  const baseVisibility = unconfigured.attributes.find(
+    (attribute) => attribute.name === "visibility",
+  );
+  const configuredVisibility = configured.attributes.find(
+    (attribute) => attribute.name === "visibility",
+  );
+  assert.ok(baseVisibility && "value" in baseVisibility);
+  assert.ok(configuredVisibility && "value" in configuredVisibility);
+  assert.deepEqual(baseVisibility.value, ["//visibility:private"]);
+  assert.deepEqual(configuredVisibility.value, []);
 });

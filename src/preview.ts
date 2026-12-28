@@ -60,7 +60,9 @@ interface CapturedConfiguration {
 interface CapturedConfiguredTarget {
   configuration: string | null;
   inputs: { label: string; checksum: string }[];
-  attributes: TargetDetail["attributes"];
+  // Configured evaluation mostly repeats the unconfigured target attributes.
+  // The fixture stores only attributes whose evaluated shape or value differs.
+  attributeOverrides: TargetDetail["attributes"];
 }
 
 interface WorkspaceCapture {
@@ -414,11 +416,20 @@ function previewConfiguration(label: string): ConfiguredTarget {
   if (captured) {
     const inflate = (checksum: string) => capture.configurations[checksum];
     const selected = captured.configuration ? inflate(captured.configuration) : undefined;
+    const baseAttributes = previewTarget(label).attributes;
+    const overrideByName = new Map(
+      captured.attributeOverrides.map((attribute) => [attribute.name, attribute]),
+    );
+    const baseNames = new Set(baseAttributes.map((attribute) => attribute.name));
+    const attributes = structuredClone([
+      ...baseAttributes.map((attribute) => overrideByName.get(attribute.name) ?? attribute),
+      ...captured.attributeOverrides.filter((attribute) => !baseNames.has(attribute.name)),
+    ]);
     return {
       configuration: selected
         ? { ...structuredClone(selected), id: 1, isTool: selected.isTool ?? false }
         : null,
-      attributes: structuredClone(captured.attributes),
+      attributes,
       inputs: captured.inputs.flatMap((input) => {
         const config = inflate(input.checksum);
         return config

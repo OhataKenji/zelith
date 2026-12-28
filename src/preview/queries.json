@@ -17,18 +17,8 @@
     "label": "@platforms//os:BUILD\n@platforms//os:android\n@platforms//os:chromiumos\n@platforms//os:emscripten\n@platforms//os:freebsd\n@platforms//os:fuchsia\n@platforms//os:haiku\n@platforms//os:ios\n@platforms//os:linux\n@platforms//os:macos\n@platforms//os:netbsd\n@platforms//os:nixos\n@platforms//os:none\n@platforms//os:openbsd\n@platforms//os:os\n@platforms//os:osx\n@platforms//os:qnx\n@platforms//os:srcs\n@platforms//os:tvos\n@platforms//os:uefi\n@platforms//os:visionos\n@platforms//os:vxworks\n@platforms//os:wasi\n@platforms//os:watchos\n@platforms//os:windows\n",
     "graph": "digraph mygraph {\n  node [shape=box];\n  \"@platforms//os:tvos\"\n  \"@platforms//os:linux\"\n  \"@platforms//os:ios\"\n  \"@platforms//os:fuchsia\"\n  \"@platforms//os:osx\"\n  \"@platforms//os:none\"\n  \"@platforms//os:nixos\"\n  \"@platforms//os:os\"\n  \"@platforms//os:emscripten\"\n  \"@platforms//os:visionos\"\n  \"@platforms//os:openbsd\"\n  \"@platforms//os:BUILD\"\n  \"@platforms//os:freebsd\"\n  \"@platforms//os:watchos\"\n  \"@platforms//os:macos\"\n  \"@platforms//os:srcs\"\n  \"@platforms//os:android\"\n  \"@platforms//os:qnx\"\n  \"@platforms//os:vxworks\"\n  \"@platforms//os:wasi\"\n  \"@platforms//os:windows\"\n  \"@platforms//os:netbsd\"\n  \"@platforms//os:haiku\"\n  \"@platforms//os:uefi\"\n  \"@platforms//os:chromiumos\"\n}\n"
   },
-  {
-    "kind": "query",
-    "expr": "buildfiles(deps(@@platforms//os:all))",
-    "label": "@platforms//os:BUILD\n",
-    "graph": "digraph mygraph {\n  node [shape=box];\n  \"@platforms//os:BUILD\"\n}\n"
-  },
-  {
-    "kind": "query",
-    "expr": "somepath(@@platforms//os:all, @@platforms//os:os)",
-    "label": "@platforms//os:os\n",
-    "graph": "digraph mygraph {\n  node [shape=box];\n  \"@platforms//os:os\"\n}\n"
-  },
+  { "kind": "query", "expr": "buildfiles(deps(@@platforms//os:all))", "label": "@platforms//os:BUILD\n", "graph": "digraph mygraph {\n  node [shape=box];\n  \"@platforms//os:BUILD\"\n}\n" },
+  { "kind": "query", "expr": "somepath(@@platforms//os:all, @@platforms//os:os)", "label": "@platforms//os:os\n", "graph": "digraph mygraph {\n  node [shape=box];\n  \"@platforms//os:os\"\n}\n" },
   {
     "kind": "query",
     "expr": "allpaths(@@platforms//os:all, @@platforms//os:os)",
@@ -41,12 +31,7 @@
     "label": "@platforms//:incompatible\n@platforms//cpu:aarch32\n@platforms//cpu:aarch64\n@platforms//cpu:all\n@platforms//cpu:arm64_32\n@platforms//cpu:arm64e\n@platforms//cpu:armv6-m\n@platforms//cpu:armv7\n@platforms//cpu:armv7-m\n@platforms//cpu:armv7e-m\n@platforms//cpu:armv7e-mf\n@platforms//cpu:armv7k\n@platforms//cpu:armv8-m\n@platforms//cpu:cortex-r52\n@platforms//cpu:cortex-r82\n@platforms//cpu:i386\n@platforms//cpu:mips64\n@platforms//cpu:ppc\n@platforms//cpu:ppc32\n@platforms//cpu:ppc64le\n@platforms//cpu:riscv32\n@platforms//cpu:riscv64\n@platforms//cpu:s390x\n@platforms//cpu:wasm32\n@platforms//cpu:wasm64\n@platforms//cpu:x86_32\n@platforms//cpu:x86_64\n@platforms//os:android\n@platforms//os:chromiumos\n@platforms//os:emscripten\n@platforms//os:freebsd\n@platforms//os:fuchsia\n@platforms//os:haiku\n@platforms//os:ios\n@platforms//os:linux\n@platforms//os:netbsd\n@platforms//os:nixos\n@platforms//os:none\n@platforms//os:openbsd\n@platforms//os:osx\n@platforms//os:qnx\n@platforms//os:tvos\n@platforms//os:uefi\n@platforms//os:visionos\n@platforms//os:vxworks\n@platforms//os:wasi\n@platforms//os:watchos\n@platforms//os:windows\n",
     "graph": "digraph mygraph {\n  node [shape=box];\n  \"@platforms//cpu:arm64e\"\n  \"@platforms//os:tvos\"\n  \"@platforms//os:linux\"\n  \"@platforms//os:ios\"\n  \"@platforms//cpu:arm64_32\"\n  \"@platforms//cpu:cortex-r82\"\n  \"@platforms//os:osx\"\n  \"@platforms//os:none\"\n  \"@platforms//cpu:armv8-m\"\n  \"@platforms//os:emscripten\"\n  \"@platforms//cpu:armv7\"\n  \"@platforms//os:openbsd\"\n  \"@platforms//cpu:mips64\"\n  \"@platforms//cpu:wasm64\"\n  \"@platforms//cpu:armv7k\"\n  \"@platforms//os:watchos\"\n  \"@platforms//cpu:armv7e-m\"\n  \"@platforms//cpu:armv7e-mf\"\n  \"@platforms//os:android\"\n  \"@platforms//cpu:armv7-m\"\n  \"@platforms//cpu:s390x\"\n  \"@platforms//os:vxworks\"\n  \"@platforms//cpu:riscv32\"\n  \"@platforms//cpu:x86_32\"\n  \"@platforms//os:windows\"\n  \"@platforms//cpu:aarch32\"\n  \"@platforms//os:netbsd\"\n  \"@platforms//os:chromiumos\"\n  \"@platforms//cpu:wasm32\"\n  \"@platforms//cpu:riscv64\"\n  \"@platforms//os:fuchsia\"\n  \"@platforms//cpu:aarch64\"\n  \"@platforms//:incompatible\"\n  \"@platforms//cpu:ppc\"\n  \"@platforms//cpu:i386\"\n  \"@platforms//os:nixos\"\n  \"@platforms//cpu:ppc32\"\n  \"@platforms//cpu:ppc64le\"\n  \"@platforms//os:visionos\"\n  \"@platforms//cpu:armv6-m\"\n  \"@platforms//cpu:x86_64\"\n  \"@platforms//os:freebsd\"\n  \"@platforms//cpu:cortex-r52\"\n  \"@platforms//os:qnx\"\n  \"@platforms//os:wasi\"\n  \"@platforms//cpu:all\"\n  \"@platforms//os:haiku\"\n  \"@platforms//os:uefi\"\n}\n"
   },
-  {
-    "kind": "query",
-    "expr": "labels(constraint_setting, attr(constraint_setting, \"cpu\", @@platforms//...))",
-    "label": "@platforms//cpu:cpu\n",
-    "graph": "digraph mygraph {\n  node [shape=box];\n  \"@platforms//cpu:cpu\"\n}\n"
-  },
+  { "kind": "query", "expr": "labels(constraint_setting, attr(constraint_setting, \"cpu\", @@platforms//...))", "label": "@platforms//cpu:cpu\n", "graph": "digraph mygraph {\n  node [shape=box];\n  \"@platforms//cpu:cpu\"\n}\n" },
   {
     "kind": "query",
     "expr": "(@@platforms//os:all) except kind(\"constraint_value rule\", @@platforms//os:all)",
@@ -107,12 +92,7 @@
     "label": "//rates:BUILD\n//rates:rate_server\n//rates:rate_server.cc\n//rates:rate_server.dwp\n//rates:rate_server.stripped\n//rates:tariff\n//rates:tariff.cc\n//rates:tariff.h\n//rates:tariff_test\n//rates:tariff_test.cc\n//rates:tariff_test.dwp\n//rates:tariff_test.stripped\n",
     "graph": "digraph mygraph {\n  node [shape=box];\n  \"//rates:tariff_test\"\n  \"//rates:tariff.cc\"\n  \"//rates:tariff.h\"\n  \"//rates:tariff_test.dwp\"\n  \"//rates:rate_server.dwp\"\n  \"//rates:tariff_test.stripped\"\n  \"//rates:tariff\"\n  \"//rates:rate_server.cc\"\n  \"//rates:rate_server\"\n  \"//rates:BUILD\"\n  \"//rates:tariff_test.cc\"\n  \"//rates:rate_server.stripped\"\n}\n"
   },
-  {
-    "kind": "query",
-    "expr": "labels(srcs, //dispatch:quote)",
-    "label": "//dispatch:quote.py\n",
-    "graph": "digraph mygraph {\n  node [shape=box];\n  \"//dispatch:quote.py\"\n}\n"
-  },
+  { "kind": "query", "expr": "labels(srcs, //dispatch:quote)", "label": "//dispatch:quote.py\n", "graph": "digraph mygraph {\n  node [shape=box];\n  \"//dispatch:quote.py\"\n}\n" },
   {
     "kind": "query",
     "expr": "(//... except kind(\"test rule\", //...))",
@@ -193,11 +173,7 @@
       "bazel-out/k8-fastbuild/bin/dispatch/quote_zip__main__.py"
     ]
   },
-  {
-    "kind": "aquery",
-    "expr": "//ops:release_manifest",
-    "actionOutputs": ["bazel-out/k8-fastbuild/bin/ops/release-manifest.txt"]
-  },
+  { "kind": "aquery", "expr": "//ops:release_manifest", "actionOutputs": ["bazel-out/k8-fastbuild/bin/ops/release-manifest.txt"] },
   {
     "kind": "aquery",
     "expr": "inputs(\".*\\.h$\", //...)",
@@ -215,13 +191,5 @@
       "bazel-out/k8-fastbuild/bin/rates/_virtual_includes/tariff/rates/tariff.h"
     ]
   },
-  {
-    "kind": "aquery",
-    "expr": "outputs(\".*\\.o$\", //...)",
-    "actionOutputs": [
-      "bazel-out/k8-fastbuild/bin/rates/_objs/rate_server/rate_server.pic.o",
-      "bazel-out/k8-fastbuild/bin/rates/_objs/tariff/tariff.pic.o",
-      "bazel-out/k8-fastbuild/bin/rates/_objs/tariff_test/tariff_test.pic.o"
-    ]
-  }
+  { "kind": "aquery", "expr": "outputs(\".*\\.o$\", //...)", "actionOutputs": ["bazel-out/k8-fastbuild/bin/rates/_objs/rate_server/rate_server.pic.o", "bazel-out/k8-fastbuild/bin/rates/_objs/tariff/tariff.pic.o", "bazel-out/k8-fastbuild/bin/rates/_objs/tariff_test/tariff_test.pic.o"] }
 ]

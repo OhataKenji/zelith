@@ -1,4 +1,10 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": ["src-tauri/tests/fixtures/invocation/**"]
+  "ignorePatterns": ["src-tauri/tests/fixtures/invocation/**"],
+  "overrides": [
+    {
+      "files": ["src/preview/*.json"],
+      "options": { "printWidth": 320, "objectWrap": "collapse" }
+    }
+  ]
 }
