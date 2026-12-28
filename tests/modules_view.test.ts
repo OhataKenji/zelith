@@ -73,17 +73,13 @@ test("module page and browser preview", async (t) => {
     assert.match(error, /role="alert"[^>]*>[\s\S]*graph failed[\s\S]*Retry/);
   });
 
-  await t.test("one column shows the raw root key and expandable array names", () => {
+  await t.test("only modules appear in the tree and only parents expand", () => {
     const html = output({ snapshot });
     assert.equal(html.match(/<th\b/g)?.length, 1);
-    assert.doesNotMatch(
-      html,
-      /Direct dependencies|Module extensions|Reverse dependencies|parcel_desk@/,
-    );
     assert.match(html, /&lt;root><\/button>/);
-    assert.match(html, /aria-label="Collapse dependencies"/);
-    assert.match(html, /aria-label="Expand extensionUsages"/);
-    assert.doesNotMatch(html, /unexpanded: false/);
+    assert.match(html, /aria-label="Collapse &lt;root>/);
+    assert.doesNotMatch(html, /dependencies|extensionUsages|used_repos|unexpanded|parcel_desk@/);
+    assert.doesNotMatch(html, /Expand build_tools@_/);
   });
 
   await t.test("unnamed workspaces keep the root key as the label", () => {
@@ -107,7 +103,7 @@ test("module page and browser preview", async (t) => {
     assert.equal(main.match(/aria-pressed=/g)?.length, snapshot.root.dependencies.length + 1);
     assert.ok(main.includes(`aria-label="Expand ${module.key}"`));
     assert.ok(main.includes(`>${module.key}</button>`));
-    assert.equal(main.match(/aria-expanded="true"/g)?.length, 2);
+    assert.equal(main.match(/aria-expanded="true"/g)?.length, 1);
     assert.match(main, /<button[^>]*data-list-row[^>]*aria-pressed="true"/);
     assert.match(aside, /role="status"[^>]*>[\s\S]*Bazel returned a partial explanation/);
     assert.match(aside, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Explain extension failed/);
@@ -133,28 +129,26 @@ test("module page and browser preview", async (t) => {
       const { root } = snapshot;
       const aside = output({ snapshot, selected: root }).split("</main>")[1];
       assert.match(aside, /&lt;root><\/h2>/);
-      assert.match(aside, />Module extensions<\/button>/);
-      assert.doesNotMatch(aside, /Explain/);
-      const { default: Extensions } = await load("/src/lib/ModuleExtensions.svelte");
+      assert.match(aside, />Dependencies<\/h3>.*build_tools@_.*>Module extensions<\/h3>/s);
+      assert.match(
+        aside,
+        /@@build_tools\+\/\/:extensions.bzl%tools.*unexpanded: true.*used_repos.*jq_linux_arm64/s,
+      );
+      assert.match(aside, /bazel mod show_repo<\/button>/);
+      assert.doesNotMatch(aside, /Explain|tablist|Apparent name|Repository rule/);
       const repos = await invoke<ModuleRepo[]>("get_module_repos", {
         workspace,
         moduleKey: root.key,
       });
       function panel(result: ModulesState["repos"], usages = root.extensionUsages) {
-        return render(Extensions, {
-          props: {
-            view: {
-              ...emptyModulesState(),
-              selected: { ...root, extensionUsages: usages },
-              repos: result,
-            },
-            disabled: false,
-            onrepos: () => {},
-          },
-        }).body;
+        return output({
+          snapshot,
+          selected: { ...root, extensionUsages: usages },
+          repos: result,
+        }).split("</main>")[1];
       }
       const html = panel(repos);
-      assert.match(html, />use_repo<\/h3>/);
+      assert.match(html, />used_repos<\/h4>/);
       assert.match(html, /Original name.*Apparent name.*Repository rule/s);
       assert.match(html, /@@build_tools\+\/\/:extensions.bzl%tools/);
       assert.match(

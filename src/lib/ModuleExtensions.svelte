@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CaretRight, PuzzlePiece } from "phosphor-svelte";
+  import { CaretRight } from "phosphor-svelte";
   import type { ModulesState } from "./modules";
   import type { ModuleRepo } from "./types";
   import Notice from "./Notice.svelte";
@@ -13,9 +13,6 @@
 
   const usages = $derived(view.selected?.extensionUsages ?? []);
   const names = $derived(usages.flatMap((usage) => usage.used_repos ?? []));
-  $effect(() => {
-    if (names.length && !disabled && view.repos === null) onrepos();
-  });
 
   // show_repo has no extension ID. Only match original names unique on both sides.
   const byName = $derived.by(() => {
@@ -36,6 +33,12 @@
   const current = $derived(byName.get(selected ?? names[0]));
 </script>
 
+<div class="split wrap section-head">
+  <h3>Module extensions</h3>
+  {#if names.length && view.repos === null && view.busy !== "repos"}
+    <button type="button" class="button mono" {disabled} onclick={onrepos}>bazel mod show_repo</button>
+  {/if}
+</div>
 {#if view.repos && "error" in view.repos}
   <Notice tone="warning" onaction={disabled ? undefined : onrepos}>
     <code>bazel mod show_repo</code> failed.
@@ -48,60 +51,63 @@
   <details open>
     <summary class="custom-summary row card">
       <CaretRight class="chevron" size={14} aria-hidden="true" />
-      <PuzzlePiece size={21} aria-hidden="true" />
-      <strong>{usage.key.split("%").at(-1)}</strong>
+      <strong class="mono">{usage.key}</strong>
     </summary>
-    <dl class="properties">
-      <dt>Extension identity</dt><dd class="mono">{usage.key}</dd>
-    </dl>
+    {#if usage.unexpanded !== undefined}
+      <p class="mono dim">unexpanded: {usage.unexpanded}</p>
+    {/if}
     {#if usage.used_repos?.length}
-      <h3 class="mono">use_repo</h3>
-      <table class="lens-table" aria-label="use_repo {usage.key}">
-        <thead><tr><th>Original name</th><th>Apparent name</th><th>Repository rule</th></tr></thead>
-        <tbody class="mono breakable">
-          {#each usage.used_repos as name}
-            {const repo = $derived(byName.get(name))}
-            <tr
-              class={{ selected: !!repo && current === repo, selectable: !!repo }}
-              onclick={() => {
-                if (repo) selected = name;
-              }}
-            >
-              <td>
-                {#if repo}
-                  <button
-                    type="button"
-                    class="table-link mono"
-                    aria-pressed={current === repo}
-                    onclick={() => (selected = name)}>{name}</button
-                  >
+      <h4 class="mono">used_repos</h4>
+      {#if Array.isArray(view.repos)}
+        <table class="lens-table" aria-label="used_repos {usage.key}">
+          <thead><tr><th>Original name</th><th>Apparent name</th><th>Repository rule</th></tr></thead>
+          <tbody class="mono breakable">
+            {#each usage.used_repos as name}
+              {const repo = $derived(byName.get(name))}
+              <tr
+                class={{ selected: !!repo && current === repo, selectable: !!repo }}
+                onclick={() => {
+                  if (repo) selected = name;
+                }}
+              >
+                <td>
+                  {#if repo}
+                    <button
+                      type="button"
+                      class="table-link mono"
+                      aria-pressed={current === repo}
+                      onclick={() => (selected = name)}>{name}</button
+                    >
+                  {:else}
+                    {name}
+                  {/if}
+                </td>
+                {#if repo === null}
+                  <td colspan="2" class="dim">Multiple matches</td>
                 {:else}
-                  {name}
+                  <td>{repo?.apparentName ?? "—"}</td>
+                  <td>{repo?.repoRuleName ?? "—"}</td>
                 {/if}
-              </td>
-              {#if repo === null}
-                <td colspan="2" class="dim">Multiple matches</td>
-              {:else}
-                <td>{repo?.apparentName ?? "—"}</td>
-                <td>{repo?.repoRuleName ?? "—"}</td>
-              {/if}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-      {#if current && usage.used_repos.includes(current.originalName)}
-        <dl class="properties">
-          <dt>Canonical name</dt><dd class="mono">{current.canonicalName}</dd>
-          {#if current.repoRuleBzlLabel}
-            <dt>.bzl file</dt><dd class="mono">{current.repoRuleBzlLabel}</dd>
-          {/if}
-        </dl>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+        {#if current && usage.used_repos.includes(current.originalName)}
+          <dl class="properties">
+            <dt>Canonical name</dt><dd class="mono">{current.canonicalName}</dd>
+            {#if current.repoRuleBzlLabel}
+              <dt>.bzl file</dt><dd class="mono">{current.repoRuleBzlLabel}</dd>
+            {/if}
+          </dl>
+        {/if}
+      {:else}
+        <ul class="list mono breakable">
+          {#each usage.used_repos as name}<li>{name}</li>{/each}
+        </ul>
       {/if}
-    {:else}
-      <p class="dim">No <code>use_repo</code> entries for this module extension.</p>
     {/if}
     {#if usage.unused_repos?.length}
-      <h3 class="mono">unused_repos</h3>
+      <h4 class="mono">unused_repos</h4>
       <ul class="list mono breakable">
         {#each usage.unused_repos as name}<li>{name}</li>{/each}
       </ul>
@@ -118,15 +124,17 @@
   summary {
     gap: 12px;
     padding: 10px 12px;
-    font-size: 17px;
+    font-size: 13px;
     overflow-wrap: anywhere;
   }
   details[open] > summary :global(.chevron) {
     transform: rotate(90deg);
   }
-  h3 {
-    margin: 24px 0 12px;
-    font-size: 16px;
+  h4 {
+    margin: 16px 0 8px;
+  }
+  details p {
+    margin-top: 8px;
   }
   .properties {
     grid-template-columns: 11em 1fr;

@@ -186,64 +186,45 @@ test("disposal suppresses late callbacks and new commands", async () => {
   assert.equal(h.calls.length, 1);
 });
 
-test("root dependencies start open and search returns modules at any depth", () => {
-  const labels = (query: string) => moduleRows(snapshot, query, new Set()).map((row) => row.label);
-  assert.deepEqual(labels(""), ["<root>", "dependencies", a.key, "extensionUsages"]);
-  assert.deepEqual(labels(" ALPHA@1 "), [a.key]);
-  assert.deepEqual(labels("2"), [b.key]);
-});
-
-test("dependencies and extensionUsages toggle independently and keep Bazel's names", () => {
-  const usage = snapshot.root.extensionUsages![0];
+test("the tree follows only dependencies in Bazel order, starting with the root open", () => {
+  const stub = { ...a, dependencies: [], unexpanded: true };
+  const other = { ...b, dependencies: [stub], cycles: [snapshot.root] };
+  const graph = { ...snapshot, root: { ...snapshot.root, dependencies: [other, a] } };
   const toggled = new Set<string>();
-  const rows = () => moduleRows(snapshot, "", toggled);
-  function toggle(label: string) {
-    const row = rows().find((row) => row.label === label);
-    assert.ok(row && row.open !== undefined);
-    toggled.add(row.path);
-  }
-  toggle("extensionUsages");
-  toggle(usage.key);
-  toggle("used_repos");
-  toggle("dependencies");
+  const rows = () => moduleRows(graph, "", toggled);
+  const [root, beta] = rows();
   assert.deepEqual(
-    rows().map(({ label, level }) => [label, level]),
+    rows().map((row) => row.module),
+    [graph.root, other, a],
+  );
+  toggled.add(beta.path);
+  assert.deepEqual(
+    rows().map(({ module, level }) => [module, level]),
     [
-      ["<root>", 0],
-      ["dependencies", 1],
-      ["extensionUsages", 1],
-      [usage.key, 2],
-      ["used_repos", 3],
-      ["jq", 4],
+      [graph.root, 0],
+      [other, 1],
+      [stub, 2],
+      [a, 1],
     ],
   );
-  toggle("<root>");
+  toggled.add(root.path);
   assert.deepEqual(
-    rows().map((row) => row.label),
-    ["<root>"],
+    rows().map((row) => row.module),
+    [graph.root],
   );
 });
 
-test("expanding a search result shows only its own arrays, including unexpanded references", () => {
-  const stub = { ...a, dependencies: [], unexpanded: true };
-  const other = {
-    ...b,
-    dependencies: [stub],
-    cycles: [{ ...snapshot.root, dependencies: [], extensionUsages: [] }],
-  };
-  const graph = { ...snapshot, root: { ...snapshot.root, dependencies: [a, other] } };
-  const toggled = new Set<string>();
-  const rows = () => moduleRows(graph, "beta", toggled);
-  toggled.add(rows()[0].path);
-  for (const row of rows().slice(1)) toggled.add(row.path);
-  const result = rows();
+test("search matches any depth and expands only the matched module's dependencies", () => {
+  const [alpha] = moduleRows(snapshot, " ALPHA@1 ", new Set());
+  assert.equal(alpha.module, a);
   assert.deepEqual(
-    result.map((row) => row.label),
-    [b.key, "dependencies", a.key, "cycles", "<root>"],
+    moduleRows(snapshot, "alpha", new Set([alpha.path])).map((row) => row.module),
+    [a, b],
   );
-  assert.equal(result[2].module, stub);
-  assert.equal(result[2].open, undefined);
-  assert.equal(result[2].unexpanded, true);
+  assert.deepEqual(
+    moduleRows(snapshot, "2", new Set()).map((row) => row.module),
+    [b],
+  );
 });
 
 test("root repository reads discard stale replies, retry errors and reset on refresh", async () => {
