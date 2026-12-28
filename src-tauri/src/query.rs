@@ -258,6 +258,7 @@ fn query_output(
     truncated: bool,
     stderr_tail: String,
 ) -> Result<QueryOutput, String> {
+    let _span = tracing::info_span!(target: "zelith::operations", "query.output_process").entered();
     let json = graph.is_some();
     let actions = match graph {
         Some(request) if !truncated && exit_code == Some(0) => {

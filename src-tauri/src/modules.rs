@@ -209,6 +209,7 @@ fn allow_partial(out: bazel_output::BoundedOutput) -> Result<bazel_output::Bound
     }
 }
 
+#[tracing::instrument(target = "zelith::operations", name = "modules.repos_parse", skip_all)]
 fn parse_repos(stdout: &[u8]) -> Result<Vec<ModuleRepo>, String> {
     let mut repos = Vec::new();
     for row in serde_json::Deserializer::from_slice(stdout).into_iter::<ModuleRepo>() {
@@ -245,6 +246,7 @@ fn require_module_bazel(ws: &Path) -> Result<(), String> {
     }
 }
 
+#[tracing::instrument(target = "zelith::operations", name = "modules.graph_parse", skip_all)]
 fn parse_mod_graph(stdout: &[u8]) -> Result<ModulesSnapshot, String> {
     let root: ModuleNode =
         serde_json::from_slice(stdout).map_err(|e| format!("invalid module graph JSON: {e}"))?;
