@@ -75,6 +75,8 @@ impl Capture {
     pub fn finish(&mut self) -> io::Result<()> {
         self.done.store(true, Ordering::Release);
         self.worker.take().map_or(Ok(()), |worker| {
+            // Joining the worker is the post-exit output drain.
+            let _drain = tracing::info_span!(target: "zelith::operations", "bazel.drain").entered();
             worker
                 .join()
                 .map_err(|_| io::Error::other("terminal capture failed"))?

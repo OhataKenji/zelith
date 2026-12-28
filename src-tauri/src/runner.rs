@@ -12,6 +12,7 @@ use crate::state::{
     ActiveInvocation, Core, CoreState, ProcessDiagnostic, ProcessGroup, ZelithOwnedInvocation,
     now_millis,
 };
+use opentelemetry::Context;
 use rustix::process::{self, Pid, Signal};
 #[cfg(test)]
 use std::fs;
@@ -26,6 +27,7 @@ use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
+use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 /// Time SIGINT gets to end the invocation before its group is killed.
 const STOP_GRACE: Duration = Duration::from_secs(3);
@@ -138,12 +140,16 @@ fn spawn(
             (child, Some(terminal), Some(capture), Some(log))
         }
         Output::Query(stdout) => (
-            command
-                .stdin(Stdio::null())
-                .stdout(stdout)
-                .stderr(Stdio::piped())
-                .process_group(0)
-                .spawn()?,
+            {
+                let span = tracing::info_span!(target: "zelith::operations", "bazel.spawn");
+                let _entered = span.enter();
+                command
+                    .stdin(Stdio::null())
+                    .stdout(stdout)
+                    .stderr(Stdio::piped())
+                    .process_group(0)
+                    .spawn()?
+            },
             None,
             None,
             None,
@@ -164,6 +170,15 @@ fn spawn(
         },
     );
     Ok((child, capture))
+}
+
+/// Enter the detached run's span, linked to the launch trace captured before
+/// the thread spawned so the synchronous invocation.start span is not held
+/// open for the whole run.
+fn enter_execute(launch: Context) -> tracing::span::EnteredSpan {
+    let span = tracing::info_span!(target: "zelith::operations", "invocation.execute");
+    let _ = span.set_parent(launch);
+    span.entered()
 }
 
 /// Start an invocation in `ws` and return its id. The invocation finishes in
@@ -187,8 +202,15 @@ pub fn start(
     let capture = capture.expect("terminal output capture");
     core.emit(&app);
     let result = id.clone();
+    // The detached thread's spans link to this launch trace through the
+    // captured context; holding the invocation.start span open for the whole
+    // run would stretch the synchronous span across the wait.
+    let launch = tracing::Span::current().context();
 
     thread::spawn(move || {
+        // One execute span parents the whole detached run: bazel.wait covers
+        // the process wait and invocation.finish the post-exit work.
+        let _execute = enter_execute(launch);
         let _guard = InvocationGuard {
             core: &core,
             id: &id,
@@ -201,6 +223,8 @@ pub fn start(
         if let Err(error) = &waited {
             log::warn!("Could not confirm invocation exit: {error}");
         }
+        let finish = tracing::info_span!(target: "zelith::operations", "invocation.finish");
+        let _finish = finish.entered();
         if let Err(error) = capture.finish() {
             log::warn!("Failed to capture terminal output: {error}");
         }
