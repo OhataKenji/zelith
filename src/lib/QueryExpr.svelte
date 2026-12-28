@@ -129,7 +129,7 @@
 
 {#snippet kindSelect()}
   <select
-    class="query-kind-select"
+    class="input mono query-kind-select"
     data-kind-for={node.id}
     aria-label="Expression kind for {context}"
     title={sigTitle()}
@@ -231,6 +231,7 @@
                 />
               {:else}
                 <input
+                  class="input mono"
                   id={fieldId(i)}
                   type="text"
                   autocomplete="off"

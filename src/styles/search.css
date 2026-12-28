@@ -3,16 +3,9 @@
 }
 
 .search-dropdown {
-  position: absolute;
-  inset: calc(100% + 10px) 0 auto;
-  z-index: 20;
+  right: 0;
   max-height: 320px;
   overflow: auto;
-  padding: 4px;
-  border: var(--control-border);
-  border-radius: var(--radius-lg);
-  background: var(--background);
-  box-shadow: 0 8px 24px #0004;
   font-family: var(--mono);
   font-weight: 400;
 }
@@ -20,11 +13,7 @@
 .match {
   align-items: baseline;
   gap: 2px 8px;
-  width: 100%;
-  border-radius: var(--radius-md);
-  padding: 6px 8px;
   color: var(--muted-foreground);
-  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -33,35 +22,39 @@
   white-space: nowrap;
 }
 
-.match.selected,
-button.match:hover {
-  background: var(--accent);
-}
-
 .match .hit {
   color: var(--foreground);
 }
 
 /* Command Palette */
 .palette-modal {
-  width: min(840px, 92vw);
+  width: min(680px, 92vw);
 }
 
-.palette-input {
-  height: 56px;
-  padding: 0 20px;
-  border: none;
-  border-bottom: var(--control-border);
-  background: transparent;
-  color: var(--foreground);
-  font-size: 13.5px;
-  outline: none;
+.palette-search {
+  position: relative;
+  display: block;
+  margin: 12px 12px 0;
+}
+
+.palette-search svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--muted-foreground);
+}
+
+.palette-search .input {
+  height: 40px;
+  padding-left: 36px;
+  font-size: var(--text-base);
 }
 
 .palette-hint {
   display: flex;
   justify-content: space-between;
-  padding: 8px 20px 0;
+  padding: 10px 16px 0;
 }
 
 .palette-results {
@@ -74,18 +67,24 @@ button.match:hover {
   margin-top: 4px;
 }
 
-.palette-group-label {
-  margin: 0;
-  padding: 6px 8px 3px;
-  letter-spacing: 0.04em;
+.menu-meta {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font: var(--text-xs) var(--mono);
+  max-width: 45%;
 }
 
-.palette-item {
-  padding: 10px;
-}
+@media (max-width: 560px) {
+  .palette-results .menu-item:has(.menu-meta) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
 
-.palette-item[aria-selected="true"] {
-  background: var(--muted);
+  .menu-meta {
+    margin: 0;
+    max-width: none;
+  }
 }
 
 .palette-empty {

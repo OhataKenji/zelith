@@ -38,5 +38,5 @@
     <Info size={16} color="var(--info)" aria-hidden="true" />
   {/if}
   <div class="notice-body">{@render children()}</div>
-  {#if onaction}<button type="button" class="button" onclick={onaction}>{actionLabel}</button>{/if}
+  {#if onaction}<button type="button" class="button button-sm" onclick={onaction}>{actionLabel}</button>{/if}
 </div>

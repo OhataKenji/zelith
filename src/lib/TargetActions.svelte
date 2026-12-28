@@ -99,7 +99,7 @@
       {@const { path, tree } = input}
       <li>
         {#if oninputclick}
-          <button type="button" class="button button-ghost action-input" title="Trace producer"
+          <button type="button" class="table-link" title="Trace producer"
             disabled={loading} onclick={() => trace(input, owner)}><code title={path}>{path}</code></button>
         {:else}
           <code title={path}>{path}</code>
@@ -146,14 +146,14 @@
               >
               {#if extraOutputs > 0}
                 <span
-                  class="no-shrink action-extra dim"
+                  class="no-shrink dim"
                   title="{extraOutputs} additional output{extraOutputs === 1
                     ? ''
                     : 's'}">+{extraOutputs}</span
                 >
               {/if}
               {#if isTool}
-                <span class="badge action-exec" title="Exec configuration">exec</span>
+                <span class="badge" title="Exec configuration">exec</span>
               {/if}
             </summary>
             {#if open[index]}

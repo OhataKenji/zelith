@@ -43,8 +43,7 @@
       {/if}
       <button
         type="button"
-        class="plain entry full"
-        class:current={row === rows[selected]}
+        class="selectable entry"
         aria-label={`${record.cmd ?? "Command not recorded"} ${record.commandArguments ?? record.id}: ${status.label}${workspace ? ` — ${workspace}` : ""}`}
         aria-current={row === rows[selected] ? "true" : undefined}
         data-list-row
@@ -88,7 +87,7 @@
   .timeline { font-variant-numeric: tabular-nums; }
   h2 {
     margin: 20px 0 3px;
-    font-size: 14px;
+    font-size: var(--text-base);
   }
   .entry {
     position: relative;
@@ -97,13 +96,6 @@
     align-items: center;
     gap: 4px 12px;
     padding: 13px 4px;
-    border-radius: var(--radius-md);
-  }
-  .entry:hover {
-    background: var(--hover);
-  }
-  .current {
-    background: var(--accent);
   }
   li:has(+ li:not(.first)) .entry::before {
     content: "";
@@ -111,7 +103,7 @@
     top: 38px;
     bottom: -8px;
     left: 15px;
-    border-left: var(--control-border);
+    border-left: var(--divider);
   }
   li + li:not(.first) .entry::after {
     content: "";
@@ -127,7 +119,7 @@
     height: 19px;
   }
   .command-line {
-    font-size: 14px;
+    font-size: var(--text-base);
     letter-spacing: -0.03em;
   }
   .metadata {
@@ -136,6 +128,6 @@
   }
   @media (max-width: 640px) {
     .entry { gap: 4px 6px; }
-    .command-line { font-size: 13px; }
+    .command-line { font-size: var(--text-sm); }
   }
 </style>

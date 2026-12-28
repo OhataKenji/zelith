@@ -112,7 +112,7 @@
             {#if canReadLog && logRows.get(logKey(test)) === test}
               <button
                 type="button"
-                class="button button-ghost result-action"
+                class="button button-ghost button-sm"
                 aria-expanded={isOpen}
                 aria-label={`${isOpen ? "Hide" : "View"} log for ${testName(test)}`}
                 onclick={() => ontestlog?.(isOpen ? null : { label: test.label, configuration: test.configuration })}
@@ -121,7 +121,7 @@
             {#if onreruntest && test.status !== "PASSED"}
               <button
                 type="button"
-                class="button result-action"
+                class="button button-sm"
                 {disabled}
                 aria-label={`Re-run ${testName(test)}`}
                 onclick={() => onreruntest(pattern)}
@@ -130,7 +130,7 @@
               </button>
             {/if}
             {#if test.totalNumCached}
-              <span class="no-shrink label result-cache-badge"
+              <span class="badge"
                 >{test.totalNumCached === 1 ? "cached" : `${test.totalNumCached} cached`}</span
               >
             {/if}

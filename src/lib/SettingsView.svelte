@@ -50,7 +50,7 @@
       Enter one Bazel target pattern per line to choose which rules appear in the target tree and search.
     </p>
     <textarea
-      class="input mono text-sm scope-input"
+      class="input mono"
       rows="3"
       aria-label="Target patterns"
       aria-describedby="settings-scope-help"
@@ -60,7 +60,7 @@
     ></textarea>
     {#if save.kind === "failed" && save.error}<Notice tone="error">{save.error}</Notice>{/if}
     <div>
-      <button type="submit" class="button" disabled={saving || includeText.trim() === ""}>
+      <button type="submit" class="button button-primary" disabled={saving || includeText.trim() === ""}>
         {saving ? "Saving…" : "Save target patterns"}
       </button>
     </div>

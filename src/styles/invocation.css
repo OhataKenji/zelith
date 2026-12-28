@@ -6,13 +6,13 @@
 }
 
 .invocation-list {
-  padding: 24px clamp(16px, 4vw, 48px);
+  padding: var(--page-padding);
 }
 
 .invocation-content > :is(.notice, .dim) {
   margin: 0;
   padding: 5px 20px;
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .invocation-page {
@@ -20,15 +20,11 @@
 }
 
 .invocation-page code {
-  font: 12px var(--mono);
+  font: var(--text-xs) var(--mono);
 }
 
 .invocation-header {
-  padding: 8px var(--panel-padding) 0;
-}
-
-.invocation-header .tabs > button {
-  padding-block: 6px;
+  padding: 16px var(--panel-padding) 0;
 }
 
 .invocation-head-row {
@@ -37,15 +33,10 @@
   padding-bottom: 6px;
 }
 
-.invocation-title {
-  font: 600 20px/1.4 var(--mono);
-  letter-spacing: -0.035em;
-}
-
 .invocation-owner {
   color: var(--muted-foreground);
   overflow-wrap: anywhere;
-  font: 11px/1.4 var(--mono);
+  font: var(--text-xs)/1.4 var(--mono);
 }
 
 .success {
@@ -57,7 +48,7 @@
 }
 
 .invocation-panel {
-  padding: 0 var(--panel-padding) var(--panel-padding);
+  padding: 16px var(--panel-padding) var(--panel-padding);
 }
 
 .invocation-section {
@@ -66,11 +57,10 @@
 
 .invocation-all > .invocation-section {
   flex: none;
-  padding-top: 28px;
 }
 
 .invocation-all {
-  gap: 24px;
+  gap: 32px;
 }
 
 .panel-heading {
@@ -97,12 +87,12 @@
 .panel-empty {
   margin: 0;
   color: var(--muted-foreground);
-  padding: 25px 0;
+  padding: 12px 0;
 }
 
 .panel-subheading {
   margin-bottom: 12px;
-  font-size: 14px;
+  font-size: var(--text-base);
   line-height: 20px;
   letter-spacing: -0.01em;
 }
@@ -140,7 +130,7 @@
 
 .invocation-command-block h4,
 .invocation-collapsible summary {
-  font: 400 12px var(--font-sans);
+  font: 400 var(--text-xs) var(--font-sans);
 }
 
 .invocation-command-code {
@@ -211,19 +201,7 @@
   min-height: 40px;
   border-bottom: var(--divider);
   padding: 12px 0;
-  font-size: 12px;
-}
-
-.result-cache-badge {
-  padding: 1px 6px;
-  border-radius: var(--radius-md);
-  background: var(--muted);
-}
-
-.result-action {
-  font-size: 11px;
-  height: 24px;
-  padding: 0 8px;
+  font-size: var(--text-xs);
 }
 
 .test-result-list li {
@@ -234,14 +212,14 @@
 
 .test-log-drawer {
   padding: 8px 10px;
-  border: var(--control-border);
+  border: var(--divider);
   border-radius: var(--radius-md);
-  background: var(--surface-panel);
+  background: var(--sidebar);
 }
 
 .test-log-drawer .log-panel {
   height: 280px;
-  border: var(--control-border);
+  border: var(--divider);
 }
 
 .test-log-drawer .invocation-log {
@@ -266,5 +244,11 @@
 @media (max-width: 800px) {
   .invocation-page {
     --panel-padding: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .invocation-head-row .view-title {
+    font-size: 16px;
   }
 }

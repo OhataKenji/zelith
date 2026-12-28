@@ -227,7 +227,7 @@
   </div>
 {/snippet}
 
-<section class="scroll">
+<section>
   <header class="row view-head">
     <h1 class="view-title">Analytics</h1>
     <button
@@ -240,7 +240,7 @@
     >
       <ArrowClockwise size={14} aria-hidden="true" />
     </button>
-    <button type="button" class="button button-ghost reset" onclick={() => filters.resetFilters()}>
+    <button type="button" class="button button-ghost push" onclick={() => filters.resetFilters()}>
       Reset filters
     </button>
   </header>
@@ -254,7 +254,7 @@
       <h2>Invocations</h2>
       <p class="dim">{data.filter.start} to {data.filter.end} · Invocations without a recorded start time are excluded.</p>
       <label class="row tight caption breakdown"
-        >Breakdown <select class="field" value={breakdown} onchange={(event) => onbreakdownchange(event.currentTarget.value as Breakdown)} aria-label="Breakdown"
+        >Breakdown <select class="input" value={breakdown} onchange={(event) => onbreakdownchange(event.currentTarget.value as Breakdown)} aria-label="Breakdown"
           ><option value="result">Result</option><option value="workspace">Workspace</option></select
         ></label
       >
@@ -295,7 +295,7 @@
       {#snippet totalChart()}
         {#each data.days as day, index}
           <rect
-            fill="var(--primary)"
+            fill="var(--chart-duration)"
             x={PLOT.left + index * step}
             y={PLOT.baseline - (day.totalMs / maxTotal) * PLOT.height}
             width={Math.max(1, step - 3)}
@@ -335,7 +335,7 @@
           {@render lineSeries(
             data.days.map((d) => (d.executionMs > 0 ? d.executionMs : null)),
             maxPhase,
-            "var(--primary)",
+            "var(--chart-duration)",
           )}
           {@render lineSeries(
             data.days.map((d) => (d.analysisMs > 0 ? d.analysisMs : null)),
@@ -347,7 +347,7 @@
         {@render chartSvg("Phase duration per day", fmtMs(maxPhase), "0", "phase", phaseChart)}
         <p class="label wrap legend">
           <span><i class="sw" style:background="var(--warning)"></i>Analysis</span>
-          <span><i class="sw" style:background="var(--primary)"></i>Execution</span>
+          <span><i class="sw" style:background="var(--chart-duration)"></i>Execution</span>
         </p>
       </section>
     {/if}
@@ -406,7 +406,7 @@
           <tbody>
             {#each data.commandArgumentRanking as t}
               {@const choice = allWorkspaces ? null : commandArgumentChoice(value, t)}
-              <tr class:active={choice?.active}>
+              <tr>
                 <td>
                   {#if choice}
                     <button type="button" class="table-link mono"
@@ -437,23 +437,14 @@
 </section>
 
 <style>
-  .reset {
-    margin-inline-start: auto;
-  }
-
   .card {
-    padding: 16px 18px;
-    margin-top: 14px;
-  }
-
-  .card h2 {
-    font-size: 13.5px;
-    letter-spacing: -0.01em;
+    padding: 20px;
+    margin-top: 16px;
   }
 
   .card > p.dim {
     margin: 3px 0 10px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .breakdown {
@@ -489,13 +480,11 @@
   }
 
   .command-arguments {
-    font-size: 12px;
     min-width: 560px;
     margin-top: 8px;
   }
 
   .command-arguments :is(th, td) {
-    padding: 7px 10px;
     text-align: right;
     white-space: nowrap;
   }
@@ -509,18 +498,6 @@
     overflow-wrap: anywhere;
   }
 
-  .command-arguments thead th {
-    border-bottom: var(--control-border);
-  }
-
-  .command-arguments tbody tr:hover {
-    background: var(--hover);
-  }
-
-  .command-arguments tr.active {
-    background: var(--accent);
-  }
-
   .day-hit {
     fill: transparent;
     cursor: pointer;
@@ -531,8 +508,8 @@
   }
 
   .day-hit:focus-visible {
-    fill: color-mix(in srgb, var(--primary) 12%, transparent);
-    stroke: var(--primary);
+    fill: var(--hover);
+    stroke: var(--ring);
     stroke-width: 1.5;
     outline: none;
   }

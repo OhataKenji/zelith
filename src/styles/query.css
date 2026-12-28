@@ -4,21 +4,6 @@
   position: relative;
 }
 
-.query-examples-trigger {
-  line-height: normal;
-  height: 28px;
-  padding: 0 10px;
-  gap: 6px;
-  background: var(--background);
-  user-select: none;
-}
-
-.button.query-examples-trigger:hover,
-.query-examples[open] > .query-examples-trigger {
-  background: var(--accent);
-  border-color: var(--primary);
-}
-
 .query-caret {
   display: inline-flex;
   color: var(--muted-foreground);
@@ -37,13 +22,10 @@
 
 .query-examples-dropdown {
   min-width: 0;
-  top: calc(100% + 6px);
-  z-index: 50;
   width: 360px;
   max-width: calc(100vw - 32px);
   max-height: 440px;
   overflow-y: auto;
-  box-shadow: 0 8px 24px #0004;
 }
 
 .query-examples-group,
@@ -54,25 +36,12 @@
 .query-examples-group:not(:first-child) {
   margin-top: 6px;
   padding-top: 6px;
-  border-top: var(--control-border);
-}
-
-.query-examples-group-title {
-  padding: 4px 8px 2px;
-  font: 700 10px var(--font-sans);
-  color: var(--muted-foreground);
+  border-top: var(--divider);
 }
 
 .query-example-item {
   align-items: flex-start;
-  width: 100%;
-  border-radius: var(--radius-md);
-  padding: 6px 8px;
-}
-
-.query-example-item:is(:hover, :focus-visible) {
-  background: var(--accent);
-  outline: none;
+  overflow-wrap: anywhere;
 }
 
 .query-example-item .label {
@@ -80,52 +49,26 @@
 }
 
 .query-example-item code {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
 }
 
 .query-panel {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .query-panel-head {
   flex-wrap: wrap;
   gap: 12px;
-  margin: 20px 0 12px;
+  margin: 16px 0 12px;
 }
 
 .query-results-head {
   gap: 10px;
 }
 
-.query-results-head h2 {
-  font-size: 14px;
-}
-
-.query-view :is(code, pre, input, textarea, select) {
-  font-family: var(--mono);
-}
-
-.query-view :where(input[type="text"], textarea, select, .query-code-body pre) {
-  min-height: 32px;
-  font-size: 12.5px;
-  background: var(--background);
-  border: 1px solid var(--input);
-  border-radius: var(--radius-md);
-  padding: 5px 8px;
-}
-
-.query-view input[type="text"] {
-  width: 240px;
-  max-width: 100%;
-}
-
-.query-view input[type="checkbox"] {
-  accent-color: var(--primary);
-}
-
-.query-view :is(input, select, textarea)[aria-invalid="true"] {
-  border-color: var(--destructive);
+.query-flags .input {
+  width: 280px;
 }
 
 .query-code-body,
@@ -143,14 +86,14 @@
 }
 
 .query-flags code {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .query-check {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12.5px;
+  gap: 8px;
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 
@@ -159,8 +102,13 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* Match the textarea's content box, including after it gains a scrollbar. */
 .query-code-body :is(pre, textarea) {
   grid-area: 1 / 1;
+  scrollbar-gutter: stable;
+  margin: 0;
+  padding: 10px 12px;
+  font: var(--text-sm)/1.6 var(--mono);
   letter-spacing: normal;
   white-space: pre-wrap;
   overflow-wrap: break-word;
@@ -169,22 +117,21 @@
 .query-code-body pre {
   contain: size;
   margin: 1px;
-  border: 0;
   overflow: hidden;
   pointer-events: none;
+  background: var(--hover);
+  border-radius: var(--radius-md);
 }
 
 .query-code-body textarea {
-  width: 100%;
-  min-height: 84px;
-  resize: vertical;
+  min-height: 88px;
   background: transparent;
   color: transparent;
   caret-color: var(--foreground);
 }
 
 .query-function {
-  color: #cca5ff;
+  color: var(--syntax-call);
 }
 
 .query-target {
@@ -195,12 +142,9 @@
   color: var(--success);
 }
 
-.query-operator {
-  color: var(--warning);
-}
-
+.query-operator,
 .query-number {
-  color: #f5df87;
+  color: var(--warning);
 }
 
 .query-panel > .notice,
@@ -230,13 +174,9 @@
   background: var(--background);
 }
 
-.query-graph-dialog::backdrop {
-  background: #0009;
-}
-
 .query-graph-toolbar {
   padding: 8px;
-  border-bottom: var(--control-border);
+  border-bottom: var(--divider);
 }
 
 .query-graph-canvas img {
@@ -246,7 +186,7 @@
 
 .query-empty {
   color: var(--muted-foreground);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   margin: 4px 0;
 }
 
@@ -257,12 +197,12 @@
   background: var(--primary);
   color: var(--primary-foreground);
   border: 1px solid var(--primary);
-  font-size: 12px;
+  font-size: var(--text-xs);
   border-radius: var(--radius-md);
   padding: 8px 12px;
   opacity: 0;
   pointer-events: none;
-  box-shadow: 0 8px 24px #0004;
+  box-shadow: var(--shadow);
   z-index: 30;
 }
 
@@ -283,7 +223,7 @@
     width: 100%;
   }
 
-  .query-view input[type="text"] {
+  .query-flags .input {
     width: 100%;
   }
 }

@@ -78,23 +78,23 @@
   >
 {/if}
 <form
-  class="stack ws-prompt"
+  class="stack card ws-prompt"
   onsubmit={(e) => {
     e.preventDefault();
     void submit();
   }}
 >
   <header>
-    <h1>Open a workspace</h1>
+    <h1 class="view-title">Open a workspace</h1>
     <p class="dim">
       Choose a Bazel workspace to explore its targets and invocation history.
     </p>
   </header>
-  <div class="stack-spaced">
+  <div class="workspace-picker">
     <label class="workspace-selection">
       <span>Workspace</span>
       <input
-        class="input mono workspace-path"
+        class="input mono"
         type="text"
         bind:value={path}
         placeholder="/path/to/workspace"
@@ -103,7 +103,7 @@
         required
       />
     </label>
-    <button class="button workspace-folder" type="button" onclick={selectWorkspace} disabled={busy}>
+    <button class="button" type="button" onclick={selectWorkspace} disabled={busy}>
       <FolderOpen size={16} /> Choose folder…
     </button>
   </div>
@@ -111,7 +111,7 @@
   <label>
     Target patterns
     <textarea
-      class="input mono scope-patterns"
+      class="input mono"
       bind:value={include}
       placeholder={"//services/payments/...\n//libs/money/...\n//tools:generator"}
       rows="4"
