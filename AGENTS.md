@@ -18,6 +18,13 @@ See [README.md](README.md) for the project overview and
 - Use established terminology from primary sources. Do not coin new terms.
 - See [Zelith terminology](docs/terminology.csv) if needed.
 
+## Bazel Data Model
+
+Zelith's UI reflects Bazel's data model directly so users build an accurate intuition for Bazel.
+
+- Base UI views directly on Bazel CLI JSON and protobuf outputs.
+- Do not reshape, merge, rename, or infer data in ways that hide or distort Bazel's data model.
+
 ## Observability
 
 Observability helps us understand how Zelith behaves and investigate unexpected
