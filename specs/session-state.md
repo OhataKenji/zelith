@@ -36,7 +36,7 @@ Actions filters one `aquery` result by the same checksum.
 
 The rapid selection test in `tests/session.test.ts` switches A → B → A. The first A reply includes documentation. The view stays empty until the second A reply arrives without documentation. Rust and view tests cover how each attribute is matched and rendered.
 
-`tests/history_selection.test.ts` checks `filterInvocations` against the model’s six row kinds and 18 filters. Session tests cover saved results arriving before and after process exit.
+`tests/history_selection.test.ts` checks `filterInvocations` against six row kinds and 54 filters. Session tests cover a process that exits before its launch reply. Running keeps an explicit filter for the launch workspace even when the row has already disappeared.
 
 The session test “stopping a sibling build while opening Compare keeps late saved data with its owner” exercises the public session API with controlled IPC delivery. The viewing worktree stops its sibling, releases the live row, selects Compare on a local build, then receives the sibling's saved row. Selecting the sibling on Compare retires the older detail request. Its late response and late baseline callback cannot populate the sibling's panel. The sibling's own response supplies its saved detail.
 

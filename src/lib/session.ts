@@ -904,7 +904,7 @@ export function createSession(
         filter.rootRelpath,
         wsEntry(state.core, state.workspace?.path ?? null)?.rootRelpath,
       ) &&
-      !filter.workspace?.path &&
+      (!filter.workspace?.path || filter.workspace.path === state.workspace?.path) &&
       !filter.commandArguments &&
       !filter.outcome &&
       filter.status !== "failed" &&
