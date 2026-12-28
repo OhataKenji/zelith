@@ -156,12 +156,15 @@ test("module page and browser preview", async (t) => {
       }
       const html = panel(repos);
       assert.match(html, />used_repos<\/h4>/);
-      assert.match(html, /Original name.*Apparent name.*Repository rule/s);
+      assert.doesNotMatch(html, /<table|aria-pressed/);
       assert.match(html, /@@build_tools\+\/\/:extensions.bzl%tools/);
       assert.match(
         html,
-        /jq_linux_arm64.*@jq.*http_file.*build_tools\+\+tools\+jq_linux_arm64.*http.bzl/s,
+        /jq_linux_arm64<\/summary>.*@jq.*http_file.*build_tools\+\+tools\+jq_linux_arm64.*http.bzl/s,
       );
+      const unmatched = panel([]);
+      assert.match(unmatched, /jq_linux_arm64/);
+      assert.doesNotMatch(unmatched, /<summary[^>]*>jq_linux_arm64/);
       const error = panel({ error: "unavailable" });
       assert.match(error, /Retry/);
       assert.match(error, /jq_linux_arm64/);
@@ -179,6 +182,13 @@ test("module page and browser preview", async (t) => {
         workspace,
         moduleKey: tools.key,
       });
+      const both = panel(
+        [...repos, ...sub],
+        [{ key: "tools", used_repos: ["jq_linux_arm64", "jq_linux_amd64"] }],
+      );
+      const [arm, amd] = both.split("</details>");
+      assert.match(arm, /jq_linux_arm64<\/summary>.*@jq<\/dd>/s);
+      assert.match(amd, /jq_linux_amd64<\/summary>.*@jq_linux_amd64<\/dd>/s);
       assert.match(
         panel(sub, tools.extensionUsages),
         /@jq_linux_amd64.*unused_repos.*jq_linux_s390x/s,

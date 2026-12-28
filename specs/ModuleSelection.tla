@@ -2,6 +2,7 @@
 \* Graph loads include the root and the set of keys with used repositories.
 \* A detail reply belongs to the selection that started it. A selection change
 \* invalidates the reply but leaves the in-flight request in its slot.
+\* Native <details> toggles leave the module selection and lookup result unchanged.
 CONSTANT Keys
 Reads == {"explanation", "repos"}
 Empty == [t \in Reads |-> "none"]
@@ -49,7 +50,7 @@ LookupProgress == NeedsRepos ~> ~NeedsRepos
 SelectionMatchesView == selected = Resolve(desired, graph)
 DetailsOwned == \A t \in Reads : details[t] # "none" => details[t] \in {selected,"failed"} /\ ~changed
 Eligible == /\ details.explanation # "root"
-            /\ (details.repos # "none" => selected \in used)
+            /\ (details.repos # "none" => selected \in used /\ phase # "repos")
             /\ (phase = "explanation" => requested \in Keys)
             /\ (phase = "repos" => requested \in used)
 KeepGraphOnFailure == [][LoadFailed => UNCHANGED <<graph, used, selected, details>>]_vars
