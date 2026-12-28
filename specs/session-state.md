@@ -37,7 +37,9 @@ that protobuf result. Dependency reads use the original root as
 `--universe_scope`. Bazel selects the configuration with `config(label, checksum)`.
 Actions filters one `aquery` result by the same checksum.
 
-[TargetLoader](TargetLoader.tla) models detail replies without `ruleClassInfo` as `plain`, with metadata alone as `ruleInfo`, and with documentation as `documented`. All three carry the attribute values. The BUILD query starts on demand in Definition. Its result survives a tab change and expires with the selection. `RuleClassIsLocal` checks that Rule class schedules no further work in all three cases, even when a visit remembers BUILD. `OpeningIsLocal` checks that expanding an attribute or opening help leaves the loader unchanged. `NoDetailReload` rules out a second current detail read while a result is ready. `NoRetiredPublication` prevents a retired reply from publishing a result.
+[TargetLoader](TargetLoader.tla) models detail replies without `ruleClassInfo` as `plain`, with metadata alone as `ruleInfo`, and with documentation as `documented`. All three carry the attribute values. The BUILD query starts on demand in Definition. Its result survives a tab change and expires with the selection.
+
+`HeaderOpensRuleClass` checks that the rule class name in the header can select the Rule class tab while detail is loading and after any of the three replies. The selection keeps the same target and detail. `RuleClassIsLocal` checks that the tab schedules no further work, even when a visit remembers BUILD. `OpeningIsLocal` checks that expanding an attribute or opening its help leaves the loader unchanged. `NoDetailReload` rules out a second current detail read while a result is ready. `NoRetiredPublication` prevents a retired reply from publishing a result.
 
 The rapid selection test in `tests/session.test.ts` switches A → B → A. The first A reply includes documentation. The view stays empty until the second A reply arrives without documentation. Rust and view tests cover how each attribute is matched and rendered.
 
@@ -76,6 +78,7 @@ TLC 2.19 reported these violations when a single transition was changed in a tem
 | Allow a retired snapshot request to publish                                 | `TargetSnapshot.RetiredCannotPublish` |
 | Allow a retired static reader to publish into the selected target           | `TargetLoader.NoRetiredPublication`   |
 | Schedule another detail read when a successful reply lacks documentation    | `TargetLoader.NoDetailReload`         |
+| Require documentation to select the Rule class tab                          | `TargetLoader.HeaderOpensRuleClass`   |
 | Use the immediate parent as the root on each hop                            | `TargetNavigation.OpensConfiguration` |
 | Return actions from every configuration for a pinned dependency             | `TargetRead.ExactInstance`            |
 | Dispatch two queries for a single tab load                                  | `TargetRead.OneQuery`                 |
