@@ -18,7 +18,7 @@ export interface ExtensionUsage {
 export interface ModuleRepo {
   canonicalName: string;
   apparentName?: string;
-  originalName: string;
+  originalName?: string;
   repoRuleName: string;
   repoRuleBzlLabel?: string;
 }

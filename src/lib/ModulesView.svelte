@@ -5,8 +5,8 @@
   import { rowKeydown } from "./focus";
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
-  import ModuleExtensions, { type RepoSelection } from "./ModuleExtensions.svelte";
-  import RepositoryDetails from "./RepositoryDetails.svelte";
+  import ModuleRepos, { type ModuleRecordSelection } from "./ModuleRepos.svelte";
+  import ModuleRecordDetails from "./ModuleRecordDetails.svelte";
   import { moduleRows, type ModulesState } from "./modules";
 
   let {
@@ -27,20 +27,22 @@
 
   const toggled = new SvelteSet<string>();
   let query = $state("");
-  let repoSelection = $state.raw<RepoSelection | null>(null);
+  let recordSelection = $state.raw<ModuleRecordSelection | null>(null);
   const snapshot = $derived(view.snapshot);
   const selected = $derived(view.selected);
   const root = $derived(snapshot?.root);
   const rows = $derived(snapshot ? moduleRows(snapshot, query, toggled) : []);
   const disabled = $derived(!bazelAvailable || view.busy !== null);
 
+  // The open record belongs to the module node that listed it. A new node
+  // arrives on module change or a successful graph load; failed loads keep it.
   $effect.pre(() => {
-    if (!view.repos) repoSelection = null;
+    if (recordSelection && recordSelection.module !== selected) recordSelection = null;
   });
 
-  async function closeRepo() {
-    const trigger = repoSelection?.trigger;
-    repoSelection = null;
+  async function closeRecord() {
+    const trigger = recordSelection?.trigger;
+    recordSelection = null;
     await tick();
     trigger?.focus();
   }
@@ -194,13 +196,11 @@
           </ul>
         {/if}
       </section>
-      <section class="section">
-        <ModuleExtensions {view} {disabled} {onrepos} bind:selection={repoSelection} />
-      </section>
+      <ModuleRepos {view} {disabled} {onrepos} bind:selection={recordSelection} />
     </aside>
-    {#if repoSelection}
-      {#key repoSelection}
-        <RepositoryDetails repo={repoSelection.repo} onclose={closeRepo} />
+    {#if recordSelection}
+      {#key recordSelection}
+        <ModuleRecordDetails item={recordSelection.item} onclose={closeRecord} />
       {/key}
     {/if}
   {/key}

@@ -71,11 +71,13 @@ keep their state in their views.
 - The selected workspace keeps the module graph and selection across navigation.
   The tree opens `<root>` and follows only `dependencies`. Search chooses the starting modules.
   Each path expands independently. Expansion and search reset on leaving Modules.
-  The module inspector shows dependencies and collapsed module extensions.
-  It loads repository rules automatically when a usage has a nonempty `used_repos` array.
-  Selecting a uniquely matched name opens a third pane with the repository definition.
-  Narrow windows show the most recent panes. Closing the repository keeps the module
-  and its data. Changing modules or refreshing the graph clears the repository details.
+  The inspector lists dependencies, module extensions and repositories.
+  Each extension comes from `extensionUsages`. Each repository comes from
+  `bazel mod show_repo --all_visible_repos`. A nonempty `used_repos` array
+  triggers the command automatically. Other modules offer a button to run it.
+  Selecting an extension or repository opens its details in the third pane.
+  Selecting the same row closes it. Narrow windows show the most recent panes.
+  Changing modules or refreshing the graph successfully clears the selection.
 - Query input changes clear results; execution is explicit.
 - Clipboard actions use `CopyButton` with a target-specific accessible label.
   Inline and overlay placement share the same copy, success, and failure
