@@ -2334,11 +2334,6 @@
       }
     ]
   },
-  "explanations": {
-    "build_tools@_": "<root> (parcel_desk@0.1.0)\n└───build_tools@_ # (was 1.2.0, cause non_registry_override)\n\n",
-    "grpc@1.71.0": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n",
-    "c-ares@1.19.1": "<root> (parcel_desk@0.1.0)\n├───grpc@1.71.0\n│   ├───c-ares@1.19.1\n"
-  },
   "attributeTypes": {
     "plugin": "label",
     "srcs": "label_list",

@@ -37,9 +37,7 @@ All of the above run in CI (`.github/workflows/`).
 To check the finite-state models with TLC, follow [Run the models](../specs/README.md#run-the-models).
 
 The modules graph parser is tested against a fixture captured from a real
-`bazel mod graph --output=json` run (`src-tauri/tests/fixtures/`). `bazel mod
-explain` needs an explicit `--depth`: its default view hides transitive
-modules entirely (verified on Bazel 7, 8 and 9).
+`bazel mod graph --output=json` run (`src-tauri/tests/fixtures/`).
 
 ## Development traces
 

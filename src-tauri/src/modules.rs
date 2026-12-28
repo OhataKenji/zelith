@@ -1,5 +1,5 @@
-//! Bzlmod `bazel mod` views: the resolved graph, extension repositories and
-//! MVS explanations. Commands run bounded; `MODULE.bazel` must already exist so
+//! Bzlmod `bazel mod` views: the resolved graph and extension repositories.
+//! Commands run bounded; `MODULE.bazel` must already exist so
 //! Bazel never creates one, and `--lockfile_mode=off` keeps
 //! `MODULE.bazel.lock` untouched.
 
@@ -16,8 +16,6 @@ use std::time::{Duration, Instant};
 /// cold cache. Keep a deadline that allows large workspaces to finish.
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(180);
 const JSON_STDOUT_CAP: usize = 16 * 1024 * 1024;
-const EXPLAIN_STDOUT_CAP: usize = 2 * 1024 * 1024;
-const EXPLAIN_TRUNCATION_NOTE: &str = "\n\n… (output truncated at 2 MiB)";
 const MAX_GRAPH_DEPTH: usize = 60;
 const MAX_MODULES: usize = 2000;
 const MAX_EDGES: usize = 20_000;
@@ -88,12 +86,6 @@ pub struct ModulesSnapshot {
     pub warning: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
-pub struct ModuleExplanation {
-    pub text: String,
-    pub warning: Option<String>,
-}
-
 /// Fail-fast guard owning one workspace's `bazel mod` operations: the
 /// registered path, configured binary, and busy mark are taken under a single
 /// state lock. Shutdown cancellation and join are handled by
@@ -160,34 +152,6 @@ impl ModulesOperation {
         parse_repos(&out.stdout)
     }
 
-    /// `bazel mod explain --verbose` output for one module key.
-    pub fn explain(&self, module_key: &str) -> Result<ModuleExplanation, String> {
-        validate_module_key(module_key)?;
-        // `explain` defaults to a shallow view that hides transitive modules;
-        // the depth flag matches `mod graph` so leaves and MVS causes appear.
-        let args = [
-            "mod",
-            "explain",
-            "--color=no",
-            "--noshow_timestamps",
-            "--lockfile_mode=off",
-            "--output=text",
-            "--from=<root>",
-            "--verbose",
-            "--noinclude_unused",
-            "--depth=2147483647",
-            "--",
-            module_key,
-        ];
-        let out = self
-            .run(&args, EXPLAIN_STDOUT_CAP)
-            .and_then(allow_partial)?;
-        Ok(ModuleExplanation {
-            text: explain_output(&out.stdout, out.stdout_truncated),
-            warning: out.failure(),
-        })
-    }
-
     /// One bounded Bazel call. `MODULE.bazel` is re-checked before every
     /// spawn so Bazel can never recreate it.
     fn run(&self, args: &[&str], cap: usize) -> Result<bazel_output::BoundedOutput, String> {
@@ -203,7 +167,7 @@ impl ModulesOperation {
     }
 }
 
-// Graph and explain can display partial results alongside a warning.
+// The graph can display partial results alongside a warning.
 fn allow_partial(out: bazel_output::BoundedOutput) -> Result<bazel_output::BoundedOutput, String> {
     let partial = out.status.code() == Some(2)
         && out.stderr().lines().any(|line| {
@@ -257,24 +221,6 @@ fn require_module_bazel(ws: &Path) -> Result<(), String> {
     }
 }
 
-/// `mod explain` output as plain text. A capped stream can end mid-codepoint;
-/// only complete UTF-8 is kept and the truncation is announced.
-fn explain_output(stdout: &[u8], truncated: bool) -> String {
-    if !truncated {
-        return String::from_utf8_lossy(stdout).into_owned();
-    }
-    // An incomplete trailing sequence reports `valid_up_to`; other invalid
-    // bytes keep the full length so lossy decoding handles them.
-    let end = match std::str::from_utf8(stdout) {
-        Ok(_) => stdout.len(),
-        Err(e) if e.error_len().is_none() => e.valid_up_to(),
-        Err(_) => stdout.len(),
-    };
-    let mut text = String::from_utf8_lossy(&stdout[..end]).into_owned();
-    text.push_str(EXPLAIN_TRUNCATION_NOTE);
-    text
-}
-
 fn parse_mod_graph(stdout: &[u8]) -> Result<ModulesSnapshot, String> {
     let root: ModuleNode =
         serde_json::from_slice(stdout).map_err(|e| format!("invalid bazel mod graph JSON: {e}"))?;
@@ -306,7 +252,7 @@ fn parse_mod_graph(stdout: &[u8]) -> Result<ModulesSnapshot, String> {
     })
 }
 
-/// Module keys travel in a single argv element to `mod explain` or `show_repo`.
+/// Module keys travel inside a single `--base_module=` argv element to `mod show_repo`.
 fn validate_module_key(module_key: &str) -> Result<(), String> {
     let valid = !module_key.is_empty()
         && module_key.len() <= MAX_KEY_LEN
@@ -502,19 +448,6 @@ mod tests {
     }
 
     #[test]
-    fn explain_output_marks_truncation_at_a_utf8_boundary() {
-        assert_eq!(explain_output(b"plain text", false), "plain text");
-        // The capped stream ends with the first two bytes of '€' (3 bytes).
-        let mut bytes = vec![b'a'; EXPLAIN_STDOUT_CAP - 2];
-        bytes.extend_from_slice(&[0xE2, 0x82]);
-        let text = explain_output(&bytes, true);
-        assert!(text.ends_with(EXPLAIN_TRUNCATION_NOTE));
-        let kept = text.strip_suffix(EXPLAIN_TRUNCATION_NOTE).unwrap();
-        assert!(kept.chars().all(|c| c == 'a'), "split UTF-8 leaked");
-        assert_eq!(kept.len(), EXPLAIN_STDOUT_CAP - 2);
-    }
-
-    #[test]
     fn validate_module_key_accepts_real_keys() {
         let longest = "x".repeat(256);
         for key in [
@@ -667,71 +600,10 @@ mod tests {
                 "MODULE.bazel not found in workspace"
             );
             assert_eq!(
-                op.explain("mod_a@_").unwrap_err(),
-                "MODULE.bazel not found in workspace"
-            );
-            assert_eq!(
                 op.repos("<root>").unwrap_err(),
                 "MODULE.bazel not found in workspace"
             );
             assert!(!ws.join("invoked").exists(), "bazel must not be spawned");
-        }
-
-        #[test]
-        fn explain_returns_text_and_rejects_bad_keys_first() {
-            let dir = TempDir::new();
-            let op = operation(
-                &dir,
-                "#!/bin/sh\nprintf '%s\\n' \"$@\" > args\necho 'mod_a@_ was selected'\n",
-            );
-            let explanation = op.explain("mod_a@_").unwrap();
-            assert_eq!(explanation.text, "mod_a@_ was selected\n");
-            assert_eq!(explanation.warning, None);
-            let args = fs::read_to_string(dir.path().join("args")).unwrap();
-            let lines: Vec<&str> = args.lines().collect();
-            assert!(lines.contains(&"--color=no") && lines.contains(&"--noshow_timestamps"));
-            assert!(
-                ["--depth=2147483647", "--noinclude_unused", "--verbose"]
-                    .iter()
-                    .all(|flag| lines.contains(flag)),
-                "{args}"
-            );
-            // The module key is the last argv element, after `--`.
-            assert_eq!(lines.last(), Some(&"mod_a@_"), "{args}");
-            // Validation happens before bazel is even spawned.
-            let err = op.explain("-bad").unwrap_err();
-            assert!(err.contains("module key"), "{err}");
-        }
-
-        #[test]
-        fn explain_keeps_bazels_partial_output_with_the_extension_error() {
-            let dir = TempDir::new();
-            let op = operation(
-                &dir,
-                "#!/bin/sh\necho 'mod_a@_ was selected'\n\
-                 echo 'ERROR: missing generated repository' >&2\n\
-                 echo 'ERROR: Results may be incomplete as 2 extensions failed.' >&2\nexit 2\n",
-            );
-            let explanation = op.explain("mod_a@_").unwrap();
-            assert_eq!(explanation.text, "mod_a@_ was selected\n");
-            assert!(
-                explanation
-                    .warning
-                    .unwrap()
-                    .contains("missing generated repository")
-            );
-        }
-
-        #[test]
-        fn explain_rejects_extension_failure_without_an_explanation() {
-            let dir = TempDir::new();
-            let op = operation(
-                &dir,
-                "#!/bin/sh\necho '  '\n\
-                 echo 'ERROR: Results may be incomplete as 1 extension failed.' >&2\nexit 2\n",
-            );
-            let error = op.explain("mod_a@_").unwrap_err();
-            assert!(error.contains("1 extension failed"), "{error}");
         }
 
         #[test]

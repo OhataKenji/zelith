@@ -15,7 +15,6 @@
     bazelAvailable,
     onload,
     onselect,
-    onexplain,
     onrepos,
   }: {
     view: ModulesState;
@@ -23,7 +22,6 @@
     bazelAvailable: boolean;
     onload: () => void;
     onselect: (key: string | null) => void;
-    onexplain: () => void;
     onrepos: () => void;
   } = $props();
 
@@ -51,13 +49,6 @@
     if (!toggled.delete(path)) toggled.add(path);
   }
 </script>
-
-{#snippet bazelWarning(subject: "module graph" | "explanation", output: string)}
-  <Notice tone="warning">
-    Bazel returned a partial {subject}. Some module extensions failed.
-    <NoticeDetails text={output} summary="Show Bazel output" preClass="code-block code-box" />
-  </Notice>
-{/snippet}
 
 <main class="content" data-focus-region="list" tabindex="-1" aria-label="Modules">
   <div class="page-center">
@@ -92,7 +83,14 @@
       <Notice tone="error">Not Found — {missingKey}</Notice>
     {/if}
     {#if snapshot?.warning}
-      {@render bazelWarning("module graph", snapshot.warning)}
+      <Notice tone="warning">
+        Bazel returned a partial module graph. Some module extensions failed.
+        <NoticeDetails
+          text={snapshot.warning}
+          summary="Show Bazel output"
+          preClass="code-block code-box"
+        />
+      </Notice>
     {/if}
     {#if !snapshot}
       {#if view.loadError === null}
@@ -199,27 +197,6 @@
       <section class="section">
         <ModuleExtensions {view} {disabled} {onrepos} bind:selection={repoSelection} />
       </section>
-      {#if !isRoot}
-        <section>
-          <div class="split wrap section-head">
-            <h3 class="mono">bazel mod explain</h3>
-            <button type="button" class="button" {disabled} onclick={onexplain}>
-              {view.busy === "explanation" ? "Explanation in progress…" : "Explain"}
-            </button>
-          </div>
-          {#if view.explanation && "error" in view.explanation}
-            <Notice tone="error" onaction={disabled ? undefined : onexplain}>
-              Could not explain the selected module.
-              <NoticeDetails text={view.explanation.error} />
-            </Notice>
-          {:else if view.explanation !== null}
-            {#if view.explanation.warning}
-              {@render bazelWarning("explanation", view.explanation.warning)}
-            {/if}
-            <pre class="code-block code-box">{view.explanation.text}</pre>
-          {/if}
-        </section>
-      {/if}
     </aside>
     {#if repoSelection}
       {#key repoSelection}

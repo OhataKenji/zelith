@@ -99,9 +99,7 @@ Build, test, or run targets. Inspect their definitions, resolved dependencies, a
 
 ### Modules
 
-Explore Bzlmod dependencies and module extensions. See which repositories a module imports and why Bazel picked a dependency’s version.
-
-![The root module depends on c-ares through gRPC](docs/screenshots/module-explain.png)
+Explore Bzlmod dependencies and module extensions. See which repositories a module imports.
 
 ### Query
 

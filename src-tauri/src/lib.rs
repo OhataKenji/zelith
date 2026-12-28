@@ -103,21 +103,6 @@ async fn get_module_repos(
         .map_err(|_| "module repositories worker failed".to_string())?
 }
 
-/// `bazel mod explain --verbose` for one module key in a registered
-/// workspace, under the same per-workspace fail-fast guard.
-#[tauri::command]
-#[tracing::instrument(target = "zelith::operations", name = "modules.explain", skip_all)]
-async fn explain_module(
-    core: State<'_, Arc<Core>>,
-    workspace: String,
-    module_key: String,
-) -> Result<modules::ModuleExplanation, String> {
-    let op = modules::ModulesOperation::acquire(core.inner(), &workspace)?;
-    tauri::async_runtime::spawn_blocking(move || op.explain(&module_key))
-        .await
-        .map_err(|_| "modules worker failed".to_string())?
-}
-
 /// Load relationships for one target in `workspace`.
 #[tauri::command]
 #[tracing::instrument(
@@ -729,7 +714,6 @@ pub fn run() {
             get_workspace_info,
             get_modules,
             get_module_repos,
-            explain_module,
             get_target_detail,
             read_target,
             actions::action_page,

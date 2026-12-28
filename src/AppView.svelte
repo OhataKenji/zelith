@@ -740,7 +740,6 @@
             bazelAvailable={core.bazel !== null}
             onload={session.loadModules}
             onselect={session.selectModule}
-            onexplain={session.explainModule}
             onrepos={session.loadModuleRepos}
           />
         {/key}

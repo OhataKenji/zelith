@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ModuleNode } from "../src/lib/types.ts";
 import { capturedRecord, findReplay, type CapturedInvocation } from "../src/preview/history.ts";
 import { previewAnalytics } from "../src/preview/analytics.ts";
 import queries from "../src/preview/queries.json" with { type: "json" };
@@ -47,13 +46,7 @@ test("a replay uses the newest exact command and never substitutes another targe
   assert.equal(findReplay(captures, "build", "//missing:target", ""), undefined);
 });
 
-test("preview module explanations and test logs refer to the selected label", () => {
-  const explanations: Record<string, string> = workspace.explanations;
-  const pending: ModuleNode[] = [...workspace.modules.root.dependencies];
-  for (const { key, dependencies } of pending) {
-    assert.ok(explanations[key].includes(key));
-    pending.push(...dependencies);
-  }
+test("preview test logs refer to the selected label", () => {
   for (const item of captures) {
     for (const test of item.bep.tests) {
       const entry = item.testLogs?.find(
