@@ -2,7 +2,7 @@
 \* Graph loads include the root and the set of keys with used repositories.
 \* A detail reply belongs to the selection that started it. A selection change
 \* invalidates the reply but leaves the in-flight request in its slot.
-\* Native <details> toggles leave the module selection and lookup result unchanged.
+\* Extensions start collapsed. Native <details> toggles leave selection and lookups unchanged.
 CONSTANT Keys
 Reads == {"explanation", "repos"}
 Empty == [t \in Reads |-> "none"]

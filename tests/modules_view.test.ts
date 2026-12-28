@@ -130,6 +130,7 @@ test("module page and browser preview", async (t) => {
       const aside = output({ snapshot, selected: root }).split("</main>")[1];
       assert.match(aside, /&lt;root><\/h2>/);
       assert.match(aside, />Dependencies<\/h3>.*build_tools@_.*>Module extensions<\/h3>/s);
+      assert.doesNotMatch(aside, /<details\b[^>]*\sopen\b/);
       assert.match(
         aside,
         /@@build_tools\+\/\/:extensions.bzl%tools.*unexpanded: true.*used_repos.*jq_linux_arm64/s,
