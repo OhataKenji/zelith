@@ -679,9 +679,11 @@ mod tests {
         let f = Fixture::new();
         assert!(frequent_workspaces(&f.data).unwrap().is_empty());
         f.complete();
+        let expected = [f.ws.canonicalize().unwrap()];
+        assert_eq!(frequent_workspaces(&f.data).unwrap(), expected);
         let mut store = Store::open(&f.data).unwrap();
         let tx = store.conn.transaction().unwrap();
-        for index in 0..100 {
+        for index in 0..99 {
             tx.execute(
                 "INSERT INTO invocation(id,started_at_ms) VALUES(?1,?2)",
                 params![format!("unknown-{index}"), 3000 + index],
@@ -689,7 +691,15 @@ mod tests {
             .unwrap();
         }
         tx.commit().unwrap();
-        drop(store);
+        assert_eq!(frequent_workspaces(&f.data).unwrap(), expected);
+
+        store
+            .conn
+            .execute(
+                "INSERT INTO invocation(id,started_at_ms) VALUES('unknown-last',3100)",
+                [],
+            )
+            .unwrap();
         assert!(frequent_workspaces(&f.data).unwrap().is_empty());
     }
 
