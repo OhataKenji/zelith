@@ -376,6 +376,12 @@ mod tests {
         let targets = parse_label_kind(Cursor::new("cc_test rule //app:test\n")).unwrap();
         let json = serde_json::to_value(build_index(targets, Status::Ok)).unwrap();
         assert!(json.get("attributes").is_none());
+        let target = json["targets"][0]
+            .as_object()
+            .expect("the index contains a target object");
+        assert!(!target.contains_key("attributes"));
+        assert!(!target.contains_key("ruleClassInfo"));
+        assert!(!target.contains_key("ruleOutput"));
     }
 
     #[test]
