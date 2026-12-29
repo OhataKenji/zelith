@@ -1423,51 +1423,38 @@ mod tests {
     }
 
     #[test]
-    fn miss_reasons_deduplicate_saturate_and_respect_cap() {
-        use crate::protocol::bep::build_metrics::ActionSummary;
-        use crate::protocol::generated::blaze::ActionCacheStatistics;
+    fn miss_reason_counts_saturate() {
         use crate::protocol::generated::blaze::action_cache_statistics::MissDetail;
 
-        let mut details = vec![
-            MissDetail {
-                reason: MissReason::DigestMismatch as i32,
-                count: i32::MAX,
-            },
-            MissDetail {
-                reason: MissReason::DigestMismatch as i32,
-                count: 5,
-            },
-        ];
-        for i in 100..(100 + MAX_MISS_REASONS as i32 + 10) {
-            details.push(MissDetail {
-                reason: i,
-                count: 1,
-            });
-        }
-        let parsed = parse(
-            metrics_frame(BuildMetrics {
-                action_summary: Some(ActionSummary {
-                    action_cache_statistics: Some(ActionCacheStatistics {
-                        hits: 1,
-                        misses: 2,
-                        miss_details: details,
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            })
-            .as_slice(),
+        let details = [i32::MAX, i32::MAX, 2].map(|count| MissDetail {
+            reason: MissReason::DigestMismatch as i32,
+            count,
+        });
+        assert_eq!(
+            project_miss_reasons(&details),
+            [NamedCount {
+                name: "DIGEST_MISMATCH".into(),
+                count: u32::MAX,
+            }]
         );
-        let reasons = &parsed
-            .cache_metrics
-            .unwrap()
-            .local_action_cache
-            .unwrap()
-            .miss_reasons;
-        assert_eq!(reasons.len(), MAX_MISS_REASONS);
-        assert_eq!(reasons[0].name, "DIGEST_MISMATCH");
-        assert_eq!(reasons[0].count, (i32::MAX as u32).saturating_add(5));
+    }
+
+    #[test]
+    fn miss_reasons_keep_only_the_first_distinct_reasons_up_to_the_cap() {
+        use crate::protocol::generated::blaze::action_cache_statistics::MissDetail;
+
+        let details: Vec<_> = (10_000..)
+            .take(MAX_MISS_REASONS + 1)
+            .map(|reason| MissDetail { reason, count: 1 })
+            .collect();
+        let expected: Vec<_> = (10_000..)
+            .take(MAX_MISS_REASONS)
+            .map(|reason| NamedCount {
+                name: format!("Unknown ({reason})"),
+                count: 1,
+            })
+            .collect();
+        assert_eq!(project_miss_reasons(&details), expected);
     }
 
     #[test]
