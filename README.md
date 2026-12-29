@@ -111,13 +111,13 @@ Write `query`, `cquery`, and `aquery` expressions visually or in code. Explore d
 
 Follow Bazel invocations across worktrees. Check logs and test results, find slow steps, and compare options between invocations.
 
-![The Timing tab shows parallel module downloads during a rate_server build](docs/screenshots/history-timing.png)
+![The Timing tab shows linking, compilation, and runfiles creation in parallel during bazel build //...](docs/screenshots/history-timing.png)
 
 ### Analytics
 
 Track daily results, build times, and cache hits. Select a day to see its runs in Invocations.
 
-![Daily build and test counts, grouped by result](docs/screenshots/analytics-invocations.png)
+![Daily build, test, and run counts by result and total duration per day](docs/screenshots/analytics-invocations.png)
 
 ## Desktop keymap
 
