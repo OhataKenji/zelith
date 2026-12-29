@@ -352,7 +352,7 @@ mod tests {
         let bazel = fake_bazel(
             dir.path(),
             "bazel",
-            "#!/bin/sh\ntrap '' HUP\nexec 3>descendant\nsleep 7 &\nprintf started >&3\nwait\n",
+            "#!/bin/sh\ntrap '' HUP TERM\nexec 3>descendant\nsleep 7 &\nprintf started >&3\nwait\n",
         );
         let started = Instant::now();
         let err = run_bazel_bounded(
