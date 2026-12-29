@@ -36,11 +36,16 @@ test("summarizeRunners excludes total row and computes cache hit percentage", ()
   );
 });
 
-test("rerunArgs allows build/test/run with valid patterns and rejects invalid ones", () => {
-  assert.deepEqual(rerunArgs({ id: "1", cmd: "test", commandArguments: "//app:all" }), {
-    cmd: "test",
-    pattern: "//app:all",
+for (const cmd of ["build", "test", "run"]) {
+  test(`rerun accepts ${cmd}`, () => {
+    assert.deepEqual(rerunArgs({ id: "1", cmd, commandArguments: "//app:all" }), {
+      cmd,
+      pattern: "//app:all",
+    });
   });
+}
+
+test("rerun rejects unsupported commands and invalid or missing patterns", () => {
   assert.equal(rerunArgs({ id: "1", cmd: "query", commandArguments: "//..." }), null);
   assert.equal(rerunArgs({ id: "1", cmd: "build", commandArguments: "-//app:bad" }), null);
   assert.equal(rerunArgs({ id: "1", cmd: "build" }), null);
