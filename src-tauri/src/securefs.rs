@@ -323,20 +323,40 @@ mod tests {
     }
 
     #[test]
-    fn rejects_traversal_and_hard_links() {
+    fn rejects_paths_where_a_single_child_name_is_required() {
         let fixture = Fixture::new();
-        assert!(fixture.dir.child("../outside", false).is_err());
-        assert!(fixture.dir.file("nested/name", false).is_err());
+        let nested = fixture.dir.child("nested", true).unwrap();
+        fixture.dir.child("sibling", true).unwrap();
+        nested.file("file", true).unwrap();
 
-        drop(fixture.dir.file("one-link", true).unwrap());
-        fs::hard_link(
-            fixture.root.join("one-link"),
-            fixture.root.join("two-links"),
-        )
-        .unwrap();
-        assert!(fixture.dir.artifact("one-link").is_err());
-        assert!(fixture.dir.artifact("two-links").is_err());
-        assert!(fixture.dir.database_file("one-link").is_err());
+        assert_eq!(
+            nested.child("../sibling", false).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            fixture.dir.file("nested/file", false).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
+
+    #[test]
+    fn rejects_hard_links() {
+        let fixture = Fixture::new();
+        drop(fixture.dir.file("artifact", true).unwrap());
+        fs::hard_link(fixture.root.join("artifact"), fixture.root.join("alias")).unwrap();
+
+        assert_eq!(
+            fixture.dir.artifact("artifact").unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            fixture.dir.artifact("alias").unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            fixture.dir.database_file("artifact").unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
     }
 
     #[test]
