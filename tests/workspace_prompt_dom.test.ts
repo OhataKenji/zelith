@@ -29,10 +29,8 @@ test("WorkspacePrompt submits an edited folder selection and can retry after fai
   onopen.mock.mockImplementationOnce(() => firstOpen);
   const onclose = t.mock.fn();
 
-  client.mockIPC((command) => {
-    assert.equal(command, "plugin:dialog|open");
-    return "/chosen";
-  });
+  const chooseFolder = t.mock.fn((_command: string, _payload?: unknown) => "/chosen");
+  client.mockIPC(chooseFolder);
 
   unmount = client.mountPrompt({
     initialScope: { include: ["//..."] },
@@ -56,6 +54,12 @@ test("WorkspacePrompt submits an edited folder selection and can retry after fai
   assert.equal(submit.disabled, true);
   choose.click();
   await window.happyDOM.waitUntilComplete();
+  assert.equal(chooseFolder.mock.callCount(), 1);
+  const [command, payload] = chooseFolder.mock.calls[0].arguments;
+  assert.equal(command, "plugin:dialog|open");
+  assert.partialDeepStrictEqual(structuredClone(payload), {
+    options: { directory: true, multiple: false },
+  });
   assert.equal(path.value, "/chosen");
   assert.equal(submit.disabled, false);
 

@@ -1,41 +1,15 @@
 <script lang="ts">
   import { CaretRight } from "phosphor-svelte";
-  import TargetDoc from "./TargetDoc.svelte";
+  import ProtoFields from "./ProtoFields.svelte";
   import type { RuleInfo } from "./types";
 
   let { info }: { info: RuleInfo | null } = $props();
 </script>
 
-{#snippet value(item: unknown)}
-  {#if Array.isArray(item)}
-    <ul>
-      {#each item as entry}
-        <li>{@render value(entry)}</li>
-      {/each}
-    </ul>
-  {:else if item !== null && typeof item === "object"}
-    <dl>
-      {#each Object.entries(item) as [key, field]}
-        {const group = $derived(typeof (Array.isArray(field) ? field[0] : field) === "object")}
-        <div class={{ "rule-group": group }} data-field={key}>
-          <dt>{key}</dt>
-          {#if key === "docString" && typeof field === "string"}
-            <dd class="target-doc"><TargetDoc text={field} /></dd>
-          {:else}
-            <dd>{@render value(field)}</dd>
-          {/if}
-        </div>
-      {/each}
-    </dl>
-  {:else}
-    <span>{String(item)}</span>
-  {/if}
-{/snippet}
-
 {#if info}
   {const { attribute, ...rule } = $derived(info)}
   <div class="rule-info mono text-sm breakable">
-    <div class="card">{@render value(rule)}</div>
+    <div class="card"><ProtoFields fields={rule} /></div>
     {#if attribute}
       <h2 class="target-section-head">attribute <span class="dim">({attribute.length})</span></h2>
       <div class="card rule-attributes">
@@ -55,7 +29,7 @@
               <summary class="rule-columns custom-summary">
                 <CaretRight size={12} />{@render row()}
               </summary>
-              {@render value(fields)}
+              <ProtoFields {fields} />
             </details>
           {:else}
             <div class="rule-columns">{@render row()}</div>

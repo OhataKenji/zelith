@@ -7,6 +7,7 @@ export const COMMANDS = {
   getModules: "get_modules",
   explainModule: "explain_module",
   getModuleRepos: "get_module_repos",
+  getPackageTargets: "get_package_targets",
   getTargetDetail: "get_target_detail",
   actionPage: "action_page",
   actionDetail: "action_detail",
