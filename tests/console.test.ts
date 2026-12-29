@@ -135,16 +135,20 @@ test("partial writes and backpressure keep key bytes in order", async () => {
   assert.deepEqual(received, [27, 91, 65, 3]);
 });
 
-for (const outcome of ["success", "failure"]) {
+const staleWriteOutcomes = {
+  success: () => 1,
+  failure: () => {
+    throw new Error("stale write");
+  },
+};
+for (const [outcome, finish] of Object.entries(staleWriteOutcomes)) {
   test(`a stale write ${outcome} leaves reactivated input intact`, async () => {
     const writes: number[][] = [];
     const reports: Array<string | null> = [];
-    let resolve!: (count: number) => void;
-    let reject!: (error: Error) => void;
-    const oldWrite = new Promise<number>((yes, no) => {
-      resolve = yes;
-      reject = no;
-    });
+    let releaseOldWrite!: () => void;
+    const oldWrite = new Promise<void>((resolve) => {
+      releaseOldWrite = resolve;
+    }).then(finish);
     const console = createConsole(
       "/workspace",
       "owned",
@@ -165,8 +169,7 @@ for (const outcome of ["success", "failure"]) {
     console.input(Uint8Array.of(2, 3));
     console.setWritable(true);
     assert.deepEqual(writes, [[1]]);
-    if (outcome === "success") resolve(1);
-    else reject(new Error("stale write"));
+    releaseOldWrite();
     await setImmediate();
     assert.deepEqual(reports, []);
     assert.deepEqual(writes, [[1], [2, 3]]);
