@@ -145,7 +145,7 @@ async fn get_package_targets(
     workspace: String,
     path: String,
     traceparent: Option<String>,
-) -> Result<Vec<query_proto::PackageTarget>, String> {
+) -> Result<Vec<Box<serde_json::value::RawValue>>, String> {
     let span = telemetry::ipc_span(traceparent);
     let core = core.inner().clone();
     spawn_in_span(span, move || {

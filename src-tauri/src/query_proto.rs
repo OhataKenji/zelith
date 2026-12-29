@@ -33,87 +33,53 @@ pub struct ParsedQuery {
     pub source_files: Vec<String>,
 }
 
-/// A Bazel Target contains exactly one payload matching its discriminator.
-#[derive(serde::Serialize)]
-#[serde(tag = "type", rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum QueryTarget<R> {
-    Rule(R),
-    SourceFile(proto::SourceFile),
-    GeneratedFile(proto::GeneratedFile),
-    PackageGroup(proto::PackageGroup),
-    EnvironmentGroup(proto::EnvironmentGroup),
-}
-
 #[tracing::instrument(target = "zelith::operations", name = "query.proto_parse", skip_all)]
-fn decode_query<R>(
-    mut input: impl Read,
-    rule: impl Fn(proto::Rule) -> R,
-) -> Result<Vec<QueryTarget<R>>, String> {
+pub fn parse_query(mut input: impl Read) -> Result<ParsedQuery, String> {
     let mut bytes = Vec::new();
     input
         .read_to_end(&mut bytes)
         .map_err(|e| format!("failed to read query output: {e}"))?;
     let result = proto::QueryResult::decode(bytes.as_slice())
         .map_err(|e| format!("invalid query protobuf: {e}"))?;
-    result
-        .target
-        .into_iter()
-        .map(|target| {
-            let kind =
-                TargetType::try_from(target.r#type).map_err(|_| "unknown query target type")?;
-            let payloads = [
-                target.rule.is_some(),
-                target.source_file.is_some(),
-                target.generated_file.is_some(),
-                target.package_group.is_some(),
-                target.environment_group.is_some(),
-            ];
-            if payloads.into_iter().filter(|present| *present).count() != 1 {
-                return Err("expected one query target payload".into());
-            }
-            match kind {
-                TargetType::Rule => target.rule.map(|r| QueryTarget::Rule(rule(r))),
-                TargetType::SourceFile => target
-                    .source_file
-                    .filter(|f| !f.name.is_empty())
-                    .map(QueryTarget::SourceFile),
-                TargetType::GeneratedFile => target.generated_file.map(QueryTarget::GeneratedFile),
-                TargetType::PackageGroup => target.package_group.map(QueryTarget::PackageGroup),
-                TargetType::EnvironmentGroup => {
-                    target.environment_group.map(QueryTarget::EnvironmentGroup)
+    let mut parsed = ParsedQuery::default();
+    for target in result.target {
+        let kind = TargetType::try_from(target.r#type)
+            .map_err(|_| "unknown query target type".to_string())?;
+        let payloads = [
+            target.rule.is_some(),
+            target.source_file.is_some(),
+            target.generated_file.is_some(),
+            target.package_group.is_some(),
+            target.environment_group.is_some(),
+        ];
+        let matching = match kind {
+            TargetType::Rule => target.rule.is_some(),
+            TargetType::SourceFile => target.source_file.is_some(),
+            TargetType::GeneratedFile => target.generated_file.is_some(),
+            TargetType::PackageGroup => target.package_group.is_some(),
+            TargetType::EnvironmentGroup => target.environment_group.is_some(),
+        };
+        if !matching || payloads.into_iter().filter(|present| *present).count() != 1 {
+            return Err("query target type does not match its payload".into());
+        }
+        match kind {
+            TargetType::Rule => {
+                if let Some(rule) = target.rule {
+                    parsed.rules.push(parse_rule(rule)?);
                 }
             }
-            .ok_or_else(|| "query target type does not match its payload".into())
-        })
-        .collect()
-}
-
-pub fn parse_query(input: impl Read) -> Result<ParsedQuery, String> {
-    let mut parsed = ParsedQuery::default();
-    for target in decode_query(input, parse_rule)? {
-        match target {
-            QueryTarget::Rule(rule) => parsed.rules.push(rule?),
-            QueryTarget::SourceFile(source) => parsed.source_files.push(source.name),
+            TargetType::SourceFile => {
+                if let Some(source) = target.source_file {
+                    if source.name.is_empty() {
+                        return Err("query source file has no name".into());
+                    }
+                    parsed.source_files.push(source.name);
+                }
+            }
             _ => {}
         }
     }
     Ok(parsed)
-}
-
-/// The inspector loads the remaining rule fields on selection.
-#[derive(serde::Serialize)]
-pub struct RuleSummary {
-    name: String,
-    rule_class: String,
-}
-
-pub type PackageTarget = QueryTarget<RuleSummary>;
-
-pub fn package_targets(input: impl Read) -> Result<Vec<PackageTarget>, String> {
-    decode_query(input, |rule| RuleSummary {
-        name: rule.name,
-        rule_class: rule.rule_class,
-    })
 }
 
 pub(crate) fn parse_rule(rule: proto::Rule) -> Result<RawRule, String> {
@@ -361,68 +327,6 @@ mod tests {
     }
 
     #[test]
-    fn package_rows_keep_the_discriminator_and_non_rule_fields() {
-        use serde_json::json;
-        let bytes = proto::QueryResult {
-            target: vec![
-                proto::Target {
-                    r#type: TargetType::Rule as i32,
-                    rule: Some(rule("//p:lib")),
-                    ..Default::default()
-                },
-                proto::Target {
-                    r#type: TargetType::SourceFile as i32,
-                    source_file: Some(proto::SourceFile {
-                        name: "//p:BUILD".into(),
-                        package_contains_errors: Some(false),
-                        subinclude: vec!["//:defs.bzl".into()],
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                },
-                proto::Target {
-                    r#type: TargetType::GeneratedFile as i32,
-                    generated_file: Some(proto::GeneratedFile {
-                        name: "//p:out".into(),
-                        generating_rule: "//p:lib".into(),
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                },
-                proto::Target {
-                    r#type: TargetType::PackageGroup as i32,
-                    package_group: Some(proto::PackageGroup {
-                        name: "//p:friends".into(),
-                        contained_package: vec!["//a".into()],
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                },
-                proto::Target {
-                    r#type: TargetType::EnvironmentGroup as i32,
-                    environment_group: Some(proto::EnvironmentGroup {
-                        name: "//p:envs".into(),
-                        environment: vec!["//p:env".into()],
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                },
-            ],
-        }
-        .encode_to_vec();
-        assert_eq!(
-            serde_json::to_value(package_targets(&bytes[..]).unwrap()).unwrap(),
-            json!([
-                {"type":"RULE", "name":"//p:lib", "rule_class":"cc_library"},
-                {"type":"SOURCE_FILE","name":"//p:BUILD","package_contains_errors":false,"subinclude":["//:defs.bzl"]},
-                {"type":"GENERATED_FILE","name":"//p:out","generating_rule":"//p:lib"},
-                {"type":"PACKAGE_GROUP","name":"//p:friends","contained_package":["//a"]},
-                {"type":"ENVIRONMENT_GROUP","name":"//p:envs","environment":["//p:env"]},
-            ])
-        );
-    }
-
-    #[test]
     fn rejects_malformed_and_truncated_bytes() {
         assert!(parse_query(&[0x0a, 0x80][..]).is_err());
         let bytes = wrap_rule(rule("//app:main"));
@@ -452,7 +356,6 @@ mod tests {
         }
         .encode_to_vec();
         assert!(parse_query(&mismatched[..]).is_err());
-        assert!(package_targets(&mismatched[..]).is_err());
 
         let missing = proto::QueryResult {
             target: vec![proto::Target {

@@ -52,11 +52,12 @@ Finish(v) ==
     /\ job' = Needed' /\ current' = (job' # "idle")
 LoaderStep == Navigate \/ Toggle \/ (\E t \in {"none","rule","package"} : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
         (\E v \in (IF job = "detail" THEN Ready ELSE {"ready"}) \cup {"failed"} : Finish(v))
-\* Expanding an attribute or its help uses the current detail.
-CanExpand == page /\ (detail = "documented" \/ (tab = "ruleClass" /\ detail = "ruleInfo"))
+\* Package rows and rule attributes expand from the current query.
+CanExpand == page /\ ((kind = "package" /\ detail = "ready") \/
+                      detail = "documented" \/ (tab = "ruleClass" /\ detail = "ruleInfo"))
 ToggleDisclosure == /\ CanExpand /\ expanded' = ~expanded /\ UNCHANGED loader
 Next == ToggleDisclosure \/ (LoaderStep /\ expanded' = (expanded /\ tab' = tab /\ CanExpand'))
-ExpansionHasDetail == expanded => target /\ CanExpand
+ExpansionHasDetail == expanded => CanExpand
 RetryOnReturn == [][~page /\ page' /\ detail = "failed" => job' = ReadJob /\ current']_vars
 VisibleDispatch == [][current' /\ (~current \/ job' # job) => page']_vars
 OpeningIsLocal == [][(~expanded /\ expanded') => UNCHANGED loader]_vars

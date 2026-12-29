@@ -3,7 +3,7 @@
   import ActionPair from "./ActionPair.svelte";
   import Notice from "./Notice.svelte";
   import ProtoFields from "./ProtoFields.svelte";
-  import { displayLabel, type PackageContents } from "./model";
+  import type { PackageContents } from "./model";
   import type { BazelCommand, PackageTarget } from "./types";
 
   let {
@@ -26,35 +26,32 @@
     onopenflags: (cmd: BazelCommand, pattern: string) => void;
   } = $props();
 
-  const kinds = {
-    RULE: "Rule",
-    SOURCE_FILE: "Source file",
-    GENERATED_FILE: "Generated file",
-    PACKAGE_GROUP: "Package group",
-    ENVIRONMENT_GROUP: "Environment group",
-  };
+  const types = [
+    ["rule", "Rules"],
+    ["sourceFile", "Source files"],
+    ["generatedFile", "Generated files"],
+    ["packageGroup", "Package groups"],
+    ["environmentGroup", "Environment groups"],
+  ] as const;
   const { path, pattern, primaryCmd } = $derived(pkg);
-  const types = Object.keys(kinds) as PackageTarget["type"][];
   const groups = $derived(
-    types.map((type) => ({
-      type,
-      items: targets?.filter((target) => target.type === type) ?? [],
+    types.map(([field, label]) => ({
+      field,
+      label,
+      items: targets?.filter((target) => target[field]) ?? [],
     })),
   );
-  let filter = $state<PackageTarget["type"] | null>(null);
+  let selected = $state(0);
+  const group = $derived(groups[selected]);
   let expanded = $state<string | null>(null);
-  const rows = $derived(
-    (filter ? groups.find((group) => group.type === filter)?.items : targets) ?? [],
-  );
 
-  function show(type: PackageTarget["type"] | null) {
-    filter = type;
+  function show(index: number) {
+    selected = index;
     expanded = null;
   }
 
-  function open(target: PackageTarget) {
-    if (target.type === "RULE") onselect(target.name);
-    else expanded = expanded === target.name ? null : target.name;
+  function toggle(name: string) {
+    expanded = expanded === name ? null : name;
   }
 </script>
 
@@ -76,56 +73,62 @@
   <p class="dim" role="status">Loading package targets…</p>
 {:else}
   <div class="sub-switch" role="group" aria-label="Target type">
-    <button type="button" aria-pressed={filter === null} onclick={() => show(null)}>All ({targets.length})</button>
-    {#each groups as { type, items }}
-      {#if items.length}
-        <button type="button" aria-pressed={filter === type} onclick={() => show(type)}>
-          {kinds[type]}s ({items.length})
-        </button>
-      {/if}
+    {#each groups as { label, items }, index}
+      <button type="button" aria-pressed={selected === index} onclick={() => show(index)}>
+        {label} ({items.length})
+      </button>
     {/each}
   </div>
-  <table class="lens-table">
+  {const rules = $derived(group.field === "rule")}
+  <table class="lens-table" aria-label={group.label}>
     <thead>
-      <tr><th>Target</th><th>Type</th><th>Rule class</th></tr>
+      <tr><th>Target</th>{#if rules}<th>Rule class</th>{/if}</tr>
     </thead>
     <tbody>
-      {#each rows as target (target.name)}
-        {const rule = $derived(target.type === "RULE")}
+      {#each group.items as item}
+        {const target = $derived(item[group.field]!)}
         {const active = $derived(expanded === target.name)}
         <tr
           class="selectable"
           onclick={(e) => {
-            if (!(e.target as Element).closest("button")) open(target);
+            if (!(e.target as Element).closest("button")) toggle(target.name);
           }}
         >
           <td>
-            <button
-              type="button"
-              class="row table-link mono"
-              aria-expanded={rule ? undefined : active}
-              onclick={() => open(target)}
-            >
-              {#if !rule}
+            <div class="row">
+              <button
+                type="button"
+                class="row table-link mono"
+                aria-expanded={active}
+                aria-label={rules ? `Fields for ${target.name}` : undefined}
+                onclick={() => toggle(target.name)}
+              >
                 {#if active}<CaretDown size={12} />{:else}<CaretRight size={12} />{/if}
+                {#if !rules}{target.name}{/if}
+              </button>
+              {#if rules}
+                <button type="button" class="table-link mono" onclick={() => onselect(target.name)}>
+                  {target.name}
+                </button>
               {/if}
-              {displayLabel(target.name, path)}
-            </button>
+            </div>
           </td>
-          <td>{kinds[target.type]}</td>
-          <td class="mono dim">{target.type === "RULE" ? target.rule_class : ""}</td>
+          {#if rules}<td class="mono dim">{item.rule?.ruleClass}</td>{/if}
         </tr>
-        {#if active && target.type !== "RULE"}
-          <tr><td colspan="3" class="rule-info mono breakable"><ProtoFields fields={target} /></td></tr>
+        {#if active}
+          <tr><td colspan={rules ? 2 : 1} class="rule-info mono breakable"><ProtoFields fields={item} /></td></tr>
         {/if}
       {:else}
-        <tr><td colspan="3" class="dim">No targets in this package.</td></tr>
+        <tr><td colspan={rules ? 2 : 1} class="dim">No {group.label.toLowerCase()} in //{path}.</td></tr>
       {/each}
     </tbody>
   </table>
 {/if}
 
 <style>
+  .sub-switch {
+    flex-wrap: wrap;
+  }
   .lens-table {
     margin-block: 12px;
   }
@@ -133,9 +136,6 @@
     max-width: 100%;
     text-align: left;
     gap: 6px;
-  }
-  .table-link:not([aria-expanded]) {
-    padding-left: 18px;
   }
   .rule-info {
     background: var(--surface-code);

@@ -37,8 +37,9 @@ keep their state in their views.
   failure.
 - The target explorer builds a tree from scoped rules. Directories without
   an indexed rule toggle expansion only. Selecting a package loads all its
-  targets with `//path:*`. Build and Test use `//path:all`. The view filters
-  by target type and shows non-rule fields inline. Rules open the inspector.
+  targets with `//path:*`. Build and Test use `//path:all`. The view starts on
+  Rules and shows counts for all five target types, including zero counts.
+  Expand any row to see the streamed_jsonproto Target fields. Rule labels open the inspector.
   The session owns package and rule reads. Back and Forward restore the
   selection, tab and BUILD view. Refresh keeps missing destinations visible
   as Not Found.

@@ -2362,7 +2362,7 @@ test("a package read waits for the retired target detail", async () => {
   assert.equal(requestCount(h, "read_target"), 0);
   const request = pendingRequest(h, "get_package_targets");
   assert.deepEqual(request.args, { workspace: WS, path: "app" });
-  const rows = [{ type: "SOURCE_FILE", name: "//app:BUILD" }];
+  const rows = [{ type: "SOURCE_FILE", sourceFile: { name: "//app:BUILD" } }];
   request.reply.resolve(rows);
   await settle();
   assert.deepEqual(h.view.packageTargets, rows);
@@ -2377,7 +2377,7 @@ test("package reads discard retired results, retry and open rules outside the si
   const stale = pendingRequest(h, "get_package_targets");
   h.session.select({ kind: "target", label: "//app:first" });
   h.session.navigate("back");
-  stale.reply.resolve([{ type: "SOURCE_FILE", name: "//app:old" }]);
+  stale.reply.resolve([{ type: "SOURCE_FILE", sourceFile: { name: "//app:old" } }]);
   await settle();
   assert.equal(h.view.packageTargets, null);
   assert.equal(requestCount(h, "get_package_targets"), 2);
@@ -2386,7 +2386,7 @@ test("package reads discard retired results, retry and open rules outside the si
   assert.match(h.view.packageError ?? "", /load failed/);
   h.session.select(pkg);
   const label = "//app:unlisted";
-  const rows = [{ type: "RULE", name: label, rule_class: "cc_library" }];
+  const rows = [{ type: "RULE", rule: { name: label, ruleClass: "cc_library" } }];
   lastPendingRequest(h, "get_package_targets").reply.resolve(rows);
   await settle();
   assert.deepEqual(h.view.packageTargets, rows);

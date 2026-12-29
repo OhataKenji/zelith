@@ -925,7 +925,7 @@ test("PackageView shows all query target types and keeps actions on rules", asyn
   const { load, render } = await createSvelteHarness(t);
   const { default: PackageView } = await load("/src/lib/PackageView.svelte");
   const pkg = packageContents(buildTree([PARSER]).byPath.get("app/lib")!);
-  const rule = { type: "RULE", name: PARSER.label, rule_class: PARSER.ruleClass } as const;
+  const rule = { type: "RULE", rule: { name: PARSER.label, ruleClass: PARSER.ruleClass } } as const;
   function output(targets: PackageTarget[] | null, error: string | null = null) {
     return render(PackageView, {
       props: {
@@ -944,15 +944,19 @@ test("PackageView shows all query target types and keeps actions on rules", asyn
 
   const html = output([
     rule,
-    { type: "SOURCE_FILE", name: "//app/lib:BUILD" },
-    { type: "GENERATED_FILE", name: "//app/lib:parser.jar", generating_rule: PARSER.label },
-    { type: "PACKAGE_GROUP", name: "//app/lib:friends" },
-    { type: "ENVIRONMENT_GROUP", name: "//app/lib:platforms" },
+    { type: "SOURCE_FILE", sourceFile: { name: "//app/lib:BUILD" } },
+    {
+      type: "GENERATED_FILE",
+      generatedFile: { name: "//app/lib:parser.jar", generatingRule: PARSER.label },
+    },
+    { type: "PACKAGE_GROUP", packageGroup: { name: "//app/lib:friends" } },
+    { type: "ENVIRONMENT_GROUP", environmentGroup: { name: "//app/lib:platforms" } },
   ]);
   assert.ok(html.includes("//app/lib</h1>"));
   assert.doesNotMatch(html, /bazel query|--output=proto/);
   assert.match(html, />Build<\/button>/);
-  assert.match(html, /All \(5\)/);
+  assert.doesNotMatch(html, /All \(|<th>Type<\/th>/);
+  const rulesOnly = output([rule]);
   for (const type of [
     "Rule",
     "Source file",
@@ -961,16 +965,22 @@ test("PackageView shows all query target types and keeps actions on rules", asyn
     "Environment group",
   ]) {
     assert.ok(html.includes(type + "s (1)"));
+    if (type !== "Rule") assert.ok(rulesOnly.includes(type + "s (0)"));
   }
-  assert.ok(html.includes(":parser.jar"));
+  assert.ok(!html.includes(":parser.jar"));
   assert.ok(html.includes("java_library"));
+  assert.ok(html.includes("Fields for //app/lib:parser"));
   assert.match(output(null), /Loading package targets/);
   assert.match(output(null, "query failed"), /query failed.*Retry/);
 
   const large = output(
-    Array.from({ length: 501 }, (_, i) => ({ ...rule, name: "//app/lib:t" + i })),
+    Array.from({ length: 501 }, (_, i) => ({
+      ...rule,
+      rule: { ...rule.rule, name: "//app/lib:t" + i },
+    })),
   );
-  assert.ok(large.includes(":t500"));
+  assert.ok(large.includes("//app/lib:t500"));
+  assert.ok(large.indexOf("//app/lib:t2") < large.indexOf("//app/lib:t10"));
   assert.doesNotMatch(large, /Show more/);
 });
 

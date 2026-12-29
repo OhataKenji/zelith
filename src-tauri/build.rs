@@ -48,19 +48,6 @@ fn main() {
         );
     }
     for message in [
-        "SourceFile",
-        "PackageGroup",
-        "EnvironmentGroup",
-        "GeneratedFile",
-    ] {
-        let path = format!(".blaze_query.{message}");
-        config.message_attribute(&path, "#[derive(serde::Serialize)]");
-        config.field_attribute(
-            path,
-            r#"#[serde(skip_serializing_if = "crate::protocol::is_default")]"#,
-        );
-    }
-    for message in [
         "ActionGraphContainer",
         "Artifact",
         "Action",

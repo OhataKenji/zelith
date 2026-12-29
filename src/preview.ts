@@ -62,7 +62,7 @@ interface CapturedConfiguredTarget {
 interface WorkspaceCapture {
   info: WorkspaceInfo;
   targets: Target[];
-  sourceFiles: Record<string, string[]>;
+  packageTargets: Record<string, PackageTarget[]>;
   targetDetails: Record<string, TargetDetail>;
   ruleClasses: Record<string, NonNullable<TargetDetail["ruleClassInfo"]>>;
   configured: Record<string, CapturedConfiguredTarget>;
@@ -459,24 +459,7 @@ export function installPreview(): void {
     },
     get_package_targets: (payload): PackageTarget[] => {
       wsEntry(payload?.workspace);
-      const path = String(payload?.path);
-      const rules = capture.targets.filter((target) => target.pkg === path);
-      const rows: PackageTarget[] = rules.flatMap<PackageTarget>(({ label, ruleClass }) => [
-        { type: "RULE", name: label, rule_class: ruleClass },
-        ...capture.targetDetails[label].ruleOutput.map((name) => ({
-          type: "GENERATED_FILE" as const,
-          name,
-          generating_rule: label,
-        })),
-      ]);
-      for (const file of capture.sourceFiles[path]) {
-        rows.push({
-          type: "SOURCE_FILE",
-          name: `//${path}:${file}`,
-          location: `${WORKSPACE}/${path}/${file}:1:1`,
-        });
-      }
-      return rows.sort((a, b) => a.name.localeCompare(b.name));
+      return capture.packageTargets[String(payload?.path)];
     },
     get_target_detail: (payload): TargetDetail => {
       wsEntry(payload?.workspace);

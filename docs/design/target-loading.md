@@ -12,8 +12,9 @@ Zelith は workspace を開いたとき、Scope 内の rule を `bazel query --o
 一覧全体とバイナリがビルドイベントのログに混ざるのを防ぐ。Bazel の終了後に結果を読み、一時ファイルを削除する。
 
 ツリーでは、Scope 内の rule が直下にあるパスを package として開ける。それ以外のディレクトリは開閉だけを行う。
-package を選ぶと `bazel query '//pkg:*' --output=proto` で直下の全 target を取得する。Scope 外の rule も一覧から開ける。
-種類の絞り込みと、ファイルやグループの詳細表示には同じ結果を使う。Build と Test のパターンは `//pkg:all` のまま。
+package を選ぶと `bazel query '//pkg:*' --output=streamed_jsonproto` で直下の全 target を取得する。
+5 種類の件数を 0 件でも表示する。種類ごとに Bazel が返した順で並べ、行を展開すると `Target` の全フィールドを表示する。
+Scope 外の rule もラベルから開ける。Build と Test のパターンは `//pkg:all` のまま。
 
 利用者が rule を選ぶと、Zelith はその rule と直接依存する source file だけを `bazel query --output=proto --proto:rule_classes=true` で取得する。
 初期表示は Definition。ヘッダーのルールクラス名をクリックすると Rule class タブが開く。

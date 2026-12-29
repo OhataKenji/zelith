@@ -165,13 +165,59 @@
     { "label": "//rates:tariff_test", "pkg": "rates", "name": "tariff_test", "ruleClass": "cc_test", "location": { "file": "/demo/parcel-desk/rates/BUILD", "line": 18 } },
     { "label": "//tools:manifest_writer", "pkg": "tools", "name": "manifest_writer", "ruleClass": "sh_binary", "location": { "file": "/demo/parcel-desk/tools/BUILD", "line": 3 } }
   ],
-  "sourceFiles": {
-    "api": ["BUILD", "rates.proto"],
-    "dispatch": ["BUILD", "__init__.py", "quote.py", "quote_contract_test.py"],
-    "ops": ["BUILD", "release_smoke_test.sh"],
-    "packing": ["BUILD", "__init__.py", "label_printer.py", "packing.py", "packing_test.py"],
-    "rates": ["BUILD", "rate_server.cc", "tariff.cc", "tariff.h", "tariff_test.cc"],
-    "tools": ["BUILD", "manifest_writer.sh"]
+  "packageTargets": {
+    "api": [
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//api:BUILD" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//api:rates.proto" } },
+      { "type": "RULE", "rule": { "name": "//api:rates_cc_proto", "ruleClass": "cc_proto_library" } },
+      { "type": "RULE", "rule": { "name": "//api:rates_proto", "ruleClass": "proto_library" } },
+      { "type": "RULE", "rule": { "name": "//api:rates_py_pb2", "ruleClass": "py_proto_library" } }
+    ],
+    "dispatch": [
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//dispatch:BUILD" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//dispatch:__init__.py" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//dispatch:quote.py" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//dispatch:quote_contract_test.py" } },
+      { "type": "RULE", "rule": { "name": "//dispatch:dispatch_lib", "ruleClass": "py_library" } },
+      { "type": "RULE", "rule": { "name": "//dispatch:quote", "ruleClass": "py_binary" } },
+      { "type": "RULE", "rule": { "name": "//dispatch:quote_contract_test", "ruleClass": "py_test" } }
+    ],
+    "ops": [
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//ops:BUILD" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//ops:release_smoke_test.sh" } },
+      { "type": "RULE", "rule": { "name": "//ops:release_manifest", "ruleClass": "genrule", "ruleOutput": ["//ops:release-manifest.txt"] } },
+      { "type": "GENERATED_FILE", "generatedFile": { "name": "//ops:release-manifest.txt", "generatingRule": "//ops:release_manifest" } },
+      { "type": "RULE", "rule": { "name": "//ops:release_smoke_test", "ruleClass": "sh_test" } }
+    ],
+    "packing": [
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//packing:BUILD" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//packing:__init__.py" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//packing:label_printer.py" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//packing:packing.py" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//packing:packing_test.py" } },
+      { "type": "RULE", "rule": { "name": "//packing:label_printer", "ruleClass": "py_binary" } },
+      { "type": "RULE", "rule": { "name": "//packing:packing_lib", "ruleClass": "py_library" } },
+      { "type": "RULE", "rule": { "name": "//packing:packing_test", "ruleClass": "py_test" } }
+    ],
+    "rates": [
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//rates:BUILD" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//rates:rate_server.cc" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//rates:tariff.cc" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//rates:tariff.h" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//rates:tariff_test.cc" } },
+      { "type": "RULE", "rule": { "name": "//rates:rate_server", "ruleClass": "cc_binary", "ruleOutput": ["//rates:rate_server.dwp", "//rates:rate_server.stripped"] } },
+      { "type": "GENERATED_FILE", "generatedFile": { "name": "//rates:rate_server.dwp", "generatingRule": "//rates:rate_server" } },
+      { "type": "GENERATED_FILE", "generatedFile": { "name": "//rates:rate_server.stripped", "generatingRule": "//rates:rate_server" } },
+      { "type": "RULE", "rule": { "name": "//rates:tariff", "ruleClass": "cc_library" } },
+      { "type": "RULE", "rule": { "name": "//rates:tariff_test", "ruleClass": "cc_test", "ruleOutput": ["//rates:tariff_test.dwp", "//rates:tariff_test.stripped"] } },
+      { "type": "GENERATED_FILE", "generatedFile": { "name": "//rates:tariff_test.dwp", "generatingRule": "//rates:tariff_test" } },
+      { "type": "GENERATED_FILE", "generatedFile": { "name": "//rates:tariff_test.stripped", "generatingRule": "//rates:tariff_test" } }
+    ],
+    "tools": [
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//tools:BUILD" } },
+      { "type": "SOURCE_FILE", "sourceFile": { "name": "//tools:manifest_writer.sh" } },
+      { "type": "RULE", "rule": { "name": "//tools:manifest_writer", "ruleClass": "sh_binary" } }
+    ]
   },
   "targetDetails": {
     "//api:rates_cc_proto": {
