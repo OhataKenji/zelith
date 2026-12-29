@@ -39,12 +39,14 @@ Notice == IF ~error THEN None
 \* AppView mounts NoticeDetails only on the recovery screen. The browser
 \* owns the open state. Starting a retry removes the previous diagnostics.
 ShowsDetails == error /\ snapshot = {None}
-RetryClearsDetails == [][\A t \in Tokens : Begin(t) => ~ShowsDetails']_vars
+RetryClearsError == [][owner' \in pending' \ pending => ~error']_vars
 Recovery == [][\A t \in pending :
     t = owner /\ Reply(t,{None},TRUE) =>
         /\ UNCHANGED snapshot
         /\ (ShowsDetails' <=> snapshot = {None})
         /\ Notice' = (IF snapshot = {None} THEN "alert" ELSE "warning")]_vars
+CurrentPartialReply == [][\A t \in pending, data \in SUBSET Labels :
+    (t = owner /\ Reply(t,data,TRUE)) => (snapshot' = data /\ error')]_vars
 OnePublisher == pending \ retired = IF owner = None THEN {} ELSE {owner}
 RetiredCannotPublish == [][retired \ retired' # {} => UNCHANGED <<snapshot,selected,error,owner>>]_vars
 =============================================================================
