@@ -26,7 +26,9 @@
     dir?: DirNode,
   ) {
     const { key } = event;
-    if (key !== "ArrowLeft" && key !== "ArrowRight") return rowKeydown(event);
+    // Let the native button toggle grouping directories without moving focus to details.
+    if (key === "Enter" && dir?.targets.length === 0) return;
+    if (!["ArrowLeft", "ArrowRight"].includes(key)) return rowKeydown(event);
     if (!plainKey(event)) return;
     event.preventDefault();
     const right = key === "ArrowRight";
@@ -44,8 +46,8 @@
   }
 
   function selectDir(dir: DirNode, pointer: boolean) {
-    // Clicking the already-selected package toggles it instead of re-selecting.
-    if (pointer && selection?.kind === "package" && selection.path === dir.path) {
+    const selected = selection?.kind === "package" && selection.path === dir.path;
+    if (!dir.targets.length || (pointer && selected)) {
       toggle(dir.path);
       return;
     }
@@ -73,7 +75,8 @@
 {#snippet children(node: DirNode, depth: number)}
   {#each node.dirs as dir (dir.path)}
     {const open = $derived(expanded.has(dir.path))}
-    {const isPkg = $derived(selection?.kind === "package" && selection.path === dir.path)}
+    {const isPackage = $derived(dir.targets.length > 0)}
+    {const selected = $derived(isPackage && selection?.kind === "package" && selection.path === dir.path)}
     <div
       class="selectable row tree-row dir"
       style:padding-left="{8 + depth * 12}px"
@@ -93,7 +96,8 @@
         id={rowId(dir.path)}
         data-list-row
         onkeydown={(event) => treeKeydown(event, node, dir)}
-        aria-current={isPkg ? "true" : undefined}
+        aria-expanded={isPackage ? undefined : open}
+        aria-current={selected ? "true" : undefined}
         title={`//${dir.path}`}
         onclick={(event) => selectDir(dir, event.detail > 0)}
       >

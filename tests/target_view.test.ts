@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import type { SessionView } from "../src/lib/session.ts";
 import type {
   ConfiguredTarget,
+  PackageTarget,
   Target,
   TargetDetail,
   TargetIndex,
@@ -903,7 +904,7 @@ test("Run dialog shows target scope and option warnings", async (t) => {
     const html = dialog(pattern);
     assert.ok(
       html.includes(
-        "Zelith only lists targets in your workspace scope. Bazel may build or test unlisted targets in this package.",
+        "Workspace target patterns limit the sidebar. Bazel may build or test other targets in this package.",
       ),
     );
   }
@@ -921,23 +922,19 @@ test("Run dialog shows target scope and option warnings", async (t) => {
   }
 });
 
-test("PackageView lists direct package targets and hides actions for grouping folders", async (t) => {
+test("PackageView shows all query target types and keeps actions on rules", async (t) => {
   const parse = createHtmlParser(t);
   const { load, render } = await createSvelteHarness(t);
   const { default: PackageView } = await load("/src/lib/PackageView.svelte");
-
-  function indexedTarget(label: string, ruleClass = "cc_library"): Target {
-    return { label, ...splitLabel(label), ruleClass, location: null };
-  }
-
-  // The view renders the same projection AppView builds from a tree node.
-  function output(targets: readonly Target[], pkg: string): string {
-    const node = buildTree(targets).byPath.get(pkg);
-    assert.ok(node, `no package node for //${pkg}`);
+  const pkg = packageContents(buildTree([PARSER]).byPath.get("app/lib")!);
+  const rule = { type: "RULE", rule: { name: PARSER.label, ruleClass: PARSER.ruleClass } } as const;
+  function output(targets: PackageTarget[] | null, error: string | null = null) {
     return render(PackageView, {
       props: {
-        pkg: packageContents(node),
-        onfolder: () => {},
+        pkg,
+        targets,
+        error,
+        onretry: () => {},
         onselect: () => {},
         onrun: () => {},
         onopenflags: () => {},
@@ -947,63 +944,48 @@ test("PackageView lists direct package targets and hides actions for grouping fo
       .replace(/\s+/g, " ");
   }
 
-  const MIXED: Target[] = [
-    indexedTarget("//app:all_tests", "test_suite"),
-    indexedTarget("//app/lib:deep"),
-    indexedTarget("//:root"),
-  ];
+  const html = output([
+    rule,
+    { type: "SOURCE_FILE", sourceFile: { name: "//app/lib:BUILD" } },
+    {
+      type: "GENERATED_FILE",
+      generatedFile: { name: "//app/lib:parser.jar", generatingRule: PARSER.label },
+    },
+    { type: "PACKAGE_GROUP", packageGroup: { name: "//app/lib:friends" } },
+    { type: "ENVIRONMENT_GROUP", environmentGroup: { name: "//app/lib:platforms" } },
+  ]);
+  assert.ok(html.includes("//app/lib</h1>"));
+  assert.doesNotMatch(html, /bazel query|--output=proto/);
+  assert.match(html, />Build<\/button>/);
+  assert.doesNotMatch(html, /All \(|<th>Type<\/th>/);
+  const rulesOnly = output([rule]);
+  for (const type of [
+    "Rule",
+    "Source file",
+    "Generated file",
+    "Package group",
+    "Environment group",
+  ]) {
+    assert.ok(html.includes(type + "s (1)"));
+    if (type !== "Rule") assert.ok(rulesOnly.includes(type + "s (0)"));
+  }
+  assert.ok(!html.includes(":parser.jar"));
+  assert.ok(html.includes("java_library"));
+  assert.ok(html.includes("Fields for //app/lib:parser"));
+  assert.match(output(null), /Loading package targets/);
+  assert.match(output(null, "query failed"), /query failed.*Retry/);
 
-  await t.test("a library package offers Build", () => {
-    const html = output(MIXED, "app/lib");
-    assert.ok(html.includes(">:deep</button>"));
-    assert.match(html, />Build<\/button>/);
-  });
-
-  await t.test("a package lists direct targets and picks Test for a test_suite", () => {
-    const html = output(MIXED, "app");
-    assert.match(html, /<h1[^>]*>\/\/app:all<\/h1>/);
-    assert.match(html, />\s*1 target in scope\s*</);
-    assert.ok(
-      html.includes(
-        "Zelith only lists targets in your workspace scope. Bazel may build or test unlisted targets in this package.",
-      ),
-    );
-    assert.ok(html.includes(">:all_tests</button>"));
-    // //app/lib:deep is a descendant, not a direct target.
-    assert.doesNotMatch(html, />:deep</);
-    assert.doesNotMatch(html, />:root</);
-    assert.doesNotMatch(html, /sub-switch/);
-    assert.doesNotMatch(html, /aria-pressed/);
-    assert.match(html, />Test<\/button>/);
-  });
-
-  await t.test("a grouping-only folder shows no rows or package actions", () => {
-    const html = output([indexedTarget("//app/lib:deep"), indexedTarget("//app/web:ui")], "app");
-    // //app:all may not name a real Bazel package, so no actions are offered.
-    assert.match(html, /<h1[^>]*>\/\/app:all<\/h1>/);
-    assert.match(html, />1 target in tree</);
-    assert.match(html, /No targets found directly at this path\./);
-    assert.ok(html.includes('title="//app/lib"'));
-    assert.ok(html.includes('title="//app/web"'));
-    assert.equal(parse(html).querySelectorAll("tbody tr").length, 0);
-    const buttons = [...parse(html).querySelectorAll("button")];
-    assert.ok(buttons.every((button) => !["Build", "Test"].includes(button.textContent.trim())));
-    assert.doesNotMatch(html, />:deep</);
-    assert.doesNotMatch(html, />:ui</);
-  });
-
-  await t.test("more than 500 rows truncate with a notice", () => {
-    const targets = Array.from({ length: 501 }, (_, i) =>
-      indexedTarget(`//app:t${String(i).padStart(4, "0")}`),
-    );
-    const html = output(targets, "app");
-    assert.equal(parse(html).querySelectorAll("tbody tr").length, 500);
-    assert.match(html, /Showing first 500 of 501 targets — use Command Palette to find a target\./);
-
-    const exactHtml = output(targets.slice(0, 500), "app");
-    assert.equal(parse(exactHtml).querySelectorAll("tbody tr").length, 500);
-    assert.doesNotMatch(exactHtml, /Showing first 500/);
-  });
+  const manyRules = Array.from({ length: 501 }, (_, i) => ({
+    ...rule,
+    rule: { ...rule.rule, name: "//app/lib:t" + i },
+  }));
+  const large = parse(output(manyRules));
+  const rows = Array.from(large.querySelectorAll('table[aria-label="Rules"] tbody tr'));
+  assert.deepEqual(
+    rows.map((row) => row.querySelector("td button:not([aria-expanded])")?.textContent.trim()),
+    manyRules.map(({ rule }) => rule.name),
+  );
+  assert.doesNotMatch(large.textContent, /Show more/);
 });
 
 test("Tree lists collapsed directories before root targets", async (t) => {
@@ -1030,13 +1012,23 @@ test("Tree lists collapsed directories before root targets", async (t) => {
     }).body,
   );
 
-  const directories = [...root.querySelectorAll("button[aria-expanded]")];
-  assert.equal(directories.length, 2);
-  assert.ok(directories.every((button) => button.getAttribute("aria-expanded") === "false"));
+  const disclosures = [...root.querySelectorAll('button[aria-label^="Expand //"]')];
+  assert.deepEqual(
+    disclosures.map((button) => [
+      button.getAttribute("aria-label"),
+      button.getAttribute("aria-expanded"),
+    ]),
+    [
+      ["Expand //outer", "false"],
+      ["Expand //real", "false"],
+    ],
+  );
   const destinations = [...root.querySelectorAll("button[title]")];
   assert.deepEqual(
     destinations.map((button) => button.getAttribute("title")),
     ["//outer", "//real", "//:r (cc_library)"],
   );
+  assert.equal(destinations[0].getAttribute("aria-expanded"), "false");
+  assert.equal(destinations[1].getAttribute("aria-expanded"), null);
   assert.equal(destinations[2].textContent.trim(), ":r");
 });
