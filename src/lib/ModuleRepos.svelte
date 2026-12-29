@@ -23,10 +23,6 @@
   } = $props();
 
   const usages = $derived(view.selected?.extensionUsages ?? []);
-
-  $effect(() => {
-    if (!disabled && view.repos === null) onrepos();
-  });
 </script>
 
 {#snippet recordRow(item: ExtensionUsage | ModuleRepo, label: string)}
