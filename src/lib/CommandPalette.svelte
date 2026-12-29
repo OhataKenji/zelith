@@ -92,9 +92,22 @@
 
   const rows = $derived(paletteRows(invocations, recent.records));
   const items = $derived(
-    open ? paletteItems({ query, targetIndex, invocations: rows, idMatches: ids.records, canRun, canRefresh, isMac }) : [],
+    open
+      ? paletteItems({
+          query,
+          targetIndex,
+          invocations: rows,
+          idMatches: ids.records,
+          canRun,
+          canRefresh,
+          isMac,
+        })
+      : [],
   );
-  $effect(() => { void query; activeIndex = 0; });
+  $effect(() => {
+    void query;
+    activeIndex = 0;
+  });
   const activeIdx = $derived(moveIndex(activeIndex, 0, items.length));
   // Groups are contiguous in `items`; each option keeps its flat index so
   // aria-activedescendant and the highlight name the same row.
@@ -192,7 +205,9 @@
   </label>
   <div class="caption palette-hint">
     {commands ? "Remove > to search targets and invocations" : "Type > for commands"}
-    {#if isTauri()}<kbd>{commands ? (isMac ? "⌘P" : "Ctrl+P") : (isMac ? "⌘⇧P" : "Ctrl+Shift+P")}</kbd>{/if}
+    {#if isTauri()}
+      <kbd>{commands ? (isMac ? "⌘P" : "Ctrl+P") : isMac ? "⌘⇧P" : "Ctrl+Shift+P"}</kbd>
+    {/if}
   </div>
   <div class="palette-results" id={listId} role="listbox" aria-label="Palette results">
     {#each groups as group (group.group)}
@@ -216,7 +231,9 @@
             {#if entry.item.detail !== undefined}
               <span class="menu-meta truncate">{entry.item.detail}</span>
             {/if}
-            {#if entry.item.shortcut !== undefined && (isTauri() || entry.item.action.kind !== "page")}
+            {#if
+              entry.item.shortcut !== undefined && (isTauri() || entry.item.action.kind !== "page")
+            }
               <kbd class="push no-shrink">{entry.item.shortcut}</kbd>
             {/if}
           </button>

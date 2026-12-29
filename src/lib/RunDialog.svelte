@@ -61,7 +61,7 @@
   class="modal"
   bind:this={dialog}
   aria-label="Run Bazel"
-  onclose={onclose}
+  {onclose}
   onkeydown={preventRepeatedEnter}
   onclick={(e) => {
     if (e.target === dialog) dialog.close();
@@ -73,8 +73,10 @@
       type="button"
       class="button button-ghost icon-button"
       aria-label="Close"
-      onclick={() => dialog.close()}>✕</button
+      onclick={() => dialog.close()}
     >
+      ✕
+    </button>
   </div>
   <form class="stack modal-body" onsubmit={submit}>
     <div class="stack">
@@ -106,7 +108,8 @@
     {/if}
     {#if hasRedactedValue}
       <Notice id="redacted-options" tone="warning">
-        Bazel will receive {REDACTED} as a literal value. Replace it with the actual value or remove the option.
+        Bazel will receive {REDACTED} as a literal value. Replace it with the actual value or remove
+        the option.
       </Notice>
     {/if}
     <input

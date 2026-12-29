@@ -14,11 +14,7 @@
     TargetTabData,
     TargetTab,
   } from "./types";
-  import {
-    displayLabel,
-    displayPath,
-    isTestRule,
-  } from "./model";
+  import { displayLabel, displayPath, isTestRule } from "./model";
   import { isExternalTarget } from "./target";
   import RuleClass from "./RuleClass.svelte";
   import TargetDoc from "./TargetDoc.svelte";
@@ -66,12 +62,8 @@
     onshowbuild: (show: boolean) => void;
     onapply: (flags: string) => void;
   } = $props();
-  const configured = $derived(
-    tabData && "configured" in tabData ? tabData.configured : null,
-  );
-  const actions = $derived(
-    tabData && "actions" in tabData ? tabData.actions : null,
-  );
+  const configured = $derived(tabData && "configured" in tabData ? tabData.configured : null);
+  const actions = $derived(tabData && "actions" in tabData ? tabData.actions : null);
   const customFlags = $derived(flags.trim() !== "");
   const tabs = [
     { id: "ruleClass" as const, label: "Rule class" },
@@ -84,15 +76,15 @@
     if (target.ruleClass.endsWith("_binary")) return { cmd: "run", label: "Run" };
     return { cmd: "build", label: "Build" };
   });
-  const targets = $derived(
-    new Map(index.targets.map((target) => [target.label, target])),
-  );
+  const targets = $derived(new Map(index.targets.map((target) => [target.label, target])));
   let showDefaults = $state(false);
   const definitions = $derived(
     new Map(detail?.ruleClassInfo?.attribute?.map((attr) => [attr.name, attr])),
   );
   const defaults = $derived(
-    new Set(detail?.attributes.filter((attr) => !attr.explicitlySpecified).map((attr) => attr.name)),
+    new Set(
+      detail?.attributes.filter((attr) => !attr.explicitlySpecified).map((attr) => attr.name),
+    ),
   );
   const expanded = new SvelteSet<string>();
   function toggle(id: string) {
@@ -129,7 +121,9 @@
 
 {#snippet targetLabel(value: string, dependency?: TargetContext)}
   {const rule = $derived(targets.get(value))}
-  {#if (tab === "definition" || dependency) && (rule || (canLoadExternal && isExternalTarget(value)))}
+  {#if
+    (tab === "definition" || dependency) && (rule || (canLoadExternal && isExternalTarget(value)))
+  }
     <button class="chip" title={value} onclick={() => onselect(value, dependency)}>
       <span>{displayLabel(value, target.pkg)}</span>
       {#if rule}<small>{rule.ruleClass}</small>{/if}
@@ -141,9 +135,9 @@
 {/snippet}
 
 {#snippet attributes(rows: TargetAttribute[])}
-  {const visible = $derived(Array.from(rows.entries()).filter(([, attr]) =>
-    showDefaults || !defaults.has(attr.name)
-  ))}
+  {const visible = $derived(
+    Array.from(rows.entries()).filter(([, attr]) => showDefaults || !defaults.has(attr.name)),
+  )}
   <div class="row target-section-head">
     <h2 class="dim grow">Attributes</h2>
     {#if rows.some((attr) => defaults.has(attr.name))}
@@ -160,11 +154,13 @@
         {const typeId = $derived(type && `attribute-type-${tab}-${i}`)}
         {const docId = $derived(text?.trim() && `attribute-doc-${tab}-${i}`)}
         {const controls = $derived([typeId, docId].filter(Boolean).join(" "))}
-        <dt>{name}{#if controls}
+        <dt>
+          {name}{#if controls}
             {@render help(name, controls)}
           {/if}{#if typeId}
             <small id={typeId} hidden={!expanded.has(controls)}>{type}</small>
-          {/if}</dt>
+          {/if}
+        </dt>
         <dd>
           {#if "inputs" in attr}
             {@render inputs(attr.inputs, `${tab}-inputs-${i}`)}
@@ -223,8 +219,12 @@
     <div class="row wrap configuration">
       <span class="caption">Configuration</span>
       <code>{config.mnemonic}</code>
-      <CopyButton class="chip mono" text={config.checksum} caption={config.checksum.slice(0, 12)}
-        label={`Copy configuration checksum ${config.checksum}`} />
+      <CopyButton
+        class="chip mono"
+        text={config.checksum}
+        caption={config.checksum.slice(0, 12)}
+        label={`Copy configuration checksum ${config.checksum}`}
+      />
     </div>
   {:else}
     <p class="dim">No configuration</p>
@@ -237,9 +237,14 @@
     <dl class="properties mono card relations configured-deps">
       {#each expanded.has("dependencies") ? data.inputs : data.inputs.slice(0, 20) as input}
         <dt class="chips">
-          {@render targetLabel(input.label, { root: context?.root ?? target.label, checksum: input.checksum })}
+          {@render targetLabel(input.label, {
+            root: context?.root ?? target.label,
+            checksum: input.checksum,
+          })}
         </dt>
-        <dd>{input.mnemonic} <small>{input.checksum.slice(0, 7)}{input.isTool ? " exec" : ""}</small></dd>
+        <dd>
+          {input.mnemonic} <small>{input.checksum.slice(0, 7)}{input.isTool ? " exec" : ""}</small>
+        </dd>
       {/each}
     </dl>
     {@render more("dependencies", data.inputs.length, 20)}
@@ -310,16 +315,19 @@
           type="button"
           class="button button-ghost button-sm"
           onclick={() => (flagsDraft = flags)}
-          > {customFlags ? "Edit" : "+ Options"}</button
         >
+          {customFlags ? "Edit" : "+ Options"}
+        </button>
         {#if customFlags}
           <button
             type="button"
             class="button button-ghost button-sm"
             aria-label="Reset options"
             title="Reset to Default"
-            onclick={() => onapply("")}>✕</button
+            onclick={() => onapply("")}
           >
+            ✕
+          </button>
         {/if}
       </span>
     </div>
@@ -334,16 +342,12 @@
         aria-label="Build options"
         spellcheck="false"
       />
-      <button
-        type="submit"
-        class="button button-primary"
-        disabled={!flagsDraft.trim()}>Apply</button
-      >
-      <button
-        type="button"
-        class="button button-ghost"
-        onclick={() => (flagsDraft = null)}>Cancel</button
-      >
+      <button type="submit" class="button button-primary" disabled={!flagsDraft.trim()}>
+        Apply
+      </button>
+      <button type="button" class="button button-ghost" onclick={() => (flagsDraft = null)}>
+        Cancel
+      </button>
     </form>
     <p class="flag-warning">
       Changing build options discards Bazel’s analysis cache for this workspace.
@@ -352,38 +356,40 @@
   {/if}
 {/snippet}
 
-  <header class="row wrap target-head">
-    <div class="grow">
-      <h1 class="view-title mono">{target.label}</h1>
-      <div class="row wrap target-head-meta">
-        <button
-          type="button"
-          class="plain badge rule-class"
-          title="Open Rule class tab"
-          onclick={() => ontab("ruleClass")}>{target.ruleClass}</button
-        >
-        {#if target.location}
-          {const file = $derived(absolutePath(target.location.file))}
-          <CopyButton
-            class="plain source-location"
-            text={file}
-            label={`Copy absolute path ${file}`}
-            caption={`${displayPath(file, root)}:${target.location.line}`}
-          />
-        {/if}
-      </div>
+<header class="row wrap target-head">
+  <div class="grow">
+    <h1 class="view-title mono">{target.label}</h1>
+    <div class="row wrap target-head-meta">
+      <button
+        type="button"
+        class="plain badge rule-class"
+        title="Open Rule class tab"
+        onclick={() => ontab("ruleClass")}
+      >
+        {target.ruleClass}
+      </button>
+      {#if target.location}
+        {const file = $derived(absolutePath(target.location.file))}
+        <CopyButton
+          class="plain source-location"
+          text={file}
+          label={`Copy absolute path ${file}`}
+          caption={`${displayPath(file, root)}:${target.location.line}`}
+        />
+      {/if}
     </div>
-    {#if onrun && onopenflags}
-      <ActionPair
-        primaryCmd={primary.cmd}
-        primaryLabel={primary.label}
-        target={target.label}
-        disabled={!canRun}
-        {onrun}
-        {onopenflags}
-      />
-    {/if}
-  </header>
+  </div>
+  {#if onrun && onopenflags}
+    <ActionPair
+      primaryCmd={primary.cmd}
+      primaryLabel={primary.label}
+      target={target.label}
+      disabled={!canRun}
+      {onrun}
+      {onopenflags}
+    />
+  {/if}
+</header>
 {#if detail}
   <div class="tabs" role="tablist" aria-label="Target views">
     {#each tabs as t}
@@ -395,14 +401,14 @@
         aria-controls={tab === t.id ? `target-panel-${t.id}` : undefined}
         tabindex={tab === t.id ? 0 : -1}
         onclick={() => ontab(t.id)}
-        onkeydown={tabKeydown}>{t.label}{#if t.id === "actions" && actions}<span
-            class="dim"
-            > ({actions.total})</span
-          >{/if}{#if customFlags && (t.id === "configured" || t.id === "actions")}<span
-            class="tab-flag"
-            aria-hidden="true">•</span
-          >{/if}</button
+        onkeydown={tabKeydown}
       >
+        {t.label}{#if t.id === "actions" && actions}
+          <span class="dim">({actions.total})</span>
+        {/if}{#if customFlags && (t.id === "configured" || t.id === "actions")}
+          <span class="tab-flag" aria-hidden="true">•</span>
+        {/if}
+      </button>
     {/each}
   </div>
   <div id="target-panel-{tab}" role="tabpanel" aria-labelledby="target-tab-{tab}">
@@ -410,15 +416,33 @@
       <RuleClass info={detail.ruleClassInfo} />
     {:else if tab === "definition"}
       <div class="sub-switch definition-switch" role="group" aria-label="Definition view">
-        <button type="button" aria-pressed={targetBuild === null} onclick={() => onshowbuild(false)}>Attributes</button>
-        <button type="button" aria-pressed={targetBuild !== null} title="bazel query --output=build" onclick={() => onshowbuild(true)}>BUILD</button>
+        <button
+          type="button"
+          aria-pressed={targetBuild === null}
+          onclick={() => onshowbuild(false)}
+        >
+          Attributes
+        </button>
+        <button
+          type="button"
+          aria-pressed={targetBuild !== null}
+          title="bazel query --output=build"
+          onclick={() => onshowbuild(true)}
+        >
+          BUILD
+        </button>
       </div>
       {#if !targetBuild}
         {@render attributes(detail.attributes)}
         <h2 class="dim target-section-head">Rule outputs</h2>
         <div class="chips card target-outputs">
           {#each detail.ruleOutput as label}
-            <CopyButton class="chip" text={label} caption={label} label={`Copy output label ${label}`} />
+            <CopyButton
+              class="chip"
+              text={label}
+              caption={label}
+              label={`Copy output label ${label}`}
+            />
           {:else}
             <span class="dim">None</span>
           {/each}
@@ -445,7 +469,7 @@
           {@render configuredTarget(configured)}
         {/if}
       {:else}
-        <ActionsSection actions={actions} error={tabError} showHeading={false} />
+        <ActionsSection {actions} error={tabError} showHeading={false} />
       {/if}
     {/if}
   </div>

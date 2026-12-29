@@ -5,14 +5,16 @@
   import { createSession, emptyView } from "./lib/session";
   import { invoke, type Span } from "./lib/tracing";
 
-  const { startupSpan = null, preview = false }: {
+  const {
+    startupSpan = null,
+    preview = false,
+  }: {
     startupSpan?: Span | null;
     preview?: boolean;
   } = $props();
 
-  const requestedPage = typeof location === "undefined"
-    ? null
-    : new URLSearchParams(location.search).get("view");
+  const requestedPage =
+    typeof location === "undefined" ? null : new URLSearchParams(location.search).get("view");
   const validPage =
     requestedPage === "targets" ||
     requestedPage === "history" ||
@@ -22,7 +24,7 @@
     requestedPage === "settings"
       ? requestedPage
       : undefined;
-  const initialPage = validPage ?? untrack(() => preview ? "query" : undefined);
+  const initialPage = validPage ?? untrack(() => (preview ? "query" : undefined));
   let view = $state.raw(emptyView(initialPage));
   let previewTargetSeeded = false;
   let previewModuleSeeded = false;

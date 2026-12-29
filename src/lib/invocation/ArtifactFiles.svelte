@@ -19,7 +19,9 @@
   {/each}
 </ul>
 {#if limit < paths.length}
-  <button type="button" class="button button-sm" onclick={() => limit += pageSize}>Show more files</button>
+  <button type="button" class="button button-sm" onclick={() => (limit += pageSize)}>
+    Show more files
+  </button>
 {/if}
 
 <style>

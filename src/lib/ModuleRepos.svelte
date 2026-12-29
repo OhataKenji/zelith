@@ -15,7 +15,12 @@
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
 
-  let { view, disabled, onrepos, selection = $bindable() }: {
+  let {
+    view,
+    disabled,
+    onrepos,
+    selection = $bindable(),
+  }: {
     view: ModulesState;
     disabled: boolean;
     onrepos: () => void;
@@ -33,7 +38,8 @@
       class="selectable row mono"
       aria-pressed={active}
       onclick={({ currentTarget }) =>
-        selection = active ? null : { item, trigger: currentTarget }}
+        (selection = active ? null : { item, trigger: currentTarget })
+      }
     >
       <span class="grow">{label}</span>
       <CaretRight size={12} aria-hidden="true" />

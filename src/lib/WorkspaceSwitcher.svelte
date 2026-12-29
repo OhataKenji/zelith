@@ -22,9 +22,7 @@
   let summary = $state<HTMLElement | undefined>(undefined);
   let entries = $state.raw<Promise<string[]> | null>(null);
 
-  const displayName = $derived(
-    workspace?.split(/[\\/]/).filter(Boolean).at(-1) ?? "Zelith",
-  );
+  const displayName = $derived(workspace?.split(/[\\/]/).filter(Boolean).at(-1) ?? "Zelith");
 
   function load() {
     entries = invoke<string[]>(COMMANDS.listWorkspaces);

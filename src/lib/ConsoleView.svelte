@@ -11,7 +11,11 @@
   import InvocationHeader from "./InvocationHeader.svelte";
   import { invocationStatus } from "./invocation";
 
-  let { record, zelithOwnedInvocation, onstop }: {
+  let {
+    record,
+    zelithOwnedInvocation,
+    onstop,
+  }: {
     record: InvocationRecord;
     zelithOwnedInvocation: ZelithOwnedInvocation;
     onstop: (id: string) => void;
@@ -30,17 +34,27 @@
 
   onMount(() => {
     const term = new Terminal({
-      ...TERMINAL_FONT, theme: TERMINAL_THEME,
-      convertEol: false, cursorBlink: true, drawBoldTextInBrightColors: false,
-      scrollback: 5000, disableStdin: !writable,
+      ...TERMINAL_FONT,
+      theme: TERMINAL_THEME,
+      convertEol: false,
+      cursorBlink: true,
+      drawBoldTextInBrightColors: false,
+      scrollback: 5000,
+      disableStdin: !writable,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host);
     terminal = term;
-    const stream = createConsole(zelithOwnedInvocation.workspace, zelithOwnedInvocation.id, { invoke },
+    const stream = createConsole(
+      zelithOwnedInvocation.workspace,
+      zelithOwnedInvocation.id,
+      { invoke },
       (bytes) => new Promise<void>((resolve) => term.write(bytes, resolve)),
-      (message) => { error = message; });
+      (message) => {
+        error = message;
+      },
+    );
     stream.setWritable(writable);
     connection = stream;
     const keys = term.onData((data) => {
@@ -49,7 +63,9 @@
     const binary = term.onBinary((data) => {
       if (writable) stream.input(Uint8Array.from(data, (ch) => ch.charCodeAt(0)));
     });
-    const sizes = term.onResize(({ cols, rows }) => { void stream.resize(cols, rows); });
+    const sizes = term.onResize(({ cols, rows }) => {
+      void stream.resize(cols, rows);
+    });
     function fitTerminal() {
       if (host.clientWidth && host.clientHeight) fit.fit();
     }
@@ -65,14 +81,18 @@
     fitTerminal();
     void stream.resize(term.cols, term.rows);
     void stream.poll();
-    const timer = setInterval(() => { void stream.poll(); }, 50);
+    const timer = setInterval(() => {
+      void stream.poll();
+    }, 50);
     if (document.activeElement === document.body) term.focus();
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", updateVisibility);
       observer.disconnect();
       stream.dispose();
-      keys.dispose(); binary.dispose(); sizes.dispose();
+      keys.dispose();
+      binary.dispose();
+      sizes.dispose();
       term.dispose();
     };
   });

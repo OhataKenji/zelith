@@ -82,7 +82,10 @@
   {const rules = $derived(group.field === "rule")}
   <table class="lens-table" aria-label={group.label}>
     <thead>
-      <tr><th>Target</th>{#if rules}<th>Rule class</th>{/if}</tr>
+      <tr>
+        <th>Target</th>
+        {#if rules}<th>Rule class</th>{/if}
+      </tr>
     </thead>
     <tbody>
       {#each group.items as item}
@@ -116,10 +119,16 @@
           {#if rules}<td class="mono dim">{item.rule?.ruleClass}</td>{/if}
         </tr>
         {#if active}
-          <tr><td colspan={rules ? 2 : 1} class="rule-info mono breakable"><ProtoFields fields={item} /></td></tr>
+          <tr>
+            <td colspan={rules ? 2 : 1} class="rule-info mono breakable">
+              <ProtoFields fields={item} />
+            </td>
+          </tr>
         {/if}
       {:else}
-        <tr><td colspan={rules ? 2 : 1} class="dim">No {group.label.toLowerCase()} in //{path}.</td></tr>
+        <tr>
+          <td colspan={rules ? 2 : 1} class="dim">No {group.label.toLowerCase()} in //{path}.</td>
+        </tr>
       {/each}
     </tbody>
   </table>

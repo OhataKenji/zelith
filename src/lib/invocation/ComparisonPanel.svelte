@@ -2,11 +2,7 @@
   import { onDestroy } from "svelte";
   import { COMMANDS } from "../commands";
   import { invoke } from "../tracing";
-  import {
-    comparisonLabels,
-    comparisonRows,
-    type ComparisonInvocation,
-  } from "../invocation-diff";
+  import { comparisonLabels, comparisonRows, type ComparisonInvocation } from "../invocation-diff";
   import { sectionMessage, sectionNoticeTone } from "../invocation";
   import { createIndex, labelTarget } from "../search";
   import type { InvocationDetail, InvocationRecord } from "../types";
@@ -63,7 +59,9 @@
       const status =
         rec.exitCode === 0 ? "ok" : rec.exitCode !== undefined ? `exit ${rec.exitCode}` : "";
       const secs =
-        rec.startedAt !== undefined && rec.finishedAt !== undefined && rec.finishedAt >= rec.startedAt
+        rec.startedAt !== undefined &&
+        rec.finishedAt !== undefined &&
+        rec.finishedAt >= rec.startedAt
           ? `${((rec.finishedAt - rec.startedAt) / 1000).toFixed(1)}s`
           : "";
       return labelTarget(label, [status, secs].filter(Boolean).join(" · "));
@@ -135,9 +133,7 @@
         {:else if leftError}
           <p class="field-error">{leftError}</p>
         {:else if leftActive}
-          <p class="label flush">
-            Comparison is available after the invocation finishes.
-          </p>
+          <p class="label flush">Comparison is available after the invocation finishes.</p>
         {/if}
         {#if left && left.bep.status !== "ok"}
           <Notice tone={sectionNoticeTone(left.bep)}>{sectionMessage(left.bep)}</Notice>
@@ -152,7 +148,8 @@
             value={input}
             oninput={handleInput}
             onfocus={(e: FocusEvent & { currentTarget: HTMLInputElement }) =>
-              e.currentTarget.select()}
+              e.currentTarget.select()
+            }
             disabled={comparison.kind === "loading" || !leftReady}
             placeholder="Search recent invocations or paste an invocation ID…"
           />
@@ -163,9 +160,7 @@
           <Notice tone="error">{comparison.error}</Notice>
         {/if}
         {#if rightActive}
-          <p class="label flush">
-            Comparison is available after the invocation finishes.
-          </p>
+          <p class="label flush">Comparison is available after the invocation finishes.</p>
         {/if}
         {#if right && right.bep.status !== "ok"}
           <Notice tone={sectionNoticeTone(right.bep)}>{sectionMessage(right.bep)}</Notice>
@@ -177,16 +172,20 @@
     {#each rows as compareRow (compareRow.label)}
       <tr class={{ "compare-changed": compareRow.status === "changed" }}>
         <th scope="row">{compareRow.label}</th>
-        <td
-          ><code
-            >{#each compareRow.leftParts as part}{#if part.changed}<del class="negative">{part.text}</del
-              >{:else}{part.text}{/if}{/each}</code
-          ></td>
-        <td
-          ><code
-            >{#each compareRow.rightParts as part}{#if part.changed}<ins class="positive">{part.text}</ins
-              >{:else}{part.text}{/if}{/each}</code
-          ></td>
+        <td>
+          <code>
+            {#each compareRow.leftParts as part}
+              {#if part.changed}<del class="negative">{part.text}</del>{:else}{part.text}{/if}
+            {/each}
+          </code>
+        </td>
+        <td>
+          <code>
+            {#each compareRow.rightParts as part}
+              {#if part.changed}<ins class="positive">{part.text}</ins>{:else}{part.text}{/if}
+            {/each}
+          </code>
+        </td>
       </tr>
     {/each}
   </tbody>

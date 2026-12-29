@@ -6,7 +6,7 @@
   let { item, onclose }: { item: ExtensionUsage | ModuleRepo; onclose: () => void } = $props();
   let pane: HTMLElement;
 
-  const title = $derived("key" in item ? item.key : item.apparentName ?? item.canonicalName);
+  const title = $derived("key" in item ? item.key : (item.apparentName ?? item.canonicalName));
   const isExtension = $derived("key" in item);
   const repoFields = ["used_repos", "unused_repos"] as const;
 
@@ -37,13 +37,16 @@
       type="button"
       class="button button-ghost icon-button"
       aria-label={isExtension ? "Close extension details" : "Close repository details"}
-      onclick={onclose}>✕</button
+      onclick={onclose}
     >
+      ✕
+    </button>
   </header>
   <dl class="properties">
     {#if "key" in item}
       {#if item.unexpanded !== undefined}
-        <dt>unexpanded</dt><dd class="mono">{item.unexpanded}</dd>
+        <dt>unexpanded</dt>
+        <dd class="mono">{item.unexpanded}</dd>
       {/if}
       {#each repoFields as field}
         {#if item[field]?.length}
@@ -57,13 +60,18 @@
       {/each}
     {:else}
       {#if item.originalName}
-        <dt>Original name</dt><dd class="mono">{item.originalName}</dd>
+        <dt>Original name</dt>
+        <dd class="mono">{item.originalName}</dd>
       {/if}
-      <dt>Apparent name</dt><dd class="mono">{item.apparentName ?? "—"}</dd>
-      <dt>Repository rule</dt><dd class="mono">{item.repoRuleName}</dd>
-      <dt>Canonical name</dt><dd class="mono">{item.canonicalName}</dd>
+      <dt>Apparent name</dt>
+      <dd class="mono">{item.apparentName ?? "—"}</dd>
+      <dt>Repository rule</dt>
+      <dd class="mono">{item.repoRuleName}</dd>
+      <dt>Canonical name</dt>
+      <dd class="mono">{item.canonicalName}</dd>
       {#if item.repoRuleBzlLabel}
-        <dt>.bzl file</dt><dd class="mono">{item.repoRuleBzlLabel}</dd>
+        <dt>.bzl file</dt>
+        <dd class="mono">{item.repoRuleBzlLabel}</dd>
       {/if}
     {/if}
   </dl>

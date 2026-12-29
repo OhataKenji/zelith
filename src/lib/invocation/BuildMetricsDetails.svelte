@@ -1,7 +1,10 @@
 <script lang="ts">
   import type { Bep } from "../types";
 
-  let { bep, loading }: {
+  let {
+    bep,
+    loading,
+  }: {
     bep: Bep | null | undefined;
     loading: boolean;
   } = $props();

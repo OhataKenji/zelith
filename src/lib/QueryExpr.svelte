@@ -74,12 +74,8 @@
     void tick().then(() => {
       if (!wrap) return;
       const el =
-        wrap.querySelector<HTMLElement>(
-          ".query-call-args :is(input, select)",
-        ) ??
-        wrap.querySelector<HTMLElement>(
-          ".query-comp-body :is(input, select)",
-        ) ??
+        wrap.querySelector<HTMLElement>(".query-call-args :is(input, select)") ??
+        wrap.querySelector<HTMLElement>(".query-comp-body :is(input, select)") ??
         wrap.querySelector<HTMLElement>(".query-atom-row input") ??
         wrap.querySelector<HTMLElement>("input, select");
       el?.focus();
@@ -88,9 +84,7 @@
 
   function refocusKind() {
     void tick().then(() => {
-      wrap
-        ?.querySelector<HTMLElement>(`[data-kind-for="${node.id}"]`)
-        ?.focus();
+      wrap?.querySelector<HTMLElement>(`[data-kind-for="${node.id}"]`)?.focus();
     });
   }
 
@@ -106,8 +100,7 @@
   }
 
   function sigTitle(): string {
-    if (node.kind === "call")
-      return `Change expression type: ${FUNCTIONS[node.fn].signature}`;
+    if (node.kind === "call") return `Change expression type: ${FUNCTIONS[node.fn].signature}`;
     if (node.kind === "binary") return `Change expression type: expr ${node.op} expr2`;
     return "Change expression type";
   }
@@ -170,22 +163,20 @@
 {:else if node.kind === "call"}
   {const schema = $derived(FUNCTIONS[node.fn])}
   {const call = $derived(node as Extract<Expr, { kind: "call" }>)}
-  <div
-    class="card query-expr-card"
-    data-node-id={node.id}
-    data-kind="call"
-    bind:this={wrap}
-  >
+  <div class="card query-expr-card" data-node-id={node.id} data-kind="call" bind:this={wrap}>
     <div class="row wrap tight query-comp-head">{@render kindSelect()}</div>
     <div class="wrap query-comp-body query-call-args">
       {#each schema.args as arg, i (i)}
         <div
-          class={["stack query-call-arg", {
-            "is-wide": arg.type === "expr" && exprArg(call, i).kind !== "target",
-            "is-expr-simple": arg.type === "expr" && exprArg(call, i).kind === "target",
-            "is-word": arg.type === "word",
-            "is-int": arg.type === "int",
-          }]}
+          class={[
+            "stack query-call-arg",
+            {
+              "is-wide": arg.type === "expr" && exprArg(call, i).kind !== "target",
+              "is-expr-simple": arg.type === "expr" && exprArg(call, i).kind === "target",
+              "is-word": arg.type === "word",
+              "is-int": arg.type === "int",
+            },
+          ]}
         >
           {#if arg.type === "expr"}
             <div class="row">
@@ -199,10 +190,7 @@
             </div>
             <QueryExpr
               {queryKind}
-              bind:node={
-                () => exprArg(call, i),
-                (value: Expr) => (call.args[i] = value)
-              }
+              bind:node={() => exprArg(call, i), (value: Expr) => (call.args[i] = value)}
               {errors}
               {searchIndex}
               {attrIndex}
@@ -213,9 +201,7 @@
             {const argError = $derived(fieldError(i))}
             {const idx = $derived(argIndex(node.fn, arg))}
             <div class="stack query-arg">
-              <label for={fieldId(i)}
-                >{arg.name}{arg.optional ? " (optional)" : ""}</label
-              >
+              <label for={fieldId(i)}>{arg.name}{arg.optional ? " (optional)" : ""}</label>
               {#if idx}
                 <SearchInput
                   id={fieldId(i)}
@@ -225,8 +211,7 @@
                   aria-describedby={argError ? `${fieldId(i)}-error` : undefined}
                   index={idx}
                   value={scalarValue(call.args[i])}
-                  oninput={(v) =>
-                    (call.args[i] = arg.optional && v === "" ? null : v)}
+                  oninput={(v) => (call.args[i] = arg.optional && v === "" ? null : v)}
                 />
               {:else}
                 <input
@@ -243,9 +228,7 @@
                   value={scalarValue(call.args[i])}
                   oninput={(e) => {
                     call.args[i] =
-                      arg.optional && e.currentTarget.value === ""
-                        ? null
-                        : e.currentTarget.value;
+                      arg.optional && e.currentTarget.value === "" ? null : e.currentTarget.value;
                   }}
                 />
               {/if}
@@ -258,12 +241,7 @@
   </div>
 {:else}
   {const binary = $derived(node)}
-  <div
-    class="card query-expr-card"
-    data-node-id={node.id}
-    data-kind="binary"
-    bind:this={wrap}
-  >
+  <div class="card query-expr-card" data-node-id={node.id} data-kind="binary" bind:this={wrap}>
     <div class="row wrap tight query-comp-head">{@render kindSelect()}</div>
     <div class="stack query-comp-body">
       <div class="query-expr-field">

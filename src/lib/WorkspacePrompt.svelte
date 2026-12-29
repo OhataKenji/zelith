@@ -37,7 +37,9 @@
   const canSubmit = $derived(
     bazelAvailable && !busy && path.trim() !== "" && include.trim() !== "",
   );
-  const wholeWorkspace = $derived(include.split("\n").some((pattern) => pattern.trim() === "//..."));
+  const wholeWorkspace = $derived(
+    include.split("\n").some((pattern) => pattern.trim() === "//..."),
+  );
 
   async function selectWorkspace() {
     if (busy) return;
@@ -72,10 +74,10 @@
 </script>
 
 {#if !bazelAvailable}
-  <Notice tone="error"
-    >Bazel or Bazelisk was not found on your PATH. Please install either tool
-    and add it to your PATH, then restart Zelith.</Notice
-  >
+  <Notice tone="error">
+    Bazel or Bazelisk was not found on your PATH. Please install either tool and add it to your
+    PATH, then restart Zelith.
+  </Notice>
 {/if}
 <form
   class="stack card ws-prompt"
@@ -86,9 +88,7 @@
 >
   <header>
     <h1 class="view-title">Open a workspace</h1>
-    <p class="dim">
-      Choose a Bazel workspace to explore its targets and invocation history.
-    </p>
+    <p class="dim">Choose a Bazel workspace to explore its targets and invocation history.</p>
   </header>
   <div class="workspace-picker">
     <label class="workspace-selection">
@@ -121,21 +121,18 @@
     ></textarea>
   </label>
   <p class="caption flush scope-help" id="scope-help">
-    One Bazel target pattern per line. Default: //... (all packages in the main
-    repository). The target tree and search show matching rules.
+    One Bazel target pattern per line. Default: //... (all packages in the main repository). The
+    target tree and search show matching rules.
   </p>
   {#if wholeWorkspace}
     <Notice tone="warning" id="scope-warning">
-      //... may be slow in large workspaces.
-      Consider using a narrower scope, like //app/....
+      //... may be slow in large workspaces. Consider using a narrower scope, like //app/....
     </Notice>
   {/if}
   <div class="row">
-    <button
-      class="button button-primary"
-      type="submit"
-      disabled={!canSubmit}>Open workspace</button
-    >
+    <button class="button button-primary" type="submit" disabled={!canSubmit}>
+      Open workspace
+    </button>
     {#if onclose}
       <button class="button" type="button" onclick={onclose} disabled={busy}>Cancel</button>
     {/if}
