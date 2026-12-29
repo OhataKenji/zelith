@@ -553,7 +553,7 @@ test("AppView shows pending or first-read All details without section flashes", 
     return render(AppView, { props: { view, session } }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
 
-  function expectNoSections(html: string) {
+  function expectNoSections(html: string, panelMessage: string) {
     const main = parseHtml(html).querySelector("main");
     assert.ok(main);
     assert.equal(main.querySelector("h1")?.textContent?.trim(), "build //app:app");
@@ -561,7 +561,11 @@ test("AppView shows pending or first-read All details without section flashes", 
     assert.doesNotMatch(main.textContent ?? "", /No build events available yet\./);
     const panel = main.querySelector('[role="tabpanel"]');
     assert.ok(panel);
-    assert.ok(!panel.querySelector("section, h2"));
+    assert.ok(
+      !panel.querySelector('section, h1, h2, h3, h4, h5, h6, [role="heading"]'),
+      "The panel should have no sections or headings while details are unavailable",
+    );
+    assert.equal(panel.textContent?.trim(), panelMessage);
     assert.ok(!main.querySelector('[role="alert"]'));
   }
 
@@ -573,13 +577,13 @@ test("AppView shows pending or first-read All details without section flashes", 
         bep: { status: "pending" },
       },
     });
-    expectNoSections(html);
+    expectNoSections(html, "Build details aren't available yet.");
     assert.equal(html.match(/Build details aren't available yet\./g)?.length, 1);
   });
 
   await t.test("the first detail read announces loading without sections", () => {
     const html = output({ detail: null, detailLoading: true });
-    expectNoSections(html);
+    expectNoSections(html, "");
     assert.equal(html.match(/Loading invocation…/g)?.length, 1);
     assert.doesNotMatch(html, /Build details aren't available yet\./);
   });
