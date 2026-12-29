@@ -39,12 +39,14 @@ Cross(o) == /\ phase[o] = "ipc"
             /\ phase' = [phase EXCEPT ![o] = "worker"]
             /\ UNCHANGED <<enabled, left, captured, emitted>>
 
+\* The remaining call count identifies an IPC within its operation.
+\* Zero is reserved for the UI span, even when both spans have no parent.
 Settle(o, x) == /\ phase[o] = "worker"
                 /\ phase' = [phase EXCEPT ![o] = "ts"]
                 /\ left' = [left EXCEPT ![o] = @ - 1]
                 /\ emitted' = IF enabled
                                THEN emitted \cup
-                                    {[op |-> o, parent |-> captured[o], out |-> x]}
+                                    {[op |-> o, call |-> left[o], parent |-> captured[o], out |-> x]}
                                ELSE emitted
                 /\ UNCHANGED <<enabled, captured>>
 
@@ -53,7 +55,7 @@ Finish(o, x) == /\ phase[o] = "ts" /\ left[o] = 0
                 /\ phase' = [phase EXCEPT ![o] = "done"]
                 /\ emitted' = IF enabled
                                THEN emitted \cup
-                                    {[op |-> o, parent |-> "none", out |-> x]}
+                                    {[op |-> o, call |-> 0, parent |-> "none", out |-> x]}
                                ELSE emitted
                 /\ UNCHANGED <<enabled, left, captured>>
 
@@ -68,9 +70,14 @@ TypeOK == /\ enabled \in BOOLEAN
           /\ phase \in [Ops -> Phases]
           /\ left \in [Ops -> {0, 1, 2}]
           /\ captured \in [Ops -> Parents]
-          /\ emitted \subseteq [op: Ops, parent: Parents, out: Outcomes]
+          /\ emitted \subseteq [op: Ops, call: 0..2, parent: Parents, out: Outcomes]
 NoForeignParent == \A r \in emitted : r.parent = "none" \/ r.parent = r.op
 SilentWhenDisabled == ~enabled => emitted = {}
 Pending == \E o \in Ops : phase[o] # "done"
 AllDone == Pending ~> ~Pending
+CaptureParent == [][\A o \in Ops : \A p \in {"none", o} :
+    enabled /\ Dispatch(o, p) => captured'[o] = p]_vars
+RecordIPC == [][\A o \in Ops : enabled /\ left'[o] < left[o] =>
+    \E x \in Outcomes : emitted' \ emitted =
+        {[op |-> o, call |-> left[o], parent |-> captured[o], out |-> x]}]_vars
 =============================================================================
