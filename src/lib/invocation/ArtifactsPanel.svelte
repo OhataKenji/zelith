@@ -8,7 +8,7 @@
   let { section }: { section: Section<Artifacts> | undefined } = $props();
   const data = $derived(sectionData(section));
   const sets = $derived(new Map(data?.namedSetOfFiles.map(set => [set.id, set])));
-  let open = $state<boolean[]>([true]);
+  let open = $state<boolean[]>([]);
 </script>
 
 {#if section && section.status !== "ok"}
@@ -23,7 +23,7 @@
           <code>{target.label}</code>
           {#if !target.ok}<span class="failed">Failed</span>{/if}
           {#if target.aspect}<div class="label">Aspect: <code>{target.aspect}</code></div>{/if}
-          {#if target.configuration}<div class="label">Configuration: <code>{target.configuration}</code></div>{/if}
+          {#if open[i] && target.configuration}<div class="label">Configuration: <code>{target.configuration}</code></div>{/if}
         </summary>
         {#if open[i]}
           {#each target.outputGroup as group}
