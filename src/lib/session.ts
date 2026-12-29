@@ -38,6 +38,7 @@ import type {
   OpenWorkspaceResult,
   ZelithOwnedInvocation,
   ProcessDiagnostic,
+  PackageTarget,
   TargetDetail,
   TargetIndex,
   TargetLoad,
@@ -76,6 +77,7 @@ interface SavedReader extends Reader<InvocationDetail> {
 interface TargetReaders {
   /** Static detail: fetched once per selection, independent of tab/options. */
   detail: Reader<TargetDetail>;
+  packageTargets: Reader<PackageTarget[]>;
   build: Reader<string>;
   /** The Configured or Actions result; replaced whenever its
    * tab (re)activates or the applied options change. */
@@ -156,6 +158,7 @@ function readError<T>(state?: ReadState<T>): string | null {
 function targetReaders(): TargetReaders {
   return {
     detail: reader(),
+    packageTargets: reader(),
     build: reader(),
     tabData: reader(),
   };
@@ -382,6 +385,8 @@ function sessionView(state: SessionState) {
     selection: destination?.selection ?? null,
     canGoBack: !!ws?.nav.back.length,
     canGoForward: !!ws?.nav.forward.length,
+    packageTargets: target?.packageTargets.state.value ?? null,
+    packageError: readError(target?.packageTargets.state),
     targetDetail: target?.detail.state.value ?? null,
     targetDetailError: readError(target?.detail.state),
     targetTab: destination?.tab ?? "definition",
@@ -533,8 +538,14 @@ export function createSession(
     );
   }
 
-  function canInspect(snapshot: TargetIndex, label: string): boolean {
-    return isExternalTarget(label) || snapshot.targets.some((item) => item.label === label);
+  function canInspect(snapshot: TargetIndex, selection: ExplorerSelection): boolean {
+    if (selection.kind === "package")
+      return snapshot.targets.some((item) => item.pkg === selection.path);
+    return (
+      selection.fromPackage ||
+      isExternalTarget(selection.label) ||
+      snapshot.targets.some((item) => item.label === selection.label)
+    );
   }
 
   /**
@@ -552,48 +563,59 @@ export function createSession(
       ws.targetBusy ||
       ws.refresh !== null ||
       !state.core?.bazel ||
-      selection?.kind !== "target" ||
+      !selection ||
       !wsEntry(state.core, ws.path) ||
       !ws.snapshot ||
-      !canInspect(ws.snapshot, selection.label)
+      !canInspect(ws.snapshot, selection)
     )
       return;
-    const args = { workspace: ws.path, label: selection.label };
+    if (selection.kind === "package" && target.packageTargets.state.value !== null) return;
     const current = () =>
       !disposed && state.workspace === ws && ws.target === target && ws.refresh === null;
     ws.targetBusy = true;
-    void readSelection(ws, target, args, current);
-  }
-
-  async function readSelection(
-    ws: Workspace,
-    target: TargetReaders,
-    args: { workspace: string; label: string },
-    current: () => boolean,
-  ) {
-    try {
-      if (target.detail.state.value === null) {
-        const loaded = await read(
-          target.detail,
-          async () => {
-            const value = await transport.invoke<TargetDetail>(COMMANDS.getTargetDetail, args);
-            if (value.target.label !== args.label) {
-              throw new Error("Target detail does not match the selected label");
-            }
-            return value;
-          },
-          current,
-        );
-        if (!loaded) return;
-      }
-      const { tab, showBuild } = ws.nav.pages.targets;
-      if (state.page !== "targets" || tab === "ruleClass") return;
-      if (tab !== "definition") await readTabData(ws, target.tabData, args, current);
-      else if (showBuild) await readBuild(ws, target.build, args.label);
-    } finally {
+    const job =
+      selection.kind === "package"
+        ? read(
+            target.packageTargets,
+            () =>
+              transport.invoke<PackageTarget[]>(COMMANDS.getPackageTargets, {
+                workspace: ws.path,
+                path: selection.path,
+              }),
+            current,
+          )
+        : readRule(ws, target, selection.label, current);
+    void job.finally(() => {
       ws.targetBusy = false;
       if (!disposed && state.workspace === ws && ws.target !== target) loadTarget();
+    });
+  }
+
+  async function readRule(
+    ws: Workspace,
+    target: TargetReaders,
+    label: string,
+    current: () => boolean,
+  ) {
+    const args = { workspace: ws.path, label };
+    if (target.detail.state.value === null) {
+      const loaded = await read(
+        target.detail,
+        async () => {
+          const value = await transport.invoke<TargetDetail>(COMMANDS.getTargetDetail, args);
+          if (value.target.label !== args.label) {
+            throw new Error("Target detail does not match the selected label");
+          }
+          return value;
+        },
+        current,
+      );
+      if (!loaded) return;
     }
+    const { tab, showBuild } = ws.nav.pages.targets;
+    if (state.page !== "targets" || tab === "ruleClass") return;
+    if (tab !== "definition") await readTabData(ws, target.tabData, args, current);
+    else if (showBuild) await readBuild(ws, target.build, args.label);
   }
 
   // The BUILD result belongs to the selection, even across tab and option changes.

@@ -2,14 +2,16 @@
 \* One workspace object, downstream of TargetSnapshot. A selection owns
 \* detail and BUILD. Tab or flag changes retire only a tab read.
 \* One retired job may still occupy the shared slot (ws.targetBusy).
-VARIABLES target, page, tab, detail, tabData, build, showBuild, job, current, expanded
-loader == <<target,page,tab,detail,tabData,build,showBuild,job,current>>
+VARIABLES kind, page, tab, detail, tabData, build, showBuild, job, current, expanded
+loader == <<kind,page,tab,detail,tabData,build,showBuild,job,current>>
 vars == <<loader, expanded>>
 Tabs == {"ruleClass","definition","actions","configured"}
 \* RuleInfo can be present even when there is no documentation to open.
 Ready == {"plain","ruleInfo","documented"}
+target == kind = "rule"
+ReadJob == IF kind = "package" THEN "package" ELSE "detail"
 Init == /\ expanded = FALSE
-        /\ target = FALSE /\ page = TRUE /\ tab = "definition"
+        /\ kind = "none" /\ page = TRUE /\ tab = "definition"
         /\ detail = "empty" /\ tabData = "empty" /\ job = "idle" /\ current = FALSE
         /\ build = "empty" /\ showBuild = FALSE
 
@@ -18,8 +20,8 @@ InspectorJob ==
       [] tab = "definition" -> IF showBuild /\ build = "empty" THEN "build" ELSE "idle"
       [] OTHER -> IF tabData = "empty" THEN "tabData" ELSE "idle"
 
-Needed == CASE ~target \/ ~page -> "idle"
-            [] detail = "empty" -> "detail"
+Needed == CASE kind = "none" \/ ~page -> "idle"
+            [] detail = "empty" -> ReadJob
             [] detail \in Ready -> InspectorJob
             [] OTHER -> "idle"
 Schedule(retire) ==
@@ -28,37 +30,43 @@ Schedule(retire) ==
     ELSE /\ job' = job /\ current' = (current /\ ~retire)
 
 \* Back/forward may restore BUILD for the new selection.
-Select(t) == /\ target' = t /\ detail' = "empty" /\ tabData' = "empty"
-             /\ build' = "empty" /\ showBuild' \in (IF t THEN BOOLEAN ELSE {FALSE})
+Select(t) == /\ kind' = t /\ detail' = "empty" /\ tabData' = "empty"
+             /\ build' = "empty" /\ showBuild' \in (IF t = "rule" THEN BOOLEAN ELSE {FALSE})
              /\ UNCHANGED <<page,tab>> /\ Schedule(TRUE)
 RetryDetail == detail' = IF detail = "failed" THEN "empty" ELSE detail
-Configure(b) == /\ page /\ tab' = b /\ tabData' = "empty" /\ RetryDetail
-                /\ UNCHANGED <<target,page,build,showBuild>> /\ Schedule(job = "tabData")
+Configure(b) == /\ target /\ page /\ tab' = b /\ tabData' = "empty" /\ RetryDetail
+                /\ UNCHANGED <<kind,page,build,showBuild>> /\ Schedule(job = "tabData")
 Toggle == /\ target /\ page /\ detail \in Ready /\ tab = "definition"
           /\ showBuild' = ~showBuild
           /\ build' = IF showBuild' /\ build = "failed" THEN "empty" ELSE build
-          /\ UNCHANGED <<target,page,tab,detail,tabData>> /\ Schedule(FALSE)
+          /\ UNCHANGED <<kind,page,tab,detail,tabData>> /\ Schedule(FALSE)
 Navigate == /\ page' = ~page
             /\ IF page' THEN RetryDetail ELSE UNCHANGED detail
-            /\ UNCHANGED <<target,tab,tabData,build,showBuild>> /\ Schedule(FALSE)
+            /\ UNCHANGED <<kind,tab,tabData,build,showBuild>> /\ Schedule(FALSE)
 Finish(v) ==
     /\ job # "idle"
-    /\ detail' = IF current /\ job = "detail" THEN v ELSE detail
+    /\ detail' = IF current /\ job = ReadJob THEN v ELSE detail
     /\ tabData' = IF current /\ job = "tabData" /\ page THEN v ELSE tabData
     /\ build' = IF current /\ job = "build" THEN v ELSE build
-    /\ UNCHANGED <<target,page,tab,showBuild>>
+    /\ UNCHANGED <<kind,page,tab,showBuild>>
     /\ job' = Needed' /\ current' = (job' # "idle")
-LoaderStep == Navigate \/ Toggle \/ (\E t \in BOOLEAN : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
+LoaderStep == Navigate \/ Toggle \/ (\E t \in {"none","rule","package"} : Select(t)) \/ (\E b \in Tabs : Configure(b)) \/
         (\E v \in (IF job = "detail" THEN Ready ELSE {"ready"}) \cup {"failed"} : Finish(v))
 \* Expanding an attribute or its help uses the current detail.
 CanExpand == page /\ (detail = "documented" \/ (tab = "ruleClass" /\ detail = "ruleInfo"))
 ToggleDisclosure == /\ CanExpand /\ expanded' = ~expanded /\ UNCHANGED loader
 Next == ToggleDisclosure \/ (LoaderStep /\ expanded' = (expanded /\ tab' = tab /\ CanExpand'))
 ExpansionHasDetail == expanded => target /\ CanExpand
-RetryOnReturn == [][~page /\ page' /\ detail = "failed" => job' = "detail" /\ current']_vars
+RetryOnReturn == [][~page /\ page' /\ detail = "failed" => job' = ReadJob /\ current']_vars
 VisibleDispatch == [][current' /\ (~current \/ job' # job) => page']_vars
 OpeningIsLocal == [][(~expanded /\ expanded') => UNCHANGED loader]_vars
 Spec == Init /\ [][Next]_vars
+PackageRead == kind = "package" =>
+    /\ (current => job = "package")
+    /\ detail \in {"empty", "failed", "ready"}
+    /\ (detail = "ready" => Needed = "idle")
+PackagePublication == [][(kind' = "package" /\ detail' = "ready" /\ detail # "ready") =>
+                         current /\ job = "package"]_vars
 NoBusyLeak == job = "idle" => Needed = "idle"
 TabReadAfterDetail == current /\ job = "tabData" =>
                       target /\ tab \in {"configured","actions"} /\ detail \in Ready

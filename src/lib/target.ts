@@ -17,7 +17,7 @@ export function packageScopeNote(pattern: string): string | null {
   const [pkg, target] = pattern.split(":");
   const wildcard = target === "all" || target === "*" || target === "all-targets";
   if (pkg.endsWith("/...") || !wildcard) return null;
-  return "Zelith only lists targets in your workspace scope. Bazel may build or test unlisted targets in this package.";
+  return "Workspace target patterns limit the sidebar. Bazel may build or test other targets in this package.";
 }
 
 /** Validates a single target token without trimming or splitting it. */

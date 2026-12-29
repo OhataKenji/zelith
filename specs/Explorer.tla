@@ -1,8 +1,11 @@
 ------------------------------- MODULE Explorer -------------------------------
 \* Tree.svelte, one two-level package tree. Selection is session-owned;
 \* disclosure clicks do not change it. External selection expands ancestors.
-Paths == {"parent","child"}
-Parents(p) == IF p = "child" THEN {"parent"} ELSE {}
+Packages == {"parent","child"}
+Paths == Packages \cup {"directory"}
+Parents(p) == CASE p = "child" -> {"directory","parent"}
+                [] p = "parent" -> {"directory"}
+                [] OTHER -> {}
 VARIABLES expanded, selection
 vars == <<expanded,selection>>
 Init == expanded = {} /\ selection = <<"none","none">>
@@ -16,10 +19,12 @@ Remount == expanded' = (CASE selection = <<"none","none">> -> {}
                             [] selection[1] = "target" -> Parents(selection[2]) \cup {selection[2]}
                             [] OTHER -> Parents(selection[2]))
            /\ UNCHANGED selection
-Next == (\E p \in Paths : Toggle(p) \/ ChoosePackage(p) \/ Select("package",p) \/ Select("target",p))
+Next == (\E p \in Paths : Toggle(p))
+        \/ (\E p \in Packages : ChoosePackage(p) \/ Select("package",p) \/ Select("target",p))
         \/ Remount
 Spec == Init /\ [][Next]_vars
 KnownPaths == expanded \subseteq Paths
+DirectoryIsNotSelected == selection[2] # "directory"
 ChangedSelectionRevealsParent == [][selection' # selection => Parents(selection'[2]) \subseteq expanded']_vars
 TargetOpensPackage == [][selection' # selection /\ selection'[1] = "target" => selection'[2] \in expanded']_vars
 \* Remount can reveal the selected row without changing selection.

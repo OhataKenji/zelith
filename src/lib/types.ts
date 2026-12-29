@@ -41,8 +41,17 @@ export interface TargetContext {
 
 /** The one item currently selected in the target explorer. */
 export type ExplorerSelection =
-  | { kind: "target"; label: string; context?: TargetContext }
+  | { kind: "target"; label: string; context?: TargetContext; fromPackage?: true }
   | { kind: "package"; path: string };
+
+/** Package query rows. Non-rule payloads retain the fields of build.proto. */
+export type PackageTarget =
+  | { type: "RULE"; name: string; rule_class: string }
+  | {
+      type: "SOURCE_FILE" | "GENERATED_FILE" | "PACKAGE_GROUP" | "ENVIRONMENT_GROUP";
+      name: string;
+      [field: string]: unknown;
+    };
 
 /** Location attached to a build target when the core has source metadata. */
 export interface TargetLocation {

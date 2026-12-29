@@ -165,6 +165,14 @@
     { "label": "//rates:tariff_test", "pkg": "rates", "name": "tariff_test", "ruleClass": "cc_test", "location": { "file": "/demo/parcel-desk/rates/BUILD", "line": 18 } },
     { "label": "//tools:manifest_writer", "pkg": "tools", "name": "manifest_writer", "ruleClass": "sh_binary", "location": { "file": "/demo/parcel-desk/tools/BUILD", "line": 3 } }
   ],
+  "sourceFiles": {
+    "api": ["BUILD", "rates.proto"],
+    "dispatch": ["BUILD", "__init__.py", "quote.py", "quote_contract_test.py"],
+    "ops": ["BUILD", "release_smoke_test.sh"],
+    "packing": ["BUILD", "__init__.py", "label_printer.py", "packing.py", "packing_test.py"],
+    "rates": ["BUILD", "rate_server.cc", "tariff.cc", "tariff.h", "tariff_test.cc"],
+    "tools": ["BUILD", "manifest_writer.sh"]
+  },
   "targetDetails": {
     "//api:rates_cc_proto": {
       "target": { "label": "//api:rates_cc_proto", "pkg": "api", "name": "rates_cc_proto", "ruleClass": "cc_proto_library", "location": { "file": "/demo/parcel-desk/api/BUILD", "line": 12 } },

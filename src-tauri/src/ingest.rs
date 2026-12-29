@@ -1,4 +1,4 @@
-//! Fast target-list ingestion and on-demand proto details for one target.
+//! Fast target-list ingestion and on-demand proto reads for packages and rules.
 //!
 //! Triggers: workspace open and manual refresh. Each refresh runs its own
 //! scoped query as an owned invocation; Bazel's own lock decides whether
@@ -87,6 +87,25 @@ fn target_load(outcome: Outcome<Vec<Target>>) -> TargetLoad {
         Outcome::Failed(error) => (None, Some(error)),
     };
     TargetLoad { snapshot, error }
+}
+
+#[tracing::instrument(target = "zelith::operations", name = "package.targets", skip_all)]
+pub fn package_targets(
+    app: AppHandle,
+    core: Arc<Core>,
+    ws: &str,
+    path: &str,
+) -> Result<Vec<query_proto::PackageTarget>, String> {
+    let query = crate::scope::package_query(path)?;
+    let args = vec![query.clone(), "--output=proto".into()];
+    fetch(
+        &core,
+        spawn_read(&core, ws, "query", &query, args),
+        || core.emit(&app),
+        query_proto::package_targets,
+        |_| false,
+    )
+    .complete()
 }
 
 /// Query the selected target in `ws`. External rules need not be in the workspace index.

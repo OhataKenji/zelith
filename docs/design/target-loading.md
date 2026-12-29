@@ -1,6 +1,6 @@
 # Target の段階的な取得
 
-_Last update: 2026/12/28_
+_Last update: 2026/12/29_
 
 ## 取得の流れ
 
@@ -11,7 +11,11 @@ Zelith は workspace を開いたとき、Scope 内の rule を `bazel query --o
 ターゲット一覧（`label_kind`）と内部の `query`、`cquery`、`aquery` の `proto` は、`--output_file` で一時ファイルに出力する。
 一覧全体とバイナリがビルドイベントのログに混ざるのを防ぐ。Bazel の終了後に結果を読み、一時ファイルを削除する。
 
-利用者が target を選ぶと、Zelith はその rule と直接依存する source file だけを `bazel query --output=proto --proto:rule_classes=true` で取得する。
+ツリーでは、Scope 内の rule が直下にあるパスを package として開ける。それ以外のディレクトリは開閉だけを行う。
+package を選ぶと `bazel query '//pkg:*' --output=proto` で直下の全 target を取得する。Scope 外の rule も一覧から開ける。
+種類の絞り込みと、ファイルやグループの詳細表示には同じ結果を使う。Build と Test のパターンは `//pkg:all` のまま。
+
+利用者が rule を選ぶと、Zelith はその rule と直接依存する source file だけを `bazel query --output=proto --proto:rule_classes=true` で取得する。
 初期表示は Definition。ヘッダーのルールクラス名をクリックすると Rule class タブが開く。
 このタブは同じ結果の `ruleClassInfo` を ProtoJSON のフィールド名と値で表示する。
 ルール本体と属性の `docString` は、Definition と Configured の属性ヘルプと同じ書式で表示する。
@@ -29,7 +33,7 @@ Definition の BUILD を開くと、外部リポジトリを含む選択中の�
 UI へ渡すのは選択 target の詳細だけであり、query 結果全体は保持しない。
 一覧の先頭 target を自動選択しないため、クリック前に詳細 query は走らない。
 
-両 query は build、test、run、Query Editor と同じ Bazel の排他枠を使う。
+これらの query は build、test、run、Query Editor と同じ Bazel の排他枠を使う。
 詳細取得中に別の target を選んだ場合、UI は最後の選択だけを待機させる。
 workspace、Scope、一覧の世代、選択 target が変わった後に届いた詳細は表示しない。
 

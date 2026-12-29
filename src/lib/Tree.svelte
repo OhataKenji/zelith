@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CaretDown, CaretRight, FolderSimple, FolderOpen } from "phosphor-svelte";
+  import { CaretDown, CaretRight, FolderSimple, FolderOpen, Package } from "phosphor-svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { plainKey, rowKeydown } from "./focus";
   import { ancestorsOf, splitLabel, type DirNode } from "./model";
@@ -26,7 +26,9 @@
     dir?: DirNode,
   ) {
     const { key } = event;
-    if (key !== "ArrowLeft" && key !== "ArrowRight") return rowKeydown(event);
+    // Let the native button toggle grouping directories without moving focus to details.
+    if (key === "Enter" && dir?.targets.length === 0) return;
+    if (!["ArrowLeft", "ArrowRight"].includes(key)) return rowKeydown(event);
     if (!plainKey(event)) return;
     event.preventDefault();
     const right = key === "ArrowRight";
@@ -34,7 +36,7 @@
       toggle(dir.path);
       return;
     }
-    // Open folders list subfolders before targets. The root has no row.
+    // Open folders list subfolders before targets.
     const keyToFocus = right ? dir?.dirs[0]?.path ?? dir?.targets[0]?.label : parent.path;
     if (keyToFocus) document.getElementById(rowId(keyToFocus))?.focus();
   }
@@ -44,8 +46,8 @@
   }
 
   function selectDir(dir: DirNode, pointer: boolean) {
-    // Clicking the already-selected package toggles it instead of re-selecting.
-    if (pointer && selection?.kind === "package" && selection.path === dir.path) {
+    const selected = selection?.kind === "package" && selection.path === dir.path;
+    if (!dir.targets.length || (pointer && selected)) {
       toggle(dir.path);
       return;
     }
@@ -73,7 +75,8 @@
 {#snippet children(node: DirNode, depth: number)}
   {#each node.dirs as dir (dir.path)}
     {const open = $derived(expanded.has(dir.path))}
-    {const isPkg = $derived(selection?.kind === "package" && selection.path === dir.path)}
+    {const isPackage = $derived(dir.targets.length > 0)}
+    {const selected = $derived(isPackage && selection?.kind === "package" && selection.path === dir.path)}
     <div
       class="selectable row tree-row dir"
       style:padding-left="{8 + depth * 12}px"
@@ -93,17 +96,37 @@
         id={rowId(dir.path)}
         data-list-row
         onkeydown={(event) => treeKeydown(event, node, dir)}
-        aria-current={isPkg ? "true" : undefined}
+        aria-expanded={isPackage ? undefined : open}
+        aria-current={selected ? "true" : undefined}
         title={`//${dir.path}`}
         onclick={(event) => selectDir(dir, event.detail > 0)}
       >
-        {#if open}<FolderOpen size={15} />{:else}<FolderSimple size={15} />{/if}
+        {#if isPackage}
+          <Package size={15} />
+        {:else if open}
+          <FolderOpen size={15} />
+        {:else}
+          <FolderSimple size={15} />
+        {/if}
         <span class="truncate grow">{dir.name}</span>
         <small>{dir.count}</small>
       </button>
     </div>
     {#if open}{@render children(dir, depth + 1)}{/if}
   {/each}
+  {#if node === root && root.targets.length}
+    <button
+      type="button"
+      class="selectable row tree-row tree-body"
+      data-list-row
+      title="//"
+      aria-current={selection?.kind === "package" && selection.path === "" ? "true" : undefined}
+      onkeydown={rowKeydown}
+      onclick={() => onselect({ kind: "package", path: "" })}
+    >
+      <Package size={15} /> <span class="grow">//</span><small>{root.targets.length}</small>
+    </button>
+  {/if}
   {#each node.targets as target (target.label)}
     {const isTarget = $derived(selection?.kind === "target" && selection.label === target.label)}
     <button

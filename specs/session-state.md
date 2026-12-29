@@ -37,7 +37,9 @@ that protobuf result. Dependency reads use the original root as
 `--universe_scope`. Bazel selects the configuration with `config(label, checksum)`.
 Actions filters one `aquery` result by the same checksum.
 
-[TargetLoader](TargetLoader.tla) models detail replies without `ruleClassInfo` as `plain`, with metadata alone as `ruleInfo`, and with documentation as `documented`. All three carry the attribute values. The BUILD query starts on demand in Definition. Its result survives a tab change and expires with the selection.
+[TargetLoader](TargetLoader.tla) shares one read slot between package and rule selections. `PackageRead` limits a package to its own query. `PackagePublication` prevents a retired read from publishing package rows.
+
+The model treats rule detail replies without `ruleClassInfo` as `plain`, with metadata alone as `ruleInfo`, and with documentation as `documented`. All three carry the attribute values. The BUILD query starts on demand in Definition. Its result survives a tab change and expires with the selection.
 
 `HeaderOpensRuleClass` checks that the rule class name in the header can select the Rule class tab while detail is loading and after any of the three replies. The selection keeps the same target and detail. `RuleClassIsLocal` checks that the tab schedules no further work, even when a visit remembers BUILD. `OpeningIsLocal` checks that expanding an attribute or opening its help leaves the loader unchanged. `NoDetailReload` rules out a second current detail read while a result is ready. `NoRetiredPublication` prevents a retired reply from publishing a result.
 

@@ -35,16 +35,13 @@ keep their state in their views.
   A rejected launch is reported with its original workspace, not as an
   invocation. An explicit open blocks saved-workspace restoration even after
   failure.
-- The target explorer builds one package tree per snapshot: the sidebar tree
-  walks the nodes while `packageContents` projects a selection into the
-  package table's direct targets, its `//path:all` heading and action
-  pattern, and primary command — a scope note explains that Bazel may match
-  unlisted targets. The session owns target reads and the views own tree
-  expansion. Back and Forward restore the target
+- The target explorer builds a tree from scoped rules. Directories without
+  an indexed rule toggle expansion only. Selecting a package loads all its
+  targets with `//path:*`. Build and Test use `//path:all`. The view filters
+  by target type and shows non-rule fields inline. Rules open the inspector.
+  The session owns package and rule reads. Back and Forward restore the
   selection, tab and BUILD view. Refresh keeps missing destinations visible
   as Not Found.
-  Folders with no direct targets link
-  to child folders and show their subtree counts.
   Run, Query, and the command palette share the target search index derived
   once per snapshot. Quick Open merges saved and local invocations and
   searches the latest 200 by command, arguments and ID as one string.
