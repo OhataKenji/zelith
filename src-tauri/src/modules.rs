@@ -601,24 +601,24 @@ mod tests {
         fn repos_scope_the_stream_to_the_requested_module() {
             let dir = TempDir::new();
             let op = operation(&dir, "#!/bin/sh\nprintf '%s\\n' \"$@\" > args\n");
-            let check_scope = |key, expected_flag| {
-                assert!(op.repos(key).unwrap().is_empty());
-                let args = fs::read_to_string(dir.path().join("args")).unwrap();
-                let lines: Vec<_> = args.lines().collect();
-                assert_eq!(lines[..2], ["mod", "show_repo"]);
-                assert!(lines.contains(&"--all_visible_repos"));
-                assert!(lines.contains(&"--output=streamed_jsonproto"));
-                assert!(lines.contains(&"--lockfile_mode=off"));
-                let scope_flags: Vec<_> = lines
-                    .iter()
-                    .copied()
-                    .filter(|arg| arg.starts_with("--base_module="))
-                    .collect();
-                assert_eq!(scope_flags, [expected_flag]);
-            };
+            check_repo_scope(&op, &dir, "<root>", "--base_module=<root>");
+            check_repo_scope(&op, &dir, "build_tools@_", "--base_module=build_tools@_");
+        }
 
-            check_scope("<root>", "--base_module=<root>");
-            check_scope("build_tools@_", "--base_module=build_tools@_");
+        fn check_repo_scope(op: &ModulesOperation, dir: &TempDir, key: &str, expected_flag: &str) {
+            assert!(op.repos(key).unwrap().is_empty());
+            let args = fs::read_to_string(dir.path().join("args")).unwrap();
+            let lines: Vec<_> = args.lines().collect();
+            assert_eq!(lines[..2], ["mod", "show_repo"]);
+            assert!(lines.contains(&"--all_visible_repos"));
+            assert!(lines.contains(&"--output=streamed_jsonproto"));
+            assert!(lines.contains(&"--lockfile_mode=off"));
+            let scope_flags: Vec<_> = lines
+                .iter()
+                .copied()
+                .filter(|arg| arg.starts_with("--base_module="))
+                .collect();
+            assert_eq!(scope_flags, [expected_flag]);
         }
 
         #[test]
