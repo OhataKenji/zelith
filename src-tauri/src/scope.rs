@@ -37,6 +37,16 @@ impl Scope {
     }
 }
 
+/// Match all targets in exactly one package, including its BUILD file.
+pub fn package_query(path: &str) -> Result<String, String> {
+    if path.contains(':') || path.split('/').any(|part| part == "...") {
+        return Err("invalid package path".into());
+    }
+    let pattern = format!("//{path}:*");
+    validate_label(&pattern)?;
+    Ok(format!(r#""{pattern}""#))
+}
+
 /// The selected rule and its direct source files, needed to classify its attributes.
 pub fn target_query(label: &str) -> Result<String, String> {
     validate_label(label)?;
@@ -176,6 +186,15 @@ mod tests {
             scope.rules_query(),
             "kind(\"rule\", (\"//pkg:thing!%\" union \"//a:b:c\" union \"//a) union //...\" union \"//pkg:it's\"))"
         )
+    }
+
+    #[test]
+    fn package_patterns_are_non_recursive_and_quoted() {
+        assert_eq!(package_query("").unwrap(), r#""//:*""#);
+        assert_eq!(package_query("app/lib").unwrap(), r#""//app/lib:*""#);
+        for path in ["...", "app/...", "a:b", "a\" union //..."] {
+            assert!(package_query(path).is_err());
+        }
     }
 
     #[test]

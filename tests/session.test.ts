@@ -2347,7 +2347,7 @@ test("rapid target selection queues the newest target without concurrent detail 
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
 });
 
-test("a package selection issues no target reads and drops the in-flight detail", async () => {
+test("a package read waits for the retired target detail", async () => {
   const h = harness();
   await initReady(h);
   await loadSnapshot(h);
@@ -2357,12 +2357,48 @@ test("a package selection issues no target reads and drops the in-flight detail"
   h.session.select({ kind: "package", path: "app" });
   await settle();
   assert.deepEqual(h.view.selection, { kind: "package", path: "app" });
+  assert.equal(requestCount(h, "get_package_targets"), 0);
   detail.reply.resolve(targetDetail("//app:first"));
   await settle();
   assert.equal(h.view.targetDetail, null);
   assert.equal(h.view.targetDetailError, null);
   assert.equal(requestCount(h, "get_target_detail"), 1);
   assert.equal(requestCount(h, "read_target"), 0);
+  const request = pendingRequest(h, "get_package_targets");
+  assert.deepEqual(request.args, { workspace: WS, path: "app" });
+  const rows = [{ type: "SOURCE_FILE", sourceFile: { name: "//app:BUILD" } }];
+  request.reply.resolve(rows);
+  await settle();
+  assert.deepEqual(h.view.packageTargets, rows);
+});
+
+test("package reads discard retired results, retry and open rules outside the sidebar", async () => {
+  const h = harness();
+  await initReady(h);
+  await loadSnapshot(h);
+  const pkg = { kind: "package", path: "app" } as const;
+  h.session.select(pkg);
+  const stale = pendingRequest(h, "get_package_targets");
+  h.session.select({ kind: "target", label: "//app:first" });
+  h.session.navigate("back");
+  stale.reply.resolve([{ type: "SOURCE_FILE", sourceFile: { name: "//app:old" } }]);
+  await settle();
+  assert.equal(h.view.packageTargets, null);
+  assert.equal(requestCount(h, "get_package_targets"), 2);
+  lastPendingRequest(h, "get_package_targets").reply.reject(new Error("load failed"));
+  await settle();
+  assert.match(h.view.packageError ?? "", /load failed/);
+  h.session.select(pkg);
+  const label = "//app:unlisted";
+  const rows = [{ type: "RULE", rule: { name: label, ruleClass: "cc_library" } }];
+  lastPendingRequest(h, "get_package_targets").reply.resolve(rows);
+  await settle();
+  assert.deepEqual(h.view.packageTargets, rows);
+  assert.equal(h.view.packageError, null);
+  h.session.select({ kind: "target", label, fromPackage: true });
+  assert.equal(pendingRequest(h, "get_target_detail").args?.label, label);
+  assert.equal(h.view.packageTargets, null);
+  assert.deepEqual(h.view.snapshot, SNAPSHOT);
 });
 
 test("BUILD queries a quoted external label once and retries a failed read", async () => {
