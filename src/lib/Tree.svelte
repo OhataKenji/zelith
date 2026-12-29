@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CaretDown, CaretRight, FolderSimple, FolderOpen, Package } from "phosphor-svelte";
+  import { CaretDown, CaretRight, FolderSimple, FolderOpen } from "phosphor-svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { plainKey, rowKeydown } from "./focus";
   import { ancestorsOf, splitLabel, type DirNode } from "./model";
@@ -36,7 +36,7 @@
       toggle(dir.path);
       return;
     }
-    // Open folders list subfolders before targets.
+    // Open folders list subfolders before targets. The root has no row.
     const keyToFocus = right ? dir?.dirs[0]?.path ?? dir?.targets[0]?.label : parent.path;
     if (keyToFocus) document.getElementById(rowId(keyToFocus))?.focus();
   }
@@ -101,13 +101,7 @@
         title={`//${dir.path}`}
         onclick={(event) => selectDir(dir, event.detail > 0)}
       >
-        {#if isPackage}
-          <Package size={15} />
-        {:else if open}
-          <FolderOpen size={15} />
-        {:else}
-          <FolderSimple size={15} />
-        {/if}
+        {#if open}<FolderOpen size={15} />{:else}<FolderSimple size={15} />{/if}
         <span class="truncate grow">{dir.name}</span>
         <small>{dir.count}</small>
       </button>

@@ -573,49 +573,48 @@ export function createSession(
     const current = () =>
       !disposed && state.workspace === ws && ws.target === target && ws.refresh === null;
     ws.targetBusy = true;
-    const job =
-      selection.kind === "package"
-        ? read(
-            target.packageTargets,
-            () =>
-              transport.invoke<PackageTarget[]>(COMMANDS.getPackageTargets, {
-                workspace: ws.path,
-                path: selection.path,
-              }),
-            current,
-          )
-        : readRule(ws, target, selection.label, current);
-    void job.finally(() => {
-      ws.targetBusy = false;
-      if (!disposed && state.workspace === ws && ws.target !== target) loadTarget();
-    });
+    void readSelection(ws, target, selection, current);
   }
 
-  async function readRule(
+  async function readSelection(
     ws: Workspace,
     target: TargetReaders,
-    label: string,
+    selection: ExplorerSelection,
     current: () => boolean,
   ) {
-    const args = { workspace: ws.path, label };
-    if (target.detail.state.value === null) {
-      const loaded = await read(
-        target.detail,
-        async () => {
-          const value = await transport.invoke<TargetDetail>(COMMANDS.getTargetDetail, args);
-          if (value.target.label !== args.label) {
-            throw new Error("Target detail does not match the selected label");
-          }
-          return value;
-        },
-        current,
-      );
-      if (!loaded) return;
+    try {
+      if (selection.kind === "package") {
+        const args = { workspace: ws.path, path: selection.path };
+        await read(
+          target.packageTargets,
+          () => transport.invoke<PackageTarget[]>(COMMANDS.getPackageTargets, args),
+          current,
+        );
+        return;
+      }
+      const args = { workspace: ws.path, label: selection.label };
+      if (target.detail.state.value === null) {
+        const loaded = await read(
+          target.detail,
+          async () => {
+            const value = await transport.invoke<TargetDetail>(COMMANDS.getTargetDetail, args);
+            if (value.target.label !== args.label) {
+              throw new Error("Target detail does not match the selected label");
+            }
+            return value;
+          },
+          current,
+        );
+        if (!loaded) return;
+      }
+      const { tab, showBuild } = ws.nav.pages.targets;
+      if (state.page !== "targets" || tab === "ruleClass") return;
+      if (tab !== "definition") await readTabData(ws, target.tabData, args, current);
+      else if (showBuild) await readBuild(ws, target.build, args.label);
+    } finally {
+      ws.targetBusy = false;
+      if (!disposed && state.workspace === ws && ws.target !== target) loadTarget();
     }
-    const { tab, showBuild } = ws.nav.pages.targets;
-    if (state.page !== "targets" || tab === "ruleClass") return;
-    if (tab !== "definition") await readTabData(ws, target.tabData, args, current);
-    else if (showBuild) await readBuild(ws, target.build, args.label);
   }
 
   // The BUILD result belongs to the selection, even across tab and option changes.

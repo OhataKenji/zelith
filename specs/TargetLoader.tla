@@ -76,7 +76,7 @@ RuleClassIsLocal == tab = "ruleClass" /\ detail \in Ready => Needed = "idle"
 HeaderOpensRuleClass == page /\ target /\ detail # "failed" =>
     ENABLED (Next /\ tab' = "ruleClass" /\ page' /\ target' /\ detail' = detail)
 BuildAfterDetail == current /\ job = "build" => target /\ detail \in Ready /\ build = "empty"
-NoDetailReload == detail \in Ready => ~(current /\ job = "detail")
+NoDetailReload == detail \in Ready \cup {"ready"} => ~(current /\ job = ReadJob)
 BuildOnlyFromQuery == [][(build # "ready" /\ build' = "ready") =>
                           current /\ job = "build"]_vars
 NoRetiredPublication == [][(~current \/ job = "idle") =>

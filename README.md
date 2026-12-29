@@ -43,7 +43,7 @@ Or [download a release](https://github.com/OhataKenji/zelith/releases) for macOS
 2. For large workspaces, narrow Target patterns to a package tree such as `//app/...`.
 3. Click Open workspace, then select a target under Targets to build, test, or run.
 
-A package shows all its targets. Build and Test can include rules outside the sidebar’s target patterns.
+Package builds and tests can include targets outside the list.
 
 Zelith saves events sent to its local Build Event Service (BES).
 It also copies Bazel profiles, logs from failed tests, and compact execution logs when available.
