@@ -139,6 +139,7 @@ test("WorkspacePrompt presents the workspace form and availability states", asyn
     assert.equal(button.title, "Copy session option");
     assert.equal(button.disabled, false);
     assert.equal(button.textContent?.trim(), "");
+    assert.ok(button.querySelector("svg"), "The icon-only copy button needs an icon");
   });
 
   await t.test("copy button can be disabled", () => {
