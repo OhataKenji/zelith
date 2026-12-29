@@ -23,10 +23,11 @@ test("LogPanel displays the available log and its section status", async (t) => 
       data: "saved prefix",
       note: "event tail is missing",
     });
-    assert.match(
-      view.querySelector('[role="status"]')?.textContent ?? "",
-      /incomplete — event tail is missing/,
-    );
+    const notice = view.querySelector('[role="status"]');
+    assert.ok(notice);
+    // Warning and info share a status role. The tone class distinguishes their appearance.
+    assert.ok(notice.classList.contains("notice--warning"));
+    assert.match(notice.textContent, /incomplete — event tail is missing/);
     assert.equal(view.querySelector(logSelector)?.textContent?.trim(), "saved prefix");
   });
 
@@ -45,9 +46,11 @@ test("LogPanel displays the available log and its section status", async (t) => 
       data: "tail line",
       note: "Showing the tail — the full log did not fit in storage.",
     });
-    const status = view.querySelector('[role="status"]')?.textContent ?? "";
-    assert.match(status, /Showing the tail — the full log did not fit in storage\./);
-    assert.doesNotMatch(status, /incomplete —/);
+    const notice = view.querySelector('[role="status"]');
+    assert.ok(notice);
+    assert.ok(notice.classList.contains("notice--info"));
+    assert.match(notice.textContent, /Showing the tail — the full log did not fit in storage\./);
+    assert.doesNotMatch(notice.textContent, /incomplete —/);
     assert.equal(view.querySelector(logSelector)?.textContent?.trim(), "tail line");
   });
 
