@@ -5,6 +5,7 @@ import { emptyModulesState } from "../src/lib/modules.ts";
 import { canRunPackage, createSession, emptyView } from "../src/lib/session.ts";
 import type { AppState, WorkspaceState } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
+import { createHtmlParser } from "./svelte-dom.ts";
 
 const WS: WorkspaceState = {
   workspace: "/workspace",
@@ -79,10 +80,11 @@ test("AppView shows the palette trigger only with a workspace", async (t) => {
   assert.doesNotMatch(empty, /aria-label="Find target or invocation"/);
 });
 
-test("each page exposes its visible focus regions in F6 order", async (t) => {
+test("each page renders its visible focus regions in traversal order", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
+  const parseHtml = createHtmlParser(t);
   for (const [id, ...regionsAfterNavigation] of [
     ["workspace", "content"],
     ["targets", "list", "content"],
@@ -93,10 +95,10 @@ test("each page exposes its visible focus regions in F6 order", async (t) => {
     ["settings", "content"],
   ] as const) {
     const view = { ...emptyView(id), core: CORE, state: WS, modules: emptyModulesState() };
-    const html = render(AppView, { props: { view, session } }).body;
-    const regions = Array.from(html.matchAll(/<[^>]*data-focus-region="(\w+)"[^>]*>/g))
-      .filter(([tag]) => !/\shidden\b/.test(tag))
-      .map(([, region]) => region);
+    const html = parseHtml(render(AppView, { props: { view, session } }).body);
+    const regions = Array.from(html.querySelectorAll("[data-focus-region]"))
+      .filter((region) => !region.closest("[hidden]"))
+      .map((region) => region.getAttribute("data-focus-region"));
     assert.deepEqual(regions, ["toolbar", "navigation", ...regionsAfterNavigation], id);
   }
 });
@@ -105,6 +107,7 @@ test("AppView keeps a named focusable main landmark while loading a selected tar
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
+  const parseHtml = createHtmlParser(t);
 
   const loadingView = Object.assign(emptyView("targets"), {
     core: CORE,
@@ -113,18 +116,18 @@ test("AppView keeps a named focusable main landmark while loading a selected tar
     selection: { kind: "target" as const, label: "//app:server" },
     targetDetail: null,
   });
-  const loadingHtml = render(AppView, { props: { view: loadingView, session } }).body;
-  const loadingMain = loadingHtml.match(/<main\b[^>]*>/)?.[0] ?? "";
-  assert.match(loadingMain, /\btabindex="-1"/);
-  assert.match(loadingMain, /\baria-label="\/\/app:server"/);
-  assert.match(loadingHtml, /Loading target details…/);
-
-  const header =
-    loadingHtml.match(/<header class="row wrap target-head">([\s\S]*?)<\/header>/)?.[1] ?? "";
-  assert.match(header, />Run<\/button>/);
-  assert.match(header, />\s*Build\s*<\/button>/);
-  assert.doesNotMatch(header, /disabled/);
-  assert.doesNotMatch(loadingHtml, /aria-label="Target views"/);
+  const loadingHtml = parseHtml(render(AppView, { props: { view: loadingView, session } }).body);
+  const loadingMain = loadingHtml.querySelector("main");
+  assert.ok(loadingMain, "The loading target should have a main landmark");
+  assert.equal(loadingMain.getAttribute("tabindex"), "-1");
+  assert.equal(loadingMain.getAttribute("aria-label"), "//app:server");
+  assert.match(loadingMain.textContent ?? "", /Loading target details…/);
+  const loadingButtons = Array.from(loadingMain.querySelectorAll("button"));
+  for (const label of ["Run", "Build"]) {
+    const button = loadingButtons.find((button) => button.textContent?.trim() === label);
+    assert.equal(button?.disabled, false);
+  }
+  assert.ok(!loadingMain.querySelector('[aria-label="Target views"]'));
 
   const library = {
     ...SNAPSHOT.targets[0],
@@ -138,17 +141,27 @@ test("AppView keeps a named focusable main landmark while loading a selected tar
     snapshot: { meta: { fetchedAt: 2, status: "partial" }, targets: [library] },
     targetDetail: { target: SNAPSHOT.targets[0] },
   };
-  const nextHtml = render(AppView, { props: { view: next, session } }).body;
-  assert.match(nextHtml, /Partial target list[\s\S]*?>Retry<\/button>/);
-  assert.match(nextHtml, /<h1\b[^>]*>\/\/app:lib<\/h1>[\s\S]*?>Build<\/button>/);
-  assert.doesNotMatch(nextHtml, /aria-label="Target views"/);
+  const nextHtml = parseHtml(render(AppView, { props: { view: next, session } }).body);
+  const notice = Array.from(nextHtml.querySelectorAll('[role="status"]')).find((status) =>
+    status.textContent?.includes("Partial target list"),
+  );
+  assert.ok(notice);
+  assert.equal(notice.querySelector("button")?.textContent?.trim(), "Retry");
+  assert.equal(nextHtml.querySelector("main h1")?.textContent?.trim(), "//app:lib");
+  assert.ok(
+    Array.from(nextHtml.querySelectorAll("main button")).some(
+      (button) => button.textContent?.trim() === "Build",
+    ),
+  );
+  assert.ok(!nextHtml.querySelector('[aria-label="Target views"]'));
 
   const workspaceView = { ...loadingView, page: "workspace" as const };
-  const workspaceMain =
-    render(AppView, { props: { view: workspaceView, session } }).body.match(/<main\b[^>]*>/)?.[0] ??
-    "";
-  assert.match(workspaceMain, /\btabindex="-1"/);
-  assert.doesNotMatch(workspaceMain, /\baria-label=/);
+  const workspaceMain = parseHtml(
+    render(AppView, { props: { view: workspaceView, session } }).body,
+  ).querySelector("main");
+  assert.ok(workspaceMain);
+  assert.equal(workspaceMain.getAttribute("tabindex"), "-1");
+  assert.equal(workspaceMain.getAttribute("aria-label"), null);
 });
 
 test("CommandPalette renders an accessible combobox listbox with grouped options", async (t) => {
@@ -181,25 +194,34 @@ test("CommandPalette renders an accessible combobox listbox with grouped options
     },
   }).body;
 
-  assert.match(html, /role="combobox"/);
-  assert.match(html, /aria-expanded="true"/);
-  assert.match(html, /aria-autocomplete="list"/);
-  const active = html.match(/aria-activedescendant="([^"]+-opt-0)"/)?.[1];
-  assert.ok(active);
-  assert.match(html, /maxlength="512"/);
-  assert.match(html, /role="listbox"/);
-  assert.match(html, /role="group"/);
-  assert.match(html, />Commands</);
-  assert.doesNotMatch(html, />Invocations</);
-  assert.match(html, />Go to Targets</);
-  assert.match(html, />Run Bazel…</);
-  assert.match(html, />Ctrl\+Shift\+R</);
-  const options = html.match(/role="option"/g) ?? [];
-  assert.equal(options.length, 10);
-  assert.match(html, />Go to Settings</);
-  const selected = html.match(/<button\b[^>]*aria-selected="true"[^>]*>/g) ?? [];
+  const view = createHtmlParser(t)(html);
+  const input = view.querySelector('input[role="combobox"]');
+  assert.ok(input);
+  assert.equal(input.getAttribute("aria-expanded"), "true");
+  assert.equal(input.getAttribute("aria-autocomplete"), "list");
+  assert.equal(input.getAttribute("maxlength"), "512");
+
+  const list = view.querySelector('[role="listbox"]');
+  assert.ok(list?.id);
+  assert.equal(input.getAttribute("aria-controls"), list.id);
+  const groups = Array.from(list.querySelectorAll('[role="group"]'));
+  assert.equal(groups.length, 1);
+  const labelId = groups[0].getAttribute("aria-labelledby");
+  assert.ok(labelId);
+  const label = Array.from(groups[0].querySelectorAll("[id]")).find((item) => item.id === labelId);
+  assert.equal(label?.textContent?.trim(), "Commands");
+  const options = Array.from(list.querySelectorAll('[role="option"]'));
+  for (const name of ["Go to Targets", "Go to Settings", "Run Bazel…"]) {
+    assert.ok(
+      options.some((option) => option.textContent?.includes(name)),
+      `Missing command "${name}"`,
+    );
+  }
+  assert.match(list.textContent ?? "", /Ctrl\+Shift\+R/);
+  const selected = options.filter((option) => option.getAttribute("aria-selected") === "true");
   assert.equal(selected.length, 1);
-  assert.ok(selected[0]?.includes(`id="${active}"`));
+  assert.ok(selected[0].id);
+  assert.equal(input.getAttribute("aria-activedescendant"), selected[0].id);
 });
 
 test("a closed CommandPalette renders no options", async (t) => {
@@ -228,7 +250,7 @@ test("a closed CommandPalette renders no options", async (t) => {
       onclose: () => {},
     },
   }).body;
-  assert.match(html, /aria-expanded="false"/);
-  assert.doesNotMatch(html, /role="option"/);
-  assert.doesNotMatch(html, /role="group"/);
+  const view = createHtmlParser(t)(html);
+  assert.equal(view.querySelector('[role="combobox"]')?.getAttribute("aria-expanded"), "false");
+  assert.ok(!view.querySelector('[role="option"], [role="group"]'));
 });
