@@ -57,6 +57,10 @@ Next == (\E c \in Clients : TryAdmit(c) \/ Receive(c) \/ Append(c) \/ CancelWork
         \/ ((\A c \in Clients : phase[c] # "new") /\ Owners = {} /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars
 
+\* Detached includes both queued and running work. Only worker completion releases admission.
+DetachedPermitRelease == [][\A c \in Clients :
+    phase[c] = "detached" /\ phase'[c] # "detached" =>
+        phase'[c] = "closed" /\ free' = free + 1]_vars
 PermitAccounting == free \in 0..Capacity /\ free + Cardinality(Owners) = Capacity
 CancellationKeepsPermit == [][\A c \in Clients :
     phase[c] \in {"append", "partial"} /\ phase'[c] = "detached" => free' = free]_vars
