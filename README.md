@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://youtu.be/4RE5FgrUCo4?si=KmxKi0voqdBThoIC"><img src="docs/screenshots/thumbnail-youtube.png" alt="Watch the Zelith demo on YouTube" width="49%"></a>
-  <a href="https://ohatakenji.github.io/zelith/"><img src="docs/screenshots/thumbnail-web.jpg" alt="Try the Web Demo — Zelith Analytics" width="49%"></a>
+  <a href="https://youtu.be/4RE5FgrUCo4?si=KmxKi0voqdBThoIC"><img src="docs/screenshots/thumbnail-youtube.png" alt="Zelith YouTube demo" width="49%"></a>
+  <a href="https://ohatakenji.github.io/zelith/"><img src="docs/screenshots/thumbnail-web.jpg" alt="Try Zelith online" width="49%"></a>
 </p>
 
 <p align="center">
@@ -49,7 +49,7 @@ Zelith saves events sent to its local Build Event Service (BES).
 It also copies Bazel profiles, logs from failed tests, and compact execution logs when available.
 See [Zelith’s security boundaries](docs/security.md) for details.
 
-![Open a workspace form with a workspace path, the default //... target pattern, and the Open workspace button](docs/screenshots/open-workspace.jpg)
+![Open workspace form with the default //... pattern](docs/screenshots/open-workspace.jpg)
 
 ### Record CLI invocations (optional)
 
@@ -89,13 +89,13 @@ rm -r -- "${XDG_DATA_HOME:-$HOME/.local/share}/io.github.ohatakenji.zelith"
 
 Find build outputs and test logs. Open Settings (the gear at the bottom left) to change target patterns or copy the `.bazelrc` example for recording CLI invocations.
 
-![The Workspace tab shows where Bazel stores build output and test logs](docs/screenshots/workspace-info.png)
+![Bazel output and test log paths](docs/screenshots/workspace-info.png)
 
 ### Targets
 
 Build, test, or run targets. Inspect their definitions, resolved dependencies, and the commands that produce each output.
 
-![The CcStrip action for //rates:rate_server shows its command, inputs, and output](docs/screenshots/target-actions.png)
+![Dependencies and outputs for //rates:rate_server](docs/screenshots/target-definition.png)
 
 ### Modules
 
@@ -105,19 +105,19 @@ Explore Bzlmod dependencies and module extensions. See which repositories a modu
 
 Write `query`, `cquery`, and `aquery` expressions visually or in code. Explore dependency graphs, configured targets, and build actions.
 
-![The Query builder shows the generated Bazel command and a graph of targets and their shared dependencies](docs/screenshots/query-graph.png)
+![Generated Bazel query and target dependency graph](docs/screenshots/query-graph.png)
 
 ### Invocations
 
 Follow Bazel invocations across worktrees. Check logs and test results, find slow steps, and compare options between invocations.
 
-![The Timing tab shows linking, compilation, and runfiles creation in parallel during bazel build //...](docs/screenshots/history-timing.png)
+![Overlapping build actions shown in the Timing tab](docs/screenshots/history-timing.png)
 
 ### Analytics
 
 Track daily results, build times, and cache hits. Select a day to see its runs in Invocations.
 
-![Sample data showing daily build, test, and run counts by result and total duration per day](docs/screenshots/analytics-invocations.png)
+![Sample daily invocation counts by result and total duration](docs/screenshots/analytics-invocations.png)
 
 ## Desktop keymap
 
