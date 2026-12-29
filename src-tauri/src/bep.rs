@@ -1294,7 +1294,7 @@ mod tests {
     }
 
     #[test]
-    fn frame_length_cannot_allocate_past_the_file_snapshot() {
+    fn frame_length_beyond_the_file_snapshot_is_rejected() {
         let parsed = parse_detail([0x80, 0x80, 0x80, 0x04].as_slice(), 4);
         assert_eq!(parsed.failure, Some(EventFailure::Parse));
         assert_eq!(parsed.events, 0);
