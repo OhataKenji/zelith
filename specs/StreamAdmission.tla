@@ -66,6 +66,8 @@ AckAfterSave == [][\A c \in Clients : sent'[c] > sent[c] =>
     phase[c] = "ack" /\ ~buffered[c] /\ c \in Owners]_vars
 FinishAfterEOF == [][\A c \in Clients : phase[c] # "finish" /\ phase'[c] = "finish" =>
     phase[c] = "eof"]_vars
+EOFPreservesEventCount == [][\A c \in Clients : phase[c] = "receive" /\ phase'[c] = "eof" =>
+    events'[c] = events[c]]_vars
 FlushBeforeAck == [][\A c \in Clients : phase[c] # "ack" /\ phase'[c] = "ack" =>
     phase[c] = "finish" /\ events[c] > 0]_vars
 FinishFailureDoesNotAck == [][\A c \in Clients :

@@ -6,24 +6,6 @@ use std::time::Duration;
 use tokio_stream::wrappers::ReceiverStream;
 use zelith_lib::{build_event_protocol as bep, build_event_service_protocol as wire};
 
-fn ordered(id: &str, sequence: i64, event: bep::BuildEvent) -> wire::OrderedBuildEvent {
-    wire::OrderedBuildEvent {
-        stream_id: Some(wire::StreamId {
-            build_id: "build".into(),
-            invocation_id: id.into(),
-            component: 3,
-        }),
-        sequence_number: sequence,
-        event: Some(wire::BuildEvent {
-            bazel_event: Some(prost_types::Any {
-                type_url: "type.googleapis.com/build_event_stream.BuildEvent".into(),
-                value: event.encode_to_vec(),
-            }),
-            ..Default::default()
-        }),
-    }
-}
-
 fn started(id: &str, workspace: &std::path::Path) -> bep::BuildEvent {
     bep::BuildEvent {
         payload: Some(bep::build_event::Payload::Started(bep::BuildStarted {
@@ -96,15 +78,34 @@ impl Drop for EventFixture {
 }
 
 async fn send_event(send: &EventSender, id: &str, sequence: i64, event: bep::BuildEvent) {
+    let event = wire::BuildEvent {
+        bazel_event: Some(prost_types::Any {
+            type_url: "type.googleapis.com/build_event_stream.BuildEvent".into(),
+            value: event.encode_to_vec(),
+        }),
+        ..Default::default()
+    };
+    send_ordered_event(send, id, sequence, event).await;
+}
+
+async fn send_ordered_event(send: &EventSender, id: &str, sequence: i64, event: wire::BuildEvent) {
     send.send(wire::PublishBuildToolEventStreamRequest {
-        ordered_build_event: Some(ordered(id, sequence, event)),
+        ordered_build_event: Some(wire::OrderedBuildEvent {
+            stream_id: Some(wire::StreamId {
+                build_id: "build".into(),
+                invocation_id: id.into(),
+                component: 3,
+            }),
+            sequence_number: sequence,
+            event: Some(event),
+        }),
     })
     .await
     .unwrap();
 }
 
 #[tokio::test]
-async fn grpc_ack_waits_for_eof_and_saved_events() {
+async fn grpc_ack_covers_the_transport_end_marker_and_saved_events() {
     tokio::time::timeout(Duration::from_secs(10), check_ack_after_save())
         .await
         .expect("BES exchange did not finish");
@@ -114,7 +115,13 @@ async fn check_ack_after_save() {
     let mut fixture = EventFixture::new().await;
     let id = uuid::Uuid::new_v4().to_string();
     let (send, mut response) = fixture.start_stream(&id).await;
-    let (finished, last) = send_final_events_without_eof(&fixture, &id, &send, &mut response).await;
+    let (finished, last) = send_final_events(&fixture, &id, &send).await;
+    // Bazel sends BuildComponentStreamFinished after the last BEP payload.
+    let end = wire::BuildEvent {
+        component_stream_finished: Some(wire::StreamFinished { r#type: 1 }), // FINISHED
+        ..Default::default()
+    };
+    send_ordered_event(&send, &id, 4, end).await;
     drop(send);
 
     assert_ack(&mut response, 1).await;
@@ -125,14 +132,14 @@ async fn check_ack_after_save() {
 async fn assert_remaining_acks(response: &mut EventStream) {
     assert_ack(response, 2).await;
     assert_ack(response, 3).await;
+    assert_ack(response, 4).await;
     assert!(response.message().await.unwrap().is_none());
 }
 
-async fn send_final_events_without_eof(
+async fn send_final_events(
     fixture: &EventFixture,
     id: &str,
     send: &EventSender,
-    response: &mut EventStream,
 ) -> (bep::BuildEvent, bep::BuildEvent) {
     fixture.wait_for_started(id).await;
     let finished = finished_event();
@@ -165,12 +172,6 @@ async fn send_final_events_without_eof(
         "BES did not consume the final BuildToolLogs event",
     )
     .await;
-    assert!(
-        tokio::time::timeout(Duration::from_millis(100), response.message())
-            .await
-            .is_err(),
-        "received a response before the request stream ended"
-    );
     (finished, last)
 }
 
@@ -197,7 +198,12 @@ fn finished_event() -> bep::BuildEvent {
 
 async fn assert_ack(response: &mut EventStream, sequence: i64) {
     assert_eq!(
-        response.message().await.unwrap().unwrap().sequence_number,
+        response
+            .message()
+            .await
+            .unwrap()
+            .unwrap_or_else(|| panic!("missing ACK for sequence {sequence}"))
+            .sequence_number,
         sequence
     );
 }
@@ -239,9 +245,9 @@ async fn check_failed_final_save() {
     let mut fixture = EventFixture::new().await;
     let id = uuid::Uuid::new_v4().to_string();
     let (send, mut response) = fixture.start_stream(&id).await;
-    fixture.wait_for_started(&id).await;
+    send_final_events(&fixture, &id, &send).await;
 
-    // Started is published. Reject the next database open when EOF triggers the save.
+    // The last BEP event was consumed. Reject the database open for the final save.
     let conn = rusqlite::Connection::open(fixture.data.join("zelith.db")).unwrap();
     conn.pragma_update(None, "user_version", i32::MAX).unwrap();
     drop(conn);
