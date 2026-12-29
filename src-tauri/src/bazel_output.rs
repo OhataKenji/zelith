@@ -310,20 +310,24 @@ mod tests {
     }
 
     #[test]
-    fn run_bazel_bounded_captures_stdout_and_reports_failures() {
+    fn run_bazel_bounded_captures_stdout() {
         let dir = TempDir::new();
         let ok = fake_bazel(dir.path(), "bazel-ok", "#!/bin/sh\nprintf '%s' \"$*\"\n");
-        let out = run(&ok, dir.path(), &["info"], 1024).unwrap();
-        assert_eq!(out.stdout, b"info");
-        assert!(!out.stdout_truncated);
+        let out = run(&ok, dir.path(), &["info"], 3).unwrap();
+        assert_eq!(out.stdout, b"inf");
+        assert!(out.stdout_truncated);
+    }
 
-        let fail = fake_bazel(
-            dir.path(),
-            "bazel-fail",
-            "#!/bin/sh\nprintf 'err-data' >&2\nexit 3\n",
+    #[test]
+    fn run_bazel_bounded_reports_stderr_on_nonzero_exit() {
+        let dir = TempDir::new();
+        let script = format!(
+            "#!/bin/sh\nprintf 'old-head%{STDERR_TAIL_CAP}sfinal-diagnostic' '' >&2\nexit 3\n"
         );
+        let fail = fake_bazel(dir.path(), "bazel-fail", &script);
         let err = run(&fail, dir.path(), &["info"], 1024).unwrap_err();
-        assert!(err.contains("err-data"), "{err}");
+        assert!(err.contains("final-diagnostic"), "{err}");
+        assert!(!err.contains("old-head"), "{err}");
     }
 
     #[test]
@@ -357,32 +361,31 @@ mod tests {
     }
 
     #[test]
-    fn run_bazel_bounded_marks_stdout_truncated_at_the_cap() {
-        let dir = TempDir::new();
-        let script = "#!/bin/sh\nprintf '%*s' 24 '' | tr ' ' 'a'\n";
-        let bazel = fake_bazel(dir.path(), "bazel", script);
-        let out = run(&bazel, dir.path(), &["info"], 16).unwrap();
-        assert_eq!(out.stdout, vec![b'a'; 16]);
-        assert!(out.stdout_truncated);
+    fn capture_head_marks_only_bytes_past_the_cap_as_truncated() {
+        let mut reader = b"headrest".as_slice();
+        assert_eq!(
+            capture_head(&mut reader, 4).unwrap(),
+            (b"head".to_vec(), true)
+        );
+        assert!(
+            reader.is_empty(),
+            "the bytes beyond the cap must be drained"
+        );
 
-        // Exactly at the cap is not truncated.
-        let script = "#!/bin/sh\nprintf '%*s' 16 '' | tr ' ' 'a'\n";
-        let bazel = fake_bazel(dir.path(), "bazel2", script);
-        let out = run(&bazel, dir.path(), &["info"], 16).unwrap();
-        assert_eq!(out.stdout.len(), 16);
-        assert!(!out.stdout_truncated);
+        let mut reader = b"head".as_slice();
+        assert_eq!(
+            capture_head(&mut reader, 4).unwrap(),
+            (b"head".to_vec(), false)
+        );
     }
 
     #[test]
-    fn nonzero_exit_reports_a_utf8_safe_stderr_tail() {
-        let dir = TempDir::new();
-        // 3000 '€' signs overflow the 8 KiB tail; the window cut lands
-        // mid-codepoint and must not leak a leading U+FFFD.
-        let script = format!("#!/bin/sh\nprintf '{}' >&2\nexit 1\n", "€".repeat(3000));
-        let bazel = fake_bazel(dir.path(), "bazel", &script);
-        let err = run(&bazel, dir.path(), &["info"], 1024).unwrap_err();
-        assert!(err.contains('€'), "{err}");
-        assert!(!err.contains('\u{FFFD}'), "{err}");
+    fn stderr_tail_cap_preserves_only_the_last_complete_utf8_characters() {
+        let input = "first€€last";
+        // The byte cap cuts through the first euro sign.
+        let bytes = capture_tail(&mut input.as_bytes(), 9).unwrap();
+        assert_eq!(bytes, &input.as_bytes()[input.len() - 9..]);
+        assert_eq!(utf8_tail(&bytes), "€last");
     }
 
     #[test]
