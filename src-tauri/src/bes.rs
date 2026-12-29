@@ -560,13 +560,7 @@ mod tests {
     async fn check_cancelled_append_admission() {
         let temp = Temp::new();
         let receiver = silent_receiver(temp.0.join("data"));
-        let (release, wait) = std::sync::mpsc::channel();
-        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
-        let blocker = tokio::task::spawn_blocking(move || {
-            started_tx.send(()).unwrap();
-            wait.recv().unwrap();
-        });
-        started_rx.await.unwrap();
+        let (release, blocker) = hold_blocking_worker().await;
         let id = uuid::Uuid::new_v4().to_string();
         let event = ordered(&id, 1, bep::BuildEvent::default());
         let receipt = Receipt::begin(&receiver.data, event.stream_id.as_ref().unwrap()).unwrap();
@@ -610,13 +604,7 @@ mod tests {
             .unwrap();
             assert_eq!(*seen.lock().unwrap(), vec![None]);
 
-            let (release, wait) = std::sync::mpsc::channel();
-            let (started_tx, started_rx) = tokio::sync::oneshot::channel();
-            let blocker = tokio::task::spawn_blocking(move || {
-                started_tx.send(()).unwrap();
-                wait.recv().unwrap();
-            });
-            started_rx.await.unwrap();
+            let (release, blocker) = hold_blocking_worker().await;
             cancel_queued_worker(stream.partial()).await;
             assert_eq!(receiver.streams.available_permits(), MAX_STREAMS - 1);
             assert_eq!(*seen.lock().unwrap(), vec![None]);
@@ -632,6 +620,17 @@ mod tests {
             .unwrap();
             assert_eq!(*seen.lock().unwrap(), vec![None, Some(0)]);
         });
+    }
+
+    async fn hold_blocking_worker() -> (std::sync::mpsc::Sender<()>, tokio::task::JoinHandle<()>) {
+        let (release, wait) = std::sync::mpsc::channel();
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let blocker = tokio::task::spawn_blocking(move || {
+            started_tx.send(()).unwrap();
+            wait.recv().unwrap();
+        });
+        started_rx.await.unwrap();
+        (release, blocker)
     }
 
     async fn cancel_queued_worker(future: impl std::future::Future) {
