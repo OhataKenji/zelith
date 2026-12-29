@@ -1,6 +1,13 @@
 <script lang="ts">
   import { isTauri } from "@tauri-apps/api/core";
-  import { focusContent, focusList, isDetailEscape, onFocusKeydown, plainKey, rowKeydown } from "./lib/focus";
+  import {
+    focusContent,
+    focusList,
+    isDetailEscape,
+    onFocusKeydown,
+    plainKey,
+    rowKeydown,
+  } from "./lib/focus";
   import { installMenu, type MenuAction } from "./lib/menu";
   import { onMount, tick, untrack } from "svelte";
   import {
@@ -59,7 +66,11 @@
     return (consoleComponent ??= import("./lib/ConsoleView.svelte"));
   }
 
-  let { view, session, preview = false }: {
+  let {
+    view,
+    session,
+    preview = false,
+  }: {
     view: SessionView;
     session: Session;
     preview?: boolean;
@@ -97,9 +108,7 @@
   let surface = $state<Surface | null>(null);
 
   let paletteQuery = $state("");
-  const canOpenPalette = $derived(
-    st !== null && (surface === null || surface.kind === "palette"),
-  );
+  const canOpenPalette = $derived(st !== null && (surface === null || surface.kind === "palette"));
   const promptPath = $derived(surface?.kind === "workspace" ? surface.path : null);
   const promptInitial = $derived(promptPath ?? st?.workspace ?? core?.lastWorkspace ?? "");
 
@@ -114,7 +123,9 @@
 
   onMount(() => {
     if (isTauri()) {
-      void installMenu(activate).catch((error) => { switchError = String(error); });
+      void installMenu(activate).catch((error) => {
+        switchError = String(error);
+      });
     }
   });
 
@@ -140,8 +151,13 @@
   const filteredInvocations = $derived(filterInvocations(view.invocationRows, invocationFilter));
   let lastInvocation = $state.raw<InvocationRow["record"] | null>(null);
   const anchor = $derived(detailId ? invocation?.record : lastInvocation);
-  const position = $derived(anchor ? filteredInvocations.findIndex(({ record }) =>
-    record.id === anchor.id && record.workspace === anchor.workspace) : -1);
+  const position = $derived(
+    anchor
+      ? filteredInvocations.findIndex(
+          ({ record }) => record.id === anchor.id && record.workspace === anchor.workspace,
+        )
+      : -1,
+  );
   const workspaceNames = $derived(invocationWorkspaceNames(filteredInvocations));
   let pendingScroll: number | null = null;
   let timeline = $state<HTMLDivElement>();
@@ -370,7 +386,9 @@
     >
       <span class="row invocation-label">
         <InvocationStatus {...status} compact />
-        <span class="invocation-arguments"><strong>{record.cmd ?? "?"}</strong> {record.commandArguments ?? record.id}</span>
+        <span class="invocation-arguments">
+          <strong>{record.cmd ?? "?"}</strong> {record.commandArguments ?? record.id}
+        </span>
       </span>
       <span class="row invocation-meta">
         <span class="truncate" title={workspace}>{workspace && workspaceNames.get(workspace)}</span>
@@ -456,7 +474,9 @@
       >
         <MagnifyingGlass size={15} />
         <span class="truncate grow">Find target or invocation…</span>
-        {#if isTauri()}<kbd class="no-shrink toolbar-search-kbd">{isMac ? "⌘P" : "Ctrl+P"}</kbd>{/if}
+        {#if isTauri()}
+          <kbd class="no-shrink toolbar-search-kbd">{isMac ? "⌘P" : "Ctrl+P"}</kbd>
+        {/if}
       </button>
     {/if}
   </header>
@@ -581,21 +601,26 @@
             </Notice>
           {:else if snap && view.snapshotError}
             <Notice tone="warning" onaction={session.refresh}>
-              Refresh failed — showing the target list from {new Date(
-                snap.meta.fetchedAt,
-              ).toLocaleTimeString()} ({view.snapshotError})
+              Refresh failed — showing the target list from
+              {new Date(snap.meta.fetchedAt).toLocaleTimeString()} ({view.snapshotError})
             </Notice>
           {/if}
           {#if snap}
             <div class="page-center">
               {#if selectedTarget !== null}
-                {const detail = $derived(view.targetDetail?.target.label === selectedTarget ? view.targetDetail : null)}
-                {const target = $derived(detail?.target ?? snap.targets.find((item) => item.label === selectedTarget))}
+                {const detail = $derived(
+                  view.targetDetail?.target.label === selectedTarget ? view.targetDetail : null,
+                )}
+                {const target = $derived(
+                  detail?.target ?? snap.targets.find((item) => item.label === selectedTarget),
+                )}
                 {#if target}
                   {#if detail?.status === "partial"}
                     <Notice tone="warning">Some target details could not be loaded.</Notice>
                   {/if}
-                  {#key `${selectedTarget}:${targetContext?.root}:${targetContext?.checksum}:${snap.meta.fetchedAt}`}
+                  {#key
+                    `${selectedTarget}:${targetContext?.root}:${targetContext?.checksum}:${snap.meta.fetchedAt}`
+                  }
                     <TargetView
                       index={snap}
                       {target}
@@ -624,7 +649,10 @@
                   <Notice
                     tone="error"
                     onaction={() =>
-                      view.snapshotError || !selection ? session.refresh() : session.select(selection)}
+                      view.snapshotError || !selection
+                        ? session.refresh()
+                        : session.select(selection)
+                    }
                   >
                     Could not load target details: {view.targetDetailError}
                   </Notice>
@@ -642,7 +670,8 @@
                     onselect={(label) =>
                       pkg.targets.some((item) => item.label === label)
                         ? selectTarget(label)
-                        : session.select({ kind: "target", label, fromPackage: true })}
+                        : session.select({ kind: "target", label, fromPackage: true })
+                    }
                     onrun={startWithZelithFlags}
                     onopenflags={openRunDialog}
                   />
@@ -654,7 +683,8 @@
                   <TreeStructure size={32} aria-hidden="true" />
                   <h1 class="view-title">Select a target</h1>
                   <p class="flush">
-                    Choose a package or target to inspect its definition, configuration, and actions.
+                    Choose a package or target to inspect its definition, configuration, and
+                    actions.
                   </p>
                 </div>
               {/if}
@@ -668,7 +698,13 @@
               <p class="flush">Check that these patterns match packages in this workspace.</p>
               <pre class="mono">{st.scope.include.join("\n")}</pre>
               <div class="row wrap">
-                <button type="button" class="button button-primary" onclick={() => selectPage("settings")}>Edit target patterns</button>
+                <button
+                  type="button"
+                  class="button button-primary"
+                  onclick={() => selectPage("settings")}
+                >
+                  Edit target patterns
+                </button>
                 <button type="button" class="button" onclick={session.refresh}>Retry</button>
               </div>
               <NoticeDetails text={view.snapshotError} preClass="code-block" />
@@ -684,16 +720,29 @@
             {#key st.workspace}
               <div class="pane scroll invocation-list" bind:this={timeline}>
                 <div class="page-center">
-                  <InvocationFilters compact workspace={st.workspace} value={invocationFilter}
-                    onchange={session.setInvocationFilter} />
-                  <InvocationList rows={filteredInvocations} {workspaceNames} filter={invocationFilter}
-                    loading={view.historyLoading} unavailable={!!view.invocationsError} selected={position}
-                    onselect={openDetail} onkeydown={rowKeydown} />
+                  <InvocationFilters
+                    compact
+                    workspace={st.workspace}
+                    value={invocationFilter}
+                    onchange={session.setInvocationFilter}
+                  />
+                  <InvocationList
+                    rows={filteredInvocations}
+                    {workspaceNames}
+                    filter={invocationFilter}
+                    loading={view.historyLoading}
+                    unavailable={!!view.invocationsError}
+                    selected={position}
+                    onselect={openDetail}
+                    onkeydown={rowKeydown}
+                  />
                 </div>
               </div>
             {/key}
           {:else if invocation?.zelithOwnedInvocation?.console}
-            {#key `${invocation.zelithOwnedInvocation.workspace}:${invocation.zelithOwnedInvocation.id}`}
+            {#key
+              `${invocation.zelithOwnedInvocation.workspace}:${invocation.zelithOwnedInvocation.id}`
+            }
               <div class="console-container">
                 {#await loadConsole() then { default: ConsoleView }}
                   <ConsoleView
@@ -770,7 +819,6 @@
       >
         {@render pageContent()}
       </main>
-
     </div>
 
     <CommandPalette
@@ -780,7 +828,10 @@
       workspace={st.workspace}
       paletteInvocations={session.paletteInvocations}
       invocations={view.paletteRows}
-      canRun={!missingPackage && (pkg ? canRunPackage(view, pkg) : canSend(view, selectedTarget ?? "//..."))}
+      canRun={
+        !missingPackage &&
+        (pkg ? canRunPackage(view, pkg) : canSend(view, selectedTarget ?? "//..."))
+      }
       canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
       {isMac}
       onselect={onPaletteSelect}

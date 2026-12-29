@@ -66,35 +66,47 @@
   let loadError = $state(false);
   const options = $derived(compact ? candidates : workspaces);
   const choices = $derived([ALL_WORKSPACES, ...options]);
-  const workspaceLabel = $derived(value.workspace ? value.workspace.path ?? "All workspaces" : "Current repository");
+  const workspaceLabel = $derived(
+    value.workspace ? (value.workspace.path ?? "All workspaces") : "Current repository",
+  );
   // A Git-relative path can never be "/". The empty value means Unknown.
   const allRoots = "/";
-  const rootLabel = $derived(value.rootRelpath === null ? undefined : value.rootRelpath || "Unknown");
+  const rootLabel = $derived(
+    value.rootRelpath === null ? undefined : value.rootRelpath || "Unknown",
+  );
   const roots = $derived.by(() => {
-    const paths = new Set(options.map(w => w.rootRelpath ?? ""));
+    const paths = new Set(options.map((w) => w.rootRelpath ?? ""));
     // Keep restored selections visible while workspace options load.
     if (value.rootRelpath !== null) paths.add(value.rootRelpath);
     return [...paths].sort();
   });
-  const period = $derived(dates.start === dates.end ? dates.start : dates.start + " – " + dates.end);
-  const changes = $derived([
-    hasDates,
-    value.rootRelpath !== null,
-    value.workspace !== null,
-    value.cmd !== null,
-    value.outcome !== null,
-    value.commandArguments !== null,
-    value.status !== "all",
-  ].filter(Boolean).length);
-  const summary = $derived([
-    period,
-    value.cmd === "*" ? "All commands" : (value.cmd ?? "build / test / run"),
-    rootLabel && `Git-relative path: ${rootLabel}`,
-    workspaceLabel,
-    value.outcome && `Result: ${value.outcome}`,
-    value.status !== "all" && `Status: ${value.status}`,
-    value.commandArguments,
-  ].filter(Boolean).join(" · "));
+  const period = $derived(
+    dates.start === dates.end ? dates.start : dates.start + " – " + dates.end,
+  );
+  const changes = $derived(
+    [
+      hasDates,
+      value.rootRelpath !== null,
+      value.workspace !== null,
+      value.cmd !== null,
+      value.outcome !== null,
+      value.commandArguments !== null,
+      value.status !== "all",
+    ].filter(Boolean).length,
+  );
+  const summary = $derived(
+    [
+      period,
+      value.cmd === "*" ? "All commands" : (value.cmd ?? "build / test / run"),
+      rootLabel && `Git-relative path: ${rootLabel}`,
+      workspaceLabel,
+      value.outcome && `Result: ${value.outcome}`,
+      value.status !== "all" && `Status: ${value.status}`,
+      value.commandArguments,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
 
   function patch(fields: Partial<InvocationFilter>) {
     if ("start" in fields || "end" in fields) draft = null;
@@ -122,7 +134,9 @@
     loading = true;
     loadError = false;
     try {
-      candidates = await invoke<DailyAnalytics["workspaces"]>(COMMANDS.listInvocationWorkspaces, { workspace });
+      candidates = await invoke<DailyAnalytics["workspaces"]>(COMMANDS.listInvocationWorkspaces, {
+        workspace,
+      });
     } catch {
       loadError = true;
     } finally {
@@ -133,45 +147,93 @@
 
 {#snippet fields()}
   <div class="fields">
-    <label>Start date<input class="input full" type="date" aria-invalid={!!error} value={inputs.start}
-      onchange={(e) => editDate("start", e.currentTarget.value)} /></label>
+    <label>
+      Start date<input
+        class="input full"
+        type="date"
+        aria-invalid={!!error}
+        value={inputs.start}
+        onchange={(e) => editDate("start", e.currentTarget.value)}
+      />
+    </label>
     <div class="date-end">
-      <label>End date<input class="input full" type="date" aria-invalid={!!error} value={inputs.end}
-        onchange={(e) => editDate("end", e.currentTarget.value)} /></label>
+      <label>
+        End date<input
+          class="input full"
+          type="date"
+          aria-invalid={!!error}
+          value={inputs.end}
+          onchange={(e) => editDate("end", e.currentTarget.value)}
+        />
+      </label>
       {#if hasDates || draft}
-        <button type="button" class="plain clear-date" aria-label="Reset dates to last 30 days"
-          title="Reset dates to last 30 days" onclick={() => patch({ start: null, end: null })}>×</button>
+        <button
+          type="button"
+          class="plain clear-date"
+          aria-label="Reset dates to last 30 days"
+          title="Reset dates to last 30 days"
+          onclick={() => patch({ start: null, end: null })}
+        >
+          ×
+        </button>
       {/if}
     </div>
-    <label>Git-relative path<select title={rootLabel} class="input full" value={value.rootRelpath ?? allRoots}
-      onchange={(e) => patch({ rootRelpath: e.currentTarget.value === allRoots ? null : e.currentTarget.value })}>
-      <option value={allRoots}>All paths</option>
-      {#each roots as root}<option value={root}>{root || "Unknown"}</option>{/each}
-    </select></label>
+    <label>
+      Git-relative path<select
+        title={rootLabel}
+        class="input full"
+        value={value.rootRelpath ?? allRoots}
+        onchange={(e) =>
+          patch({ rootRelpath: e.currentTarget.value === allRoots ? null : e.currentTarget.value })
+        }
+      >
+        <option value={allRoots}>All paths</option>
+        {#each roots as root}<option value={root}>{root || "Unknown"}</option>{/each}
+      </select>
+    </label>
     {#if compact}
-      <label>Status
-        <select class="input full" value={value.status}
-          onchange={(e) => patch({ status: e.currentTarget.value as InvocationFilter["status"] })}>
+      <label>
+        Status
+        <select
+          class="input full"
+          value={value.status}
+          onchange={(e) => patch({ status: e.currentTarget.value as InvocationFilter["status"] })}
+        >
           {#each Object.entries(statuses) as [status, label]}
             <option value={status}>{label}</option>
           {/each}
         </select>
       </label>
     {/if}
-    <label class={{ wide: compact }}>Workspace <select title={workspaceLabel} class="input full" aria-label="Workspace path" value={value.workspace?.id ?? ""}
-      onchange={(e) => patch({workspace:choices.find(w => w.id === e.currentTarget.value) ?? null})}>
-      <option value="">Current repository</option>
-      {#if value.workspace?.path && !options.some(w => w.id === value.workspace?.id)}
-        <option value={value.workspace.id}>{value.workspace.path}</option>
-      {/if}
-      {#each choices as option (option.id)}
-        <option value={option.id}>{option.path ?? "All workspaces"}</option>
-      {/each}
-    </select></label>
-    <label>Command
+    <label class={{ wide: compact }}>
+      Workspace
+      <select
+        title={workspaceLabel}
+        class="input full"
+        aria-label="Workspace path"
+        value={value.workspace?.id ?? ""}
+        onchange={(e) =>
+          patch({ workspace: choices.find((w) => w.id === e.currentTarget.value) ?? null })
+        }
+      >
+        <option value="">Current repository</option>
+        {#if value.workspace?.path && !options.some((w) => w.id === value.workspace?.id)}
+          <option value={value.workspace.id}>{value.workspace.path}</option>
+        {/if}
+        {#each choices as option (option.id)}
+          <option value={option.id}>{option.path ?? "All workspaces"}</option>
+        {/each}
+      </select>
+    </label>
+    <label>
+      Command
       {#if editingCommand}
-        <input class="input full" placeholder="e.g. coverage" value={custom ? value.cmd : ""}
-          maxlength="64" {@attach focusCommand}
+        <input
+          class="input full"
+          placeholder="e.g. coverage"
+          value={custom ? value.cmd : ""}
+          maxlength="64"
+          {@attach focusCommand}
           onblur={(e) => finishCommand(e.currentTarget)}
           onkeydown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
@@ -180,14 +242,18 @@
               e.currentTarget.value = "";
               e.currentTarget.blur();
             }
-          }} />
+          }}
+        />
       {:else}
-        <select class="input full" value={value.cmd ?? ""}
+        <select
+          class="input full"
+          value={value.cmd ?? ""}
           onchange={(e) => {
             const cmd = e.currentTarget.value;
             if (cmd === "other:") editingCommand = true;
             else patch({ cmd: cmd || null });
-          }}>
+          }}
+        >
           <option value="">build / test / run</option>
           <option value="*">All commands</option>
           {#each commands as cmd}<option>{cmd}</option>{/each}
@@ -196,13 +262,26 @@
         </select>
       {/if}
     </label>
-    <label>Result<select class="input full" value={value.outcome ?? ""}
-      onchange={(e) => patch({outcome:OUTCOMES.find(kind => kind === e.currentTarget.value) ?? null})}>
-      <option value="">All</option>
-      {#each OUTCOMES as kind}<option>{kind}</option>{/each}
-    </select></label>
-    <label class="wide">Command arguments<input class="input full" placeholder="//app:server" value={value.commandArguments ?? ""}
-      onchange={(e) => patch({commandArguments:e.currentTarget.value || null})} /></label>
+    <label>
+      Result<select
+        class="input full"
+        value={value.outcome ?? ""}
+        onchange={(e) =>
+          patch({ outcome: OUTCOMES.find((kind) => kind === e.currentTarget.value) ?? null })
+        }
+      >
+        <option value="">All</option>
+        {#each OUTCOMES as kind}<option>{kind}</option>{/each}
+      </select>
+    </label>
+    <label class="wide">
+      Command arguments<input
+        class="input full"
+        placeholder="//app:server"
+        value={value.commandArguments ?? ""}
+        onchange={(e) => patch({ commandArguments: e.currentTarget.value || null })}
+      />
+    </label>
   </div>
   {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   {#if loadError}<p class="field-error" role="alert">Unable to load workspaces.</p>{/if}
@@ -217,14 +296,30 @@
       title={summary}
       onclick={(e) => open(e.currentTarget)}
     >
-      <SlidersHorizontal size={14}/> Filters{changes ? ` (${changes})` : ""}
+      <SlidersHorizontal size={14} /> Filters{changes ? ` (${changes})` : ""}
     </button>
   </div>
-  <div popover="auto" bind:this={panel} class="popover panel" ontoggle={(e) => { if (e.newState === "closed") discardDrafts(); }}>
+  <div
+    popover="auto"
+    bind:this={panel}
+    class="popover panel"
+    ontoggle={(e) => {
+      if (e.newState === "closed") discardDrafts();
+    }}
+  >
     {@render fields()}
     <div class="row actions">
-      <button type="button" class="button button-ghost" onclick={resetFilters}>Reset filters</button>
-      <button type="button" class="button button-primary" disabled={!!error} onclick={() => panel?.hidePopover()}>Done</button>
+      <button type="button" class="button button-ghost" onclick={resetFilters}>
+        Reset filters
+      </button>
+      <button
+        type="button"
+        class="button button-primary"
+        disabled={!!error}
+        onclick={() => panel?.hidePopover()}
+      >
+        Done
+      </button>
     </div>
   </div>
 {:else}

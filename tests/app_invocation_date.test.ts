@@ -282,7 +282,7 @@ test("AppView renders the target tree and snapshot errors", async (t) => {
     assert.ok(html.includes("//:cached"));
     assert.match(html, /<h2>Targets<\/h2>/);
     assert.match(html, /Select a target/);
-    assert.match(html, /definition, configuration, and actions/);
+    assert.match(html.replace(/\s+/g, " "), /definition, configuration, and actions/);
   });
 
   await t.test("missing destinations show Not Found while external targets can still load", () => {

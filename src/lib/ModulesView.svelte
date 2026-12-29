@@ -66,11 +66,15 @@
       </div>
     </header>
     {#if !bazelAvailable}
-      <Notice tone="neutral">Bazel is unavailable. Install Bazel or Bazelisk to load modules.</Notice>
+      <Notice tone="neutral">
+        Bazel is unavailable. Install Bazel or Bazelisk to load modules.
+      </Notice>
     {/if}
     {#if view.loadError !== null}
       <Notice tone={snapshot ? "warning" : "error"} onaction={disabled ? undefined : onload}>
-        {snapshot ? "Refresh failed. Showing the previous module graph." : "Could not load the module graph."}
+        {snapshot
+          ? "Refresh failed. Showing the previous module graph."
+          : "Could not load the module graph."}
         <NoticeDetails text={view.loadError} />
       </Notice>
     {/if}
@@ -90,8 +94,8 @@
     {#if !snapshot}
       {#if view.loadError === null}
         <p>
-          Run <code>bazel mod graph</code> to load dependencies.
-          With a cold cache, Bazel may take a few minutes to resolve dependencies.
+          Run <code>bazel mod graph</code> to load dependencies. With a cold cache, Bazel may take a
+          few minutes to resolve dependencies.
         </p>
         <button type="button" class="button button-primary" {disabled} onclick={onload}>
           {view.busy === "load" ? "Loading modules…" : "Load modules"}
@@ -107,7 +111,11 @@
       />
       <div class="scroll-x">
         <table class="lens-table" aria-label="Module graph">
-          <thead><tr><th>Module</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Module</th>
+            </tr>
+          </thead>
           <tbody>
             {#each rows as { module, path, level, open } (path)}
               <tr
@@ -138,12 +146,16 @@
                       aria-pressed={module.key === selected?.key}
                       onkeydown={rowKeydown}
                       onclick={() => onselect(module.key)}
-                    >{module.key}</button>
+                    >
+                      {module.key}
+                    </button>
                   </div>
                 </td>
               </tr>
             {:else}
-              <tr><td class="dim">No modules to display.</td></tr>
+              <tr>
+                <td class="dim">No modules to display.</td>
+              </tr>
             {/each}
           </tbody>
         </table>
@@ -161,7 +173,12 @@
       await tick();
       trigger?.focus();
     }}
-    <aside data-focus-region="content" tabindex="-1" class="stack inspector" aria-label="Module details">
+    <aside
+      data-focus-region="content"
+      tabindex="-1"
+      class="stack inspector"
+      aria-label="Module details"
+    >
       <header class="split view-head">
         <div class="grow">
           <h2 class="view-title mono">{selected.key}</h2>
@@ -171,17 +188,19 @@
           type="button"
           class="button button-ghost icon-button"
           aria-label="Close module details"
-          onclick={() => onselect(null)}>✕</button
+          onclick={() => onselect(null)}
         >
+          ✕
+        </button>
       </header>
       <section class="section">
         <h3 class="section-head">Dependencies</h3>
         <ul class="list mono">
           {#each selected.dependencies as child}
             <li>
-              <button type="button" class="table-link mono" onclick={() => onselect(child.key)}
-                >{child.key}</button
-              >
+              <button type="button" class="table-link mono" onclick={() => onselect(child.key)}>
+                {child.key}
+              </button>
             </li>
           {:else}
             <li class="dim">None</li>
@@ -194,7 +213,12 @@
           </ul>
         {/if}
       </section>
-      <ModuleRepos {view} {disabled} onrepos={() => onread("repos")} bind:selection={recordSelection} />
+      <ModuleRepos
+        {view}
+        {disabled}
+        onrepos={() => onread("repos")}
+        bind:selection={recordSelection}
+      />
       {#if !isRoot && (view.repos !== null || explanation)}
         <section class="section">
           <h3 class="section-head">Explain</h3>

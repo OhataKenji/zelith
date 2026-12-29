@@ -2,48 +2,50 @@
   import { Check, X, Circle, ArrowClockwise, Stop } from "phosphor-svelte";
   import type { InvocationStatus } from "./invocation";
 
-  let {
-    kind,
-    label,
-    compact = false,
-  }: InvocationStatus & { compact?: boolean } = $props();
+  let { kind, label, compact = false }: InvocationStatus & { compact?: boolean } = $props();
   const size = $derived(compact ? 12 : 24);
 </script>
 
 <span
-  class={["invocation-status-icon", {
-    compact,
-    success: kind === "succeeded",
-    failed: kind === "failed",
-    interrupted: kind === "interrupted",
-    running: kind === "running",
-  }]}
+  class={[
+    "invocation-status-icon",
+    {
+      compact,
+      success: kind === "succeeded",
+      failed: kind === "failed",
+      interrupted: kind === "interrupted",
+      running: kind === "running",
+    },
+  ]}
   role="img"
   aria-label={label}
   title={label}
 >
-  {#if kind === "succeeded"}<Check {size} />
-  {:else if kind === "failed"}<X {size} />
-  {:else if kind === "running"}<ArrowClockwise {size} />
-  {:else if kind === "stopping" || kind === "interrupted"}<Stop {size} weight="fill" />
-  {:else}<Circle {size} />{/if}
+  {#if kind === "succeeded"}
+    <Check {size} />
+  {:else if kind === "failed"}
+    <X {size} />
+  {:else if kind === "running"}
+    <ArrowClockwise {size} />
+  {:else if kind === "stopping" || kind === "interrupted"}
+    <Stop {size} weight="fill" />
+  {:else}
+    <Circle {size} />
+  {/if}
 </span>
 
 <style>
-
   .running :global(svg) {
     animation: spin 1.2s linear infinite;
   }
 
   @keyframes spin {
-
     to {
       transform: rotate(360deg);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-
     .running :global(svg) {
       animation: none;
     }

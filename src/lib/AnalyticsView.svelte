@@ -5,18 +5,20 @@
   import { invoke } from "./tracing";
   import { analyticsQuery, commandArgumentChoice, type InvocationFilter } from "./invocation";
   import InvocationFilters from "./InvocationFilters.svelte";
-  import {
-    OUTCOMES,
-    createAnalytics,
-    emptyAnalytics,
-    fmtMs,
-    PLOT,
-    segments,
-  } from "./analytics";
+  import { OUTCOMES, createAnalytics, emptyAnalytics, fmtMs, PLOT, segments } from "./analytics";
   import type { Breakdown } from "./navigation";
   import type { InvocationRecord } from "./types";
 
-  let { workspace, active, invocations, value, onchange, breakdown, onbreakdownchange, onselectday }: {
+  let {
+    workspace,
+    active,
+    invocations,
+    value,
+    onchange,
+    breakdown,
+    onbreakdownchange,
+    onselectday,
+  }: {
     workspace: string;
     active: boolean;
     invocations: InvocationRecord[];
@@ -28,7 +30,11 @@
   } = $props();
   let view = $state.raw(emptyAnalytics());
   // AppView keys this component by workspace, including while its tab is hidden.
-  const controller = createAnalytics(untrack(() => workspace), { invoke }, (value) => (view = value));
+  const controller = createAnalytics(
+    untrack(() => workspace),
+    { invoke },
+    (value) => (view = value),
+  );
   onDestroy(controller.dispose);
   let filters: ReturnType<typeof InvocationFilters>;
   let chartWidth = $state(0);
@@ -43,25 +49,17 @@
   const data = $derived(view.data);
   const allWorkspaces = $derived(data?.filter.workspaceId === "*");
   const max = $derived(Math.max(1, ...(data?.days.map((d) => d.count) ?? [])));
-  const maxTotal = $derived(
-    Math.max(1, ...(data?.days.map((d) => d.totalMs) ?? [])),
-  );
-  const maxP95 = $derived(
-    Math.max(1, ...(data?.days.map((d) => d.p95Ms) ?? [])),
-  );
+  const maxTotal = $derived(Math.max(1, ...(data?.days.map((d) => d.totalMs) ?? [])));
+  const maxP95 = $derived(Math.max(1, ...(data?.days.map((d) => d.p95Ms) ?? [])));
   const maxPhase = $derived(
     Math.max(1, ...(data?.days.map((d) => Math.max(d.analysisMs, d.executionMs)) ?? [])),
   );
-  const maxSpawns = $derived(
-    Math.max(1, ...(data?.days.map((d) => d.spawnTotal) ?? [])),
-  );
+  const maxSpawns = $derived(Math.max(1, ...(data?.days.map((d) => d.spawnTotal) ?? [])));
   const hasPhaseData = $derived(
     data?.days.some((d) => d.analysisMs > 0 || d.executionMs > 0) ?? false,
   );
   const hasSpawnData = $derived(data?.days.some((d) => d.spawnTotal > 0) ?? false);
-  const width = $derived(
-    Math.max(640, (data?.days.length ?? 0) * 24 + 60, chartWidth),
-  );
+  const width = $derived(Math.max(640, (data?.days.length ?? 0) * 24 + 60, chartWidth));
   const step = $derived((width - 70) / Math.max(1, data?.days.length ?? 1));
   const series = $derived.by((): Array<{ key: string; label: string; color: string }> => {
     if (breakdown === "result") {
@@ -78,12 +76,14 @@
       }));
     }
     if (!data) return [];
-    const counted = new Set(data.days.flatMap(day => Object.keys(day.workspaceCounts)));
-    return data.workspaces.filter(w => counted.has(w.id)).map((w, index) => ({
-      key: w.id,
-      label: w.path,
-      color: `hsl(${(index * 137.508) % 360} 60% 50%)`,
-    }));
+    const counted = new Set(data.days.flatMap((day) => Object.keys(day.workspaceCounts)));
+    return data.workspaces
+      .filter((w) => counted.has(w.id))
+      .map((w, index) => ({
+        key: w.id,
+        label: w.path,
+        color: `hsl(${(index * 137.508) % 360} 60% 50%)`,
+      }));
   });
   const dayBars = $derived(
     (data?.days ?? []).map((day, index) => {
@@ -127,7 +127,8 @@
     const detail: Record<ChartKind, () => string> = {
       count: () => {
         const rects = dayBars[index]?.rects ?? [];
-        const parts = rects.length > 0 ? ` (${rects.map((r) => `${r.label} ${r.count}`).join(", ")})` : "";
+        const parts =
+          rects.length > 0 ? ` (${rects.map((r) => `${r.label} ${r.count}`).join(", ")})` : "";
         return `${day.count} ${day.count === 1 ? "invocation" : "invocations"}${parts}${progress}`;
       },
       total: () => `${fmtMs(day.totalMs)}${progress}`,
@@ -151,12 +152,7 @@
   }
 </script>
 
-{#snippet lineSeries(
-  values: Array<number | null>,
-  maxVal: number,
-  color: string,
-  dashed = false,
-)}
+{#snippet lineSeries(values: Array<number | null>, maxVal: number, color: string, dashed = false)}
   {#each segments(values, maxVal, step) as points}
     <polyline
       {points}
@@ -222,9 +218,9 @@
         {/if}
       {/each}
       {#each edgeDays as { index, day }}
-        <text x={PLOT.left + index * step} y="218" text-anchor={index === 0 ? "start" : "end"}
-          >{day}</text
-        >
+        <text x={PLOT.left + index * step} y="218" text-anchor={index === 0 ? "start" : "end"}>
+          {day}
+        </text>
       {/each}
     </svg>
   </div>
@@ -247,26 +243,40 @@
       Reset filters
     </button>
   </header>
-  <InvocationFilters bind:this={filters} {active} {value} {workspace} {onchange} workspaces={data?.workspaces ?? []} />
+  <InvocationFilters
+    bind:this={filters}
+    {active}
+    {value}
+    {workspace}
+    {onchange}
+    workspaces={data?.workspaces ?? []}
+  />
   {#if view.loading}<p role="status">Loading…</p>{/if}
-  {#if view.error}<Notice tone="error">
-      Unable to load analytics: {view.error}
-    </Notice>{/if}
+  {#if view.error}<Notice tone="error">Unable to load analytics: {view.error}</Notice>{/if}
   {#if data}
     <section class="card">
       <h2>Invocations</h2>
-      <p class="dim">{data.filter.start} to {data.filter.end} · Invocations without a recorded start time are excluded.</p>
-      <label class="row tight caption breakdown"
-        >Breakdown <select class="input" value={breakdown} onchange={(event) => onbreakdownchange(event.currentTarget.value as Breakdown)} aria-label="Breakdown"
-          ><option value="result">Result</option><option value="workspace">Workspace</option></select
-        ></label
-      >
+      <p class="dim">
+        {data.filter.start} to {data.filter.end} · Invocations without a recorded start time are
+        excluded.
+      </p>
+      <label class="row tight caption breakdown">
+        Breakdown
+        <select
+          class="input"
+          value={breakdown}
+          onchange={(event) => onbreakdownchange(event.currentTarget.value as Breakdown)}
+          aria-label="Breakdown"
+        >
+          <option value="result">Result</option>
+          <option value="workspace">Workspace</option>
+        </select>
+      </label>
       {#snippet countChart()}
         <desc id="analytics-daily-counts">
           {data.days
             .map(
-              ({ day, count }) =>
-                `${day}: ${count}${day === data.today ? " (in progress)" : ""}`,
+              ({ day, count }) => `${day}: ${count}${day === data.today ? " (in progress)" : ""}`,
             )
             .join("; ")}
         </desc>
@@ -285,7 +295,14 @@
           </g>
         {/each}
       {/snippet}
-      {@render chartSvg("Invocations per day", max, "0", "count", countChart, "analytics-daily-counts")}
+      {@render chartSvg(
+        "Invocations per day",
+        max,
+        "0",
+        "count",
+        countChart,
+        "analytics-daily-counts",
+      )}
       <p class="label wrap legend">
         {#each series as item}
           <span><i class="sw" style:background={item.color}></i>{item.label}</span>
@@ -324,7 +341,13 @@
           "var(--success)",
         )}
       {/snippet}
-      {@render chartSvg("Per-day invocation duration percentiles", fmtMs(maxP95), "0", "duration", durationChart)}
+      {@render chartSvg(
+        "Per-day invocation duration percentiles",
+        fmtMs(maxP95),
+        "0",
+        "duration",
+        durationChart,
+      )}
       <p class="label wrap legend">
         <span><i class="sw" style:background="var(--success)"></i>p50</span>
         <span><i class="sw" style:background="var(--warning)"></i>p95</span>
@@ -360,8 +383,12 @@
         <p class="dim">Daily cached vs non-cached spawns</p>
         {#snippet cacheChart()}
           {#each data.days as day, index}
-            {const cachedH = $derived((Math.min(day.spawnCacheHits, day.spawnTotal) / maxSpawns) * PLOT.height)}
-            {const execH = $derived((Math.max(0, day.spawnTotal - day.spawnCacheHits) / maxSpawns) * PLOT.height)}
+            {const cachedH = $derived(
+              (Math.min(day.spawnCacheHits, day.spawnTotal) / maxSpawns) * PLOT.height,
+            )}
+            {const execH = $derived(
+              (Math.max(0, day.spawnTotal - day.spawnCacheHits) / maxSpawns) * PLOT.height,
+            )}
             {#if cachedH > 0}
               <rect
                 fill="var(--success)"
@@ -382,7 +409,13 @@
             {/if}
           {/each}
         {/snippet}
-        {@render chartSvg("Spawn cache per day", compactCount.format(maxSpawns), "0", "cache", cacheChart)}
+        {@render chartSvg(
+          "Spawn cache per day",
+          compactCount.format(maxSpawns),
+          "0",
+          "cache",
+          cacheChart,
+        )}
         <p class="label wrap legend">
           <span><i class="sw" style:background="var(--success)"></i>Cached</span>
           <span><i class="sw" style:background="var(--chart-executed)"></i>Non-cached</span>
@@ -394,45 +427,48 @@
         <h2>Command arguments</h2>
         <p class="dim">Top 10 by total duration</p>
         <div class="scroll-x">
-        <table class="lens-table command-arguments">
-          <thead>
-            <tr>
-              <th>Command arguments</th>
-              <th>Git-relative path</th>
-              {#if allWorkspaces}<th>Repository</th>{/if}
-              <th>Invocations</th>
-              <th>Total</th>
-              <th>p50</th>
-              <th>p95</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each data.commandArgumentRanking as t}
-              {const choice = $derived(allWorkspaces ? null : commandArgumentChoice(value, t))}
+          <table class="lens-table command-arguments">
+            <thead>
               <tr>
-                <td>
-                  {#if choice}
-                    <button type="button" class="table-link mono"
-                      aria-label={`${t.commandArguments} (${t.rootRelpath ?? "Unknown"})`}
-                      disabled={view.loading}
-                      aria-pressed={choice.active}
-                      onclick={() => onchange(choice.next)}>
-                      {t.commandArguments}
-                    </button>
-                  {:else}
-                    <span class="mono">{t.commandArguments}</span>
-                  {/if}
-                </td>
-                <td class="dim">{t.rootRelpath ?? "—"}</td>
-                {#if allWorkspaces}<td class="dim">{t.repository}</td>{/if}
-                <td>{t.invocations}</td>
-                <td>{fmtMs(t.totalMs)}</td>
-                <td>{fmtMs(t.p50Ms)}</td>
-                <td>{fmtMs(t.p95Ms)}</td>
+                <th>Command arguments</th>
+                <th>Git-relative path</th>
+                {#if allWorkspaces}<th>Repository</th>{/if}
+                <th>Invocations</th>
+                <th>Total</th>
+                <th>p50</th>
+                <th>p95</th>
               </tr>
-            {/each}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {#each data.commandArgumentRanking as t}
+                {const choice = $derived(allWorkspaces ? null : commandArgumentChoice(value, t))}
+                <tr>
+                  <td>
+                    {#if choice}
+                      <button
+                        type="button"
+                        class="table-link mono"
+                        aria-label={`${t.commandArguments} (${t.rootRelpath ?? "Unknown"})`}
+                        disabled={view.loading}
+                        aria-pressed={choice.active}
+                        onclick={() => onchange(choice.next)}
+                      >
+                        {t.commandArguments}
+                      </button>
+                    {:else}
+                      <span class="mono">{t.commandArguments}</span>
+                    {/if}
+                  </td>
+                  <td class="dim">{t.rootRelpath ?? "—"}</td>
+                  {#if allWorkspaces}<td class="dim">{t.repository}</td>{/if}
+                  <td>{t.invocations}</td>
+                  <td>{fmtMs(t.totalMs)}</td>
+                  <td>{fmtMs(t.p50Ms)}</td>
+                  <td>{fmtMs(t.p95Ms)}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
         </div>
       </section>
     {/if}

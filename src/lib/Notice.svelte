@@ -22,13 +22,15 @@
 <div
   {id}
   class="notice notice--{tone}"
-  role={announce
-    ? tone === "error"
-      ? "alert"
-      : tone === "warning" || tone === "info"
-        ? "status"
-        : undefined
-    : undefined}
+  role={
+    announce
+      ? tone === "error"
+        ? "alert"
+        : tone === "warning" || tone === "info"
+          ? "status"
+          : undefined
+      : undefined
+  }
 >
   {#if tone === "warning"}
     <Warning size={16} color="var(--warning)" aria-hidden="true" />
@@ -38,5 +40,7 @@
     <Info size={16} color="var(--info)" aria-hidden="true" />
   {/if}
   <div class="notice-body">{@render children()}</div>
-  {#if onaction}<button type="button" class="button button-sm" onclick={onaction}>{actionLabel}</button>{/if}
+  {#if onaction}
+    <button type="button" class="button button-sm" onclick={onaction}>{actionLabel}</button>
+  {/if}
 </div>

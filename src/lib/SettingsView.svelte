@@ -47,7 +47,8 @@
   </div>
   <form class="stack-spaced" onsubmit={saveScope}>
     <p class="caption flush scope-help" id="settings-scope-help">
-      Enter one Bazel target pattern per line to choose which rules appear in the target tree and search.
+      Enter one Bazel target pattern per line to choose which rules appear in the target tree and
+      search.
     </p>
     <textarea
       class="input mono"

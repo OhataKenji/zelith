@@ -27,7 +27,9 @@
 
   const rerun = $derived(rerunArgs(record));
   const rerunDisabled = $derived(!rerun || !canRerun);
-  const titleText = $derived(`${record.cmd ? `${record.cmd} ` : ""}${record.commandArguments ?? record.id}`);
+  const titleText = $derived(
+    `${record.cmd ? `${record.cmd} ` : ""}${record.commandArguments ?? record.id}`,
+  );
   const started = $derived(new Date(zelithOwnedInvocation?.startedAt ?? record.startedAt ?? NaN));
   const duration = $derived(rowDuration({ record }));
 </script>
@@ -63,7 +65,11 @@
     </div>
   </div>
   <div class="row wrap caption metadata">
-    <span class={["result", { success: status.kind === "succeeded", failed: status.kind === "failed" }]}>{status.label.slice(2)}</span>
+    <span
+      class={["result", { success: status.kind === "succeeded", failed: status.kind === "failed" }]}
+    >
+      {status.label.slice(2)}
+    </span>
     {#if zelithOwnedInvocation}
       <ElapsedTime startedAt={zelithOwnedInvocation.startedAt} />
       <p class="flush invocation-owner">Workspace {zelithOwnedInvocation.workspace}</p>
@@ -72,7 +78,9 @@
         <span class="row dense"><Timer size={14} />{fmtMs(duration)}</span>
       {/if}
       {#if record.workspace}
-        <span class="row dense" title={record.workspace}><Folder size={14} />{record.workspace.split("/").at(-1) || record.workspace}</span>
+        <span class="row dense" title={record.workspace}>
+          <Folder size={14} />{record.workspace.split("/").at(-1) || record.workspace}
+        </span>
       {/if}
     {/if}
     {#if Number.isFinite(started.getTime())}

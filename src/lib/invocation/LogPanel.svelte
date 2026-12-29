@@ -5,7 +5,10 @@
   import { logColumns, logLines, logWindow } from "../log";
   import { LOG_LINE_HEIGHT, TERMINAL_TEXT_STYLE } from "../terminal_style";
 
-  let { section, loading }: {
+  let {
+    section,
+    loading,
+  }: {
     section: Section<string> | undefined;
     loading: boolean;
   } = $props();
@@ -40,11 +43,13 @@
     >
       <div style="height:{win.first * LOG_LINE_HEIGHT}px;width:{columns}ch"></div>
       {#each visible as line}
-        <div class="log-line" style="height:{LOG_LINE_HEIGHT}px"
-          >{#each line as span}<span style={span.style}>{span.text}</span>{/each}</div
-        >
+        <div class="log-line" style="height:{LOG_LINE_HEIGHT}px">
+          {#each line as span}<span style={span.style}>{span.text}</span>{/each}
+        </div>
       {/each}
       <div style="height:{(lines.length - win.last) * LOG_LINE_HEIGHT}px"></div>
     </div>
   </div>
-{:else if loading}<p class="panel-empty">Loading invocation output…</p>{/if}
+{:else if loading}
+  <p class="panel-empty">Loading invocation output…</p>
+{/if}

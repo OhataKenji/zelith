@@ -1,7 +1,13 @@
 <script lang="ts">
   import { COMMANDS } from "./commands";
   import { invoke } from "./tracing";
-  import type { ActionDetail, ActionKeyValue, ActionPage, ActionSummary, ArtifactPath } from "./types";
+  import type {
+    ActionDetail,
+    ActionKeyValue,
+    ActionPage,
+    ActionSummary,
+    ArtifactPath,
+  } from "./types";
   import { commandLine } from "./model";
   import { tick } from "svelte";
   import CopyButton from "./CopyButton.svelte";
@@ -44,7 +50,10 @@
     pageError = "";
     try {
       while (rows.length <= Math.min(through, current.total - 1)) {
-        const next = await invoke<ActionSummary[]>(COMMANDS.actionPage, { id: current.id, offset: rows.length });
+        const next = await invoke<ActionSummary[]>(COMMANDS.actionPage, {
+          id: current.id,
+          offset: rows.length,
+        });
         if (actions !== current || !next.length) return;
         rows = rows.concat(next);
       }
@@ -99,8 +108,15 @@
       {const { path, tree } = $derived(input)}
       <li>
         {#if oninputclick}
-          <button type="button" class="table-link" title="Trace producer"
-            disabled={loading} onclick={() => trace(input, owner)}><code title={path}>{path}</code></button>
+          <button
+            type="button"
+            class="table-link"
+            title="Trace producer"
+            disabled={loading}
+            onclick={() => trace(input, owner)}
+          >
+            <code title={path}>{path}</code>
+          </button>
         {:else}
           <code title={path}>{path}</code>
         {/if}
@@ -116,9 +132,8 @@
   {#if showHeading}
     <h2 class="row">
       Actions{#if actions}
-        <span class="dim"
-          >{actions.total}</span
-        >{/if}
+        <span class="dim">{actions.total}</span>
+      {/if}
     </h2>
   {/if}
   {#if error}
@@ -137,19 +152,15 @@
             class={["action-item", { highlighted: highlighted === index }]}
           >
             <summary class="row mono custom-summary action-summary">
-              <span class="truncate action-mnemonic" title={mnemonic}
-                >{mnemonic}</span
-              >
-              <span class="truncate action-output" title={output}
-                >{output}</span
-              >
+              <span class="truncate action-mnemonic" title={mnemonic}>{mnemonic}</span>
+              <span class="truncate action-output" title={output}>{output}</span>
               {#if extraOutputs > 0}
                 <span
                   class="no-shrink dim"
-                  title="{extraOutputs} additional output{extraOutputs === 1
-                    ? ''
-                    : 's'}">+{extraOutputs}</span
+                  title="{extraOutputs} additional output{extraOutputs === 1 ? '' : 's'}"
                 >
+                  +{extraOutputs}
+                </span>
               {/if}
               {#if isTool}
                 <span class="badge" title="Exec configuration">exec</span>
@@ -159,17 +170,15 @@
               {#await invoke<ActionDetail>(COMMANDS.actionDetail, { id: actions.id, index })}
                 <p class="dim">Loading action…</p>
               {:then detail}
-                {const { action, owner, ruleClass, configuration, outputs, inputs, aspects } = $derived(detail)}
+                {const { action, owner, ruleClass, configuration, outputs, inputs, aspects } =
+                  $derived(detail)}
                 {const command = $derived(commandLine(action))}
                 <div class="stack action-details">
                   <section class="action-section">
                     <div class="row action-section-head">
                       <h3 class="eyebrow">Command</h3>
                       {#if action.arguments.length > 0}
-                        <CopyButton
-                          text={command}
-                          label={`Copy ${action.mnemonic} command`}
-                        />
+                        <CopyButton text={command} label={`Copy ${action.mnemonic} command`} />
                       {/if}
                     </div>
                     {#if action.arguments.length > 0}
@@ -198,13 +207,17 @@
                       <p>Could not resolve inputs: {inputs.error}</p>
                     {:else if inputs.paths.length > 5}
                       <details bind:open={inputsOpen[index]}>
-                        <summary class="eyebrow">Inputs ({inputs.truncated ? "first " : ""}{inputs.paths.length})</summary>
+                        <summary class="eyebrow">
+                          Inputs ({inputs.truncated ? "first " : ""}{inputs.paths.length})
+                        </summary>
                         {#if inputsOpen[index]}
                           {@render inputList(inputs.paths, owner)}
                         {/if}
                       </details>
                     {:else}
-                      <h3 class="eyebrow">Inputs ({inputs.truncated ? "first " : ""}{inputs.paths.length})</h3>
+                      <h3 class="eyebrow">
+                        Inputs ({inputs.truncated ? "first " : ""}{inputs.paths.length})
+                      </h3>
                       {@render inputList(inputs.paths, owner)}
                     {/if}
                   </section>
@@ -268,7 +281,9 @@
             class="button button-ghost"
             disabled={loading}
             onclick={() => more()}
-          >Show more</button>
+          >
+            Show more
+          </button>
           <span class="dim">{rows.length} of {actions.total}</span>
         </div>
         {#if pageError}<p class="dim">Could not load actions: {pageError}</p>{/if}

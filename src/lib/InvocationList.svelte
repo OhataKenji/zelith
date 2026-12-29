@@ -12,7 +12,16 @@
     type InvocationRow,
   } from "./invocation";
 
-  let { rows, workspaceNames, filter, onselect, loading, unavailable, selected, onkeydown }: {
+  let {
+    rows,
+    workspaceNames,
+    filter,
+    onselect,
+    loading,
+    unavailable,
+    selected,
+    onkeydown,
+  }: {
     rows: InvocationRow[];
     workspaceNames: ReadonlyMap<string, string>;
     filter: InvocationFilter;
@@ -25,7 +34,11 @@
 
   const grouped = $derived(!filter.start || filter.start !== filter.end);
   const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
-  const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const time = new Intl.DateTimeFormat(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 </script>
 
 {#if loading}<p role="status">Loading invocations…</p>{/if}
@@ -53,11 +66,13 @@
         onclick={() => onselect(record.id)}
       >
         <span class="marker"><InvocationStatus {...status} compact /></span>
-        <span class="mono breakable command-line"><strong>{record.cmd ?? "?"}</strong> {record.commandArguments ?? record.id}</span>
+        <span class="mono breakable command-line">
+          <strong>{record.cmd ?? "?"}</strong> {record.commandArguments ?? record.id}
+        </span>
         <span class="row caption">
           {#if day && record.startedAt !== undefined}
             <time datetime={new Date(record.startedAt).toISOString()}>
-              {#if !grouped}{date.format(record.startedAt)} · {/if}{time.format(record.startedAt)}
+              {#if !grouped}{date.format(record.startedAt)} ·{/if}{time.format(record.startedAt)}
             </time>
           {:else}
             Time not recorded
@@ -84,7 +99,9 @@
 </ul>
 
 <style>
-  .timeline { font-variant-numeric: tabular-nums; }
+  .timeline {
+    font-variant-numeric: tabular-nums;
+  }
   h2 {
     margin: 20px 0 3px;
     font-size: var(--text-base);
@@ -130,7 +147,11 @@
     gap: 4px 12px;
   }
   @media (max-width: 640px) {
-    .entry { gap: 4px 6px; }
-    .command-line { font-size: var(--text-sm); }
+    .entry {
+      gap: 4px 6px;
+    }
+    .command-line {
+      font-size: var(--text-sm);
+    }
   }
 </style>

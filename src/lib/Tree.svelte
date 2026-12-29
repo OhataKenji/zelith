@@ -37,7 +37,7 @@
       return;
     }
     // Open folders list subfolders before targets. The root has no row.
-    const keyToFocus = right ? dir?.dirs[0]?.path ?? dir?.targets[0]?.label : parent.path;
+    const keyToFocus = right ? (dir?.dirs[0]?.path ?? dir?.targets[0]?.label) : parent.path;
     if (keyToFocus) document.getElementById(rowId(keyToFocus))?.focus();
   }
 
@@ -76,11 +76,10 @@
   {#each node.dirs as dir (dir.path)}
     {const open = $derived(expanded.has(dir.path))}
     {const isPackage = $derived(dir.targets.length > 0)}
-    {const selected = $derived(isPackage && selection?.kind === "package" && selection.path === dir.path)}
-    <div
-      class="selectable row tree-row dir"
-      style:padding-left="{8 + depth * 12}px"
-    >
+    {const selected = $derived(
+      isPackage && selection?.kind === "package" && selection.path === dir.path,
+    )}
+    <div class="selectable row tree-row dir" style:padding-left="{8 + depth * 12}px">
       <button
         type="button"
         class="plain row tree-caret"

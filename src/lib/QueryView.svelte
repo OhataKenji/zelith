@@ -61,11 +61,9 @@
   const attrIndex = createIndex(attrCandidates());
   // kind()'s pattern arg searches a wildcard-test hint, the non-rule kinds,
   // and every rule class in the snapshot.
-  const kindIndex = $derived(
-    targetIndex ? createIndex(kindCandidates(targetIndex.targets)) : null,
-  );
+  const kindIndex = $derived(targetIndex ? createIndex(kindCandidates(targetIndex.targets)) : null);
   const knownTargets = $derived(new Set((targetIndex?.targets ?? []).map((t) => t.label)));
-  const initialExpr = untrack(() => preview ? "//..." : EXAMPLES.query.Dependencies[0].expr);
+  const initialExpr = untrack(() => (preview ? "//..." : EXAMPLES.query.Dependencies[0].expr));
   let root = $state<Expr>(parseQuery(initialExpr, "query"));
   let highlights = $state<HTMLPreElement>();
   // The Builder tree survives code edits until a successful conversion.
@@ -94,7 +92,11 @@
 
   // Each mounted view owns its lazy Graphviz worker and reuses it between layouts.
   const renderer = createGraphRenderer(() => new VizWorker());
-  const controller = createQuery(untrack(() => workspace), { invoke }, (s) => (qstate = s));
+  const controller = createQuery(
+    untrack(() => workspace),
+    { invoke },
+    (s) => (qstate = s),
+  );
   onDestroy(() => {
     controller.dispose();
     clearTimeout(fbTimer);
@@ -127,22 +129,16 @@
   const builderOk = $derived(serialized.ok);
   const builderText = $derived(serialized.ok ? serialized.text : "");
   const exprText = $derived(code?.draft ?? builderText);
-  const errors = $derived(
-    code === null ? validate(root, kind) : new Map<string, string>(),
-  );
+  const errors = $derived(code === null ? validate(root, kind) : new Map<string, string>());
   const request = $derived(queryInputs(kind, exprText, outputFormat, flags));
   const command = $derived(
     code === null && !serialized.ok
       ? `(serialize error) ${serialized.error}`
       : commandLine(resultView === "graph" ? { ...request, output: "graph" } : request),
   );
-  const valid = $derived(
-    code === null ? builderOk && errors.size === 0 : codeValid(code.draft),
-  );
+  const valid = $derived(code === null ? builderOk && errors.size === 0 : codeValid(code.draft));
   const diverged = $derived(code !== null && codeDiverged(root, code.draft));
-  const codeWarning = $derived(
-    code !== null && (diverged || code.error !== null),
-  );
+  const codeWarning = $derived(code !== null && (diverged || code.error !== null));
 
   $effect.pre(() => {
     const next = request;
@@ -157,17 +153,19 @@
     qstate.running
       ? null
       : (busyReason ??
-        (!valid
-          ? code === null
-            ? "fix the marked fields"
-            : "enter a query expression"
-          : command === "" ? "check option quoting and escapes" : null)),
+          (!valid
+            ? code === null
+              ? "fix the marked fields"
+              : "enter a query expression"
+            : command === ""
+              ? "check option quoting and escapes"
+              : null)),
   );
 
   // A failed first call applies to both views. Only Graph waits for the second.
-  const current = $derived(resultView === "graph" && qstate.result?.exitCode === 0
-    ? qstate.graph
-    : qstate);
+  const current = $derived(
+    resultView === "graph" && qstate.result?.exitCode === 0 ? qstate.graph : qstate,
+  );
   const stored = $derived(current?.result);
   const waiting = $derived(qstate.running && !stored);
   const failedOutput = $derived.by(() => {
@@ -181,8 +179,9 @@
   });
 
   const RAW_LINE_CAP = 5000;
-  const rows = $derived(kind === "cquery" && resultView === "table" && stored ?
-    parseCqueryOutput(stored.stdout) : []);
+  const rows = $derived(
+    kind === "cquery" && resultView === "table" && stored ? parseCqueryOutput(stored.stdout) : [],
+  );
   const rawLines = $derived.by(() => {
     if (resultView !== "raw" || !stored) return [] as string[];
     const lines = stored.stdout.split("\n");
@@ -200,11 +199,8 @@
   });
   // Bazel can report graph warnings on stderr even when the query succeeds.
   const graphWarn = $derived.by(() => {
-    if (resultView !== "graph" || !stored || failedOutput)
-      return null;
-    const lines = stored.stderrTail
-      .split("\n")
-      .filter((l) => l.startsWith("WARNING"));
+    if (resultView !== "graph" || !stored || failedOutput) return null;
+    const lines = stored.stderrTail.split("\n").filter((l) => l.startsWith("WARNING"));
     return lines.length ? lines.join("\n") : null;
   });
 
@@ -351,7 +347,6 @@
       }
     }
   }
-
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -362,7 +357,16 @@
   </div>
   <div class="tabs" role="tablist" aria-label="Query command">
     {#each kinds as value}
-      <button type="button" role="tab" aria-selected={kind === value} onclick={() => { if (kind !== value) onkindchange(value); }}>{value}</button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={kind === value}
+        onclick={() => {
+          if (kind !== value) onkindchange(value);
+        }}
+      >
+        {value}
+      </button>
     {/each}
   </div>
   <section class="query-panel" aria-labelledby="query-heading">
@@ -373,20 +377,20 @@
           role="tab"
           aria-selected={code !== null}
           disabled={code === null && !builderOk}
-          onclick={toCode}>Code</button
+          onclick={toCode}
         >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={code === null}
-          onclick={toBuilder}>Builder</button
-        >
+          Code
+        </button>
+        <button type="button" role="tab" aria-selected={code === null} onclick={toBuilder}>
+          Builder
+        </button>
       </div>
       <details
         class="query-examples"
         bind:this={detailsEl}
-        open={typeof location !== "undefined" &&
-          new URLSearchParams(location.search).has("examples")}
+        open={
+          typeof location !== "undefined" && new URLSearchParams(location.search).has("examples")
+        }
       >
         <summary class="custom-summary button">
           <Bookmarks size={14} />
@@ -445,7 +449,9 @@
         <textarea
           class="input mono"
           id="query-code-input"
-          onscroll={({ currentTarget }) => highlights?.scrollTo(currentTarget.scrollLeft, currentTarget.scrollTop)}
+          onscroll={({ currentTarget }) =>
+            highlights?.scrollTo(currentTarget.scrollLeft, currentTarget.scrollTop)
+          }
           aria-label="Bazel query expression"
           aria-invalid={!!code.error}
           aria-describedby={codeWarning ? "query-code-message" : undefined}
@@ -455,36 +461,49 @@
           oninput={(event) => (code = { draft: event.currentTarget.value, error: null })}
         ></textarea>
         {#if codeWarning}
-          <Notice id="query-code-message" tone={code.error ? "error" : "warning"}
-            onaction={revertToBuilder} actionLabel="Revert to last Builder"
-            >{code.error ?? "The edited query differs from the Builder expression."}</Notice
+          <Notice
+            id="query-code-message"
+            tone={code.error ? "error" : "warning"}
+            onaction={revertToBuilder}
+            actionLabel="Revert to last Builder"
           >
+            {code.error ?? "The edited query differs from the Builder expression."}
+          </Notice>
         {/if}
       </div>
     {/if}
     <div class="query-shared">
       <div class="command-preview command">
-        <pre class="code-block"><code>{command || "Invalid options: check quoting and escapes."}</code></pre>
-        <CopyButton
-          text={command}
-          label="Copy command line"
-          disabled={!valid || command === ""}
-        />
+        <pre
+          class="code-block"
+        ><code>{command || "Invalid options: check quoting and escapes."}</code></pre>
+        <CopyButton text={command} label="Copy command line" disabled={!valid || command === ""} />
       </div>
       <div class="row wrap query-flags">
         {#if kind === "query"}
-        <label class="query-check">
-          <input type="checkbox" bind:checked={noImplicit} />
-          <code>--noimplicit_deps</code>
-        </label>
-        <label class="query-check">
-          <input type="checkbox" bind:checked={noTool} />
-          <code>--notool_deps</code>
-        </label>
+          <label class="query-check">
+            <input type="checkbox" bind:checked={noImplicit} />
+            <code>--noimplicit_deps</code>
+          </label>
+          <label class="query-check">
+            <input type="checkbox" bind:checked={noTool} />
+            <code>--notool_deps</code>
+          </label>
         {:else}
-          <label>Build options <input class="input mono" type="text" maxlength={16 * 1024} placeholder="--config=opt (use --flag=value)" bind:value={buildFlags} /></label>
+          <label>
+            Build options
+            <input
+              class="input mono"
+              type="text"
+              maxlength={16 * 1024}
+              placeholder="--config=opt (use --flag=value)"
+              bind:value={buildFlags}
+            />
+          </label>
           {#if kind === "cquery"}
-            <label class="query-check"><input type="checkbox" bind:checked={transitions} /> Transitions</label>
+            <label class="query-check">
+              <input type="checkbox" bind:checked={transitions} /> Transitions
+            </label>
           {/if}
         {/if}
         <div class="row wrap">
@@ -497,8 +516,9 @@
             disabled={!canRun}
             title={runBlockReason ?? "Run query"}
             onclick={run}
-            >{qstate.running ? "Running…" : "Run"}</button
           >
+            {qstate.running ? "Running…" : "Run"}
+          </button>
         </div>
       </div>
     </div>
@@ -511,14 +531,18 @@
           type="button"
           role="tab"
           aria-selected={resultView === "raw"}
-          onclick={() => (resultView = "raw")}>Raw</button
+          onclick={() => (resultView = "raw")}
         >
+          Raw
+        </button>
         <button
           type="button"
           role="tab"
           aria-selected={resultView !== "raw"}
-          onclick={() => (resultView = kind === "query" ? "graph" : "table")}>{kind === "query" ? "Graph" : kind === "aquery" ? "Actions" : "Table"}</button
+          onclick={() => (resultView = kind === "query" ? "graph" : "table")}
         >
+          {kind === "query" ? "Graph" : kind === "aquery" ? "Actions" : "Table"}
+        </button>
       </div>
       <span class="push caption">{resultCount}</span>
     </div>
@@ -536,11 +560,19 @@
     {#if graphWarn && !stored?.truncated}
       <Notice tone="warning"><pre>{graphWarn}</pre></Notice>
     {/if}
-    {#if stored && !failedOutput &&
-      (resultView === "raw" ? stored.stdoutTruncated : stored.truncated)}
+    {#if
+      stored && !failedOutput && (resultView === "raw" ? stored.stdoutTruncated : stored.truncated)
+    }
       <Notice tone={resultView === "graph" ? "error" : "warning"}>
-        {#if resultView === "raw"}Showing a truncated preview of the output.{:else if resultView === "graph"}Bazel truncated the graph output — it
-          cannot be rendered.{:else if kind === "aquery"}Action data exceeds 32 MiB. Narrow the expression and run again.{:else}Bazel truncated this output.{/if}
+        {#if resultView === "raw"}
+          Showing a truncated preview of the output.
+        {:else if resultView === "graph"}
+          Bazel truncated the graph output — it cannot be rendered.
+        {:else if kind === "aquery"}
+          Action data exceeds 32 MiB. Narrow the expression and run again.
+        {:else}
+          Bazel truncated this output.
+        {/if}
       </Notice>
     {/if}
     {#if graph && "error" in graph}
@@ -552,53 +584,75 @@
       {:else if stored && !failedOutput}
         {#if resultView === "raw"}
           {#if rawLines.length === 0}
-            <p class="query-empty">{kind === "aquery" ? "No actions matched." : "No targets matched."}</p>
+            <p class="query-empty">
+              {kind === "aquery" ? "No actions matched." : "No targets matched."}
+            </p>
           {:else}
             <div class="command-preview">
-              <CopyButton
-                text={stored.stdout}
-                label="Copy output"
-              />
+              <CopyButton text={stored.stdout} label="Copy output" />
               {#if kind === "query" && onselecttarget}
-                <pre class="code-block raw-output">{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{const key = $derived(resolveTargetLink(line))}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
+                <pre
+                  class="code-block raw-output"
+                >{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{const key = $derived(resolveTargetLink(line))}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
               {:else}
                 <pre class="code-block raw-output">{rawShown.join("\n")}</pre>
               {/if}
             </div>
             {#if rawMore > 0}
-              <p class="query-empty">
-                … {rawMore.toLocaleString()} more lines not shown.
-              </p>
+              <p class="query-empty">… {rawMore.toLocaleString()} more lines not shown.</p>
             {/if}
           {/if}
         {:else if resultView === "table" && kind === "aquery"}
           {#if stored.actions}
-            <TargetActions actions={stored.actions} error={null} oninputclick={traceArtifactProducer} showOwner />
+            <TargetActions
+              actions={stored.actions}
+              error={null}
+              oninputclick={traceArtifactProducer}
+              showOwner
+            />
           {/if}
         {:else if resultView === "table"}
           {#if !rows.length}
             <p class="query-empty">No configured targets matched.</p>
           {:else}
             <table class="lens-table">
-              <thead><tr><th scope="col">Label</th><th scope="col">Configuration</th>{#if transitions}<th scope="col">Transitions</th>{/if}</tr></thead>
+              <thead>
+                <tr>
+                  <th scope="col">Label</th>
+                  <th scope="col">Configuration</th>
+                  {#if transitions}<th scope="col">Transitions</th>{/if}
+                </tr>
+              </thead>
               <tbody>
                 {#each rows.slice(0, RAW_LINE_CAP) as row}
                   {const key = $derived(resolveTargetLink(row.label))}
                   <tr>
                     <td>
                       {#if key}
-                        <button type="button" class="table-link mono" onclick={() => onselecttarget?.(key)}>{row.label}</button>
+                        <button
+                          type="button"
+                          class="table-link mono"
+                          onclick={() => onselecttarget?.(key)}
+                        >
+                          {row.label}
+                        </button>
                       {:else}
                         <code>{row.label}</code>
                       {/if}
                     </td>
                     <td><code>{row.config}</code></td>
-                    {#if transitions}<td><pre>{row.transitions.join("\n")}</pre></td>{/if}
+                    {#if transitions}
+                      <td><pre>{row.transitions.join("\n")}</pre></td>
+                    {/if}
                   </tr>
                 {/each}
               </tbody>
             </table>
-            {#if rows.length > RAW_LINE_CAP}<p class="query-empty">… {(rows.length - RAW_LINE_CAP).toLocaleString()} more rows not shown.</p>{/if}
+            {#if rows.length > RAW_LINE_CAP}
+              <p class="query-empty">
+                … {(rows.length - RAW_LINE_CAP).toLocaleString()} more rows not shown.
+              </p>
+            {/if}
           {/if}
         {:else if stored.truncated}
           <p class="query-empty">No graph to render.</p>
@@ -613,8 +667,10 @@
                 graphZoom = 1;
                 graphDialog?.showModal();
                 graphCanvas?.focus();
-              }}>Open viewer</button
+              }}
             >
+              Open viewer
+            </button>
           </div>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex (The scroll container needs focus for keyboard scrolling.) -->
           <div
@@ -644,28 +700,29 @@
                 aria-label="Zoom out"
                 disabled={graphZoom <= 0.25}
                 onclick={() => (graphZoom = Math.max(0.25, graphZoom - 0.25))}
-                >−</button
               >
+                −
+              </button>
               <button
                 type="button"
                 class="button"
                 title="Reset to original size"
                 onclick={() => (graphZoom = 1)}
-                >{Math.round(graphZoom * 100)}%</button
               >
+                {Math.round(graphZoom * 100)}%
+              </button>
               <button
                 type="button"
                 class="button"
                 aria-label="Zoom in"
                 disabled={graphZoom >= 4}
                 onclick={() => (graphZoom = Math.min(4, graphZoom + 0.25))}
-                >+</button
               >
-              <button
-                type="button"
-                class="button"
-                onclick={() => graphDialog?.close()}>Close</button
-              >
+                +
+              </button>
+              <button type="button" class="button" onclick={() => graphDialog?.close()}>
+                Close
+              </button>
             </div>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex (The scroll container needs focus for keyboard scrolling.) -->
             <div
@@ -675,11 +732,7 @@
               tabindex="0"
               bind:this={graphCanvas}
             >
-              <img
-                src={graph.url}
-                alt="Dependency graph for the query"
-                style:zoom={graphZoom}
-              />
+              <img src={graph.url} alt="Dependency graph for the query" style:zoom={graphZoom} />
             </div>
           </dialog>
         {:else if stored.stdout.trim() === ""}
@@ -695,6 +748,6 @@
     </div>
   </section>
 </section>
-<div role="status" aria-live="polite" class={["query-feedback", { visible: !!feedback }]}
-  >{feedback}</div
->
+<div role="status" aria-live="polite" class={["query-feedback", { visible: !!feedback }]}>
+  {feedback}
+</div>

@@ -13,15 +13,13 @@
     {#if attribute}
       <h2 class="target-section-head">attribute <span class="dim">({attribute.length})</span></h2>
       <div class="card rule-attributes">
-        <div class="rule-columns dim" aria-hidden="true">
-          <span>name</span><span>type</span>
-        </div>
+        <div class="rule-columns dim" aria-hidden="true"><span>name</span><span>type</span></div>
         {#each attribute as attr (attr)}
           {const { name, type, ...fields } = $derived(attr)}
           {#snippet row()}
-            <span><span class="sr-only">name </span>{name}</span>
+            <span><span class="sr-only">name</span>{name}</span>
             {#if type !== undefined}
-              <span><span class="sr-only">type </span>{type}</span>
+              <span><span class="sr-only">type</span>{type}</span>
             {/if}
           {/snippet}
           {#if Object.keys(fields).length}

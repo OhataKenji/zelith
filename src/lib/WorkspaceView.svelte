@@ -31,9 +31,7 @@
   ];
   const entries = $derived(info?.entries ?? []);
   const primary = $derived(
-    PRIMARY_KEYS.map((key) => entries.find((e) => e.key === key)).filter(
-      (e) => e !== undefined,
-    ),
+    PRIMARY_KEYS.map((key) => entries.find((e) => e.key === key)).filter((e) => e !== undefined),
   );
   const rows = $derived(expanded ? entries : primary);
 </script>
@@ -41,9 +39,7 @@
 <div class="row view-head">
   <div>
     <h1 class="view-title mono">{name}</h1>
-    <div class="view-meta mono">
-      {workspace}{#if info?.version}{" · "}Bazel {info.version}{/if}
-    </div>
+    <div class="view-meta mono">{workspace}{#if info?.version}{" · "}Bazel {info.version}{/if}</div>
   </div>
 </div>
 

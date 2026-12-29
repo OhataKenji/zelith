@@ -7,7 +7,7 @@
 
   let { section }: { section: Section<Artifacts> | undefined } = $props();
   const data = $derived(sectionData(section));
-  const sets = $derived(new Map(data?.namedSetOfFiles.map(set => [set.id, set])));
+  const sets = $derived(new Map(data?.namedSetOfFiles.map((set) => [set.id, set])));
   let open = $state<boolean[]>([]);
 </script>
 
@@ -22,8 +22,12 @@
         <summary>
           <code>{target.label}</code>
           {#if !target.ok}<span class="failed">Failed</span>{/if}
-          {#if target.aspect}<div class="label">Aspect: <code>{target.aspect}</code></div>{/if}
-          {#if open[i] && target.configuration}<div class="label">Configuration: <code>{target.configuration}</code></div>{/if}
+          {#if target.aspect}
+            <div class="label">Aspect: <code>{target.aspect}</code></div>
+          {/if}
+          {#if open[i] && target.configuration}
+            <div class="label">Configuration: <code>{target.configuration}</code></div>
+          {/if}
         </summary>
         {#if open[i]}
           {#each target.outputGroup as group}
@@ -33,7 +37,9 @@
               {#if group.incomplete}<span class="incomplete">Incomplete</span>{/if}
             </div>
             {#if result.missing.length}
-              <div class="incomplete">Missing file sets: <code>{result.missing.join(", ")}</code></div>
+              <div class="incomplete">
+                Missing file sets: <code>{result.missing.join(", ")}</code>
+              </div>
             {/if}
             <ArtifactFiles paths={result.paths} />
           {/each}
