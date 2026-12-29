@@ -2419,6 +2419,7 @@ mod tests {
             exit_stop(&exiting_core);
             exited_tx.send(()).unwrap();
         });
+        wait_for_shutdown(&core);
         assert!(matches!(
             exited_rx.recv_timeout(Duration::from_millis(30)),
             Err(mpsc::RecvTimeoutError::Timeout)
@@ -2429,6 +2430,20 @@ mod tests {
         exiting.join().unwrap();
         let st = core.state.lock().unwrap();
         assert!(!st.invocations.contains_key("invocation"));
+    }
+
+    fn wait_for_shutdown(core: &Core) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !core
+            .state
+            .lock()
+            .unwrap()
+            .shutting_down
+            .load(Ordering::Relaxed)
+        {
+            assert!(Instant::now() < deadline, "exit did not begin shutdown");
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 
     #[test]
