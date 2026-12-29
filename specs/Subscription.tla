@@ -20,26 +20,31 @@ ListenFailed == /\ phase \in {"history","state"} /\ installed' = {}
                            THEN IF phase' = "listenFailed" THEN "failed" ELSE "ok"
                            ELSE span
                 /\ UNCHANGED live
-ReadSnapshot == /\ phase = "snapshot" /\ phase' \in {"ready","snapshotFailed"}
+ReadSnapshot == /\ phase = "snapshot"
+                /\ phase' \in IF live THEN {"ready","snapshotFailed"} ELSE {"disposed"}
                 /\ span' = IF span = "open"
-                           THEN IF phase' = "ready" THEN "ok" ELSE "failed"
+                           THEN IF phase' = "snapshotFailed" THEN "failed" ELSE "ok"
                            ELSE span
                 /\ UNCHANGED <<live, installed>>
 RetrySnapshot == /\ live /\ phase = "snapshotFailed" /\ phase' = "snapshot"
                  /\ UNCHANGED <<live, installed, span>>
 RecoverByPush == /\ live /\ phase = "snapshotFailed" /\ phase' = "ready"
                  /\ UNCHANGED <<live, installed, span>>
+\* Unmount removes listeners immediately. An outstanding listen or get_state
+\* still has to settle before initialize returns and ends the startup span.
+Pending == {"history","state","snapshot"}
 Dispose == /\ live /\ live' = FALSE /\ installed' = {}
-           /\ phase' = IF phase \in {"history","state"} THEN phase ELSE "disposed"
+           /\ phase' = IF phase \in Pending THEN phase ELSE "disposed"
            /\ span' = IF /\ span = "open" /\ phase' = "disposed" THEN "ok" ELSE span
 Quiet == /\ phase \in {"ready","snapshotFailed","disposed"} /\ UNCHANGED vars
 Next == InitCall \/ Listen("history","state") \/ Listen("state","snapshot") \/
         ListenFailed \/ ReadSnapshot \/ RetrySnapshot \/ RecoverByPush \/ Dispose \/ Quiet
 Spec == Init /\ [][Next]_vars
 Ordered == "state" \in installed => "history" \in installed
-SnapshotAfterListeners == phase = "snapshot" => installed = {"history","state"}
+SnapshotAfterListeners == live /\ phase = "snapshot" => installed = {"history","state"}
 UnmountClean == ~live => installed = {}
-NoLateFetch == ~live => phase # "snapshot"
+NoLateFetch == [][phase # "snapshot" /\ phase' = "snapshot" => live']_vars
+AwaitPending == [][live /\ ~live' /\ phase \in Pending => UNCHANGED <<phase, span>>]_vars
 SpanOpen == span = "open" => phase \in {"new","history","state","snapshot"}
 FirstOutcome == [][span = "open" =>
     CASE phase' \in {"listenFailed","snapshotFailed"} -> span' = "failed"
