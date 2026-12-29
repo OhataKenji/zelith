@@ -3,7 +3,9 @@
 \* A/B stand for two distinguishable expression contents. "bad" represents
 \* Builder serialization failure or a draft that fails parsing/validation.
 \* Equivalence stands for codeDiverged's normalized comparison.
-Texts == {"A","B","bad"}
+\* A query-only function may survive a switch to a kind that cannot run it.
+Texts == {"A","B","bad","queryOnly"}
+FitsKind(expr,k) == expr # "bad" /\ (expr # "queryOnly" \/ k = "query")
 Kinds == {"query","cquery","aquery"}
 Views(k) == IF k = "query" THEN {"raw","graph"} ELSE {"raw","table"}
 VARIABLES tree, draft, error, kind, view, options, buildFlags, env, autorun
@@ -20,9 +22,10 @@ Init == /\ env \in [requested: BOOLEAN, tauri: BOOLEAN]
 EditTree(v) == draft = "none" /\ tree' = v /\ UNCHANGED <<draft,error,kind,view>>
 ToCode == draft = "none" /\ tree # "bad" /\ draft' = tree /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
 EditCode(v) == draft # "none" /\ draft' = v /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
-ToBuilder == draft # "none" /\ UNCHANGED <<kind,view>>
-             /\ IF draft = "bad" THEN error' = TRUE /\ UNCHANGED <<tree,draft>>
+ToBuilder == draft # "none" /\ draft # tree /\ UNCHANGED <<kind,view>>
+             /\ IF ~FitsKind(draft, kind) THEN error' = TRUE /\ UNCHANGED <<tree,draft>>
                 ELSE tree' = draft /\ draft' = "none" /\ error' = FALSE
+\* Switching back with unchanged normalized text uses the same path as discarding a draft.
 Revert == draft # "none" /\ draft' = "none" /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
 Example(v) == tree' = v /\ draft' = (IF draft = "none" THEN "none" ELSE v)
               /\ error' = FALSE /\ UNCHANGED <<kind,view>>
@@ -59,9 +62,12 @@ RequestOptions == /\ Request.flags = (IF kind = "query" THEN "blank" ELSE buildF
                       (o \in Request.options) = (kind = "query" /\ o \in options)
 ViewKeepsRequest == [][kind' = kind /\ view' # view => UNCHANGED Request]_vars
 ValidEditor == tree \in Texts /\ draft \in Texts \cup {"none"} /\ view \in Views(kind)
-               /\ (error => draft = "bad")
-FailedConversionPreservesBoth == [][ToBuilder /\ draft = "bad" => UNCHANGED <<tree,draft>>]_vars
+               /\ (error => ~FitsKind(draft, kind))
+FailedConversionPreservesBoth == [][ToBuilder /\ ~FitsKind(draft, kind) => UNCHANGED <<tree,draft>>]_vars
 ChangeKindPreservesWork == [][kind' # kind => UNCHANGED <<tree,draft,options,buildFlags>>]_vars
+BuilderRunnable == draft = "none" /\ FitsKind(tree, kind)
+KindSwitchRevalidatesBuilder == [][(draft = "none" /\ tree = "queryOnly" /\ kind' # kind) =>
+                                  BuilderRunnable' = (kind' = "query")]_vars
 ExampleKeepsBuildFlags == [][(\E v \in {"A","B"} : LoadExample(v)) => UNCHANGED buildFlags]_vars
 EditingCodePreservesBuilder == [][draft' # "none" /\ ~(\E v \in {"A","B"} : LoadExample(v))
                                  => tree' = tree]_vars
