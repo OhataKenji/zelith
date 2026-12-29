@@ -75,12 +75,12 @@ keep their state in their views.
 - The selected workspace keeps the module graph and selection across navigation.
   Graph opens `<root>` and follows `dependencies`. Search chooses the starting modules.
   Each path expands independently. Expansion and search reset on leaving Modules.
-  Explain runs `bazel mod explain` on demand and opens all paths, marking indirect edges.
-  The view owns the request and its expansion state. Returning to Graph drops both
-  and preserves the search and expanded paths. Both trees select from the full graph.
   The inspector lists dependencies, module extensions and repositories.
   Each extension comes from `extensionUsages`. Selecting a module automatically
   runs `bazel mod show_repo --all_visible_repos` to list its repositories.
+  For dependencies, the inspector then runs `bazel mod explain <key> --verbose --output=text`
+  even if the repository lookup failed. Explain displays stdout verbatim in a
+  `<pre>` below `show_repo`. The graph stays in place. Each result belongs to the current selection.
   Selecting an extension or repository opens its details in the third pane.
   Selecting the same row closes it. Narrow windows show the most recent panes.
   Changing modules or refreshing the graph successfully clears the selection.

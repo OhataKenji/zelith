@@ -26,7 +26,7 @@ test("a group lists each path once across inline files and shared, nested sets",
   });
 });
 
-test("Artifacts shows copyable paths under their target and output group", async (t) => {
+test("Artifacts starts with all targets collapsed and configurations hidden", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: ArtifactsPanel } = await load("/src/lib/invocation/ArtifactsPanel.svelte");
   function panel(section: Section<Artifacts>) {
@@ -36,20 +36,16 @@ test("Artifacts shows copyable paths under their target and output group", async
     label: "//app:bundle",
     configuration: "opt",
     ok: false,
-    outputGroup: [{ ...group, incomplete: true, inlineFiles: [] }],
-    directoryOutput: [{ name: "tree", pathPrefix: ["out"] }],
+    outputGroup: [group],
+    directoryOutput: [],
   };
   const data = {
     targets: [target, { ...target, configuration: "debug", aspect: "lint" }],
-    namedSetOfFiles: [{ id: "root", files: [file], fileSets: [{ id: "missing" }] }],
+    namedSetOfFiles: [],
   };
   const html = panel({ status: "incomplete", data, note: "Stream ended" });
-  assert.match(
-    html,
-    /Stream ended.*\/\/app:bundle.*Failed.*opt.*default.*Incomplete.*Missing file sets.*missing/s,
-  );
-  assert.match(html, /aria-label="Copy path bazel-out\/opt\/bin\/app\/a b"/);
-  assert.match(html, /Directory outputs.*Copy path out\/tree.*\/\/app:bundle.*lint.*debug/s);
+  assert.match(html, /Stream ended.*\/\/app:bundle.*Failed.*\/\/app:bundle.*lint/s);
+  assert.doesNotMatch(html, /<details[^>]*\bopen\b|Configuration:|Output group/);
   assert.match(
     panel({ status: "ok", data: { targets: [], namedSetOfFiles: [] } }),
     /No artifacts recorded/,
