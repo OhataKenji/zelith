@@ -14,6 +14,9 @@ test("Query shows Worker setup failure and can open the graph again", async (t) 
   t.after(() => unmount?.());
   const entry = new URL("./fixtures/query_view_client.svelte.js", import.meta.url);
   const { window, document, client } = await createSvelteDom<QueryClient>(t, entry);
+  const dot = "digraph G {}";
+  const layouts: string[] = [];
+  const queryOutputs: string[] = [];
   let attempts = 0;
   class LayoutWorker {
     onmessage: ((event: MessageEvent<{ svg: string }>) => void) | null = null;
@@ -23,7 +26,8 @@ test("Query shows Worker setup failure and can open the graph again", async (t) 
       if (attempts === 1) throw new Error("Worker not available");
     }
 
-    postMessage() {
+    postMessage(input: string) {
+      layouts.push(input);
       queueMicrotask(() => {
         this.onmessage?.(
           new MessageEvent("message", {
@@ -39,10 +43,11 @@ test("Query shows Worker setup failure and can open the graph again", async (t) 
 
   client.mockIPC((command, payload) => {
     assert.equal(command, "run_query");
-    const args = payload as { request: { output: string } };
+    const { output } = (payload as { request: { output: string } }).request;
+    queryOutputs.push(output);
     return {
       exitCode: 0,
-      stdout: args.request.output === "graph" ? "digraph G {}" : "//pkg:target",
+      stdout: output === "graph" ? dot : "//pkg:target",
       stderrTail: "",
       stdoutTruncated: false,
       truncated: false,
@@ -62,6 +67,7 @@ test("Query shows Worker setup failure and can open the graph again", async (t) 
   button("Run").click();
   await window.happyDOM.waitUntilComplete();
   assert.match(document.body.textContent ?? "", /\/\/pkg:target/);
+  assert.deepEqual(queryOutputs, ["label", "graph"]);
 
   button("Graph").click();
   client.flushSync();
@@ -74,6 +80,8 @@ test("Query shows Worker setup failure and can open the graph again", async (t) 
   button("Graph").click();
   await window.happyDOM.waitUntilComplete();
   assert.equal(attempts, 2);
+  assert.deepEqual(layouts, [dot]);
+  assert.deepEqual(queryOutputs, ["label", "graph"]);
   assert.ok(button("Open viewer"));
   assert.doesNotMatch(document.body.textContent ?? "", /Worker not available/);
 });

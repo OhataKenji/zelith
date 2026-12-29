@@ -30,6 +30,8 @@ Next == (\E j \in Jobs : NewDot(j)) \/ Drop \/ Render(TRUE) \/ Render(FALSE) \/ 
 Spec == Init /\ [][Next]_vars
 OwnedUrl == allocated \ revoked = (IF phase = "ready" THEN {owner} ELSE {})
 ModalHasImage == (modal => phase = "ready") /\ zoom \in 1..16
+CanRetrySameDot ==
+    phase = "failed" => ENABLED (Next /\ phase' = "layout" /\ UNCHANGED <<owner, issued>>)
 FailedLayoutKeepsDot ==
     [][(phase = "layout" /\ phase' = "failed") =>
        /\ UNCHANGED <<owner,issued,allocated,revoked>>
