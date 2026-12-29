@@ -41,8 +41,20 @@ export interface TargetContext {
 
 /** The one item currently selected in the target explorer. */
 export type ExplorerSelection =
-  | { kind: "target"; label: string; context?: TargetContext }
+  | { kind: "target"; label: string; context?: TargetContext; fromPackage?: true }
   | { kind: "package"; path: string };
+
+/** Each streamed_jsonproto Target has one payload matching its type. */
+type TargetFields = { name: string; [field: string]: unknown };
+
+export type PackageTarget = {
+  type: "RULE" | "SOURCE_FILE" | "GENERATED_FILE" | "PACKAGE_GROUP" | "ENVIRONMENT_GROUP";
+  rule?: TargetFields & { ruleClass: string };
+  sourceFile?: TargetFields;
+  generatedFile?: TargetFields;
+  packageGroup?: TargetFields;
+  environmentGroup?: TargetFields;
+};
 
 /** Location attached to a build target when the core has source metadata. */
 export interface TargetLocation {

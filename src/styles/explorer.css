@@ -1,26 +1,3 @@
-.package-folders {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
-  gap: 12px;
-  margin-top: 20px;
-}
-
-.package-folders button {
-  text-align: left;
-  font-weight: 500;
-  padding: 16px;
-  gap: 12px;
-}
-
-.package-folders button:hover {
-  border-color: var(--border);
-  background: var(--muted);
-}
-
-.package-folders svg:first-child {
-  color: var(--primary);
-}
-
 .tree {
   font: var(--text-xs)/1.65 var(--mono);
 }
@@ -434,10 +411,6 @@ button.chip:is(:hover, :focus-visible) {
 
 .tab-flag {
   margin-left: 2px;
-}
-
-.package-cap-note {
-  margin: 8px 0 0;
 }
 
 @media (max-width: 800px) {
