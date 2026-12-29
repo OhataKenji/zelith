@@ -1,6 +1,7 @@
 ------------------------------- MODULE Explorer -------------------------------
-\* Tree.svelte, one two-level package tree. Selection is session-owned;
-\* disclosure clicks do not change it. External selection expands ancestors.
+\* Tree.svelte and PackageView.svelte share the session selection.
+\* The package heading displays the selected path. Query text is not UI state.
+\* Disclosure clicks preserve selection. External selection expands ancestors.
 Packages == {"parent","child"}
 Paths == Packages \cup {"directory"}
 Parents(p) == CASE p = "child" -> {"directory","parent"}

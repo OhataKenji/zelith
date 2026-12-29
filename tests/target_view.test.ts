@@ -950,6 +950,7 @@ test("PackageView shows all query target types and keeps actions on rules", asyn
     { type: "ENVIRONMENT_GROUP", name: "//app/lib:platforms" },
   ]);
   assert.ok(html.includes("//app/lib</h1>"));
+  assert.doesNotMatch(html, /bazel query|--output=proto/);
   assert.match(html, />Build<\/button>/);
   assert.match(html, /All \(5\)/);
   for (const type of [

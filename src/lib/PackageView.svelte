@@ -3,7 +3,7 @@
   import ActionPair from "./ActionPair.svelte";
   import Notice from "./Notice.svelte";
   import ProtoFields from "./ProtoFields.svelte";
-  import { displayLabel, shellQuote, type PackageContents } from "./model";
+  import { displayLabel, type PackageContents } from "./model";
   import type { BazelCommand, PackageTarget } from "./types";
 
   let {
@@ -62,10 +62,7 @@
 </script>
 
 <div class="row view-head">
-  <div class="grow">
-    <h1 class="view-title mono">//{path}</h1>
-    <div class="view-meta mono">bazel query {shellQuote("//" + path + ":*")} --output=proto</div>
-  </div>
+  <h1 class="view-title mono grow">//{path}</h1>
   <ActionPair
     {primaryCmd}
     primaryLabel={primaryCmd === "test" ? "Test" : "Build"}
