@@ -12,6 +12,7 @@ import type {
   TargetTab,
 } from "../src/lib/types.ts";
 import { buildTree, packageContents, splitLabel } from "../src/lib/model.ts";
+import { createHtmlParser } from "./svelte-dom.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
 const PARSER: Target = {
@@ -921,6 +922,7 @@ test("Run dialog shows target scope and option warnings", async (t) => {
 });
 
 test("PackageView lists direct package targets and hides actions for grouping folders", async (t) => {
+  const parse = createHtmlParser(t);
   const { load, render } = await createSvelteHarness(t);
   const { default: PackageView } = await load("/src/lib/PackageView.svelte");
 
@@ -983,9 +985,9 @@ test("PackageView lists direct package targets and hides actions for grouping fo
     assert.match(html, /No targets found directly at this path\./);
     assert.ok(html.includes('title="//app/lib"'));
     assert.ok(html.includes('title="//app/web"'));
-    assert.doesNotMatch(html, /<tr class="selectable"/);
-    assert.doesNotMatch(html, /action-pair/);
-    assert.doesNotMatch(html, />Build<\/button>|>Test<\/button>/);
+    assert.equal(parse(html).querySelectorAll("tbody tr").length, 0);
+    const buttons = [...parse(html).querySelectorAll("button")];
+    assert.ok(buttons.every((button) => !["Build", "Test"].includes(button.textContent.trim())));
     assert.doesNotMatch(html, />:deep</);
     assert.doesNotMatch(html, />:ui</);
   });
@@ -995,11 +997,11 @@ test("PackageView lists direct package targets and hides actions for grouping fo
       indexedTarget(`//app:t${String(i).padStart(4, "0")}`),
     );
     const html = output(targets, "app");
-    assert.equal((html.match(/<tr class="selectable"/g) ?? []).length, 500);
+    assert.equal(parse(html).querySelectorAll("tbody tr").length, 500);
     assert.match(html, /Showing first 500 of 501 targets — use Command Palette to find a target\./);
 
     const exactHtml = output(targets.slice(0, 500), "app");
-    assert.equal((exactHtml.match(/<tr class="selectable"/g) ?? []).length, 500);
+    assert.equal(parse(exactHtml).querySelectorAll("tbody tr").length, 500);
     assert.doesNotMatch(exactHtml, /Showing first 500/);
   });
 });
@@ -1021,19 +1023,20 @@ test("Tree lists collapsed directories before root targets", async (t) => {
       { label: "//:r", ...splitLabel("//:r"), ruleClass: "cc_library", location: null },
     ],
   };
-  const html = render(Tree, {
-    props: { root: buildTree(index.targets).root, selection: null, onselect: () => {} },
-  })
-    .body.replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/\s+/g, " ");
+  const parse = createHtmlParser(t);
+  const root = parse(
+    render(Tree, {
+      props: { root: buildTree(index.targets).root, selection: null, onselect: () => {} },
+    }).body,
+  );
 
-  // Collapsed dirs hide their children; the root package's own target still
-  // renders as a depth-zero leaf.
-  assert.equal((html.match(/tree-row target/g) ?? []).length, 1);
-  assert.match(html, /<span class="dim">:<\/span>r/);
-  assert.match(html, /\/\/:r \(cc_library\)/);
+  const directories = [...root.querySelectorAll("button[aria-expanded]")];
+  assert.equal(directories.length, 2);
+  assert.ok(directories.every((button) => button.getAttribute("aria-expanded") === "false"));
+  const destinations = [...root.querySelectorAll("button[title]")];
   assert.deepEqual(
-    [...html.matchAll(/title="([^"]+)"/g)].map((match) => match[1]),
+    destinations.map((button) => button.getAttribute("title")),
     ["//outer", "//real", "//:r (cc_library)"],
   );
+  assert.equal(destinations[2].textContent.trim(), ":r");
 });
