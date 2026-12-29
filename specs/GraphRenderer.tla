@@ -31,5 +31,9 @@ Spec == Init /\ [][Next]_vars
 OneOwner == (phase = "rendering") = (owner \in Jobs)
 NoStaleEffect == ~staleEffect
 SyncFailClean == [][(\E j \in Jobs : StartFail(j)) => phase' = "cold" /\ owner' = "none"]_vars
+\* A timeout, Worker error or active cancellation releases the current job.
+ColdCompletionReleasesOwner ==
+    [][\A j \in Jobs : (phase = "rendering" /\ owner = j /\ Callback(j, "cold")) =>
+                       (phase' = "cold" /\ owner' = "none")]_vars
 Closed == [][phase = "disposed" => phase' = "disposed"]_vars
 =============================================================================
