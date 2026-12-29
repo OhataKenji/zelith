@@ -111,7 +111,7 @@ Write `query`, `cquery`, and `aquery` expressions visually or in code. Explore d
 
 Follow Bazel invocations across worktrees. Check logs and test results, find slow steps, and compare options between invocations.
 
-![A rate_server build with a nine-second phase selected on the main thread](docs/screenshots/history-timing.png)
+![The Timing tab shows that fetching @@protobuf+ took 1.24 seconds during a rate_server build](docs/screenshots/history-timing.png)
 
 ### Analytics
 
