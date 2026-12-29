@@ -13,6 +13,7 @@ import type {
   TargetTab,
 } from "../src/lib/types.ts";
 import { buildTree, packageContents, splitLabel } from "../src/lib/model.ts";
+import { createHtmlParser } from "./svelte-dom.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
 const PARSER: Target = {
@@ -922,6 +923,7 @@ test("Run dialog shows target scope and option warnings", async (t) => {
 });
 
 test("PackageView shows all query target types and keeps actions on rules", async (t) => {
+  const parse = createHtmlParser(t);
   const { load, render } = await createSvelteHarness(t);
   const { default: PackageView } = await load("/src/lib/PackageView.svelte");
   const pkg = packageContents(buildTree([PARSER]).byPath.get("app/lib")!);
@@ -973,15 +975,17 @@ test("PackageView shows all query target types and keeps actions on rules", asyn
   assert.match(output(null), /Loading package targets/);
   assert.match(output(null, "query failed"), /query failed.*Retry/);
 
-  const large = output(
-    Array.from({ length: 501 }, (_, i) => ({
-      ...rule,
-      rule: { ...rule.rule, name: "//app/lib:t" + i },
-    })),
+  const manyRules = Array.from({ length: 501 }, (_, i) => ({
+    ...rule,
+    rule: { ...rule.rule, name: "//app/lib:t" + i },
+  }));
+  const large = parse(output(manyRules));
+  const rows = Array.from(large.querySelectorAll('table[aria-label="Rules"] tbody tr'));
+  assert.deepEqual(
+    rows.map((row) => row.querySelector("td button:not([aria-expanded])")?.textContent.trim()),
+    manyRules.map(({ rule }) => rule.name),
   );
-  assert.ok(large.includes("//app/lib:t500"));
-  assert.ok(large.indexOf("//app/lib:t2") < large.indexOf("//app/lib:t10"));
-  assert.doesNotMatch(large, /Show more/);
+  assert.doesNotMatch(large.textContent, /Show more/);
 });
 
 test("Tree lists collapsed directories before root targets", async (t) => {
@@ -1001,19 +1005,30 @@ test("Tree lists collapsed directories before root targets", async (t) => {
       { label: "//:r", ...splitLabel("//:r"), ruleClass: "cc_library", location: null },
     ],
   };
-  const html = render(Tree, {
-    props: { root: buildTree(index.targets).root, selection: null, onselect: () => {} },
-  })
-    .body.replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/\s+/g, " ");
+  const parse = createHtmlParser(t);
+  const root = parse(
+    render(Tree, {
+      props: { root: buildTree(index.targets).root, selection: null, onselect: () => {} },
+    }).body,
+  );
 
-  // Collapsed dirs hide their children; the root package's own target still
-  // renders as a depth-zero leaf.
-  assert.equal((html.match(/tree-row target/g) ?? []).length, 1);
-  assert.match(html, /<span class="dim">:<\/span>r/);
-  assert.match(html, /\/\/:r \(cc_library\)/);
+  const disclosures = [...root.querySelectorAll('button[aria-label^="Expand //"]')];
   assert.deepEqual(
-    [...html.matchAll(/title="([^"]+)"/g)].map((match) => match[1]),
+    disclosures.map((button) => [
+      button.getAttribute("aria-label"),
+      button.getAttribute("aria-expanded"),
+    ]),
+    [
+      ["Expand //outer", "false"],
+      ["Expand //real", "false"],
+    ],
+  );
+  const destinations = [...root.querySelectorAll("button[title]")];
+  assert.deepEqual(
+    destinations.map((button) => button.getAttribute("title")),
     ["//outer", "//real", "//:r (cc_library)"],
   );
+  assert.equal(destinations[0].getAttribute("aria-expanded"), "false");
+  assert.equal(destinations[1].getAttribute("aria-expanded"), null);
+  assert.equal(destinations[2].textContent.trim(), ":r");
 });
