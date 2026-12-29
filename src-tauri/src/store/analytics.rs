@@ -250,6 +250,12 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
     })
 }
 
+pub(crate) fn invocation_workspaces(data: &Path, ws: &Path) -> Result<Vec<Workspace>, StoreError> {
+    let ws = super::database::workspace_path(ws)?;
+    let store = Store::read(data)?;
+    workspace_candidates(&store.conn, ws.as_os_str().as_encoded_bytes())
+}
+
 fn workspace_candidates(tx: &Connection, path: &[u8]) -> Result<Vec<Workspace>, StoreError> {
     let mut statement = tx.prepare(
         "SELECT id,canonical_path,root_relpath FROM workspace
@@ -1028,10 +1034,23 @@ mod tests {
         assert_eq!(result.filter.end, Some(result.today));
     }
     #[test]
+    fn invocation_filters_include_workspaces_without_invocations() {
+        let f = Fixture::new();
+        let other = f.extra("other");
+        f.set_git(&other, SHARED_URL, Some("app"));
+        let choices = invocation_workspaces(&f.data, &f.ws).unwrap();
+        assert_eq!(choices.len(), 2);
+        assert_eq!(choices[0].id, f.ws_id(&other));
+        assert_eq!(choices[0].root_relpath.as_deref(), Some("app"));
+        assert_eq!(choices[1].id, f.ws_id(&f.ws));
+    }
+
+    #[test]
     fn unregistered_workspaces_have_empty_analytics() {
         let f = Fixture::new();
         let other = f.root.join("unregistered");
         fs::create_dir(&other).unwrap();
+        assert!(invocation_workspaces(&f.data, &other).unwrap().is_empty());
         assert_eq!(total(&query(&f.data, &other, f.filter()).unwrap()), 0);
     }
     #[test]

@@ -27,7 +27,12 @@ Select(p, q) == /\ read' = [path |-> IF q \in ByInvocation THEN owner ELSE p, qu
                                    [] OTHER -> q \in {"*", owner}) /\
                                 (q \notin SealedArtifacts \/ complete)]
                 /\ UNCHANGED <<registry, observed, owner, complete>>
-Next == \/ \E p \in Paths, r \in Repos \cup {None} : Register(p, r)
+\* The Invocations filter reads the workspace table without joining invocation.
+ListWorkspaces(p) ==
+    /\ read' = [path |-> p, query |-> "workspaces", result |-> {w \in observed : p \in observed}]
+    /\ UNCHANGED <<registry, observed, owner, complete>>
+Next == \/ \E p \in Paths : ListWorkspaces(p)
+        \/ \E p \in Paths, r \in Repos \cup {None} : Register(p, r)
         \/ \E p \in Paths : Attribute(p)
         \/ Seal
         \/ \E p \in Paths, q \in Queries : Select(p, q)
@@ -35,6 +40,10 @@ Spec == Init /\ [][Next]_vars
 TypeOK == /\ registry \in [Paths -> Repos \cup {None}] /\ observed \subseteq Paths
           /\ owner \in observed \cup {None} /\ complete \in BOOLEAN
           /\ read \in [path : Paths \cup {None}, query : Queries \cup {"idle"}, result : BOOLEAN]
+                     \cup [path : Paths, query : {"workspaces"}, result : SUBSET Paths]
+WorkspaceChoices ==
+    [][\A p \in Paths : ListWorkspaces(p) =>
+        read'.result = (IF p \in observed THEN observed ELSE {})]_vars
 \* Check each SELECT against the registry at that step, including a
 \* selection that returns exactly the same result as the previous one.
 ReadContract ==

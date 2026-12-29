@@ -17,6 +17,7 @@ export const COMMANDS = {
   refresh: "refresh",
   paletteInvocations: "palette_invocations",
   listInvocations: "list_invocations",
+  listInvocationWorkspaces: "list_invocation_workspaces",
   listHistory: "list_history",
   getComparison: "get_comparison",
   getInvocation: "get_invocation",
