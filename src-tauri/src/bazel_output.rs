@@ -329,21 +329,65 @@ mod tests {
     #[test]
     fn run_bazel_bounded_times_out_and_kills_the_process_group() {
         let dir = TempDir::new();
-        // `sleep` runs in the child's process group; the group kill must reap
-        // it too, so the call returns promptly instead of waiting 30 s.
-        let bazel = fake_bazel(dir.path(), "bazel", "#!/bin/sh\nsleep 30\n");
+        // Use a writer outside the captured stdout/stderr so their deadline
+        // cannot hide a surviving descendant.
+        let fifo = dir.path().join("descendant");
+        assert!(
+            Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let reader = std::fs::File::from(
+            rustix::fs::open(
+                &fifo,
+                rustix::fs::OFlags::RDONLY
+                    | rustix::fs::OFlags::NONBLOCK
+                    | rustix::fs::OFlags::CLOEXEC,
+                rustix::fs::Mode::empty(),
+            )
+            .unwrap(),
+        );
+        let bazel = fake_bazel(
+            dir.path(),
+            "bazel",
+            "#!/bin/sh\ntrap '' HUP\nexec 3>descendant\nsleep 7 &\nprintf started >&3\nwait\n",
+        );
         let started = Instant::now();
         let err = run_bazel_bounded(
             &Core::new(),
             &bazel,
             dir.path(),
             &["info"],
-            Instant::now() + Duration::from_millis(200),
+            Instant::now() + Duration::from_secs(2),
             1024,
         )
         .unwrap_err();
         assert!(err.contains("timed out"), "{err}");
-        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(started.elapsed() < Duration::from_secs(4));
+
+        assert_descendant_writer_closed(reader, started + Duration::from_secs(4));
+    }
+
+    fn assert_descendant_writer_closed(mut reader: std::fs::File, deadline: Instant) {
+        // The background sleep inherits the FIFO writer. EOF establishes that
+        // the writer closed before sleep could end on its own.
+        let mut marker = [0; b"started".len()];
+        reader
+            .read_exact(&mut marker)
+            .expect("fake Bazel did not start its descendant before the deadline");
+        assert_eq!(&marker, b"started");
+        let mut output = Vec::new();
+        while let Err(error) = reader.read_to_end(&mut output) {
+            assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+            assert!(
+                Instant::now() < deadline,
+                "the timed-out process group still holds the writer open"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(output.is_empty());
     }
 
     #[test]

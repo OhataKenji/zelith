@@ -69,6 +69,7 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 PrecancelRefused == [][wait = "precheck" /\ cancel => wait' # "spawn"]_vars
 SignalOnlyUnreaped == [][~signalled /\ signalled' = TRUE =>
     wait = "running" /\ (cancel \/ now = Deadline)]_vars
+SignalOnEarlyExit == wait \in {"cancelled", "timeout"} => signalled
 NoReaderLeak == result # "pending" => \A p \in Streams : pipes[p] # "reading"
 CompleteOutput == result = "ok" => wait = "exited" /\ pipes = PipeStates("eof")
 SharedTimeout == (wait = "timeout" \/ (\E p \in Streams : pipes[p] = "timeout")) => now = Deadline
