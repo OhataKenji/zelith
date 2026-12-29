@@ -116,17 +116,47 @@ async fn check_ack_after_save() {
     let id = uuid::Uuid::new_v4().to_string();
     let (send, mut response) = fixture.start_stream(&id).await;
     let (finished, last) = send_final_events(&fixture, &id, &send).await;
-    // Bazel sends BuildComponentStreamFinished after the last BEP payload.
-    let end = wire::BuildEvent {
-        component_stream_finished: Some(wire::StreamFinished { r#type: 1 }), // FINISHED
-        ..Default::default()
-    };
-    send_ordered_event(&send, &id, 4, end).await;
+    send_ordered_event(&send, &id, 4, component_stream_finished()).await;
     drop(send);
 
     assert_ack(&mut response, 1).await;
     assert_saved_completion(&fixture, &id, finished, last);
     assert_remaining_acks(&mut response).await;
+}
+
+fn component_stream_finished() -> wire::BuildEvent {
+    // Bazel sends this envelope after the last BEP payload.
+    wire::BuildEvent {
+        component_stream_finished: Some(wire::StreamFinished { r#type: 1 }), // FINISHED
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn grpc_rejects_a_malformed_request_after_end_markers() {
+    tokio::time::timeout(Duration::from_secs(10), check_request_after_end_markers())
+        .await
+        .expect("BES exchange did not finish");
+}
+
+async fn check_request_after_end_markers() {
+    let mut fixture = EventFixture::new().await;
+    let id = uuid::Uuid::new_v4().to_string();
+    let (send, mut response) = fixture.start_stream(&id).await;
+    let mut finished = finished_event();
+    finished.last_message = true;
+    send_event(&send, &id, 2, finished).await;
+    send_ordered_event(&send, &id, 3, component_stream_finished()).await;
+    send.send(wire::PublishBuildToolEventStreamRequest::default())
+        .await
+        .unwrap();
+
+    let status = response
+        .message()
+        .await
+        .expect_err("the malformed request must fail before any ACK");
+    assert_eq!(status.code(), tonic::Code::InvalidArgument);
+    drop(send);
 }
 
 async fn assert_remaining_acks(response: &mut EventStream) {

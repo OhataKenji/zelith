@@ -73,6 +73,9 @@ FlushBeforeAck == [][\A c \in Clients : phase[c] # "ack" /\ phase'[c] = "ack" =>
 FinishFailureDoesNotAck == [][\A c \in Clients :
     phase[c] = "finish" /\ phase'[c] = "closed" =>
         sent'[c] = 0 /\ ~buffered'[c]]_vars
+PartialCloseDoesNotAck == [][\A c \in Clients :
+    phase[c] = "partial" /\ phase'[c] = "closed" =>
+        sent'[c] = 0 /\ ~buffered'[c]]_vars
 AckRange == \A c \in Clients :
     /\ sent[c] \in 0..events[c]
     /\ (sent[c] > 0 => phase[c] \in {"ack", "complete", "disconnect", "sendTimeout"})
