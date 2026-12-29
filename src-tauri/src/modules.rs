@@ -600,22 +600,33 @@ mod tests {
         #[test]
         fn repos_scope_the_stream_to_the_requested_module() {
             let dir = TempDir::new();
-            let op = operation(&dir, "#!/bin/sh\nprintf '%s\\n' \"$@\" >> args\n");
-            assert!(op.repos("<root> --bad").is_err());
-            assert!(!dir.path().join("args").exists());
-            assert!(op.repos("<root>").unwrap().is_empty());
-            assert!(op.repos("build_tools@_").unwrap().is_empty());
-            let args = fs::read_to_string(dir.path().join("args")).unwrap();
-            let lines: Vec<_> = args.lines().collect();
-            assert_eq!(lines[..2], ["mod", "show_repo"]);
-            let expected = [
-                "--all_visible_repos",
-                "--output=streamed_jsonproto",
-                "--lockfile_mode=off",
-                "--base_module=<root>",
-                "--base_module=build_tools@_",
-            ];
-            assert!(expected.iter().all(|arg| lines.contains(arg)), "{args}");
+            let op = operation(&dir, "#!/bin/sh\nprintf '%s\\n' \"$@\" > args\n");
+            let check_scope = |key, expected_flag| {
+                assert!(op.repos(key).unwrap().is_empty());
+                let args = fs::read_to_string(dir.path().join("args")).unwrap();
+                let lines: Vec<_> = args.lines().collect();
+                assert_eq!(lines[..2], ["mod", "show_repo"]);
+                assert!(lines.contains(&"--all_visible_repos"));
+                assert!(lines.contains(&"--output=streamed_jsonproto"));
+                assert!(lines.contains(&"--lockfile_mode=off"));
+                let scope_flags: Vec<_> = lines
+                    .iter()
+                    .copied()
+                    .filter(|arg| arg.starts_with("--base_module="))
+                    .collect();
+                assert_eq!(scope_flags, [expected_flag]);
+            };
+
+            check_scope("<root>", "--base_module=<root>");
+            check_scope("build_tools@_", "--base_module=build_tools@_");
+        }
+
+        #[test]
+        fn repos_reject_an_invalid_module_key_before_spawning() {
+            let dir = TempDir::new();
+            let op = operation(&dir, "#!/bin/sh\ntouch invoked\n");
+            assert_eq!(op.repos("<root> --bad").unwrap_err(), "invalid module key");
+            assert!(!dir.path().join("invoked").exists());
         }
 
         #[test]
