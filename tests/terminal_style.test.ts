@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TERMINAL_COLORS, TERMINAL_THEME } from "../src/lib/terminal_style.ts";
+import { TERMINAL_THEME } from "../src/lib/terminal_style.ts";
 
 // WCAG relative luminance.
 function luminance(hex: string): number {
@@ -14,9 +14,8 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-// Neutrals are excluded on purpose: white/brightWhite are already invisible on
-// the white background — a pre-existing issue outside this palette's scope.
-const NORMAL = ["red", "green", "yellow", "blue", "magenta", "cyan"] as const;
+// These text contrast thresholds exclude the palette's two black entries.
+const NORMAL = ["red", "green", "yellow", "blue", "magenta", "cyan", "white"] as const;
 const BRIGHT = [
   "brightRed",
   "brightGreen",
@@ -24,16 +23,22 @@ const BRIGHT = [
   "brightBlue",
   "brightMagenta",
   "brightCyan",
+  "brightWhite",
 ] as const;
 
 test("ANSI colors stay readable as text on the terminal background", () => {
   for (const name of NORMAL) {
-    const ratio = contrast(TERMINAL_COLORS[name], TERMINAL_THEME.background);
-    assert.ok(ratio >= 4.5, `${name} ${TERMINAL_COLORS[name]} is ${ratio.toFixed(2)}:1`);
+    const ratio = contrast(TERMINAL_THEME[name], TERMINAL_THEME.background);
+    assert.ok(ratio >= 4.5, `${name} ${TERMINAL_THEME[name]} is ${ratio.toFixed(2)}:1`);
   }
   // Brights carry emphasis, not body text; the floor keeps them off pastel.
   for (const name of BRIGHT) {
-    const ratio = contrast(TERMINAL_COLORS[name], TERMINAL_THEME.background);
-    assert.ok(ratio >= 3.5, `${name} ${TERMINAL_COLORS[name]} is ${ratio.toFixed(2)}:1`);
+    const ratio = contrast(TERMINAL_THEME[name], TERMINAL_THEME.background);
+    assert.ok(ratio >= 3.5, `${name} ${TERMINAL_THEME[name]} is ${ratio.toFixed(2)}:1`);
   }
+});
+
+test("the terminal foreground meets the normal text contrast floor", () => {
+  const ratio = contrast(TERMINAL_THEME.foreground, TERMINAL_THEME.background);
+  assert.ok(ratio >= 4.5, `Default terminal foreground is ${ratio.toFixed(2)}:1`);
 });
