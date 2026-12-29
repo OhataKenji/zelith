@@ -18,9 +18,9 @@ InspectorJob ==
       [] tab = "definition" -> IF showBuild /\ build = "empty" THEN "build" ELSE "idle"
       [] OTHER -> IF tabData = "empty" THEN "tabData" ELSE "idle"
 
-Needed == CASE ~target -> "idle"
+Needed == CASE ~target \/ ~page -> "idle"
             [] detail = "empty" -> "detail"
-            [] detail \in Ready /\ page -> InspectorJob
+            [] detail \in Ready -> InspectorJob
             [] OTHER -> "idle"
 Schedule(retire) ==
     IF job = "idle"
@@ -56,6 +56,7 @@ ToggleDisclosure == /\ CanExpand /\ expanded' = ~expanded /\ UNCHANGED loader
 Next == ToggleDisclosure \/ (LoaderStep /\ expanded' = (expanded /\ tab' = tab /\ CanExpand'))
 ExpansionHasDetail == expanded => target /\ CanExpand
 RetryOnReturn == [][~page /\ page' /\ detail = "failed" => job' = "detail" /\ current']_vars
+VisibleDispatch == [][current' /\ (~current \/ job' # job) => page']_vars
 OpeningIsLocal == [][(~expanded /\ expanded') => UNCHANGED loader]_vars
 Spec == Init /\ [][Next]_vars
 NoBusyLeak == job = "idle" => Needed = "idle"

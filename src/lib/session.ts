@@ -539,8 +539,8 @@ export function createSession(
   }
 
   /**
-   * The selected target's reads: static detail once per selection, then only
-   * the active BUILD or tab read while the targets page is showing.
+   * Start reads only while Targets is visible. A detail read already
+   * in flight still belongs to the selection when the user leaves.
    */
   function loadTarget() {
     const ws = state.workspace;
@@ -549,6 +549,7 @@ export function createSession(
     if (
       !ws ||
       !target ||
+      state.page !== "targets" ||
       ws.targetBusy ||
       ws.refresh !== null ||
       !state.core?.bazel ||
