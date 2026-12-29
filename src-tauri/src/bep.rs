@@ -1264,9 +1264,8 @@ mod tests {
     fn the_unicode_log_tail_survives_the_display_limit() {
         let stream = over_limit_stream();
         let parsed = parse_detail(stream.as_slice(), stream.len() as u64);
-        assert!(parsed.log.len() <= LOG_LIMIT);
-        assert!(parsed.log.ends_with("tail"));
-        assert!(parsed.log.starts_with('界'));
+        let retained_characters = (LOG_LIMIT - "tail".len()) / '界'.len_utf8();
+        assert_eq!(parsed.log, "界".repeat(retained_characters) + "tail");
     }
 
     #[test]
@@ -1295,7 +1294,7 @@ mod tests {
     }
 
     #[test]
-    fn frame_length_cannot_allocate_past_the_file_snapshot() {
+    fn frame_length_beyond_the_file_snapshot_is_rejected() {
         let parsed = parse_detail([0x80, 0x80, 0x80, 0x04].as_slice(), 4);
         assert_eq!(parsed.failure, Some(EventFailure::Parse));
         assert_eq!(parsed.events, 0);
