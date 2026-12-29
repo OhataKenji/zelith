@@ -19,3 +19,8 @@ test("development preview parameter never enables autorun inside Tauri", () => {
 test("development without the preview parameter is not a preview", () => {
   assert.equal(isBrowserPreview(new URLSearchParams(), dev, false), false);
 });
+
+test("production ignores the preview parameter", () => {
+  const params = new URLSearchParams("?preview");
+  assert.equal(isBrowserPreview(params, { DEV: false, MODE: "production" }, false), false);
+});

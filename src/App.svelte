@@ -1,19 +1,18 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { isTauri } from "@tauri-apps/api/core";
+  import { onMount, untrack } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import AppView from "./AppView.svelte";
-  import { isBrowserPreview } from "./lib/preview-mode";
   import { createSession, emptyView } from "./lib/session";
   import { invoke, type Span } from "./lib/tracing";
 
-  const { startupSpan = null }: { startupSpan?: Span | null } = $props();
+  const { startupSpan = null, preview = false }: {
+    startupSpan?: Span | null;
+    preview?: boolean;
+  } = $props();
 
-  const searchParams = typeof location === "undefined"
-    ? new URLSearchParams()
-    : new URLSearchParams(location.search);
-  const requestedPage = searchParams.get("view");
-  const preview = isBrowserPreview(searchParams, import.meta.env, isTauri());
+  const requestedPage = typeof location === "undefined"
+    ? null
+    : new URLSearchParams(location.search).get("view");
   const validPage =
     requestedPage === "targets" ||
     requestedPage === "history" ||
@@ -23,7 +22,7 @@
     requestedPage === "settings"
       ? requestedPage
       : undefined;
-  const initialPage = validPage ?? (preview ? "query" : undefined);
+  const initialPage = validPage ?? untrack(() => preview ? "query" : undefined);
   let view = $state.raw(emptyView(initialPage));
   let previewTargetSeeded = false;
   let previewModuleSeeded = false;
@@ -38,58 +37,31 @@
     },
     initialPage,
   );
-  // The browser demo should open Targets on a rich action inspector, not an
-  // empty pane. A compiled binary has the densest action data in most Bazel repos.
+
   $effect(() => {
-    if (
-      !preview ||
-      previewTargetSeeded ||
-      view.page !== "targets" ||
-      view.selection ||
-      !view.snapshot
-    )
-      return;
-    const { targets } = view.snapshot;
-    const featured =
-      targets.find((target) => target.ruleClass === "cc_binary") ??
-      targets.find((target) => target.ruleClass.endsWith("_binary")) ??
-      targets[0];
-    if (!featured) return;
+    if (!preview || previewTargetSeeded || view.page !== "targets" || view.selection) return;
+    const binary = view.snapshot?.targets.find((target) => target.ruleClass === "cc_binary");
+    if (!binary) return;
     previewTargetSeeded = true;
-    session.select({ kind: "target", label: featured.label });
+    session.select({ kind: "target", label: binary.label });
     session.setTargetTab("actions");
   });
 
-  // Once the demo opens Modules, feature the direct dependency with the
-  // richest extension surface so the inspector and repository list are visible.
   $effect(() => {
-    if (
-      !preview ||
-      previewModuleSeeded ||
-      view.page !== "modules" ||
-      !view.modules?.snapshot ||
-      view.modules.selected
-    )
+    if (!preview || previewModuleSeeded || view.page !== "modules" || !view.modules) return;
+    const { snapshot, busy, loadError, selected } = view.modules;
+    if (!snapshot) {
+      if (!busy && !loadError) void session.loadModules();
       return;
-    const featured = view.modules.snapshot.root.dependencies.toSorted(
-      (a, b) =>
-        (b.extensionUsages?.length ?? 0) - (a.extensionUsages?.length ?? 0) ||
-        b.dependencies.length - a.dependencies.length,
-    )[0];
-    if (!featured) return;
+    }
+    // Show a direct dependency with extension usages and generated repositories.
+    const featured = snapshot.root.dependencies.find((module) => module.name === "rules_python");
     previewModuleSeeded = true;
-    session.selectModule(featured.key);
+    if (!selected && featured) session.selectModule(featured.key);
   });
 
   onMount(() => {
-    void session
-      .init(startupSpan)
-      .then(() => {
-        // Preview data is free to load; production keeps the explicit cold-cache action.
-        if (!preview) return;
-        void session.loadModules();
-      })
-      .catch(() => {});
+    void session.init(startupSpan).catch(() => {});
     return () => session.dispose();
   });
 </script>

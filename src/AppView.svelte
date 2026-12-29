@@ -722,8 +722,8 @@
               workspace={st.workspace}
               bazelAvailable={core !== null && core.bazel !== null}
               onselecttarget={selectTarget}
-              autorun={preview}
-              initialExpression={preview ? "//..." : undefined}
+              {preview}
+              active={view.page === "query"}
             />
           {/key}
         </div>

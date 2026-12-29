@@ -43,8 +43,8 @@
     workspace,
     bazelAvailable,
     onselecttarget,
-    autorun = false,
-    initialExpression = undefined,
+    preview = false,
+    active = true,
   }: {
     kind: QueryKind;
     onkindchange: (value: QueryKind) => void;
@@ -52,8 +52,8 @@
     workspace: string;
     bazelAvailable: boolean;
     onselecttarget?: (label: string) => void;
-    autorun?: boolean;
-    initialExpression?: string;
+    preview?: boolean;
+    active?: boolean;
   } = $props();
 
   // Attribute names come from a static hint list: the label_kind snapshot
@@ -65,7 +65,7 @@
     targetIndex ? createIndex(kindCandidates(targetIndex.targets)) : null,
   );
   const knownTargets = $derived(new Set((targetIndex?.targets ?? []).map((t) => t.label)));
-  const initialExpr = untrack(() => initialExpression ?? EXAMPLES.query.Dependencies[0].expr);
+  const initialExpr = untrack(() => preview ? "//..." : EXAMPLES.query.Dependencies[0].expr);
   let root = $state<Expr>(parseQuery(initialExpr, "query"));
   let highlights = $state<HTMLPreElement>();
   // The Builder tree survives code edits until a successful conversion.
@@ -220,7 +220,6 @@
     $effect(() => {
       if (url) return;
       graph = null;
-      graphFit = false;
       if (resultView !== "graph") return;
       return renderer.render(
         result.stdout,
@@ -273,11 +272,10 @@
     void controller.run(request);
   }
 
-  // Browser preview replies are instant and free, so open on the rendered
-  // result instead of an empty results panel. Production keeps queries explicit.
+  // Start the demo once, when the workspace first shows Query.
   let didAutorun = false;
   $effect(() => {
-    if (!autorun || didAutorun || !canRun) return;
+    if (!preview || !active || didAutorun || !canRun) return;
     didAutorun = true;
     if (kind === "query") resultView = "graph";
     run();
@@ -288,19 +286,11 @@
   function measureGraph(event: Event) {
     const image = event.currentTarget as HTMLImageElement;
     const width = graphPreview?.clientWidth ?? 0;
-    graphFit =
-      width > 0 && image.naturalWidth > 0 && image.naturalWidth <= width / 0.5;
+    graphFit = width > 0 && image.naturalWidth > 0 && image.naturalWidth <= width * 2;
+    if (graphPreview && !graphFit) {
+      graphPreview.scrollLeft = (graphPreview.scrollWidth - width) / 2;
+    }
   }
-
-  // Wide Graphviz output stays readable at its natural scale; center the
-  // inline preview so the root is visible rather than only the left edge.
-  $effect(() => {
-    if (!graph || !("url" in graph) || !graphPreview) return;
-    const preview = graphPreview;
-    requestAnimationFrame(() => {
-      preview.scrollLeft = Math.max(0, (preview.scrollWidth - preview.clientWidth) / 2);
-    });
-  });
 
   function traceArtifactProducer(path: string, owner: string) {
     code = { draft: producerQuery(path, owner), error: null };
@@ -319,8 +309,7 @@
     );
   }
 
-  // Loading an example only fills the editor; production users decide when
-  // to run. The browser demo runs it immediately because the reply is free.
+  // Only the browser demo runs examples on selection.
   function loadExample(expr: string) {
     root = parseQuery(expr, kind);
     if (code) code = { draft: expr, error: null };
@@ -328,7 +317,7 @@
     noTool = DEFAULT_FLAGS.noTool;
     transitions = false;
     if (detailsEl) detailsEl.open = false;
-    if (autorun) void tick().then(run);
+    if (preview) void tick().then(run);
   }
 
   function revertToBuilder() {

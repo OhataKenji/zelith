@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { invoke } from "@tauri-apps/api/core";
-import type { AppState, ConfiguredTarget, TargetDetail, TargetTabData } from "../src/lib/types.ts";
+import type { QueryOutput } from "../src/lib/query.ts";
+import type {
+  ActionDetail,
+  AppState,
+  ConfiguredTarget,
+  TargetDetail,
+  TargetTabData,
+} from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
 test("preview target detail and configured tabs expose the real capture", async (t) => {
@@ -47,4 +54,28 @@ test("preview target detail and configured tabs expose the real capture", async 
   assert.ok(configuredVisibility && "value" in configuredVisibility);
   assert.deepEqual(baseVisibility.value, ["//visibility:private"]);
   assert.deepEqual(configuredVisibility.value, []);
+
+  const actions = await invoke<TargetTabData>("read_target", {
+    workspace,
+    label: "//dispatch:quote",
+    tab: "actions",
+  });
+  assert.ok("actions" in actions);
+  const { id, rows } = actions.actions;
+  const index = rows.findIndex((row) => row.mnemonic === "RunfilesTree");
+  const runfiles = await invoke<ActionDetail>("action_detail", { id, index });
+  assert.ok(runfiles.inputs.paths?.length && runfiles.inputs.truncated);
+  await invoke("release_actions", { id });
+
+  // This target also has an action in the exec configuration.
+  const label = "//tools:manifest_writer";
+  const tool = await invoke<TargetTabData>("read_target", { workspace, label, tab: "configured" });
+  assert.ok("configured" in tool && tool.configured.configuration);
+  const query = await invoke<QueryOutput>("run_query", {
+    request: { workspace, kind: "cquery", expr: label, output: "label" },
+  });
+  assert.equal(
+    query.stdout.trim(),
+    `${label} (${tool.configured.configuration.checksum.slice(0, 7)})`,
+  );
 });

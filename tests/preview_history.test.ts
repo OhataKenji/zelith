@@ -93,21 +93,19 @@ test("history spreads captures across plausible work sessions", () => {
 
 test("sidebar query examples have captured output", () => {
   for (const [kind, groups] of Object.entries(EXAMPLES)) {
-    for (const examples of Object.values(groups)) {
-      for (const { expr } of examples) {
-        const preset = queries.find(
-          (candidate) => candidate.kind === kind && candidate.expr === expr,
-        );
-        assert.ok(preset, `Missing ${kind} preset for ${expr}`);
-        if (kind === "query") {
-          assert.ok(preset.label, `Missing label output for ${expr}`);
-          assert.ok(preset.graph?.includes("digraph"), `Missing graph output for ${expr}`);
-        } else if (kind === "cquery") {
-          assert.ok(preset.label, `Missing label output for ${expr}`);
-          assert.ok(preset.transitions, `Missing transitions output for ${expr}`);
-        } else {
-          assert.ok(preset.actionOutputs?.length, `Missing actions for ${expr}`);
-        }
+    for (const { expr } of Object.values(groups).flat()) {
+      const preset = queries.find(
+        (candidate) => candidate.kind === kind && candidate.expr === expr,
+      );
+      assert.ok(preset, `Missing ${kind} preset for ${expr}`);
+      if (kind === "query") {
+        assert.ok(preset.label, `Missing label output for ${expr}`);
+        assert.ok(preset.graph?.includes("digraph"), `Missing graph output for ${expr}`);
+      } else if (kind === "cquery") {
+        assert.ok(preset.label, `Missing label output for ${expr}`);
+        assert.ok(preset.transitions, `Missing transitions output for ${expr}`);
+      } else {
+        assert.ok(preset.actionOutputs?.length, `Missing actions for ${expr}`);
       }
     }
   }
@@ -121,6 +119,13 @@ test("the preview landing query has captured output", () => {
 });
 
 test("preview target and configuration fixtures retain real Bazel detail", () => {
+  const labels = workspace.targets.map(({ label }) => label).sort();
+  assert.deepEqual(Object.keys(workspace.targetDetails).sort(), labels);
+  assert.deepEqual(Object.keys(workspace.configured).sort(), labels);
+  for (const { configuration, inputs } of Object.values(workspace.configured)) {
+    assert.ok(Object.hasOwn(workspace.configurations, configuration));
+    for (const { checksum } of inputs) assert.ok(Object.hasOwn(workspace.configurations, checksum));
+  }
   const detail = workspace.targetDetails["//rates:rate_server"];
   assert.equal(detail.target.ruleClass, "cc_binary");
   assert.ok(workspace.ruleClasses.cc_binary.attribute.length > 10);
