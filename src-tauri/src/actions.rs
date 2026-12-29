@@ -465,8 +465,7 @@ mod tests {
 
     #[test]
     fn pages_send_only_summaries() {
-        let mut graph = fixture();
-        graph.actions[200].mnemonic = "Last".into();
+        let graph = fixture();
         let first = Page {
             id: 4,
             total: graph.actions.len(),
@@ -479,23 +478,46 @@ mod tests {
             wire["rows"][0],
             json!({"mnemonic":"Write","output":"pkg/out","extraOutputs":1,"isTool":true})
         );
-        assert_eq!(graph.rows(100).unwrap().len(), 100);
+    }
+
+    #[test]
+    fn rows_start_at_the_requested_offset() {
+        let mut graph = fixture();
+        graph.actions[100].mnemonic = "Second page starts here".into();
+        graph.actions[199].mnemonic = "Second page ends here".into();
+        graph.actions[200].mnemonic = "Last".into();
+
+        let middle = graph.rows(100).unwrap();
+        assert_eq!(middle.len(), 100);
+        assert_eq!(middle[0].mnemonic, "Second page starts here");
+        assert_eq!(middle[99].mnemonic, "Second page ends here");
         let last = graph.rows(200).unwrap();
         assert_eq!(last.len(), 1);
         assert_eq!(last[0].mnemonic, "Last");
+    }
+
+    #[test]
+    fn rows_reject_offsets_past_the_end() {
+        let graph = fixture();
+        assert!(graph.rows(201).unwrap().is_empty());
         assert!(graph.rows(202).is_err());
     }
 
     #[test]
     fn details_keep_input_order() {
         let graph = fixture();
-        assert!(graph.detail(201).is_err());
         let detail = serde_json::to_value(graph.detail(200).unwrap()).unwrap();
         assert_eq!(detail["action"]["arguments"], json!(["secret"]));
         assert_eq!(
             detail["inputs"]["paths"],
             json!([{"path":"pkg","tree":true,"producer":0},{"path":"pkg/out","tree":false,"producer":0}])
         );
+    }
+
+    #[test]
+    fn detail_rejects_indices_outside_the_graph() {
+        let graph = fixture();
+        assert!(graph.detail(201).is_err());
     }
 
     #[test]
