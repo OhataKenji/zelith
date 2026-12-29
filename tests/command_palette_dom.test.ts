@@ -37,6 +37,8 @@ test("keyboard navigation updates the named option and selects it on a fresh Ent
     return option;
   };
 
+  const firstOption = dialog.querySelector('[role="listbox"] [role="option"]');
+  assert.ok(activeOption() === firstOption, "The first option should be active on open");
   input.value = ">Go to";
   input.dispatchEvent(new window.Event("input", { bubbles: true }));
   client.flushSync();
