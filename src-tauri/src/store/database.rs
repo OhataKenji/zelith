@@ -1682,7 +1682,10 @@ mod tests {
     #[test]
     fn first_read_initializes_storage_and_later_reads_use_read_only_connections() {
         let f = Fixture::new();
+        let database = f.data.join("zelith.db");
+        assert!(!database.exists());
         assert!(list(&f.data, &f.ws, &[]).unwrap().is_empty());
+        assert!(database.is_file());
         let reader = Store::read(&f.data).unwrap();
         assert!(reader.conn.is_readonly(rusqlite::MAIN_DB).unwrap());
         drop(reader);
@@ -1718,10 +1721,16 @@ mod tests {
     #[test]
     fn rollback_journal_forces_a_writable_read_in_wal_mode() -> Result<(), StoreError> {
         let f = Fixture::new();
-        let store = Store::open(&f.data)?;
-        store.root.file("zelith.db-journal", true)?;
-        drop(store);
+        drop(Store::open(&f.data)?);
+        let reader = Store::read(&f.data)?;
+        assert!(reader.conn.is_readonly(rusqlite::MAIN_DB)?);
+        let mode: String = reader
+            .conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
+        assert_eq!(mode, "wal");
+        drop(reader);
 
+        Dir::root(&f.data)?.file("zelith.db-journal", true)?;
         let reader = Store::read(&f.data)?;
         assert!(!reader.conn.is_readonly(rusqlite::MAIN_DB)?);
         Ok(())

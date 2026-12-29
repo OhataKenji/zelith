@@ -102,6 +102,10 @@ ConcurrentUse == \A c \in Clients :
 Admission == [][\A c \in Clients :
     phase[c] # "use" /\ phase'[c] = "use" =>
         (phase[c] = "probe" /\ Direct(target[c])) \/ phase[c] = "configure"]_vars
+DirectReaderPreservesStore == [][\A c \in readers :
+    phase[c] = "probe" /\ phase'[c] = "use" =>
+        /\ disk[target[c]] = "current" /\ target[c] \in walReady
+        /\ UNCHANGED <<disk, owner, writes, walReady>>]_vars
 VersionBeforeSync == \A c \in Clients :
     phase[c] = "synchronous" => disk[target[c]] # "newer"
 MustReject(c) == phase[c] = "inspect" /\ disk[target[c]] \in RejectBeforeSync
