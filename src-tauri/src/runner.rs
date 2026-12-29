@@ -528,6 +528,8 @@ pub fn exit_stop(core: &Core) {
             revoke_unconfirmed_groups(&mut st);
             return;
         }
+        #[cfg(test)]
+        tests::signal_exit_wait();
         let _ = core
             .invocation_finished
             .wait_timeout(st, EXIT_POLL)
@@ -2413,36 +2415,39 @@ mod tests {
             finish_rx.recv().unwrap();
         });
         ready_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        let (waiting_tx, waiting_rx) = mpsc::channel();
         let (exited_tx, exited_rx) = mpsc::sync_channel(1);
         let exiting_core = core.clone();
         let exiting = thread::spawn(move || {
+            EXIT_WAIT.set(Some(waiting_tx));
             exit_stop(&exiting_core);
-            exited_tx.send(()).unwrap();
+            let held_on_exit = exiting_core
+                .state
+                .lock()
+                .unwrap()
+                .invocations
+                .contains_key("invocation");
+            exited_tx.send(held_on_exit).unwrap();
         });
-        wait_for_shutdown(&core);
-        assert!(matches!(
-            exited_rx.recv_timeout(Duration::from_millis(30)),
-            Err(mpsc::RecvTimeoutError::Timeout)
-        ));
+        waiting_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("exit must wait for the reaped invocation's save");
         finish_tx.send(()).unwrap();
-        exited_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert!(
+            !exited_rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+            "exit returned while the reaped invocation was still owned"
+        );
         finishing.join().unwrap();
         exiting.join().unwrap();
-        let st = core.state.lock().unwrap();
-        assert!(!st.invocations.contains_key("invocation"));
     }
 
-    fn wait_for_shutdown(core: &Core) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !core
-            .state
-            .lock()
-            .unwrap()
-            .shutting_down
-            .load(Ordering::Relaxed)
-        {
-            assert!(Instant::now() < deadline, "exit did not begin shutdown");
-            thread::sleep(Duration::from_millis(10));
+    thread_local! {
+        static EXIT_WAIT: std::cell::Cell<Option<mpsc::Sender<()>>> = const { std::cell::Cell::new(None) };
+    }
+
+    pub(super) fn signal_exit_wait() {
+        if let Some(waiting) = EXIT_WAIT.take() {
+            waiting.send(()).unwrap();
         }
     }
 

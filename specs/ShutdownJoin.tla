@@ -66,6 +66,8 @@ StopTimePreserved == [][\A s \in Held \cap Held' :
 TimeoutIsNotJoin == [][exit # "timedOut" /\ exit' = "timedOut" =>
     exit = "confirm" /\ ~Joined /\ Held' = Held /\ bounded' = bounded /\
     {s \in Slots : slot'[s] = "reaped"} = {s \in Slots : slot[s] = "reaped"}]_vars
+JoinPreservesOwners == [][exit # "drained" /\ exit' = "drained" =>
+    Joined /\ UNCHANGED <<slot, bounded>>]_vars
 GuardCount == boundedRunning = Cardinality(liveGuards)
 ExitResult == /\ (exit = "drained" => Held = {} /\ liveGuards = {})
               /\ (exit = "timedOut" => Signalable = {})
