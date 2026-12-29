@@ -457,12 +457,14 @@ mod tests {
         const PROBE: &str = "ZELITH_SPAN_PROBE";
         if std::env::var_os(PROBE).is_some() {
             record_bazel_output_spans();
+            println!("Bazel tracing probe completed");
             return;
         }
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
                 "bazel_output::tests::run_bazel_bounded_records_spawn_wait_and_drain_spans",
+                "--nocapture",
             ])
             .env(PROBE, "1")
             .output()
@@ -472,6 +474,8 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(stdout.contains("Bazel tracing probe completed"), "{stdout}");
     }
 
     #[derive(Clone, Default)]
