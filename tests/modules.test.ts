@@ -37,9 +37,8 @@ function harness(available = true) {
   );
   return {
     load: () => controller.load(() => controller.state.selected?.key ?? null),
-    explain: controller.explain,
     select: controller.select,
-    loadRepos: controller.loadRepos,
+    readDetail: controller.readDetail,
     dispose: controller.dispose,
     calls,
     get state() {
@@ -55,7 +54,7 @@ test("opening and browsing are local; Bazel must be available for an explicit re
   assert.equal(h.state.snapshot, null);
   h.select(a.key);
   await h.load();
-  await h.loadRepos();
+  await h.readDetail("repos");
   assert.deepEqual(h.calls, []);
 });
 
@@ -147,70 +146,81 @@ test("search matches any depth and expands only the matched module's dependencie
   );
 });
 
-test("Explain opens indirect paths and keeps version requests on each occurrence", () => {
-  const requested = { ...b, originalVersion: "1" };
-  const via = { ...a, dependencies: [], indirectDependencies: [requested] };
-  const graph = { ...snapshot, root: { ...snapshot.root, dependencies: [b, via] } };
-  const rows = moduleRows(graph, "", new Set(), true);
-  assert.deepEqual(
-    rows.map(({ module, indirect }) => [module, indirect]),
-    [
-      [graph.root, false],
-      [b, false],
-      [via, false],
-      [requested, true],
-    ],
-  );
-  assert.deepEqual(
-    moduleRows(graph, "", new Set([rows[2].path]), true).map(({ module }) => module),
-    [graph.root, b, via],
-  );
+test("Explain requires a selected dependency", async () => {
+  const h = await loadedModules();
+  await h.readDetail("explanation");
+  h.select(snapshot.root.key);
+  await h.readDetail("explanation");
+  assert.equal(h.calls.length, 1);
 });
 
-test("Explain shares the command slot and leaves the module graph and selection intact", async () => {
+test("Explain holds the shared slot but discards its reply after reselection", async () => {
   const h = await loadedModules();
   h.select(b.key);
-  assert.equal(h.calls.length, 1);
-  assert.equal(h.explain("<root>"), undefined);
-  const request = h.explain(b.key);
-  assert.equal(h.state.busy, "explain");
+  const request = h.readDetail("explanation");
+  assert.equal(h.state.busy, "explanation");
   assert.equal(h.calls[1].command, "explain_module");
   assert.equal(h.calls[1].args?.moduleKey, b.key);
   await h.load();
   h.select(a.key);
-  await h.loadRepos();
+  h.select(b.key);
+  await h.readDetail("repos");
   assert.equal(h.calls.length, 2);
-  const result = { root: a, warning: null };
+  h.succeed({ text: "<root>\n└───beta@2\n", warning: null });
+  await request;
+  assert.equal(h.state.explanation, null);
+  assert.equal(h.state.busy, null);
+});
+
+test("Explain and show_repo retry independently and refresh clears both results", async () => {
+  const h = await loadedModules();
+  h.select(a.key);
+  const lookup = h.readDetail("repos");
+  h.fail();
+  await lookup;
+  const failed = h.readDetail("explanation");
+  h.fail();
+  await failed;
+  assert.deepEqual(h.state.explanation, { error: "Error: server busy" });
+
+  const retry = h.readDetail("explanation");
+  assert.equal(h.state.explanation, null);
+  const result = { text: "<root>\n└───alpha@1\n", warning: null };
   h.succeed(result);
-  assert.equal(await request, result);
+  await retry;
+  assert.deepEqual(h.state.repos, { error: "Error: server busy" });
+  const repos = h.readDetail("repos");
+  h.succeed([]);
+  await repos;
+  assert.equal(h.state.explanation, result);
   assert.equal(h.state.snapshot, snapshot);
   assert.equal(h.state.selected, a);
-  const failed = h.explain(a.key);
-  assert.ok(failed);
-  h.fail();
-  await assert.rejects(failed, /server busy/);
-  assert.equal(h.state.busy, null);
-  assert.equal(h.state.snapshot, snapshot);
+
+  const refresh = h.load();
+  h.succeed(snapshot);
+  await refresh;
+  assert.equal(h.state.explanation, null);
+  assert.equal(h.state.repos, null);
 });
 
 test("root repository reads discard stale replies, retry errors and reset on refresh", async () => {
   const h = await loadedModules();
   h.select(snapshot.root.key);
-  const lookup = h.loadRepos();
+  const lookup = h.readDetail("repos");
   assert.equal(h.calls[1].command, "get_module_repos");
   assert.equal(h.calls[1].args?.moduleKey, "<root>");
   h.select(a.key);
   h.select(snapshot.root.key);
-  await h.loadRepos();
+  await h.readDetail("repos");
   assert.equal(h.calls.length, 2);
   h.succeed([]);
   await lookup;
   assert.equal(h.state.repos, null);
-  const retry = h.loadRepos();
+  const retry = h.readDetail("repos");
   h.fail();
   await retry;
   assert.deepEqual(h.state.repos, { error: "Error: server busy" });
-  const again = h.loadRepos();
+  const again = h.readDetail("repos");
   h.succeed([]);
   await again;
   assert.deepEqual(h.state.repos, []);

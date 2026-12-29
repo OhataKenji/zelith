@@ -7,62 +7,50 @@
   import NoticeDetails from "./NoticeDetails.svelte";
   import ModuleRepos, { type ModuleRecordSelection } from "./ModuleRepos.svelte";
   import ModuleRecordDetails from "./ModuleRecordDetails.svelte";
-  import { moduleRows, type Modules, type ModulesState } from "./modules";
-  import type { ModulesSnapshot } from "./types";
+  import { moduleRows, type ModuleDetail, type ModulesState } from "./modules";
 
   let {
     view,
     missingKey,
     bazelAvailable,
     onload,
-    onexplain,
     onselect,
-    onrepos,
+    onread,
   }: {
     view: ModulesState;
     missingKey: string | null;
     bazelAvailable: boolean;
     onload: () => void;
-    onexplain: Modules["explain"];
     onselect: (key: string | null) => void;
-    onrepos: () => void;
+    onread: (kind: ModuleDetail) => void;
   } = $props();
 
-  let list: HTMLElement;
-  const graphToggles = new SvelteSet<string>();
-  let explanation = $state.raw<{
-    key: string;
-    request: Promise<ModulesSnapshot>;
-    toggled: SvelteSet<string>;
-  } | null>(null);
-  const toggled = $derived(explanation?.toggled ?? graphToggles);
+  const toggled = new SvelteSet<string>();
   let query = $state("");
   const snapshot = $derived(view.snapshot);
   const selected = $derived(view.selected);
-  const root = $derived(snapshot?.root);
+  const explanation = $derived(view.explanation);
+  const isRoot = $derived(selected === snapshot?.root);
+  const rows = $derived(snapshot ? moduleRows(snapshot, query, toggled) : []);
   const disabled = $derived(!bazelAvailable || view.busy !== null);
-  const canExplain = $derived(!disabled && selected && selected !== root);
 
-  function explain(key: string) {
-    const request = onexplain(key);
-    if (!request) return;
-    explanation = { key, request, toggled: new SvelteSet() };
-    // On narrow windows the inspector covers the tree.
-    if (!list.clientWidth) onselect(null);
-    list.scrollTop = 0;
-  }
+  $effect(() => {
+    if (!selected || disabled) return;
+    if (view.repos === null) onread("repos");
+    else if (!isRoot && explanation === null) onread("explanation");
+  });
 
   function toggle(path: string) {
     if (!toggled.delete(path)) toggled.add(path);
   }
 </script>
 
-<main bind:this={list} class="content" data-focus-region="list" tabindex="-1" aria-label="Modules">
+<main class="content" data-focus-region="list" tabindex="-1" aria-label="Modules">
   <div class="page-center">
     <header class="view-head">
       <div class="row">
         <h1 class="view-title">Modules</h1>
-        {#if snapshot && !explanation}
+        {#if snapshot}
           <button
             type="button"
             class="button button-ghost icon-button"
@@ -75,23 +63,12 @@
             <ArrowClockwise size={14} aria-hidden="true" />
           </button>
         {/if}
-        {#if snapshot}
-          <div class="sub-switch push" role="group" aria-label="Module tree">
-            <button type="button" aria-pressed={!explanation} onclick={() => explanation = null}>Graph</button>
-            <button
-              type="button"
-              aria-pressed={!!explanation}
-              disabled={!explanation && !canExplain}
-              onclick={() => !explanation && selected && explain(selected.key)}
-            >Explain</button>
-          </div>
-        {/if}
       </div>
     </header>
     {#if !bazelAvailable}
       <Notice tone="neutral">Bazel is unavailable. Install Bazel or Bazelisk to load modules.</Notice>
     {/if}
-    {#if !explanation && view.loadError !== null}
+    {#if view.loadError !== null}
       <Notice tone={snapshot ? "warning" : "error"} onaction={disabled ? undefined : onload}>
         {snapshot ? "Refresh failed. Showing the previous module graph." : "Could not load the module graph."}
         <NoticeDetails text={view.loadError} />
@@ -100,32 +77,48 @@
     {#if missingKey}
       <Notice tone="error">Not Found — {missingKey}</Notice>
     {/if}
-    {#snippet tree(graph: ModulesSnapshot)}
-      {const rows = $derived(moduleRows(graph, explanation ? "" : query, toggled, !!explanation))}
-      {#if graph.warning}
-        <Notice tone="warning">
-          Bazel returned a partial module graph. Some module extensions failed.
-          <NoticeDetails
-            text={graph.warning}
-            summary="Show Bazel output"
-            preClass="code-block code-box"
-          />
-        </Notice>
+    {#if snapshot?.warning}
+      <Notice tone="warning">
+        Bazel returned a partial module graph. Some module extensions failed.
+        <NoticeDetails
+          text={snapshot.warning}
+          summary="Show Bazel output"
+          preClass="code-block code-box"
+        />
+      </Notice>
+    {/if}
+    {#if !snapshot}
+      {#if view.loadError === null}
+        <p>
+          Run <code>bazel mod graph</code> to load dependencies.
+          With a cold cache, Bazel may take a few minutes to resolve dependencies.
+        </p>
+        <button type="button" class="button button-primary" {disabled} onclick={onload}>
+          {view.busy === "load" ? "Loading modules…" : "Load modules"}
+        </button>
       {/if}
+    {:else}
+      <input
+        class="input module-search"
+        type="search"
+        aria-label="Search modules"
+        placeholder="Search modules…"
+        bind:value={query}
+      />
       <div class="scroll-x">
-        <table class="lens-table" aria-label={explanation ? "Module explanation" : "Module graph"}>
+        <table class="lens-table" aria-label="Module graph">
           <thead><tr><th>Module</th></tr></thead>
           <tbody>
-            {#each rows as { module, path, level, open, indirect } (path)}
+            {#each rows as { module, path, level, open } (path)}
               <tr
                 class="selectable"
                 onclick={(event) => {
-                  if (!(event.target as Element).closest("button, details")) onselect(module.key);
+                  if (!(event.target as Element).closest("button")) onselect(module.key);
                 }}
               >
                 <td class="branch" style:--level={level}>
                   <div class="row dense mono">
-                    {#if module.dependencies.length || module.indirectDependencies?.length}
+                    {#if module.dependencies.length}
                       <button
                         type="button"
                         class="button button-ghost button-sm icon-button caret"
@@ -146,19 +139,7 @@
                       onkeydown={rowKeydown}
                       onclick={() => onselect(module.key)}
                     >{module.key}</button>
-                    {#if indirect}<span class="dim">Indirect</span>{/if}
                   </div>
-                  {#if explanation && module.originalVersion !== undefined}
-                    <details class="resolution breakable">
-                      <summary>Requested <code>{module.originalVersion}</code></summary>
-                      {#if module.resolutionReason !== undefined}
-                        <div><span class="dim">resolutionReason</span> <code>{module.resolutionReason}</code></div>
-                      {/if}
-                      {#if module.resolvedRequestedBy?.length}
-                        <div><span class="dim">resolvedRequestedBy</span> <code>{module.resolvedRequestedBy.join(", ")}</code></div>
-                      {/if}
-                    </details>
-                  {/if}
                 </td>
               </tr>
             {:else}
@@ -167,39 +148,6 @@
           </tbody>
         </table>
       </div>
-    {/snippet}
-    {#if !snapshot}
-      {#if view.loadError === null}
-        <p>
-          Run <code>bazel mod graph</code> to load dependencies.
-          With a cold cache, Bazel may take a few minutes to resolve dependencies.
-        </p>
-        <button type="button" class="button button-primary" {disabled} onclick={onload}>
-          {view.busy === "load" ? "Loading modules…" : "Load modules"}
-        </button>
-      {/if}
-    {:else if explanation}
-      {const key = $derived(explanation.key)}
-      <h2 class="section-head mono breakable">bazel mod explain {key} --verbose</h2>
-      {#await explanation.request}
-        <p class="dim" role="status">Loading explanation…</p>
-      {:then graph}
-        {@render tree(graph)}
-      {:catch error}
-        <Notice tone="error" onaction={disabled ? undefined : () => explain(key)}>
-          Could not explain {key}.
-          <NoticeDetails text={String(error)} />
-        </Notice>
-      {/await}
-    {:else}
-      <input
-        class="input module-search"
-        type="search"
-        aria-label="Search modules"
-        placeholder="Search modules…"
-        bind:value={query}
-      />
-      {@render tree(snapshot)}
     {/if}
   </div>
 </main>
@@ -207,7 +155,6 @@
 {#if selected}
   {#key selected}
     {let recordSelection = $state.raw<ModuleRecordSelection | null>(null)}
-    {const isRoot = $derived(selected === root)}
     {const closeRecord = async () => {
       const trigger = recordSelection?.trigger;
       recordSelection = null;
@@ -220,9 +167,6 @@
           <h2 class="view-title mono">{selected.key}</h2>
           {#if isRoot}<span class="dim">Root module</span>{/if}
         </div>
-        {#if !isRoot && selected.key !== explanation?.key}
-          <button type="button" class="button" {disabled} onclick={() => explain(selected.key)}>Explain</button>
-        {/if}
         <button
           type="button"
           class="button button-ghost icon-button"
@@ -250,7 +194,28 @@
           </ul>
         {/if}
       </section>
-      <ModuleRepos {view} {disabled} {onrepos} bind:selection={recordSelection} />
+      <ModuleRepos {view} {disabled} onrepos={() => onread("repos")} bind:selection={recordSelection} />
+      {#if !isRoot && (view.repos !== null || explanation)}
+        <section class="section">
+          <h3 class="section-head">Explain</h3>
+          {#if explanation && "error" in explanation}
+            <Notice tone="warning" onaction={disabled ? undefined : () => onread("explanation")}>
+              <code>bazel mod explain</code> failed.
+              <NoticeDetails text={explanation.error} />
+            </Notice>
+          {:else if view.busy === "explanation"}
+            <p class="dim" role="status">Running <code>bazel mod explain</code>…</p>
+          {:else if explanation}
+            {#if explanation.warning}
+              <Notice tone="warning">
+                Bazel returned a partial explanation. Some module extensions failed.
+                <NoticeDetails text={explanation.warning} summary="Show Bazel output" />
+              </Notice>
+            {/if}
+            <pre class="code-block raw-output">{explanation.text}</pre>
+          {/if}
+        </section>
+      {/if}
     </aside>
     {#if recordSelection}
       {#key recordSelection}
@@ -261,10 +226,6 @@
 {/if}
 
 <style>
-  .resolution {
-    margin-left: 28px;
-    font-size: var(--text-xs);
-  }
   .branch {
     position: relative;
     padding-left: calc(12px + var(--level) * 24px);

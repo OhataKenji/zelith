@@ -109,7 +109,7 @@ async fn explain_module(
     workspace: String,
     module_key: String,
     traceparent: Option<String>,
-) -> Result<modules::ModulesSnapshot, String> {
+) -> Result<modules::ModuleExplanation, String> {
     let span = telemetry::ipc_span(traceparent);
     let op = modules::ModulesOperation::acquire(core.inner(), &workspace)?;
     spawn_in_span(span, move || op.explain(&module_key))
@@ -131,6 +131,28 @@ async fn get_module_repos(
     spawn_in_span(span, move || op.repos(&module_key))
         .await
         .map_err(|_| "module repositories worker failed".to_string())?
+}
+
+#[tauri::command]
+#[tracing::instrument(
+    target = "zelith::operations",
+    name = "package.targets.request",
+    skip_all
+)]
+async fn get_package_targets(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    path: String,
+    traceparent: Option<String>,
+) -> Result<Vec<Box<serde_json::value::RawValue>>, String> {
+    let span = telemetry::ipc_span(traceparent);
+    let core = core.inner().clone();
+    spawn_in_span(span, move || {
+        ingest::package_targets(app, core, &workspace, &path)
+    })
+    .await
+    .map_err(|_| "package targets worker failed".to_string())?
 }
 
 /// Load relationships for one target in `workspace`.
@@ -801,6 +823,7 @@ pub fn run() {
             get_modules,
             explain_module,
             get_module_repos,
+            get_package_targets,
             get_target_detail,
             read_target,
             actions::action_page,
