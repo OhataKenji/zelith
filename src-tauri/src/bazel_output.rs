@@ -319,15 +319,18 @@ mod tests {
     }
 
     #[test]
-    fn run_bazel_bounded_reports_stderr_on_nonzero_exit() {
+    fn run_bazel_bounded_reports_a_utf8_safe_stderr_tail_on_nonzero_exit() {
         let dir = TempDir::new();
-        let script = format!(
-            "#!/bin/sh\nprintf 'old-head%{STDERR_TAIL_CAP}sfinal-diagnostic' '' >&2\nexit 3\n"
-        );
+        let diagnostic = "final diagnostic: 診断";
+        // The tail begins with the last byte of the euro sign.
+        let padding = STDERR_TAIL_CAP - diagnostic.len() - 1;
+        let script =
+            format!("#!/bin/sh\nprintf 'old-head€%{padding}s{diagnostic}' '' >&2\nexit 3\n");
         let fail = fake_bazel(dir.path(), "bazel-fail", &script);
         let err = run(&fail, dir.path(), &["info"], 1024).unwrap_err();
-        assert!(err.contains("final-diagnostic"), "{err}");
+        assert!(err.ends_with(diagnostic), "{err}");
         assert!(!err.contains("old-head"), "{err}");
+        assert!(!err.contains('\u{FFFD}'), "{err}");
     }
 
     #[test]
