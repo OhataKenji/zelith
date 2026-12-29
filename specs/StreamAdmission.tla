@@ -31,10 +31,11 @@ Receive(c) == /\ phase[c] = "receive"
                  \/ (events[c] > 0 /\ Step(c, "finish"))  \* normal EOF
                  \/ (events[c] = 0 /\ Drop(c, "empty") /\ UNCHANGED <<events, sent, buffered>>)
 Append(c) == /\ phase[c] = "append"
-             /\ \/ Step(c, "detached") \* drop awaiting future, NOT blocking closure
-                \/ Step(c, "partial")  \* append_event calls save_partial on append error
+             /\ \/ Step(c, "partial")  \* append_event calls save_partial on append error
                 \/ /\ Move(c, "receive") /\ events' = [events EXCEPT ![c] = @ + 1]
                    /\ UNCHANGED <<free, sent, buffered>>
+CancelWorker(c) == /\ phase[c] \in {"append", "partial"}
+                   /\ Step(c, "detached") \* drop awaiting future, NOT blocking closure
 WorkerDrop(c) == /\ phase[c] \in {"detached", "partial", "finish"}
                  /\ Drop(c, "closed")  \* includes failed finish; no ACK
                  /\ UNCHANGED <<events, sent, buffered>>
@@ -51,14 +52,14 @@ TakeAck(c) == /\ buffered[c] /\ buffered' = [buffered EXCEPT ![c] = FALSE]
 EndAck(c) == /\ phase[c] = "ack"
              /\ (Drop(c, "disconnect") \/ (buffered[c] /\ Drop(c, "sendTimeout")))
              /\ UNCHANGED <<events, sent, buffered>>
-Next == (\E c \in Clients : TryAdmit(c) \/ Receive(c) \/ Append(c) \/ WorkerDrop(c)
+Next == (\E c \in Clients : TryAdmit(c) \/ Receive(c) \/ Append(c) \/ CancelWorker(c) \/ WorkerDrop(c)
                             \/ Saved(c) \/ QueueAck(c) \/ TakeAck(c) \/ EndAck(c))
         \/ ((\A c \in Clients : phase[c] # "new") /\ Owners = {} /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars
 
 PermitAccounting == free \in 0..Capacity /\ free + Cardinality(Owners) = Capacity
 CancellationKeepsPermit == [][\A c \in Clients :
-    phase[c] = "append" /\ phase'[c] = "detached" => free' = free]_vars
+    phase[c] \in {"append", "partial"} /\ phase'[c] = "detached" => free' = free]_vars
 AckAfterSave == [][\A c \in Clients : sent'[c] > sent[c] =>
     phase[c] = "ack" /\ ~buffered[c] /\ c \in Owners]_vars
 FlushBeforeAck == [][\A c \in Clients : phase[c] # "ack" /\ phase'[c] = "ack" =>

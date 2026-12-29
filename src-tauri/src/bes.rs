@@ -575,14 +575,7 @@ mod tests {
             _permit: receiver.admit().unwrap(),
             invocations_changed: receiver.invocations_changed.clone(),
         };
-        // Queue the blocking write before cancelling the async caller.
-        let mut rpc = Box::pin(stream.append(receiver.data.clone(), event));
-        std::future::poll_fn(|cx| {
-            assert!(std::future::Future::poll(rpc.as_mut(), cx).is_pending());
-            std::task::Poll::Ready(())
-        })
-        .await;
-        drop(rpc);
+        cancel_queued_worker(stream.append(receiver.data.clone(), event)).await;
         assert_eq!(receiver.streams.available_permits(), MAX_STREAMS - 1);
         release.send(()).unwrap();
         blocker.await.unwrap();
@@ -603,19 +596,31 @@ mod tests {
             .build()
             .unwrap();
         runtime.block_on(async {
-            let receiver = silent_receiver(PathBuf::new());
-            let (release, wait) = std::sync::mpsc::channel();
-            let blocker = tokio::task::spawn_blocking(move || wait.recv().unwrap());
+            let fixture = Fixture::new();
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let receiver = observed_receiver(&fixture, seen.clone());
             let stream = Stream {
                 receipt: None,
                 _permit: receiver.admit().unwrap(),
                 invocations_changed: receiver.invocations_changed.clone(),
-            };
-            let rpc = tokio::spawn(stream.partial());
-            tokio::task::yield_now().await;
-            rpc.abort();
-            assert!(rpc.await.unwrap_err().is_cancelled());
+            }
+            .append_event(&fixture.data, &fixture.ordered(1, fixture.started()))
+            .unwrap()
+            .append_event(&fixture.data, &fixture.ordered(2, fixture.finished()))
+            .unwrap();
+            assert_eq!(*seen.lock().unwrap(), vec![None]);
+
+            let (release, wait) = std::sync::mpsc::channel();
+            let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+            let blocker = tokio::task::spawn_blocking(move || {
+                started_tx.send(()).unwrap();
+                wait.recv().unwrap();
+            });
+            started_rx.await.unwrap();
+            cancel_queued_worker(stream.partial()).await;
             assert_eq!(receiver.streams.available_permits(), MAX_STREAMS - 1);
+            assert_eq!(*seen.lock().unwrap(), vec![None]);
+
             release.send(()).unwrap();
             blocker.await.unwrap();
             let _permits = tokio::time::timeout(
@@ -625,7 +630,19 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
+            assert_eq!(*seen.lock().unwrap(), vec![None, Some(0)]);
         });
+    }
+
+    async fn cancel_queued_worker(future: impl std::future::Future) {
+        // Both RPC futures queue their blocking work on the first poll.
+        // With the only blocking thread held by the fixture, they must still be pending.
+        let mut future = std::pin::pin!(future);
+        std::future::poll_fn(|cx| {
+            assert!(future.as_mut().poll(cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
     }
 
     #[tokio::test]
