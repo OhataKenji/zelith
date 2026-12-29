@@ -141,14 +141,22 @@ mod tests {
     #[test]
     fn a_live_console_serves_bounded_chunks_while_draining() {
         let fixture = Fixture::new();
-        (&fixture.log).write_all(&vec![0xff; 70 * 1024]).unwrap();
+        let initial = vec![0xff; 64 * 1024];
+        let remaining = vec![0x80; 6 * 1024];
+        let mut log = &fixture.log;
+        log.write_all(&initial).unwrap();
+        log.write_all(&remaining).unwrap();
+
         let first = fixture.read(0);
-        assert_eq!(first.data.len(), 64 * 1024);
+        assert_eq!(first.data, initial);
+        assert_eq!(first.offset, 64 * 1024);
         fixture.reap();
-        let middle = fixture.read(first.offset);
-        assert_eq!(middle.data, vec![0xff; 6 * 1024]);
-        // Still owned while the capture drains: reads keep working.
-        assert_eq!(fixture.read(middle.offset).data.len(), 0);
+        let second = fixture.read(first.offset);
+        assert_eq!(second.data, remaining);
+        assert_eq!(second.offset, 70 * 1024);
+        let end = fixture.read(second.offset);
+        assert!(end.data.is_empty());
+        assert_eq!(end.offset, second.offset);
     }
 
     #[test]
