@@ -3488,10 +3488,11 @@ test("a chart day lists the longest build first without opening it", async () =>
     filter: { start: "2026-11-01", end: "2026-11-01", workspaceId: "ws" },
   });
   const long = { ...COMPLETED_RECORD, id: "long", startedAt, finishedAt: startedAt + 100 };
-  await loadMatches(h, [long]);
-  assert.equal(
-    filterInvocations(h.view.invocationRows, h.view.invocationFilter)[0].record.id,
-    long.id,
+  const short = { ...long, id: "short", finishedAt: startedAt + 10 };
+  await loadMatches(h, [short, long]);
+  assert.deepEqual(
+    filterInvocations(h.view.invocationRows, h.view.invocationFilter).map((row) => row.record.id),
+    [long.id, short.id, live.id],
   );
   assert.equal(h.view.selectedInvocationId, null);
   assert.equal(requestCount(h, "get_invocation"), 0);
