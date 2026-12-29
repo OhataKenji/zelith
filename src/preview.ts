@@ -15,7 +15,6 @@ import historyRaw from "./preview/history.json?raw";
 import queriesRaw from "./preview/queries.json?raw";
 import workspaceRaw from "./preview/workspace.json?raw";
 import type {
-  ActionConfiguration,
   AppState,
   InvocationDetail,
   InvocationRecord,
@@ -24,34 +23,53 @@ import type {
   ModuleRepo,
   ZelithOwnedInvocation,
   Target,
+  TargetAttribute,
   ActionPage,
   TargetDetail,
+  ConfiguredTarget,
   TargetTabData,
   TargetIndex,
-  TargetInput,
   WorkspaceInfo,
   WorkspaceState,
 } from "./lib/types";
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
 import { dateRange, matchesRecord, recordedOutcome } from "./lib/invocation";
 import type { AnalyticsFilter } from "./lib/analytics";
-import { previewAnalytics, previewWorkspaces, sampleActivity } from "./preview/analytics.ts";
+import { previewAnalytics, previewWorkspaces } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
 import { capturedRecord, findReplay, type CapturedInvocation } from "./preview/history.ts";
 
 /** The captured workspace: real `bazel query`/`mod graph`/`aquery`/`cquery`
- * output for the parcel-desk example, exported for the preview. Long action
- * argument lists are abbreviated for the preview. */
+ * output for the parcel-desk example, exported for the preview. PythonZipper
+ * implementation actions are omitted because Bazel expands their runfiles into
+ * very large argument lists. */
+type CapturedConfiguration = Omit<
+  NonNullable<ConfiguredTarget["configuration"]>,
+  "id" | "isTool"
+> & {
+  isTool?: boolean;
+};
+
+interface CapturedConfiguredTarget {
+  configuration: string;
+  inputs: { label: string; checksum: string }[];
+  // Configured evaluation mostly repeats the unconfigured target attributes.
+  // The fixture stores only attributes whose evaluated shape or value differs.
+  attributeOverrides: ConfiguredTarget["attributes"];
+}
+
 interface WorkspaceCapture {
   info: WorkspaceInfo;
   targets: Target[];
+  targetDetails: Record<string, TargetDetail>;
+  ruleClasses: Record<string, NonNullable<TargetDetail["ruleClassInfo"]>>;
+  configured: Record<string, CapturedConfiguredTarget>;
+  configurations: Record<string, CapturedConfiguration>;
   edges: { from: string; to: string; attr: string }[];
-  files: { owner: string; path: string; role: string }[];
   modules: ModulesSnapshot;
   explanations: Record<string, ModuleNode[]>;
   moduleRepos: Record<string, ModuleRepo[]>;
-  attributeTypes: Record<string, string>;
   actions: CapturedAction[];
   transitions: Record<string, { label: string; transition: string | null }[]>;
 }
@@ -75,7 +93,6 @@ type PreviewRecord = InvocationRecord & {
 const records: PreviewRecord[] = history
   .map((item) => ({ ...capturedRecord(item, WORKSPACE, shift), rootRelpath: "." }))
   .toSorted((a, b) => b.startedAt - a.startedAt);
-const analyticsSamples = sampleActivity(records, NOW);
 const captured = new Map(history.map((h) => [h.record.id, h]));
 
 const SNAPSHOT: TargetIndex = {
@@ -229,24 +246,9 @@ function stopInvocation(workspace: string, id: string) {
   finishOwned(id);
 }
 
-/** Default target configuration for rules without captured actions. */
-const DEFAULT_CONFIGURATION = capture.actions.find((a) => a.configuration)?.configuration;
-
-/** cquery prints each target's configuration as a short checksum; the
- * per-owner action configurations reproduce the captured assignment. */
-const configByOwner = new Map<string, ActionConfiguration>();
-for (const action of capture.actions) {
-  if (action.configuration && !configByOwner.has(action.owner)) {
-    configByOwner.set(action.owner, action.configuration);
-  }
-}
-/** The configuration a target's actions ran under, or the capture-wide
- * default when the target has no captured actions. */
-function ownerConfig(label: string): ActionConfiguration | undefined {
-  return configByOwner.get(label) ?? DEFAULT_CONFIGURATION ?? undefined;
-}
+/** An action can run in the exec configuration even when cquery selects the target configuration. */
 function targetConfig(label: string): string {
-  return ownerConfig(label)?.checksum.slice(0, 7) ?? "";
+  return capture.configured[label].configuration.slice(0, 7);
 }
 
 /** A sidebar preset captured verbatim from a real query run: the raw stdout
@@ -346,60 +348,41 @@ function aqueryOutput(expr: string, exact: boolean, output: OutputFormat): Query
   return actionsOutput(matched);
 }
 
-function previewTarget(label: string) {
-  const selected = capture.targets.find((item) => item.label === label);
-  if (!selected) throw new Error("Target not found");
-  const attributes = new Map<string, TargetInput[]>();
-  const row = (name: string) => {
-    const values = attributes.get(name) ?? [];
-    attributes.set(name, values);
-    return values;
-  };
-  for (const { attr, to } of capture.edges.filter((edge) => edge.from === label)) {
-    row(attr).push({ label: to });
-  }
-  const ruleOutput: string[] = [];
-  for (const { role, path } of capture.files.filter((file) => file.owner === label)) {
-    if (role === "out") ruleOutput.push(`//${selected.pkg}:${displayPath(path, selected.pkg)}`);
-    else row(role).push({ file: path });
-  }
-  // Bazel 7 does not emit rule documentation in the captured query.
-  return {
-    target: structuredClone(selected),
-    ruleClassInfo: null,
-    ruleOutput,
-    attributes: Array.from(attributes, ([name, inputs]) => ({
-      name,
-      inputs,
-      explicitlySpecified: true,
-      type: capture.attributeTypes[name],
-    })),
-    status: "ok" as const,
-  };
+function previewTarget(label: string): TargetDetail {
+  const detail = capture.targetDetails[label];
+  if (!Object.hasOwn(capture.targetDetails, label)) throw new Error("Target not found");
+  return structuredClone({
+    ...detail,
+    ruleClassInfo: capture.ruleClasses[detail.target.ruleClass],
+  });
 }
 
-function previewConfiguration(label: string) {
-  const config = ownerConfig(label);
-  return {
-    configuration: config ? { ...config, id: 1, fragments: [], fragmentOptions: [] } : null,
-    attributes: previewTarget(label).attributes,
-    inputs: (capture.transitions[label] ?? []).flatMap((dep) => {
-      const depConfig = ownerConfig(dep.label);
-      return depConfig && capture.targets.some((target) => target.label === dep.label)
-        ? [{ label: dep.label, ...depConfig }]
-        : [];
+function previewConfiguration(label: string): ConfiguredTarget {
+  const { configuration, inputs, attributeOverrides } = capture.configured[label];
+  const selected = capture.configurations[configuration];
+  const attributes = new Map<string, TargetAttribute>(
+    capture.targetDetails[label].attributes.map((a) => [a.name, a]),
+  );
+  for (const attribute of attributeOverrides) attributes.set(attribute.name, attribute);
+  return structuredClone({
+    configuration: { ...selected, id: 1, isTool: selected.isTool ?? false },
+    attributes: [...attributes.values()],
+    inputs: inputs.map(({ label, checksum }) => {
+      const { mnemonic, isTool = false } = capture.configurations[checksum];
+      return { label, checksum, mnemonic, isTool };
     }),
-  };
+  });
 }
 
 function previewBuild(label: string): QueryOutput {
   const { target, attributes } = previewTarget(label);
   const lines = [`${target.ruleClass}(`, `    name = ${JSON.stringify(target.name)},`];
-  for (const { name, inputs } of attributes) {
-    const values = inputs.map((item) =>
+  for (const attribute of attributes) {
+    if (!("inputs" in attribute)) continue;
+    const values = attribute.inputs.map((item) =>
       JSON.stringify("label" in item ? item.label : displayPath(item.file, target.pkg)),
     );
-    lines.push(`    ${name} = [${values.join(", ")}],`);
+    lines.push(`    ${attribute.name} = [${values.join(", ")}],`);
   }
   return queryOk([...lines, ")"].join("\n"));
 }
@@ -505,7 +488,7 @@ export function installPreview(): void {
         .slice(0, payload?.query ? 8 : 200),
     list_invocation_workspaces: (payload) => {
       wsEntry(payload?.workspace);
-      return previewWorkspaces(analyticsSamples);
+      return previewWorkspaces(records);
     },
     list_history: (payload) => {
       const filter = payload?.filter as AnalyticsFilter;
@@ -603,7 +586,7 @@ export function installPreview(): void {
     // The app sends this command with the AnalyticsFilter shape.
     get_analytics: (payload) => {
       const { workspace } = wsEntry(payload?.workspace);
-      return previewAnalytics(analyticsSamples, payload?.filter ?? {}, NOW, workspace);
+      return previewAnalytics(records, payload?.filter ?? {}, NOW, workspace);
     },
     list_workspaces: () => structuredClone(candidates()),
     open_workspace: (payload) => {

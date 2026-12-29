@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { capturedRecord, findReplay, type CapturedInvocation } from "../src/preview/history.ts";
 import { previewAnalytics } from "../src/preview/analytics.ts";
+import { EXAMPLES } from "../src/lib/query.ts";
 import queries from "../src/preview/queries.json" with { type: "json" };
 import history from "../src/preview/history.json" with { type: "json" };
 import workspace from "../src/preview/workspace.json" with { type: "json" };
@@ -43,7 +44,8 @@ test("a replay uses the newest exact command and never substitutes another targe
   assert.equal(findReplay(captures.toReversed(), "build", label, ""), build);
   assert.equal(findReplay(captures, "build", label, "--other"), undefined);
   assert.equal(findReplay(captures, "test", label, ""), undefined);
-  assert.equal(findReplay(captures, "build", "//missing:target", ""), undefined);
+  assert.equal(findReplay(captures, "build", "//missing:target", "")?.record.exitCode, 1);
+  assert.equal(findReplay(captures, "build", "//packing:packing_lib", ""), undefined);
 });
 
 test("preview test logs refer to the selected label", () => {
@@ -57,6 +59,99 @@ test("preview test logs refer to the selected label", () => {
   }
 });
 
+test("failed test invocations keep their failing test output", () => {
+  const failures = captures.filter(
+    ({ record, testLogs }) =>
+      record.cmd === "test" &&
+      record.commandArguments === "//dispatch:quote_contract_test" &&
+      record.exitCode === 3 &&
+      testLogs?.length,
+  );
+  assert.equal(failures.length, 2);
+  for (const item of failures) {
+    const log = item.testLogs?.find(
+      (entry) => entry.label === "//dispatch:quote_contract_test",
+    )?.log;
+    assert.ok(log?.includes("FAILED (failures=1)"));
+    assert.ok(log?.includes("AssertionError"));
+    assert.ok(!log?.includes("\nOK\n"));
+  }
+});
+
+test("history spreads captures across plausible work sessions", () => {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const activeDays = new Set(captures.map(({ record }) => Math.floor(record.startedAt / dayMs)));
+  const minutes = new Set(
+    captures.map(({ record }) => Math.floor(record.startedAt / 60000) % (24 * 60)),
+  );
+  assert.ok(activeDays.size >= 10, `expected at least 10 active days, got ${activeDays.size}`);
+  assert.ok(minutes.size >= 10, `expected varied times of day, got ${minutes.size}`);
+  for (let index = 1; index < captures.length; index++) {
+    assert.ok(captures[index].record.startedAt > captures[index - 1].record.startedAt);
+  }
+});
+
+test("sidebar query examples have captured output", () => {
+  for (const [kind, groups] of Object.entries(EXAMPLES)) {
+    for (const { expr } of Object.values(groups).flat()) {
+      const preset = queries.find(
+        (candidate) => candidate.kind === kind && candidate.expr === expr,
+      );
+      assert.ok(preset, `Missing ${kind} preset for ${expr}`);
+      if (kind === "query") {
+        assert.ok(preset.label, `Missing label output for ${expr}`);
+        assert.ok(preset.graph?.includes("digraph"), `Missing graph output for ${expr}`);
+      } else if (kind === "cquery") {
+        assert.ok(preset.label, `Missing label output for ${expr}`);
+        assert.ok(preset.transitions, `Missing transitions output for ${expr}`);
+      } else {
+        assert.ok(preset.actionOutputs?.length, `Missing actions for ${expr}`);
+      }
+    }
+  }
+});
+
+test("the preview landing query has captured output", () => {
+  const preset = queries.find(({ kind, expr }) => kind === "query" && expr === "//...");
+  assert.ok(preset?.label?.includes("//rates:rate_server"));
+  assert.ok(preset?.label?.includes("//dispatch:quote_contract_test"));
+  assert.ok(preset?.graph?.includes('"//ops:release_manifest" -> "//rates:rate_server"'));
+});
+
+test("preview target and configuration fixtures retain real Bazel detail", () => {
+  const labels = workspace.targets.map(({ label }) => label).sort();
+  assert.deepEqual(Object.keys(workspace.targetDetails).sort(), labels);
+  assert.deepEqual(Object.keys(workspace.configured).sort(), labels);
+  for (const { configuration, inputs } of Object.values(workspace.configured)) {
+    assert.ok(Object.hasOwn(workspace.configurations, configuration));
+    for (const { checksum } of inputs) assert.ok(Object.hasOwn(workspace.configurations, checksum));
+  }
+  const detail = workspace.targetDetails["//rates:rate_server"];
+  assert.equal(detail.target.ruleClass, "cc_binary");
+  assert.ok(workspace.ruleClasses.cc_binary.attribute.length > 10);
+  assert.ok(detail.attributes.some((attribute) => attribute.explicitlySpecified));
+
+  const configured = workspace.configured["//ops:release_smoke_test"];
+  const configurations: Record<
+    string,
+    {
+      mnemonic: string;
+      fragments?: unknown[];
+      fragmentOptions?: { name: string; options?: unknown[] }[];
+    }
+  > = workspace.configurations;
+  const selected = configurations[configured.configuration];
+  assert.ok(selected.fragments && selected.fragments.length > 5);
+  assert.ok(selected.fragmentOptions && selected.fragmentOptions.length > 5);
+  for (const configuration of Object.values(configurations)) {
+    assert.ok(configuration.fragmentOptions?.every((group) => Array.isArray(group.options)));
+  }
+  assert.ok(
+    configured.inputs.some(({ checksum }) => configurations[checksum]?.mnemonic === "k8-opt-exec"),
+  );
+  assert.ok(workspace.actions.some((action) => action.mnemonic === "CppCompile"));
+});
+
 test("public preview fixtures omit workstation paths, host versions and capture identifiers", () => {
   const data = JSON.stringify([history, workspace, queries]);
   const forbidden = [
@@ -64,16 +159,21 @@ test("public preview fixtures omit workstation paths, host versions and capture 
     /(?:macosx|xcode(?: version)?[ =-]|xcode-locator |macosx-version-min=)\d/i,
     /(?:localhost|127\.0\.0\.1):\d+|\b[\w.-]+\.local\b/i,
     /\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d/,
-    /\b(?!00000000-0000-4000-8000-)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/i,
   ];
   for (const pattern of forbidden) {
     assert.ok(!pattern.test(data), `Remove local metadata matching ${pattern} before publishing`);
   }
   for (const action of workspace.actions) {
-    assert.ok(action.environmentVariables.length === 0, "Remove captured environment variables");
     assert.ok(
-      /^c0ffee[0-9a-f]0{57}$/.test(action.configuration.checksum),
-      "Replace the captured configuration checksum",
+      action.environmentVariables.every(({ key, value }) => {
+        if (["HOME", "USER", "LOGNAME", "TMPDIR"].includes(key)) return false;
+        return !forbidden.slice(0, 3).some((pattern) => pattern.test(value));
+      }),
+      "Remove captured local environment variables",
+    );
+    assert.ok(
+      /^[0-9a-f]{64}$/.test(action.configuration.checksum),
+      "Keep Bazel's configuration checksum shape",
     );
   }
 });

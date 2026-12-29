@@ -13,6 +13,7 @@ export interface CapturedAction {
   owner: string;
   arguments: string[];
   inputs: string[];
+  inputsTruncated?: boolean;
   outputs: string[];
   environmentVariables: ActionKeyValue[];
   configuration: ActionConfiguration | null;
@@ -46,7 +47,15 @@ export function previewPage(id: number, offset: number): ActionSummary[] {
 
 export function previewDetail(id: number, index: number): ActionDetail {
   const rows = graphs.get(id)!;
-  const { owner, configuration, inputs, outputs, output: _, ...action } = rows[index]!;
+  const {
+    owner,
+    configuration,
+    inputs,
+    inputsTruncated,
+    outputs,
+    output: _,
+    ...action
+  } = rows[index]!;
   return {
     owner,
     configuration,
@@ -67,6 +76,7 @@ export function previewDetail(id: number, index: number): ActionDetail {
     },
     outputs: outputs.map((path) => ({ path, tree: false })),
     inputs: {
+      truncated: inputsTruncated,
       paths: inputs.map((path) => {
         const producer = rows.findIndex((row) => row.outputs.includes(path));
         return { path, tree: false, producer: producer < 0 ? undefined : producer };

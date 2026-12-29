@@ -198,13 +198,13 @@
                       <p>Could not resolve inputs: {inputs.error}</p>
                     {:else if inputs.paths.length > 5}
                       <details bind:open={inputsOpen[index]}>
-                        <summary class="eyebrow">Inputs ({inputs.paths.length})</summary>
+                        <summary class="eyebrow">Inputs ({inputs.truncated ? "first " : ""}{inputs.paths.length})</summary>
                         {#if inputsOpen[index]}
                           {@render inputList(inputs.paths, owner)}
                         {/if}
                       </details>
                     {:else}
-                      <h3 class="eyebrow">Inputs ({inputs.paths.length})</h3>
+                      <h3 class="eyebrow">Inputs ({inputs.truncated ? "first " : ""}{inputs.paths.length})</h3>
                       {@render inputList(inputs.paths, owner)}
                     {/if}
                   </section>

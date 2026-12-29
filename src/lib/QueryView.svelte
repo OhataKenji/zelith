@@ -5,7 +5,7 @@
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
   import { Bookmarks, CaretDown } from "phosphor-svelte";
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { createIndex, type SearchIndex } from "./search";
   import { isMacPlatform, isPrimaryModifier } from "./shortcuts";
   import CopyButton from "./CopyButton.svelte";
@@ -43,6 +43,8 @@
     workspace,
     bazelAvailable,
     onselecttarget,
+    preview = false,
+    active = true,
   }: {
     kind: QueryKind;
     onkindchange: (value: QueryKind) => void;
@@ -50,6 +52,8 @@
     workspace: string;
     bazelAvailable: boolean;
     onselecttarget?: (label: string) => void;
+    preview?: boolean;
+    active?: boolean;
   } = $props();
 
   // Attribute names come from a static hint list: the label_kind snapshot
@@ -61,7 +65,7 @@
     targetIndex ? createIndex(kindCandidates(targetIndex.targets)) : null,
   );
   const knownTargets = $derived(new Set((targetIndex?.targets ?? []).map((t) => t.label)));
-  const initialExpr = EXAMPLES.query.Dependencies[0].expr;
+  const initialExpr = untrack(() => preview ? "//..." : EXAMPLES.query.Dependencies[0].expr);
   let root = $state<Expr>(parseQuery(initialExpr, "query"));
   let highlights = $state<HTMLPreElement>();
   // The Builder tree survives code edits until a successful conversion.
@@ -80,7 +84,9 @@
   let fbTimer: ReturnType<typeof setTimeout> | undefined;
   let qstate = $state<QueryState>(emptyQueryState());
   let graph = $state.raw<{ url: string } | { error: string } | null>(null);
+  let graphFit = $state(false);
   let graphZoom = $state(1);
+  let graphPreview = $state<HTMLDivElement>();
   let graphDialog = $state<HTMLDialogElement>();
   let graphCanvas = $state<HTMLDivElement>();
   let viewEl = $state<HTMLElement>();
@@ -206,6 +212,7 @@
   $effect(() => {
     const result = qstate.graph?.result;
     graph = null;
+    graphFit = false;
     if (!result || result.exitCode !== 0 || result.truncated || !result.stdout.trim()) return;
 
     // Leaving Graph cancels unfinished work. A completed layout survives tab changes.
@@ -265,6 +272,26 @@
     void controller.run(request);
   }
 
+  // Start the demo once, when the workspace first shows Query.
+  let didAutorun = false;
+  $effect(() => {
+    if (!preview || !active || didAutorun || !canRun) return;
+    didAutorun = true;
+    if (kind === "query") resultView = "graph";
+    run();
+  });
+
+  // Fit a moderate graph when the reduction still leaves its labels readable;
+  // wider graphs keep their natural scale and scroll instead of shrinking to noise.
+  function measureGraph(event: Event) {
+    const image = event.currentTarget as HTMLImageElement;
+    const width = graphPreview?.clientWidth ?? 0;
+    graphFit = width > 0 && image.naturalWidth > 0 && image.naturalWidth <= width * 2;
+    if (graphPreview && !graphFit) {
+      graphPreview.scrollLeft = (graphPreview.scrollWidth - width) / 2;
+    }
+  }
+
   function traceArtifactProducer(path: string, owner: string) {
     code = { draft: producerQuery(path, owner), error: null };
   }
@@ -282,7 +309,7 @@
     );
   }
 
-  // Loading an example only fills the editor; the user decides when to run.
+  // Only the browser demo runs examples on selection.
   function loadExample(expr: string) {
     root = parseQuery(expr, kind);
     if (code) code = { draft: expr, error: null };
@@ -290,6 +317,7 @@
     noTool = DEFAULT_FLAGS.noTool;
     transitions = false;
     if (detailsEl) detailsEl.open = false;
+    if (preview) void tick().then(run);
   }
 
   function revertToBuilder() {
@@ -583,11 +611,21 @@
               }}>Open viewer</button
             >
           </div>
-          <img
-            class="query-graph"
-            src={graph.url}
-            alt="Dependency graph for the query"
-          />
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex (The scroll container needs focus for keyboard scrolling.) -->
+          <div
+            class="query-graph-preview"
+            role="region"
+            aria-label="Dependency graph preview"
+            tabindex="0"
+            bind:this={graphPreview}
+          >
+            <img
+              class={["query-graph", { fit: graphFit }]}
+              src={graph.url}
+              alt="Dependency graph for the query"
+              onload={measureGraph}
+            />
+          </div>
           <dialog
             class="query-graph-dialog"
             aria-label="Query dependency graph viewer"

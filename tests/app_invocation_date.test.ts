@@ -255,13 +255,14 @@ test("AppView renders the target tree and snapshot errors", async (t) => {
     return render(AppView, { props: { view, session } }).body;
   }
 
-  await t.test("no selection leaves the detail pane blank even with root targets", () => {
+  await t.test("no selection explains how to choose a target", () => {
     const html = output(CACHED, null).replace(/<!--.*?-->/gs, "");
     assert.match(html, /aria-label="Go back"[^>]*disabled/);
     assert.match(html, /aria-label="Go forward"[^>]*disabled/);
     assert.ok(html.includes("//:cached"));
     assert.match(html, /<h2>Targets<\/h2>/);
-    assert.match(html, /<div class="page-center">\s*<\/div>/);
+    assert.match(html, /Select a target/);
+    assert.match(html, /definition, configuration, and actions/);
   });
 
   await t.test("missing destinations show Not Found while external targets can still load", () => {

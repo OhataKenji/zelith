@@ -156,7 +156,9 @@ export interface ActionDetail {
   configuration: ActionConfiguration | null;
   aspects: { id: number; name: string; parameters: ActionKeyValue[] }[];
   outputs: ArtifactPath[];
-  inputs: { paths: ArtifactPath[]; error?: never } | { error: string; paths?: never };
+  inputs:
+    | { paths: ArtifactPath[]; truncated?: boolean; error?: never }
+    | { error: string; paths?: never };
 }
 
 export type TargetTab = "ruleClass" | "definition" | "configured" | "actions";

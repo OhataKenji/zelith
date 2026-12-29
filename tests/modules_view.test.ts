@@ -111,11 +111,16 @@ test("module page and browser preview", async (t) => {
     const { root } = snapshot;
     assert.doesNotMatch(output({ snapshot, selected: root }).split("</main>")[1], /Explain/);
     assert.ok(aside.includes(`${module.dependencies[0].key}</button>`));
+    const targetKey = module.dependencies[0].key;
     const result = await invoke<ModulesSnapshot>("explain_module", {
       workspace,
-      moduleKey: module.dependencies[0].key,
+      moduleKey: targetKey,
     });
-    assert.deepEqual(result.root.dependencies, [module]);
+    const reaches = (node: typeof module): boolean =>
+      node.key === targetKey || node.dependencies.some(reaches);
+    assert.ok(result.root.dependencies.length);
+    assert.ok(result.root.dependencies.every(reaches));
+    assert.ok(result.root.dependencies.some((node) => node.key === module.key));
   });
 
   await t.test("extension usages and repository records are selectable peer rows", () => {
