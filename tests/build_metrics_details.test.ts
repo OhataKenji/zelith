@@ -88,7 +88,7 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
   await t.test("omits unrecorded groups and shows one empty message when none exist", () => {
     const empty = ok({});
     assert.match(empty.textContent ?? "", /No build metrics recorded\./);
-    assert.equal(empty.querySelector("h4"), null);
+    assert.ok(!empty.querySelector("h4"), "Empty metrics should not show a group heading");
 
     const partial = ok({
       cacheMetrics: { localActionCache: { hits: 0, misses: 0 } },
@@ -169,5 +169,5 @@ test("InvocationView renders one BEP notice in Details without duplicate live re
   assert.ok(section);
   assert.equal(section.getAttribute("aria-labelledby"), heading.id);
   assert.equal(section.textContent?.match(/disk failure/g)?.length, 1);
-  assert.equal(section.querySelector('[role="alert"], [aria-live]'), null);
+  assert.ok(!section.querySelector('[role="alert"], [aria-live]'));
 });

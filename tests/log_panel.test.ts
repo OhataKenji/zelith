@@ -54,14 +54,14 @@ test("LogPanel displays the available log and its section status", async (t) => 
   await t.test("complete logs have no warning", () => {
     const view = output({ status: "ok", data: "complete output" });
     assert.equal(view.querySelector(logSelector)?.textContent?.trim(), "complete output");
-    assert.equal(view.querySelector('[role="status"], [role="alert"]'), null);
+    assert.ok(!view.querySelector('[role="status"], [role="alert"]'));
     assert.doesNotMatch(view.textContent ?? "", /Loading invocation output/);
   });
 
   await t.test("an outstanding log request shows the loading message", () => {
     const view = output(undefined, true);
     assert.match(view.textContent ?? "", /Loading invocation output…/);
-    assert.equal(view.querySelector(`${logSelector}, [role="status"], [role="alert"]`), null);
+    assert.ok(!view.querySelector(`${logSelector}, [role="status"], [role="alert"]`));
   });
 
   await t.test("a long log mounts only the first window of lines", () => {
@@ -71,9 +71,13 @@ test("LogPanel displays the available log and its section status", async (t) => 
     assert.ok(log);
     const children = Array.from(log.querySelectorAll<HTMLDivElement>(":scope > div"));
     const mounted = children.filter((child) => child.textContent?.trim());
-    assert.equal(mounted[0]?.textContent, "line 0");
+
     assert.doesNotMatch(log.textContent ?? "", /line 4999|offscreen-widest-line/);
-    assert.ok(mounted.length > 0 && mounted.length < lines.length);
+    assert.ok(mounted.length > 1 && mounted.length < lines.length);
+    assert.deepEqual(
+      mounted.map((line) => line.textContent),
+      lines.slice(0, mounted.length),
+    );
     assert.ok(children.some((child) => child.style.width === "200ch"));
     const unmountedHeight = (lines.length - mounted.length) * LOG_LINE_HEIGHT;
     assert.ok(children.some((child) => child.style.height === `${unmountedHeight}px`));
@@ -85,7 +89,7 @@ test("LogPanel displays the available log and its section status", async (t) => 
       view.querySelector('[role="alert"]')?.textContent ?? "",
       /read error — permission denied/,
     );
-    assert.equal(view.querySelector(logSelector), null);
+    assert.ok(!view.querySelector(logSelector));
     assert.doesNotMatch(view.textContent ?? "", /Loading invocation output/);
   });
 });
