@@ -351,9 +351,7 @@ async fn serve_with_invocations_changed(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::bep;
     use crate::store::events::test_support::Fixture;
-    use prost::Message;
     use std::fs;
     use std::sync::Mutex;
 
@@ -368,24 +366,6 @@ mod tests {
     impl Drop for Temp {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    fn ordered(id: &str, sequence: i64, event: bep::BuildEvent) -> wire::OrderedBuildEvent {
-        wire::OrderedBuildEvent {
-            stream_id: Some(wire::StreamId {
-                build_id: "build".into(),
-                invocation_id: id.into(),
-                component: 3,
-            }),
-            sequence_number: sequence,
-            event: Some(wire::BuildEvent {
-                bazel_event: Some(prost_types::Any {
-                    type_url: "type.googleapis.com/build_event_stream.BuildEvent".into(),
-                    value: event.encode_to_vec(),
-                }),
-                ..Default::default()
-            }),
         }
     }
 
@@ -558,41 +538,23 @@ mod tests {
     }
 
     async fn check_cancelled_append_admission() {
-        let temp = Temp::new();
-        let receiver = silent_receiver(temp.0.join("data"));
-        let (release, wait) = std::sync::mpsc::channel();
-        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
-        let blocker = tokio::task::spawn_blocking(move || {
-            started_tx.send(()).unwrap();
-            wait.recv().unwrap();
-        });
-        started_rx.await.unwrap();
-        let id = uuid::Uuid::new_v4().to_string();
-        let event = ordered(&id, 1, bep::BuildEvent::default());
-        let receipt = Receipt::begin(&receiver.data, event.stream_id.as_ref().unwrap()).unwrap();
-        let stream = Stream {
-            receipt: Some(receipt),
+        let fixture = Fixture::new();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let receiver = observed_receiver(&fixture, seen.clone());
+        let mut stream = Stream {
+            receipt: None,
             _permit: receiver.admit().unwrap(),
             invocations_changed: receiver.invocations_changed.clone(),
         };
-        // Queue the blocking write before cancelling the async caller.
-        let mut rpc = Box::pin(stream.append(receiver.data.clone(), event));
-        std::future::poll_fn(|cx| {
-            assert!(std::future::Future::poll(rpc.as_mut(), cx).is_pending());
-            std::task::Poll::Ready(())
-        })
-        .await;
-        drop(rpc);
-        assert_eq!(receiver.streams.available_permits(), MAX_STREAMS - 1);
-        release.send(()).unwrap();
-        blocker.await.unwrap();
-        let _permits = tokio::time::timeout(
-            Duration::from_secs(5),
-            receiver.streams.acquire_many(MAX_STREAMS as u32),
+        let observed = observe_publication_permits(&mut stream, receiver.streams.clone());
+        let event = fixture.ordered(1, fixture.started());
+        check_cancelled_worker_admission(
+            &receiver,
+            stream.append(fixture.data.clone(), event),
+            observed,
         )
-        .await
-        .unwrap()
-        .unwrap();
+        .await;
+        assert_eq!(*seen.lock().unwrap(), vec![None]);
     }
 
     #[test]
@@ -602,30 +564,103 @@ mod tests {
             .max_blocking_threads(1)
             .build()
             .unwrap();
-        runtime.block_on(async {
-            let receiver = silent_receiver(PathBuf::new());
-            let (release, wait) = std::sync::mpsc::channel();
-            let blocker = tokio::task::spawn_blocking(move || wait.recv().unwrap());
-            let stream = Stream {
-                receipt: None,
-                _permit: receiver.admit().unwrap(),
-                invocations_changed: receiver.invocations_changed.clone(),
-            };
-            let rpc = tokio::spawn(stream.partial());
-            tokio::task::yield_now().await;
-            rpc.abort();
-            assert!(rpc.await.unwrap_err().is_cancelled());
-            assert_eq!(receiver.streams.available_permits(), MAX_STREAMS - 1);
-            release.send(()).unwrap();
-            blocker.await.unwrap();
-            let _permits = tokio::time::timeout(
-                Duration::from_secs(5),
-                receiver.streams.acquire_many(MAX_STREAMS as u32),
-            )
+        runtime.block_on(check_cancelled_partial_admission());
+    }
+
+    async fn check_cancelled_partial_admission() {
+        let fixture = Fixture::new();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let receiver = observed_receiver(&fixture, seen.clone());
+        let mut stream = Stream {
+            receipt: None,
+            _permit: receiver.admit().unwrap(),
+            invocations_changed: receiver.invocations_changed.clone(),
+        }
+        .append_event(&fixture.data, &fixture.ordered(1, fixture.started()))
+        .unwrap()
+        .append_event(&fixture.data, &fixture.ordered(2, fixture.finished()))
+        .unwrap();
+        assert_eq!(*seen.lock().unwrap(), vec![None]);
+
+        let observed = observe_publication_permits(&mut stream, receiver.streams.clone());
+        check_cancelled_worker_admission(&receiver, stream.partial(), observed).await;
+        assert_eq!(*seen.lock().unwrap(), vec![None, Some(0)]);
+    }
+
+    async fn check_cancelled_worker_admission(
+        receiver: &Receiver,
+        worker: impl std::future::Future,
+        mut observed: tokio::sync::mpsc::UnboundedReceiver<usize>,
+    ) {
+        let (release, blocker) = hold_blocking_worker().await;
+        cancel_queued_worker(worker).await;
+        assert_eq!(receiver.streams.available_permits(), MAX_STREAMS - 1);
+        assert_eq!(
+            observed.try_recv(),
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty),
+            "the publication must wait for a free blocking worker"
+        );
+
+        release.send(()).unwrap();
+        blocker.await.unwrap();
+        assert_permit_held_during_publication(observed).await;
+        assert_admission_released(receiver).await;
+    }
+
+    async fn assert_permit_held_during_publication(
+        mut observed: tokio::sync::mpsc::UnboundedReceiver<usize>,
+    ) {
+        let available = tokio::time::timeout(Duration::from_secs(5), observed.recv())
             .await
-            .unwrap()
-            .unwrap();
+            .expect("the worker did not publish")
+            .expect("the worker dropped its publication");
+        assert_eq!(available, MAX_STREAMS - 1, "permit held during publication");
+    }
+
+    async fn assert_admission_released(receiver: &Receiver) {
+        let _permits = tokio::time::timeout(
+            Duration::from_secs(5),
+            receiver.streams.acquire_many(MAX_STREAMS as u32),
+        )
+        .await
+        .expect("the blocking worker did not release its permit")
+        .unwrap();
+    }
+
+    fn observe_publication_permits(
+        stream: &mut Stream,
+        permits: Arc<tokio::sync::Semaphore>,
+    ) -> tokio::sync::mpsc::UnboundedReceiver<usize> {
+        let (observed, values) = tokio::sync::mpsc::unbounded_channel();
+        let notify = stream.invocations_changed.clone();
+        stream.invocations_changed = Arc::new(move |publication| {
+            let available = permits.available_permits();
+            notify(publication);
+            observed.send(available).unwrap();
         });
+        values
+    }
+
+    async fn hold_blocking_worker() -> (std::sync::mpsc::Sender<()>, tokio::task::JoinHandle<()>) {
+        let (release, wait) = std::sync::mpsc::channel();
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let blocker = tokio::task::spawn_blocking(move || {
+            started_tx.send(()).unwrap();
+            wait.recv().unwrap();
+        });
+        started_rx.await.unwrap();
+        (release, blocker)
+    }
+
+    async fn cancel_queued_worker(future: impl std::future::Future) {
+        // Both RPC futures queue their blocking work on the first poll.
+        // With the only blocking thread held by the fixture, they must still be pending.
+        let mut future = std::pin::pin!(future);
+        std::future::poll_fn(|cx| {
+            assert!(future.as_mut().poll(cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
     }
 
     #[tokio::test]
