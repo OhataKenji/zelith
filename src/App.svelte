@@ -42,11 +42,10 @@
 
   $effect(() => {
     if (!preview || previewTargetSeeded || view.page !== "targets" || view.selection) return;
-    const binary = view.snapshot?.targets.find((target) => target.ruleClass === "cc_binary");
-    if (!binary) return;
+    const label = "//rates:rate_server";
+    if (!view.snapshot?.targets.some((target) => target.label === label)) return;
     previewTargetSeeded = true;
-    session.select({ kind: "target", label: binary.label });
-    session.setTargetTab("actions");
+    session.select({ kind: "target", label });
   });
 
   $effect(() => {
