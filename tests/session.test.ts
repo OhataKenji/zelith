@@ -1448,11 +1448,17 @@ test("a stale history reply cannot leak one workspace's diagnostics into another
     state: coreState({ revision: 2, workspaces: [wsEntry(WS), wsEntry(OTHER)] }),
   });
   await settle();
-  stale.reply.resolve(history([], [diagnostic("a-run")]));
-  await settle();
-  lastPendingRequest(h, "list_invocations").reply.resolve(history([], []));
+  stale.reply.resolve(history([RECORD], [diagnostic("a-run")]));
   await settle();
   assert.deepEqual(h.view.invocationRows, []);
+
+  lastPendingRequest(h, "list_invocations").reply.resolve(history([OTHER_RECORD]));
+  await settle();
+  assert.deepEqual(h.view.invocations, [OTHER_RECORD]);
+  assert.deepEqual(
+    h.view.invocationRows.map(({ record }) => record),
+    [OTHER_RECORD],
+  );
   assert.equal(h.view.invocationsError, null);
 });
 
@@ -1519,7 +1525,7 @@ test("scope change invalidates stale target results and readers name the workspa
   assert.equal(requestCount(h, "read_target"), 0);
 });
 
-test("late history/detail replies cannot populate another workspace", async () => {
+test("a late invocation detail cannot replace the selected detail in another workspace", async () => {
   const h = harness();
   await initReady(h);
   pendingRequest(h, "list_invocations").reply.resolve(history([RECORD]));
@@ -1528,7 +1534,7 @@ test("late history/detail replies cannot populate another workspace", async () =
   await settle();
   const detailReq = pendingRequest(h, "get_invocation");
   assert.equal(detailReq.args?.workspace, WS);
-  // Switch to B before replies land.
+  // Switch to B while the old detail is still in flight.
   void h.session.openWorkspace(OTHER, { include: ["//..."] });
   pendingRequest(h, "open_workspace").reply.resolve({
     workspace: OTHER,
@@ -1538,10 +1544,22 @@ test("late history/detail replies cannot populate another workspace", async () =
     }),
   });
   await settle();
-  detailReq.reply.resolve(COMPLETED);
-  await settle();
   assert.equal(h.view.detail, null);
   assert.equal(h.view.selectedInvocationId, null);
+
+  await loadHistory(h, [OTHER_RECORD]);
+  h.session.selectInvocation(OTHER_RECORD.id);
+  await settle();
+  const current = lastPendingRequest(h, "get_invocation");
+  assert.deepEqual(current.args, { workspace: OTHER, id: OTHER_RECORD.id });
+  const currentDetail = { ...COMPLETED, record: OTHER_RECORD };
+  current.reply.resolve(currentDetail);
+  await settle();
+
+  detailReq.reply.resolve(COMPLETED);
+  await settle();
+  assert.deepEqual(h.view.detail, currentDetail);
+  assert.equal(h.view.selectedInvocationId, OTHER_RECORD.id);
 });
 
 test("returning to a workspace refetches and the reply loads without app-state", async () => {
@@ -1574,9 +1592,10 @@ test("returning to a workspace refetches and the reply loads without app-state",
   const load = lastPendingRequest(h, "refresh");
   assert.equal(load.args?.workspace, WS);
   assert.deepEqual(load.args?.scope, { include: ["//app/..."] });
-  load.reply.resolve({ snapshot: SNAPSHOT, error: null });
+  const returnedSnapshot = { ...SNAPSHOT, meta: { ...SNAPSHOT.meta, fetchedAt: 2 } };
+  load.reply.resolve({ snapshot: returnedSnapshot, error: null });
   await settle();
-  assert.equal(h.view.snapshot?.meta.fetchedAt, 1);
+  assert.deepEqual(h.view.snapshot, returnedSnapshot);
 });
 
 test("canSend requires readiness, a workspace, bazel, BES, and a valid target", async () => {
@@ -3677,8 +3696,10 @@ test("history refreshes preserve a selected detail without refetching it", async
   assert.equal(requestCount(h, "get_invocation"), 1);
 
   // A list refresh alone does not invalidate the selected detail.
-  pendingRequest(h, "get_invocation").reply.resolve({ ...COMPLETED, record: RECORD });
+  const detail = { ...COMPLETED, record: RECORD };
+  pendingRequest(h, "get_invocation").reply.resolve(detail);
   await settle();
+  assert.deepEqual(h.view.detail, detail);
 
   // A refreshed list keeps the existing selection and does not refetch.
   h.emit("invocations-changed", undefined);
@@ -3686,6 +3707,7 @@ test("history refreshes preserve a selected detail without refetching it", async
   await loadHistory(h, [{ ...RECORD, id: "run-b" }, RECORD]);
   await settle();
 
+  assert.deepEqual(h.view.detail, detail);
   assert.equal(h.view.selectedInvocationId, RECORD.id);
   assert.equal(requestCount(h, "get_invocation"), 1);
 });
