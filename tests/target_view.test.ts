@@ -453,6 +453,7 @@ test("TargetView renders target details", async (t) => {
       const root = parse(html);
       const rows = attributeRows(html);
       assert.match(root.textContent, /Show defaults/);
+      assert.equal(root.querySelectorAll("dt").length, rows.size);
       assert.deepEqual([...rows.keys()], ["stamp", "testonly", "env", "tags", "outs"]);
       assert.equal(rows.get("stamp")?.value?.textContent.trim().startsWith("-1"), true);
       assert.equal(rows.get("testonly")?.value?.textContent.trim(), "false");
