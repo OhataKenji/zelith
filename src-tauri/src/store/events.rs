@@ -1419,22 +1419,28 @@ mod tests {
         assert!(!complete);
     }
 
+    fn assert_recorded_large_options(f: &Fixture, oversized_len: usize) {
+        let bytes = recorded_bep(f);
+        let mut frames = bytes.as_slice();
+        assert_eq!(next_event(&mut frames), f.started());
+        let Some(Payload::OptionsParsed(options)) = next_event(&mut frames).payload else {
+            panic!("the large options frame was not recorded");
+        };
+        assert_eq!(options.cmd_line.len(), 1);
+        assert_eq!(options.cmd_line[0].len(), oversized_len);
+        assert!(options.cmd_line[0].bytes().all(|byte| byte == b'x'));
+        assert_eq!(next_event(&mut frames), f.finished());
+        assert!(frames.is_empty());
+    }
+
     #[test]
     fn legal_events_larger_than_display_limit_remain_in_the_event_file() {
         let f = Fixture::new();
         let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
         receipt.append(&f.ordered(1, f.started())).unwrap();
+        let oversized_len = crate::bep::DISPLAY_LIMIT + 1;
         receipt
-            .append(&f.ordered(
-                2,
-                bep::BuildEvent {
-                    payload: Some(Payload::OptionsParsed(bep::OptionsParsed {
-                        cmd_line: vec!["x".repeat(crate::bep::DISPLAY_LIMIT + 1)],
-                        ..Default::default()
-                    })),
-                    ..Default::default()
-                },
-            ))
+            .append(&f.ordered(2, options_event(vec!["x".repeat(oversized_len)])))
             .unwrap();
         receipt.append(&f.ordered(3, f.finished())).unwrap();
         // The transport end marker follows the last BEP event in real Bazel.
@@ -1446,6 +1452,8 @@ mod tests {
             })
             .unwrap();
         assert_eq!(receipt.finish().unwrap().0.last, 4);
+        assert_recorded_large_options(&f, oversized_len);
+
         let file = artifact(&f.data, &f.ws, &f.stream.invocation_id, "bep.binpb.zst").unwrap();
         let length = file.metadata().unwrap().len();
         assert!(length < crate::bep::DISPLAY_LIMIT as u64);
