@@ -1,81 +1,86 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSvelteHarness } from "./svelte.ts";
+import { createHtmlParser } from "./svelte-dom.ts";
 
 test("WorkspaceSwitcher renders a single trigger and split actions", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: WorkspaceSwitcher } = await load("/src/lib/WorkspaceSwitcher.svelte");
+  const parseHtml = createHtmlParser(t);
 
-  function output(props: Record<string, unknown>): string {
-    return render(WorkspaceSwitcher, {
-      props: {
-        workspace: "/work/cool-mono",
-        opening: false,
-        onswitch: () => {},
-        onopennew: () => {},
-        ...props,
-      },
-    })
-      .body.replace(/<!--[\s\S]*?-->/g, "")
-      .replace(/\s+/g, " ");
+  function output(props: Record<string, unknown>) {
+    return parseHtml(
+      render(WorkspaceSwitcher, {
+        props: {
+          workspace: "/work/cool-mono",
+          opening: false,
+          onswitch: () => {},
+          onopennew: () => {},
+          ...props,
+        },
+      }).body,
+    );
   }
 
-  await t.test("one summary trigger carries the logo, basename, and full path title", () => {
-    const html = output({});
-    const triggers = html.match(/<summary[^>]*class="[^"]*ws-trigger[^"]*"[^>]*>/g) ?? [];
+  function openButton(view: ReturnType<typeof output>) {
+    const button = Array.from(view.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === "Open workspace…",
+    );
+    assert.ok(button, "Missing Open workspace button");
+    return button;
+  }
+
+  function returnButton(view: ReturnType<typeof output>) {
+    const button = Array.from(view.querySelectorAll("button")).find(
+      (button) => button.getAttribute("aria-label") === "Return to workspace",
+    );
+    assert.ok(button, "Missing Return to workspace button");
+    return button;
+  }
+
+  await t.test("one summary trigger shows the basename and full path title", () => {
+    const view = output({});
+    const triggers = view.querySelectorAll("summary");
     assert.equal(triggers.length, 1);
-    assert.match(triggers[0], /aria-label="Switch workspace"/);
-    assert.match(triggers[0], /title="\/work\/cool-mono"/);
-    const trigger = html.match(/<summary[^>]*>[\s\S]*?<\/summary>/)?.[0];
-    assert.ok(trigger);
-    assert.match(trigger, /<svg[^>]*aria-hidden="true"/);
-    assert.match(trigger, />cool-mono</);
-    assert.doesNotMatch(trigger, /cool-mono\//);
-    assert.match(html, /Open workspace…/);
-    // No legacy home button or second path row remains.
-    assert.doesNotMatch(html, /ws-home|ws-path-row|Workspace home/);
+    const trigger = triggers[0];
+    assert.equal(trigger.getAttribute("aria-label"), "Switch workspace");
+    assert.equal(trigger.getAttribute("title"), "/work/cool-mono");
+    assert.equal(trigger.textContent?.trim(), "cool-mono");
+    assert.ok(trigger.querySelector('svg[aria-hidden="true"]'));
+    assert.ok(openButton(view).closest("details"));
   });
 
-  await t.test("WebKit can focus the menu without adding a Tab stop", () => {
-    const menu = output({}).match(/<div[^>]*class="[^"]*ws-menu[^"]*"[^>]*>/)?.[0];
-    assert.ok(menu);
-    assert.match(menu, /\btabindex="-1"/);
+  await t.test("the menu container opts out of sequential focus", () => {
+    const view = output({});
+    const menu = openButton(view).closest("[tabindex]");
+    assert.ok(menu, "The menu should supply a focusable ancestor for its buttons");
+    assert.equal(menu.getAttribute("tabindex"), "-1");
   });
 
   await t.test("missing workspace falls back to the Zelith label", () => {
-    const html = output({ workspace: null });
-    const trigger = html.match(/<summary[^>]*>[\s\S]*?<\/summary>/)?.[0];
-    assert.ok(trigger);
-    assert.match(trigger, />Zelith</);
+    const view = output({ workspace: null });
+    assert.equal(
+      view.querySelector('summary[aria-label="Switch workspace"]')?.textContent?.trim(),
+      "Zelith",
+    );
   });
 
   await t.test("opening disables the Open workspace footer", () => {
-    const openingHtml = output({ opening: true });
-    const openTag = openingHtml.match(/<button[^>]*class="[^"]*ws-open[^"]*"[^>]*>/)?.[0];
-    assert.ok(openTag, "missing Open workspace button");
-    assert.match(openTag, /disabled/);
-
-    const html = output({});
-    const enabledTag = html.match(/<button[^>]*class="[^"]*ws-open[^"]*"[^>]*>/)?.[0];
-    assert.ok(enabledTag);
-    assert.doesNotMatch(enabledTag, /disabled/);
-    assert.doesNotMatch(html, /Wait for the current Bazel operation/);
+    assert.equal(openButton(output({ opening: true })).disabled, true);
+    assert.equal(openButton(output({})).disabled, false);
   });
 
   await t.test("return mode is a single accessible button without a dropdown", () => {
-    const html = output({ onreturn: () => {} });
-    assert.doesNotMatch(html, /<details|<summary/);
-    const button = html.match(/<button[^>]*aria-label="Return to workspace"[^>]*>/)?.[0];
-    assert.ok(button, "missing return button");
-    assert.match(button, /title="Return to workspace"/);
-    assert.doesNotMatch(button, /\bdisabled\b/);
-    assert.match(html, />cool-mono</);
+    const view = output({ onreturn: () => {} });
+    assert.equal(view.querySelector("details, summary"), null);
+    assert.equal(view.querySelectorAll("button").length, 1);
+    const button = returnButton(view);
+    assert.equal(button.title, "Return to workspace");
+    assert.equal(button.disabled, false);
+    assert.equal(button.textContent?.trim(), "cool-mono");
   });
 
   await t.test("return mode disables the button while opening", () => {
-    const html = output({ onreturn: () => {}, opening: true });
-    const button = html.match(/<button[^>]*class="[^"]*ws-switch[^"]*ws-trigger[^"]*"[^>]*>/)?.[0];
-    assert.ok(button, "missing return button");
-    assert.match(button, /\bdisabled\b/);
+    assert.equal(returnButton(output({ onreturn: () => {}, opening: true })).disabled, true);
   });
 });
