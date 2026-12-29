@@ -2,15 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Bep } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
+import { createHtmlParser } from "./svelte-dom.ts";
 
 const EMPTY: Bep = { targets: [], tests: [], truncated: false };
-
-function visibleText(html: string): string {
-  return html
-    .replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) => {
   const { load, render } = await createSvelteHarness(t);
@@ -18,23 +12,30 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
     "/src/lib/invocation/BuildMetricsDetails.svelte",
   );
 
-  function output(bep: Bep | null | undefined, loading = false): string {
-    return render(BuildMetricsDetails, { props: { bep, loading } }).body.replace(
-      /<!--[\s\S]*?-->/g,
-      "",
-    );
+  const parseHtml = createHtmlParser(t);
+
+  function output(bep: Bep | null | undefined, loading = false) {
+    return parseHtml(render(BuildMetricsDetails, { props: { bep, loading } }).body);
   }
-  function ok(partial: Partial<Bep>): string {
+  function ok(partial: Partial<Bep>) {
     return output({ ...EMPTY, ...partial });
   }
-  function groupText(html: string, title: string): string {
-    const match = html.match(new RegExp(`<h4>${title}</h4>([\\s\\S]*?)</section>`));
-    assert.ok(match, `missing group ${title}`);
-    return visibleText(match[1]);
+  function group(view: ReturnType<typeof output>, title: string) {
+    const heading = Array.from(view.querySelectorAll("h4")).find(
+      (heading) => heading.textContent?.trim() === title,
+    );
+    const section = heading?.closest("section");
+    assert.ok(section, `Missing group "${title}"`);
+    return section;
+  }
+  function rows(view: ReturnType<typeof output>, title: string) {
+    return Array.from(group(view, title).querySelectorAll("dt, dd"), (term) =>
+      term.textContent?.trim(),
+    );
   }
 
   await t.test("renders all recorded groups with formatted counts and pins Total last", () => {
-    const html = ok({
+    const view = ok({
       cacheMetrics: {
         localActionCache: {
           hits: 6787,
@@ -54,43 +55,62 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
         { label: "//pkg:b", status: "PASSED", totalNumCached: 1, totalRunCount: 1 },
       ],
     });
-    assert.equal(groupText(html, "Local action cache"), "Hits 6,787 Misses 19 Digest mismatch 19");
-    assert.match(
-      html,
-      /<dt title="DIGEST_MISMATCH" class="build-metrics-subkey">Digest mismatch<\/dt>/,
+    assert.deepEqual(rows(view, "Local action cache"), [
+      "Hits",
+      "6,787",
+      "Misses",
+      "19",
+      "Digest mismatch",
+      "19",
+    ]);
+    const missReason = group(view, "Local action cache").querySelector(
+      'dt[title="DIGEST_MISMATCH"]',
     );
-    assert.equal(
-      groupText(html, "Output artifacts from local action cache"),
-      "Files 7 Size 2.00 KiB (2,048 B)",
-    );
-    assert.equal(groupText(html, "Runner count"), "internal 4 darwin-sandbox 5 Total 9");
-    assert.equal(groupText(html, "Test cache"), "Cached test actions 3 Test attempts 5");
-    assert.equal(groupText(html, "Remote analysis cache"), "Hits 5 Misses 0");
+    assert.equal(missReason?.textContent?.trim(), "Digest mismatch");
+    assert.deepEqual(rows(view, "Output artifacts from local action cache"), [
+      "Files",
+      "7",
+      "Size",
+      "2.00 KiB (2,048 B)",
+    ]);
+    assert.deepEqual(rows(view, "Runner count"), [
+      "internal",
+      "4",
+      "darwin-sandbox",
+      "5",
+      "Total",
+      "9",
+    ]);
+    assert.deepEqual(rows(view, "Test cache"), ["Cached test actions", "3", "Test attempts", "5"]);
+    assert.deepEqual(rows(view, "Remote analysis cache"), ["Hits", "5", "Misses", "0"]);
   });
 
   await t.test("omits unrecorded groups and shows one empty message when none exist", () => {
     const empty = ok({});
-    assert.match(empty, /No build metrics recorded\./);
-    assert.ok(!empty.includes("<h4>"));
+    assert.match(empty.textContent ?? "", /No build metrics recorded\./);
+    assert.equal(empty.querySelector("h4"), null);
 
     const partial = ok({
       cacheMetrics: { localActionCache: { hits: 0, misses: 0 } },
     });
-    assert.equal(groupText(partial, "Local action cache"), "Hits 0 Misses 0");
-    assert.ok(!partial.includes("Remote analysis cache"));
-    assert.ok(!partial.includes("Test cache"));
+    assert.deepEqual(rows(partial, "Local action cache"), ["Hits", "0", "Misses", "0"]);
+    assert.deepEqual(
+      Array.from(partial.querySelectorAll("h4"), (heading) => heading.textContent),
+      ["Local action cache"],
+    );
   });
 
   await t.test("renders loading and omits heading when BEP is absent and idle", () => {
-    assert.match(output(undefined, true), /Loading build metrics…/);
-    assert.equal(visibleText(output(undefined, false)), "");
-    assert.equal(visibleText(output(null, false)), "");
+    assert.match(output(undefined, true).textContent ?? "", /Loading build metrics…/);
+    assert.equal(output(undefined, false).textContent?.trim(), "");
+    assert.equal(output(null, false).textContent?.trim(), "");
   });
 });
 
 test("InvocationView renders one BEP notice in Details without duplicate live regions", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: InvocationView } = await load("/src/lib/InvocationView.svelte");
+  const parseHtml = createHtmlParser(t);
 
   function renderView(tab: "Details" | "All") {
     const record = {
@@ -108,37 +128,46 @@ test("InvocationView renders one BEP notice in Details without duplicate live re
       console: { status: "missing" as const },
       profile: { status: "missing" as const },
     };
-    return render(InvocationView, {
-      props: {
-        view: {
-          state: { workspace: "/ws", scope: ["//..."], bazel: true },
-          selectedInvocationId: record.id,
-          invocation: { record },
-          invocationTab: tab,
-          invocations: [record],
-          historyLoading: false,
-          invocationsError: null,
-          detail,
-          detailLoading: false,
-          detailError: null,
-          executions: [],
-          diagnostics: [],
+    return parseHtml(
+      render(InvocationView, {
+        props: {
+          view: {
+            state: { workspace: "/ws", scope: ["//..."], bazel: true },
+            selectedInvocationId: record.id,
+            invocation: { record },
+            invocationTab: tab,
+            invocations: [record],
+            historyLoading: false,
+            invocationsError: null,
+            detail,
+            detailLoading: false,
+            detailError: null,
+            executions: [],
+            diagnostics: [],
+          },
+          reload: () => {},
+          onstop: () => {},
+          ontab: () => {},
         },
-        reload: () => {},
-        onstop: () => {},
-        ontab: () => {},
-      },
-    }).body;
+      }).body,
+    );
   }
 
-  const detailsHtml = renderView("Details");
-  assert.equal((detailsHtml.match(/disk failure/g) ?? []).length, 1);
-  assert.equal((detailsHtml.match(/role="alert"/g) ?? []).length, 1);
-  assert.ok(!detailsHtml.includes("Build metrics"));
+  const details = renderView("Details");
+  assert.equal(details.textContent?.match(/disk failure/g)?.length, 1);
+  const alerts = details.querySelectorAll('[role="alert"]');
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0].textContent ?? "", /disk failure/);
+  assert.doesNotMatch(details.textContent ?? "", /Build metrics/);
 
-  const allHtml = renderView("All");
-  const detailsBlock =
-    allHtml.match(/id="invocation-heading-Details"[\s\S]*?<\/section>/)?.[0] ?? "";
-  assert.equal((detailsBlock.match(/disk failure/g) ?? []).length, 1);
-  assert.equal((detailsBlock.match(/role="alert"/g) ?? []).length, 0);
+  const all = renderView("All");
+  const heading = Array.from(all.querySelectorAll("h2")).find(
+    (heading) => heading.textContent?.trim() === "Details",
+  );
+  assert.ok(heading?.id);
+  const section = heading.closest("section");
+  assert.ok(section);
+  assert.equal(section.getAttribute("aria-labelledby"), heading.id);
+  assert.equal(section.textContent?.match(/disk failure/g)?.length, 1);
+  assert.equal(section.querySelector('[role="alert"], [aria-live]'), null);
 });
