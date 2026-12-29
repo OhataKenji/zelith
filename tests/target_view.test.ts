@@ -1,17 +1,19 @@
 import { previewActions as actionPage } from "../src/preview/actions.ts";
 import type { CapturedAction } from "../src/preview/actions.ts";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import type { SessionView } from "../src/lib/session.ts";
 import type {
   ConfiguredTarget,
   Target,
+  TargetContext,
   TargetDetail,
   TargetIndex,
   TargetTabData,
   TargetTab,
 } from "../src/lib/types.ts";
 import { buildTree, packageContents, splitLabel } from "../src/lib/model.ts";
+import { createHtmlParser, createSvelteDom } from "./svelte-dom.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
 const PARSER: Target = {
@@ -95,45 +97,68 @@ test("TargetView renders target details", async (t) => {
     canLoadExternal?: boolean;
   }
 
-  function view(options: ViewOptions = {}): string {
-    return render(TargetView, {
-      props: {
-        target: options.detail?.target ?? options.target ?? PARSER,
-        canLoadExternal: options.canLoadExternal,
-        index: options.index ?? INDEX,
-        detail: options.detail ?? { ...DETAIL, target: options.target ?? PARSER },
-        tabData: options.tabData ?? null,
-        tabError: options.tabError ?? null,
-        tab: options.tab ?? "definition",
-        targetBuild: options.targetBuild ?? null,
-        flags: options.flags ?? "",
-        wsRoot: "/ws",
-        onselect: () => {},
-        onrun: () => {},
-        onopenflags: () => {},
-        ontab: () => {},
-        onshowbuild: () => {},
-        onapply: () => {},
-      },
-    }).body.replace(/<!--[\s\S]*?-->/g, "");
+  const parse = createHtmlParser(t);
+  function viewProps(options: ViewOptions) {
+    return {
+      target: options.detail?.target ?? options.target ?? PARSER,
+      canLoadExternal: options.canLoadExternal,
+      index: options.index ?? INDEX,
+      detail: options.detail ?? { ...DETAIL, target: options.target ?? PARSER },
+      tabData: options.tabData ?? null,
+      tabError: options.tabError ?? null,
+      tab: options.tab ?? "definition",
+      targetBuild: options.targetBuild ?? null,
+      flags: options.flags ?? "",
+      wsRoot: "/ws",
+      onselect: () => {},
+      onrun: () => {},
+      onopenflags: () => {},
+      ontab: () => {},
+      onshowbuild: () => {},
+      onapply: () => {},
+    };
   }
 
-  function actionSummaries(html: string): string[][] {
-    return Array.from(
-      html.matchAll(/<summary class="[^"]*\baction-summary\b[^"]*">([\s\S]*?)<\/summary>/g),
-      ([, summary]) =>
-        Array.from(
-          summary.matchAll(
-            /<span class="[^"]*\baction-(?:mnemonic|output)\b[^"]*"[^>]*>([\s\S]*?)<\/span>/g,
-          ),
-          ([, text]) => text.replace(/<[^>]*>/g, "").trim(),
-        ),
+  function view(options: ViewOptions = {}): string {
+    return render(TargetView, { props: viewProps(options) }).body.replace(/<!--[\s\S]*?-->/g, "");
+  }
+
+  interface TargetClient {
+    flushSync(): void;
+    mountTargetView(
+      props: Omit<ReturnType<typeof viewProps>, "onselect"> & {
+        onselect(label: string, context?: TargetContext): void;
+      },
+    ): () => Promise<void>;
+  }
+  let mounted: ReturnType<typeof createSvelteDom<TargetClient>> | undefined;
+  async function showTarget(
+    child: TestContext,
+    options: ViewOptions,
+    overrides: Partial<Parameters<TargetClient["mountTargetView"]>[0]> = {},
+  ) {
+    mounted ??= createSvelteDom<TargetClient>(
+      t,
+      new URL("./fixtures/target_view_client.js", import.meta.url),
+    );
+    const dom = await mounted;
+    child.after(dom.client.mountTargetView({ ...viewProps(options), ...overrides }));
+    return dom;
+  }
+
+  function attributeRows(html: string) {
+    return new Map(
+      [...parse(html).querySelectorAll("dt")].map((term) => [
+        term.firstChild?.textContent?.trim(),
+        { term, value: term.nextElementSibling },
+      ]),
     );
   }
 
-  await t.test("Definition links external dependencies without an indexed rule class", () => {
-    const renderDeps = (canLoadExternal: boolean) =>
-      view({
+  await t.test(
+    "Definition links external dependencies without an indexed rule class",
+    async (t) => {
+      const deps = (canLoadExternal: boolean): ViewOptions => ({
         canLoadExternal,
         detail: {
           ...DETAIL,
@@ -146,37 +171,55 @@ test("TargetView renders target details", async (t) => {
           ],
         },
       });
-    const html = renderDeps(true);
-    assert.match(renderDeps(false), /<span[^>]*title="@@other\+\/\/:lib"/);
-    assert.match(html, /<button[^>]*title="@@other\+\/\/:lib"/);
-    assert.match(html, /<span[^>]*title="\/\/tools:protoc"/);
-  });
+      const selected: string[] = [];
+      const label = "@@other+//:lib";
+      const disabled = parse(view(deps(false)));
+      assert.ok(disabled.querySelector(`[title="${label}"]`));
+      assert.ok(!disabled.querySelector(`button[title="${label}"]`));
+
+      const { document } = await showTarget(t, deps(true), {
+        onselect: (label) => selected.push(label),
+      });
+      const external = [...document.querySelectorAll("button")].find(
+        (button) => button.title === label,
+      );
+      assert.ok(external);
+      external.click();
+      assert.deepEqual(selected, [label]);
+      assert.ok(!document.querySelector('button[title="//tools:protoc"]'));
+    },
+  );
 
   await t.test("Rule class precedes Definition, which remains selected by default", () => {
-    const html = view();
+    const current = (html: string) =>
+      parse(html)
+        .querySelector('[role="tab"][aria-selected="true"]')
+        ?.firstChild?.textContent?.trim();
+    const definition = parse(view());
     assert.deepEqual(
-      Array.from(html.matchAll(/role="tab"[^>]*>([^<]+)/g), (m) => m[1]),
+      [...definition.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim()),
       ["Rule class", "Definition", "Configured", "Actions"],
     );
-    assert.match(view({ tab: "ruleClass" }), /Bazel did not return rule class information/);
-    assert.match(html, /id="target-tab-definition"[^>]*aria-selected="true"/);
-    assert.match(html, /id="target-tab-configured"[^>]*aria-selected="false"/);
-    assert.match(html, /id="target-tab-actions"[^>]*aria-selected="false"/);
-    assert.match(html, />Attributes</);
-    assert.doesNotMatch(html, /class="[^"]*\baction-summary\b[^"]*"/);
-    assert.doesNotMatch(html, /Direct dependencies/);
-
+    assert.equal(current(view()), "Definition");
+    assert.match(definition.textContent, /Attributes/);
+    assert.doesNotMatch(definition.textContent, /Direct dependencies/);
+    assert.ok(
+      ![...definition.querySelectorAll("h2")].some((heading) =>
+        heading.textContent.trim().startsWith("Actions"),
+      ),
+    );
+    assert.match(
+      parse(view({ tab: "ruleClass" })).textContent,
+      /Bazel did not return rule class information/,
+    );
     const configured = view({ tab: "configured" });
-    assert.match(configured, /id="target-tab-configured"[^>]*aria-selected="true"/);
-    assert.match(configured, /Loading configuration…/);
+    assert.equal(current(configured), "Configured");
+    assert.match(parse(configured).textContent, /Loading configuration…/);
 
-    const actions = view({
-      tab: "actions",
-      tabData: { actions: actionPage([]) },
-    });
-    assert.match(actions, /id="target-tab-actions"[^>]*aria-selected="true"/);
-    assert.match(actions, />None</);
-    assert.doesNotMatch(actions, />Attributes</);
+    const actions = view({ tab: "actions", tabData: { actions: actionPage([]) } });
+    assert.equal(current(actions), "Actions");
+    assert.match(parse(actions).textContent, /None/);
+    assert.doesNotMatch(parse(actions).textContent, /Attributes/);
   });
 
   await t.test("Rule class preserves Bazel field names, nested values and attribute order", () => {
@@ -219,10 +262,15 @@ test("TargetView renders target details", async (t) => {
   });
 
   await t.test("flag indicators mark the expensive tabs only when flags apply", () => {
-    const plain = view({ tab: "configured" });
-    assert.equal((plain.match(/tab-flag/g) ?? []).length, 0);
-    const flagged = view({ tab: "configured", flags: "--config=opt" });
-    assert.equal((flagged.match(/tab-flag/g) ?? []).length, 2);
+    const markedTabs = (html: string) =>
+      [...parse(html).querySelectorAll('[role="tab"]')]
+        .filter((tab) => tab.querySelector('[aria-hidden="true"]')?.textContent.trim() === "•")
+        .map((tab) => tab.firstChild?.textContent?.trim());
+    assert.deepEqual(markedTabs(view({ tab: "configured" })), []);
+    assert.deepEqual(markedTabs(view({ tab: "configured", flags: "--config=opt" })), [
+      "Configured",
+      "Actions",
+    ]);
   });
 
   await t.test("definition keeps an empty Rule outputs section without tab reads", () => {
@@ -249,38 +297,71 @@ test("TargetView renders target details", async (t) => {
         ruleOutput: ["//app/lib:one", "//app/lib:two"],
       },
     });
-    const [attributes, outputs] = html.split(">Rule outputs</h2>");
-    assert.match(attributes!, /<dt>out<.*?app\/lib:one.*?<dt>outs<.*?app\/lib:two/s);
-    assert.match(
-      outputs!,
-      /Copy output label \/\/app\/lib:one.*?Copy output label \/\/app\/lib:two/s,
+    const attributes = attributeRows(html);
+    assert.match(attributes.get("out")?.value?.textContent ?? "", /app\/lib:one/);
+    assert.match(attributes.get("outs")?.value?.textContent ?? "", /app\/lib:two/);
+    const root = parse(html);
+    assert.ok(
+      [...root.querySelectorAll("h2")].some(
+        (heading) => heading.textContent.trim() === "Rule outputs",
+      ),
+    );
+    const labels = [...root.querySelectorAll("button")].map((button) =>
+      button.getAttribute("aria-label"),
+    );
+    assert.deepEqual(
+      labels.filter((label) => label?.startsWith("Copy output label ")),
+      ["Copy output label //app/lib:one", "Copy output label //app/lib:two"],
     );
   });
 
-  await t.test("Definition copies absolute source paths and keeps external labels as text", () => {
-    const html = view({
-      detail: {
-        ...DETAIL,
-        attributes: [
-          {
-            name: "srcs",
-            inputs: [{ file: "app/lib/Parser.java" }, { file: "@other//:a.txt" }],
-            explicitlySpecified: true,
+  await t.test(
+    "Definition copies absolute source paths and keeps external labels as text",
+    async (t) => {
+      const { document, window } = await showTarget(t, {
+        detail: {
+          ...DETAIL,
+          attributes: [
+            {
+              name: "srcs",
+              inputs: [{ file: "app/lib/Parser.java" }, { file: "@other//:a.txt" }],
+              explicitlySpecified: true,
+            },
+            {
+              name: "data",
+              inputs: [{ file: "assets/test data.txt" }],
+              explicitlySpecified: true,
+            },
+          ],
+        },
+      });
+      const copied: string[] = [];
+      Object.defineProperty(window.navigator, "clipboard", {
+        configurable: true,
+        value: {
+          async writeText(path: string) {
+            copied.push(path);
           },
-          {
-            name: "data",
-            inputs: [{ file: "assets/test data.txt" }],
-            explicitlySpecified: true,
-          },
-        ],
-      },
-    });
-    assert.ok(html.includes('aria-label="Copy absolute path /ws/app/lib/Parser.java"'));
-    assert.ok(html.includes(">Parser.java</span>"));
-    assert.ok(html.includes('aria-label="Copy absolute path /ws/assets/test data.txt"'));
-    assert.ok(html.includes('<span class="chip" title="@other//:a.txt">'));
-    assert.ok(!html.includes("/ws/@other"));
-  });
+        },
+      });
+      const buttons = [...document.querySelectorAll("button")];
+      const first = buttons.find(
+        (button) =>
+          button.getAttribute("aria-label") === "Copy absolute path /ws/app/lib/Parser.java",
+      );
+      const second = buttons.find(
+        (button) =>
+          button.getAttribute("aria-label") === "Copy absolute path /ws/assets/test data.txt",
+      );
+      assert.ok(first && second);
+      assert.equal(first.textContent.trim(), "Parser.java");
+      first.click();
+      second.click();
+      assert.deepEqual(copied, ["/ws/app/lib/Parser.java", "/ws/assets/test data.txt"]);
+      assert.ok(document.querySelector('[title="@other//:a.txt"]'));
+      assert.ok(!document.querySelector('button[title="@other//:a.txt"]'));
+    },
+  );
 
   await t.test("Definition offers inline help only for attributes", () => {
     const html = view({
@@ -305,24 +386,40 @@ test("TargetView renders target details", async (t) => {
         ],
       },
     });
-    assert.doesNotMatch(html, /Documentation for java_library|rule-doc/);
-    assert.match(
-      html,
-      /aria-label="Documentation for malloc" aria-expanded="false" aria-controls="attribute-type-definition-1"/,
+    const root = parse(html);
+    const help = [...root.querySelectorAll("button[aria-controls]")].filter((button) =>
+      button.getAttribute("aria-label")?.startsWith("Documentation for "),
     );
-    assert.match(html, /id="attribute-type-definition-1" hidden="">LABEL<\/small>/);
-    assert.doesNotMatch(html, /attribute-doc-definition-1/);
-    assert.match(
-      html,
-      /<dt>srcs\s*<button [^>]*aria-label="Documentation for srcs" aria-expanded="false" aria-controls="attribute-type-definition-0 attribute-doc-definition-0"/,
+    assert.deepEqual(
+      help.map((button) => button.getAttribute("aria-label")),
+      ["Documentation for srcs", "Documentation for malloc", "Documentation for data"],
     );
-    assert.match(
-      html,
-      /id="attribute-type-definition-0" hidden="">LABEL_LIST<\/small>\s*<\/dt>.*?Parser\.java.*?id="attribute-doc-definition-0"[^>]* hidden="">\s*<\/div>/s,
+    const allIds = [...root.querySelectorAll("[id]")];
+    for (const [index, expectedType, expectedCount] of [
+      [0, "LABEL_LIST", 2],
+      [1, "LABEL", 1],
+      [2, "", 1],
+    ] as const) {
+      const button = help[index];
+      assert.equal(button.getAttribute("aria-expanded"), "false");
+      const ids = button.getAttribute("aria-controls")?.split(/\s+/u);
+      assert.equal(ids?.length, expectedCount);
+      for (const id of ids ?? []) {
+        const controlled = allIds.find((element) => element.id === id);
+        assert.ok(controlled?.hasAttribute("hidden"), `missing hidden help for ${id}`);
+      }
+      if (expectedType) {
+        assert.equal(
+          allIds.find((element) => element.id === ids?.[0])?.textContent.trim(),
+          expectedType,
+        );
+      }
+    }
+    assert.ok(
+      ![...parse(view()).querySelectorAll("button")].some((button) =>
+        button.getAttribute("aria-label")?.startsWith("Documentation for "),
+      ),
     );
-    assert.match(html, /id="attribute-doc-definition-2"[^>]* hidden="">\s*<\/div>/);
-    assert.doesNotMatch(html, /Documentation for (deps|outs)/);
-    assert.doesNotMatch(view(), /target-doc|doc-help/);
   });
 
   await t.test(
@@ -349,14 +446,16 @@ test("TargetView renders target details", async (t) => {
           ],
         },
       });
-      assert.match(html, /Show defaults/);
-      assert.doesNotMatch(html, /<dt>hidden/);
-      assert.match(
-        html,
-        /<dt>stamp.*?>-1<.*?attribute-doc-definition-1.*?<dt>testonly.*?>false<.*?<dt>env.*?KEY.*?&lt;file>.*?<dt>tags.*?>\[\]</s,
-      );
-      assert.doesNotMatch(html, /Cache hits|<aside/);
-      assert.equal(html.match(/<dt>outs/g)?.length, 1);
+      const root = parse(html);
+      const rows = attributeRows(html);
+      assert.match(root.textContent, /Show defaults/);
+      assert.deepEqual([...rows.keys()], ["stamp", "testonly", "env", "tags", "outs"]);
+      assert.equal(rows.get("stamp")?.value?.textContent.trim().startsWith("-1"), true);
+      assert.equal(rows.get("testonly")?.value?.textContent.trim(), "false");
+      assert.match(rows.get("env")?.value?.textContent ?? "", /KEY.*<file>/s);
+      assert.equal(rows.get("tags")?.value?.textContent.trim(), "[]");
+      assert.doesNotMatch(root.textContent, /Cache hits/);
+      assert.ok(!root.querySelector("aside"));
     },
   );
 
@@ -439,11 +538,19 @@ test("TargetView renders target details", async (t) => {
     const doc = renderDoc(
       ":::{warning}\n- `srcs`\n- <script>hide</script>data\n:::\n.. tip::\n\n   See <b>deps</b>.",
     );
-    assert.match(
-      doc,
-      /<aside data-kind="warning"><strong>warning<\/strong><ul>\s*<li><code>srcs<\/code><\/li>\s*<li>data<\/li>\s*<\/ul><\/aside>/,
+    const root = parse(doc);
+    const notes = [...root.querySelectorAll("aside")];
+    assert.deepEqual(
+      notes.map((note) => note.querySelector("strong")?.textContent),
+      ["warning", "tip"],
     );
-    assert.ok(doc.includes('<aside data-kind="tip"><strong>tip</strong>See <b>deps</b>.</aside>'));
+    assert.deepEqual(
+      [...notes[0].querySelectorAll("li")].map((item) => item.textContent),
+      ["srcs", "data"],
+    );
+    assert.equal(notes[0].querySelector("code")?.textContent, "srcs");
+    assert.ok(!root.querySelector("script"));
+    assert.equal(notes[1].querySelector("b")?.textContent, "deps");
   });
 
   await t.test("distinguishes MyST backtick directives from code examples", () => {
@@ -587,18 +694,30 @@ test("TargetView renders target details", async (t) => {
     },
   );
 
-  await t.test("configured links distinguish direct inputs with the same label", () => {
+  await t.test("configured links distinguish direct inputs with the same label", async (t) => {
     const configured = {
       ...CONFIGURED,
       attributes: [{ name: "tools", inputs: [{ label: HELPER.label }] }],
       inputs: [NORMAL, EXEC].map((config) => ({ label: HELPER.label, ...config })),
     };
-    const html = view({ tab: "configured", tabData: { configured } });
-    const [attributes, dependencies] = html.split("Direct dependencies");
-    assert.match(attributes!, /<span class="chip" title="\/\/app\/lib:helper">:helper<\/span>/);
-    assert.doesNotMatch(attributes!, /<button[^>]*title="\/\/app\/lib:helper"/);
-    assert.equal(dependencies!.match(/<button[^>]*title="\/\/app\/lib:helper"/g)?.length, 2);
-    assert.match(dependencies!, /0123456.*?a1b2c3d exec/s);
+    const selected: Array<{ label: string; context?: TargetContext }> = [];
+    const { document } = await showTarget(
+      t,
+      { tab: "configured", tabData: { configured } },
+      {
+        onselect: (label, context) => selected.push({ label, context: structuredClone(context) }),
+      },
+    );
+    const buttons = [...document.querySelectorAll("button")].filter(
+      (button) => button.title === HELPER.label,
+    );
+    assert.equal(buttons.length, 2);
+    for (const button of buttons) button.click();
+    assert.deepEqual(selected, [
+      { label: HELPER.label, context: { root: PARSER.label, checksum: NORMAL.checksum } },
+      { label: HELPER.label, context: { root: PARSER.label, checksum: EXEC.checksum } },
+    ]);
+    assert.match(document.body.textContent, /0123456.*a1b2c3d exec/s);
   });
 
   await t.test(
@@ -619,14 +738,18 @@ test("TargetView renders target details", async (t) => {
         },
         tabData: { configured: CONFIGURED },
       });
-      assert.match(html, /attribute-doc-configured-0.*?>-1</s);
-      assert.doesNotMatch(html, /Choose stamping/);
-      assert.doesNotMatch(html, /<dt>tags/);
+      const rows = attributeRows(html);
+      const stamp = rows.get("stamp");
+      assert.ok(stamp);
+      assert.ok(stamp.term.querySelector('button[aria-label="Documentation for stamp"]'));
+      assert.equal(stamp.value?.textContent.trim().startsWith("-1"), true);
+      assert.doesNotMatch(parse(html).textContent, /Choose stamping/);
+      assert.equal(rows.has("tags"), false);
     },
   );
 
-  await t.test("configured lists report full counts and can expand", () => {
-    const html = view({
+  await t.test("configured lists report full counts and can expand", async (t) => {
+    const { client, document } = await showTarget(t, {
       tab: "configured",
       tabData: {
         configured: {
@@ -638,8 +761,17 @@ test("TargetView renders target details", async (t) => {
         },
       },
     });
-    assert.match(html, /Direct dependencies \(205\).*?d19.*?\+185 more/s);
-    assert.doesNotMatch(html, /d20</);
+    assert.match(document.body.textContent, /Direct dependencies \(205\)/);
+    assert.ok(document.querySelector('[title="//lib:d19"]'));
+    assert.ok(!document.querySelector('[title="//lib:d20"]'));
+    const more = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent.trim() === "+185 more",
+    );
+    assert.ok(more);
+    more.click();
+    client.flushSync();
+    assert.equal(more.getAttribute("aria-expanded"), "true");
+    assert.ok(document.querySelector('[title="//lib:d204"]'));
   });
 
   await t.test("configured loading, error, and empty states", () => {
@@ -680,16 +812,20 @@ test("TargetView renders target details", async (t) => {
         ]),
       },
     });
-    assert.deepEqual(actionSummaries(html), [
-      ["Javac", "bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"],
-      ["SourceJar", "bazel-out/k8-fastbuild/bin/app/lib/libparser-src.jar"],
-    ]);
-    // The full path stays available as the title.
-    assert.ok(html.includes('title="bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"'));
-    // Closed rows do not materialize command details or input paths.
-    assert.equal((html.match(/<details class="action-item"/g) ?? []).length, 2);
-    assert.doesNotMatch(html, /class="[^"]*\baction-details\b[^"]*"/);
-    assert.doesNotMatch(html, /<details[^>]*\bopen\b/);
+    const root = parse(html);
+    const rows = [...root.querySelectorAll('[role="tabpanel"] section details')];
+    assert.equal(rows.length, 2);
+    const summaries = rows.map((row) => row.querySelector("summary")?.textContent ?? "");
+    assert.match(summaries[0], /Javac.*bazel-out\/k8-fastbuild\/bin\/app\/lib\/libparser\.jar/s);
+    assert.match(
+      summaries[1],
+      /SourceJar.*bazel-out\/k8-fastbuild\/bin\/app\/lib\/libparser-src\.jar/s,
+    );
+    assert.ok(root.querySelector('[title="bazel-out/k8-fastbuild/bin/app/lib/libparser.jar"]'));
+    for (const row of rows) {
+      assert.equal(row.hasAttribute("open"), false);
+      assert.equal(row.children.length, 1);
+    }
   });
 
   await t.test("exec badge and extra-output count survive long paths", () => {
@@ -711,9 +847,11 @@ test("TargetView renders target details", async (t) => {
         ]),
       },
     });
-    assert.match(html, /<span class="badge" title="Exec configuration">exec<\/span>/);
-    assert.match(html, /\+2<\/span>/);
-    assert.match(html, /2 additional outputs/);
+    const summary = parse(html).querySelector('[role="tabpanel"] section details > summary');
+    assert.ok(summary);
+    assert.equal(summary.querySelector('[title="Exec configuration"]')?.textContent.trim(), "exec");
+    assert.match(summary.textContent, /\+2/);
+    assert.ok(summary.querySelector('[title="2 additional outputs"]'));
   });
 
   await t.test("actions loading, empty, and error states", () => {
@@ -732,7 +870,10 @@ test("TargetView renders target details", async (t) => {
       ),
     );
     const html = view({ tab: "actions", tabData: { actions } });
-    assert.equal(actionSummaries(html).length, 100);
+    assert.equal(
+      parse(html).querySelectorAll('[role="tabpanel"] section details > summary').length,
+      100,
+    );
     assert.match(html, />Show more<.*?>100 of 101</s);
     assert.doesNotMatch(html, /title="out100"/);
     assert.equal(actions.rows.length, 100);
@@ -743,7 +884,10 @@ test("TargetView renders target details", async (t) => {
       tab: "actions",
       tabData: { actions: { ...actions, total: 100 } },
     });
-    assert.equal(actionSummaries(exact).length, 100);
+    assert.equal(
+      parse(exact).querySelectorAll('[role="tabpanel"] section details > summary').length,
+      100,
+    );
     assert.doesNotMatch(exact, />Show more</);
   });
 
@@ -779,12 +923,10 @@ test("TargetView renders target details", async (t) => {
     assert.match(view({ target: { ...PARSER, ruleClass: "cc_library" } }), />Build<\/button>/);
   });
 
-  await t.test("attributes render without the label filter and keep Show more", () => {
-    const html = view({ tabData: { actions: actionPage([]) } });
-    assert.ok(!html.includes("relation-filter"));
-    assert.ok(!html.includes("Filter labels"));
-    assert.ok(!html.includes("No matching"));
-    assert.doesNotMatch(html, /<dt>/);
+  await t.test("attributes render without the label filter and keep Show more", async (t) => {
+    const empty = parse(view({ tabData: { actions: actionPage([]) } }));
+    assert.doesNotMatch(empty.textContent, /Filter labels|No matching/);
+    assert.ok(!empty.querySelector("dt"));
 
     const deps = Array.from({ length: 18 }, (_, i) => ({
       label: `//dep:lib${String(i).padStart(2, "0")}`,
@@ -810,43 +952,29 @@ test("TargetView renders target details", async (t) => {
         },
       ],
     };
-    const manyHtml = render(TargetView, {
-      props: {
-        index: { ...INDEX, targets: [...INDEX.targets, ...deps] },
-        target: MANY.target,
-        detail: MANY,
-        tabData: { actions: actionPage([]) },
-        tabError: null,
-        tab: "definition",
-        targetBuild: null,
-        flags: "",
-        wsRoot: "/ws",
-        onselect: () => {},
-        ontab: () => {},
-        onshowbuild: () => {},
-        onapply: () => {},
-      },
-    }).body.replace(/<!--[\s\S]*?-->/g, "");
-
-    function ddFor(name: string): string {
-      const start = manyHtml.indexOf(`<dt>${name}</dt>`);
-      assert.ok(start !== -1, `missing attribute ${name}`);
-      const ddStart = manyHtml.indexOf("<dd>", start);
-      const ddEnd = manyHtml.indexOf("</dd>", ddStart);
-      return manyHtml.slice(ddStart, ddEnd);
+    const { client, document } = await showTarget(t, {
+      index: { ...INDEX, targets: [...INDEX.targets, ...deps] },
+      detail: MANY,
+      tabData: { actions: actionPage([]) },
+    });
+    const terms = [...document.querySelectorAll("dt")];
+    assert.deepEqual(
+      terms.map((term) => term.textContent.trim()),
+      ["attrdeps", "srcs"],
+    );
+    const groups = terms.map((term) => term.nextElementSibling);
+    assert.ok(groups[0] && groups[1]);
+    for (const group of [groups[0], groups[1]]) {
+      const more = [...group.querySelectorAll("button")].find(
+        (button) => button.getAttribute("aria-expanded") === "false",
+      );
+      assert.ok(more && more.textContent.trim() === "+2 more");
+      assert.equal(group.querySelectorAll("button").length, 17);
+      more.click();
+      client.flushSync();
+      assert.equal(more.getAttribute("aria-expanded"), "true");
+      assert.equal(group.querySelectorAll("button").length, 19);
     }
-
-    const depsDd = ddFor("attrdeps");
-    assert.equal((depsDd.match(/class="chip"/g) ?? []).length, 16);
-    assert.match(depsDd, /\+2 more/);
-    assert.match(depsDd, /aria-expanded="false"/);
-
-    const srcsDd = ddFor("srcs");
-    assert.equal((srcsDd.match(/<button [^>]*class="chip"/g) ?? []).length, 16);
-    assert.match(srcsDd, /\+2 more/);
-    assert.match(srcsDd, /aria-expanded="false"/);
-
-    assert.doesNotMatch(manyHtml, /<dt>(data|deps)<\/dt>/);
   });
 });
 
