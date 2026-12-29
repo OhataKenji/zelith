@@ -19,7 +19,7 @@ TerminalWait == {"exited","unknown","cancelled","timeout"}
 \* finishing is the separate drain phase before the result is produced.
 Init == /\ now \in 0..Deadline /\ cancel \in BOOLEAN
         /\ wait = "precheck" /\ pipes = PipeStates("none")
-        /\ result = "pending" /\ signalled = FALSE /\ drain = FALSE
+        /\ result = "pending" /\ signalled = "none" /\ drain = FALSE
 Tick == /\ now < Deadline /\ now' = now + 1
         /\ UNCHANGED <<cancel, wait, pipes, result, signalled, drain>>
 Cancel == /\ ~cancel /\ cancel' = TRUE /\ UNCHANGED <<now, wait, pipes, result, signalled, drain>>
@@ -42,7 +42,7 @@ Read(p) == /\ pipes[p] = "reading"
 \* Ok(None) justifies the signal-and-reap attempt; cancel wins over timeout.
 Poll == /\ wait = "running"
         /\ (\/ wait' \in {"exited","unknown"} /\ UNCHANGED signalled
-            \/ (cancel \/ now = Deadline) /\ signalled' = TRUE
+            \/ (cancel \/ now = Deadline) /\ signalled' = "kill"
                /\ wait' = IF cancel THEN "cancelled" ELSE "timeout")
         /\ UNCHANGED <<now, cancel, pipes, result, drain>>
 \* The wait span ends at reap; the post-exit pipe drain is a separate phase
@@ -67,8 +67,9 @@ Next == IF result = "pending"
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 
 PrecancelRefused == [][wait = "precheck" /\ cancel => wait' # "spawn"]_vars
-SignalOnlyUnreaped == [][~signalled /\ signalled' = TRUE =>
+SignalOnlyUnreaped == [][signalled = "none" /\ signalled' # "none" =>
     wait = "running" /\ (cancel \/ now = Deadline)]_vars
+KillOnEarlyExit == wait \in {"cancelled", "timeout"} => signalled = "kill"
 NoReaderLeak == result # "pending" => \A p \in Streams : pipes[p] # "reading"
 CompleteOutput == result = "ok" => wait = "exited" /\ pipes = PipeStates("eof")
 SharedTimeout == (wait = "timeout" \/ (\E p \in Streams : pipes[p] = "timeout")) => now = Deadline
