@@ -219,12 +219,24 @@ mod tests {
 
     #[test]
     fn comparison_serializes_only_record_and_bep() {
-        let f = Fixture::new();
-        f.complete();
-        let detail = invocation_detail(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
-        let mut expected = serde_json::to_value(&detail).unwrap();
-        expected.as_object_mut().unwrap().remove("log");
-        expected.as_object_mut().unwrap().remove("artifacts");
+        let detail = InvocationDetail {
+            record: InvocationRecord {
+                id: "comparison-invocation".into(),
+                exit_code: Some(7),
+                ..Default::default()
+            },
+            log: Section::Ok {
+                data: "full log".into(),
+            },
+            bep: Section::Incomplete {
+                data: Bep::default(),
+                note: "partial receipt".into(),
+            },
+            artifacts: Section::Ok {
+                data: Artifacts::default(),
+            },
+        };
+        let expected = serde_json::json!({"record": &detail.record, "bep": &detail.bep});
         assert_eq!(
             serde_json::to_value(detail.into_comparison()).unwrap(),
             expected
