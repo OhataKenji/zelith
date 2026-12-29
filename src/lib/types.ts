@@ -4,10 +4,6 @@ export interface ModuleNode {
   version: string;
   unexpanded?: boolean;
   dependencies: ModuleNode[];
-  indirectDependencies?: ModuleNode[];
-  originalVersion?: string;
-  resolutionReason?: string;
-  resolvedRequestedBy?: string[];
   cycles?: ModuleNode[];
   extensionUsages?: ExtensionUsage[];
 }
@@ -25,6 +21,11 @@ export interface ModuleRepo {
   originalName?: string;
   repoRuleName: string;
   repoRuleBzlLabel?: string;
+}
+
+export interface ModuleExplanation {
+  text: string;
+  warning: string | null;
 }
 
 export interface ModulesSnapshot {
