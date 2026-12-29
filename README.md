@@ -13,12 +13,12 @@
 </p>
 
 <p align="center">
-  <a href="https://youtu.be/4RE5FgrUCo4?si=KmxKi0voqdBThoIC"><img src="docs/screenshots/thumbnail-youtube.png" alt="Zelith YouTube demo" width="49%"></a>
+  <a href="https://youtu.be/HupNp5Tb6zk?si=q2QFM-g_N1m4CVeW"><img src="docs/screenshots/thumbnail-youtube.png" alt="Zelith YouTube demo" width="49%"></a>
   <a href="https://ohatakenji.github.io/zelith/"><img src="docs/screenshots/thumbnail-web.jpg" alt="Try Zelith online" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://youtu.be/4RE5FgrUCo4?si=KmxKi0voqdBThoIC">Watch on YouTube</a> · <a href="https://ohatakenji.github.io/zelith/">Try the Web Demo</a>
+  <a href="https://youtu.be/HupNp5Tb6zk?si=q2QFM-g_N1m4CVeW">Watch on YouTube</a> · <a href="https://ohatakenji.github.io/zelith/">Try the Web Demo</a>
 </p>
 
 ## Getting Started
