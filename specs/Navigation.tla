@@ -25,7 +25,7 @@ Defaults == [workspace |-> [page |-> "workspace"], targets |-> [page |-> "target
 Init ==
   /\ back = <<>>
   /\ path = "left"
-  /\ page = "workspace"
+  /\ page \in {"workspace", "targets"} \* Desktop and browser preview defaults.
   /\ pages = Defaults
   /\ forward = <<>>
 
