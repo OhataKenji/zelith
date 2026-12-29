@@ -70,7 +70,7 @@ test("Query shows Worker setup failure and can open the graph again", async (t) 
   assert.deepEqual(queryOutputs, ["label", "graph"]);
 
   button("Graph").click();
-  client.flushSync();
+  await window.happyDOM.waitUntilComplete();
   assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /Worker not available/);
 
   button("Raw").click();
