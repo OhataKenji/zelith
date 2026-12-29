@@ -1370,7 +1370,7 @@ mod tests {
     }
 
     #[test]
-    fn flush_failure_and_database_failure_never_return_ack_or_mark_complete() {
+    fn flush_failure_leaves_the_receipt_retryable() {
         let f = Fixture::new();
         let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
         let path = f.dir().join("attempt/1/bep.binpb.zst");
@@ -1389,20 +1389,34 @@ mod tests {
             .unwrap();
         assert!(!complete);
 
-        let mut retry = Receipt::begin(&f.data, &f.stream).unwrap();
-        retry.append(&f.ordered(1, f.started())).unwrap();
-        retry.append(&f.ordered(2, f.finished())).unwrap();
-        Store::open(&f.data)
-            .unwrap()
+        f.complete();
+        let retry = f.dir().join("attempt/2/bep.binpb.zst");
+        assert!(std::fs::metadata(retry).unwrap().len() > 0);
+    }
+
+    #[test]
+    fn database_failure_does_not_mark_a_flushed_receipt_complete() {
+        let f = Fixture::new();
+        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
+        receipt.append(&f.ordered(1, f.started())).unwrap();
+        receipt.append(&f.ordered(2, f.finished())).unwrap();
+        let store = Store::open(&f.data).unwrap();
+        store
             .conn
             .pragma_update(None, "user_version", CURRENT + 1)
             .unwrap();
-        assert_eq!(retry.finish().unwrap_err().kind, ErrorKind::NewerSchema);
+
+        assert_eq!(receipt.finish().unwrap_err().kind, ErrorKind::NewerSchema);
         assert!(
-            !std::fs::read(f.dir().join("attempt/2/bep.binpb.zst"))
+            !std::fs::read(f.dir().join("attempt/1/bep.binpb.zst"))
                 .unwrap()
                 .is_empty()
         );
+        let complete: bool = store
+            .conn
+            .query_row("SELECT received_complete FROM invocation", [], |r| r.get(0))
+            .unwrap();
+        assert!(!complete);
     }
 
     #[test]

@@ -92,11 +92,18 @@ AckAfterSave == \A s \in Streams : LET r == stream[s] IN
 RangeRules == \A s \in Streams : LET r == stream[s] IN
               r.last > 0 => r.first \in 1..r.last /\ (~r.replay => r.first = 1)
 AckSeen == \A s \in Streams : stream[s].ack > 0 => stream[s].ack \in stream[s].seen
+UncommittedCloseDoesNotAck == [][\A s \in Streams :
+    stream[s].phase \in {"receive", "save"} /\ stream'[s].phase = "closed" =>
+        UNCHANGED <<complete, stream[s].ack, stream[s].saved>>]_vars
 ContiguousAcks == [][\A s \in Streams : LET r == stream[s] IN
                       stream'[s].ack # r.ack =>
                       stream'[s].ack = (IF r.ack = 0 THEN r.first ELSE r.ack + 1)]_vars
 CompleteHasWitness == complete => \E s \in Streams :
                       ~stream[s].replay /\ stream[s].saved /\ stream[s].sealed
+RetryReplacesClosedAttempt == [][\A old, retry \in Streams :
+    current = old /\ ~complete /\ stream[old].phase = "closed" /\
+    stream[retry].phase = "unused" /\ stream'[retry].phase = "receive" =>
+        current' = retry /\ old \in superseded']_vars
 NoStaleCommit == [][\A s \in superseded : stream'[s].saved = stream[s].saved]_vars
 CompleteIsFinal == [][complete => complete' /\ current' = current]_vars
 =============================================================================
