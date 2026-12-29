@@ -405,6 +405,20 @@ test("the startup span ends failed when the snapshot fails and stays failed on r
   assert.deepEqual(ends, [true]);
 });
 
+test("unmount waits for the pending snapshot before ending the startup span", async () => {
+  const initial = deferred<AppState>();
+  const h = harness(initial.promise);
+  const { span, ends } = fakeSpan();
+  const initialized = h.session.init(span);
+  await h.stateRequested;
+  h.session.dispose();
+  assert.equal(h.listeners.size, 0);
+  assert.deepEqual(ends, []);
+  initial.reject(new Error("late snapshot failure"));
+  await initialized;
+  assert.deepEqual(ends, [false]);
+});
+
 test("the startup span stays successful when a push beats a rejected snapshot", async () => {
   const initial = deferred<AppState>();
   const h = harness(initial.promise);
