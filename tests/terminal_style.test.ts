@@ -14,7 +14,7 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-// These text contrast thresholds exclude the palette's two black entries.
+// On this background, black and brightBlack fall below their respective contrast floors.
 const NORMAL = ["red", "green", "yellow", "blue", "magenta", "cyan", "white"] as const;
 const BRIGHT = [
   "brightRed",
@@ -26,12 +26,12 @@ const BRIGHT = [
   "brightWhite",
 ] as const;
 
-test("ANSI colors stay readable as text on the terminal background", () => {
+test("Non-black ANSI colors meet their terminal contrast floors", () => {
   for (const name of NORMAL) {
     const ratio = contrast(TERMINAL_THEME[name], TERMINAL_THEME.background);
     assert.ok(ratio >= 4.5, `${name} ${TERMINAL_THEME[name]} is ${ratio.toFixed(2)}:1`);
   }
-  // Brights carry emphasis, not body text; the floor keeps them off pastel.
+  // Bright colors use a lower floor for emphasis.
   for (const name of BRIGHT) {
     const ratio = contrast(TERMINAL_THEME[name], TERMINAL_THEME.background);
     assert.ok(ratio >= 3.5, `${name} ${TERMINAL_THEME[name]} is ${ratio.toFixed(2)}:1`);
