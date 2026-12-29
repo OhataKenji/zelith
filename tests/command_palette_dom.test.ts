@@ -37,15 +37,12 @@ test("keyboard navigation updates the named option and selects it on a fresh Ent
     return option;
   };
 
-  const options = Array.from(document.querySelectorAll('[role="listbox"] [role="option"]'));
-  assert.ok(options.length > 1, "Navigation needs at least two options");
-  assert.ok(activeOption() === options[0], "The first displayed option should be selected");
-  input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-  client.flushSync();
-  assert.ok(activeOption() === options[1], "ArrowDown should select the next displayed option");
-
-  input.value = ">Go to Targets";
+  input.value = ">Go to";
   input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  client.flushSync();
+  assert.equal(activeOption()?.textContent?.trim(), "Go to Workspace");
+
+  input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
   client.flushSync();
   assert.equal(activeOption()?.textContent?.trim(), "Go to Targets");
 
