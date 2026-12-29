@@ -1443,17 +1443,29 @@ mod tests {
     fn miss_reasons_keep_only_the_first_distinct_reasons_up_to_the_cap() {
         use crate::protocol::generated::blaze::action_cache_statistics::MissDetail;
 
-        let details: Vec<_> = (10_000..)
-            .take(MAX_MISS_REASONS + 1)
-            .map(|reason| MissDetail { reason, count: 1 })
-            .collect();
-        let expected: Vec<_> = (10_000..)
+        const FIRST_REASON: i32 = 10_000;
+        let mut details = vec![MissDetail {
+            reason: FIRST_REASON,
+            count: 2,
+        }];
+        details.extend(
+            (FIRST_REASON..)
+                .take(MAX_MISS_REASONS + 1)
+                .map(|reason| MissDetail { reason, count: 1 }),
+        );
+        details.push(MissDetail {
+            reason: FIRST_REASON,
+            count: 3,
+        });
+
+        let mut expected: Vec<_> = (FIRST_REASON..)
             .take(MAX_MISS_REASONS)
             .map(|reason| NamedCount {
                 name: format!("Unknown ({reason})"),
                 count: 1,
             })
             .collect();
+        expected[0].count = 6;
         assert_eq!(project_miss_reasons(&details), expected);
     }
 
