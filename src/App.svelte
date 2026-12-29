@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke, isTauri } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import AppView from "./AppView.svelte";
+  import { isBrowserPreview } from "./lib/preview-mode";
   import { createSession, emptyView } from "./lib/session";
 
   const searchParams = typeof location === "undefined"
     ? new URLSearchParams()
     : new URLSearchParams(location.search);
   const requestedPage = searchParams.get("view");
-  const preview =
-    import.meta.env.MODE === "preview" || (import.meta.env.DEV && searchParams.has("preview"));
+  const preview = isBrowserPreview(searchParams, import.meta.env, isTauri());
   const validPage =
     requestedPage === "targets" ||
     requestedPage === "history" ||
