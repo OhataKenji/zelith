@@ -36,26 +36,51 @@ test("history records preserve captured results and measured durations", () => {
   }
 });
 
-test("a replay uses the newest exact command and never substitutes another target", () => {
+test("replay selects the latest recording when the command matches twice", () => {
   const label = "//dispatch:quote";
-  const build = findReplay(captures, "build", label, "");
-  assert.ok(build);
-  assert.equal(build.record.exitCode, 0);
-  assert.equal(findReplay(captures.toReversed(), "build", label, ""), build);
+  const capture = captures.find(
+    ({ record }) => record.cmd === "build" && record.commandArguments === label,
+  );
+  assert.ok(capture);
+  const earlier = {
+    ...capture,
+    record: {
+      ...capture.record,
+      id: "finished-first",
+      startedAt: 2_000,
+      finishedAt: 3_000,
+    },
+  };
+  const later = {
+    ...capture,
+    record: {
+      ...capture.record,
+      id: "finished-last",
+      startedAt: 1_000,
+      finishedAt: 4_000,
+    },
+  };
+  assert.equal(findReplay([earlier, later], "build", label, "")?.record.id, "finished-last");
+  assert.equal(findReplay([later, earlier], "build", label, "")?.record.id, "finished-last");
+});
+
+test("replay requires matching commands, targets, and arguments", () => {
+  const label = "//dispatch:quote";
+  assert.equal(findReplay(captures, "build", label, "")?.record.exitCode, 0);
   assert.equal(findReplay(captures, "build", label, "--other"), undefined);
   assert.equal(findReplay(captures, "test", label, ""), undefined);
   assert.equal(findReplay(captures, "build", "//missing:target", "")?.record.exitCode, 1);
   assert.equal(findReplay(captures, "build", "//packing:packing_lib", ""), undefined);
 });
 
-test("preview test logs refer to the selected label", () => {
-  for (const item of captures) {
-    for (const test of item.bep.tests) {
-      const entry = item.testLogs?.find(
-        ({ label, configuration }) => label === test.label && configuration === test.configuration,
-      );
-      assert.ok(entry?.log.includes(test.label));
-    }
+test("preview test logs match recorded labels and configurations", () => {
+  const summaries = captures.flatMap((item) => item.bep.tests.map((test) => ({ item, test })));
+  assert.ok(summaries.length > 0, "the preview must contain test summaries");
+  for (const { item, test } of summaries) {
+    const entry = item.testLogs?.find(
+      ({ label, configuration }) => label === test.label && configuration === test.configuration,
+    );
+    assert.ok(entry?.log.includes(test.label), `missing log for ${item.record.id}: ${test.label}`);
   }
 });
 
@@ -91,23 +116,33 @@ test("history spreads captures across plausible work sessions", () => {
   }
 });
 
-test("sidebar query examples have captured output", () => {
-  for (const [kind, groups] of Object.entries(EXAMPLES)) {
-    for (const { expr } of Object.values(groups).flat()) {
-      const preset = queries.find(
-        (candidate) => candidate.kind === kind && candidate.expr === expr,
-      );
-      assert.ok(preset, `Missing ${kind} preset for ${expr}`);
-      if (kind === "query") {
-        assert.ok(preset.label, `Missing label output for ${expr}`);
-        assert.ok(preset.graph?.includes("digraph"), `Missing graph output for ${expr}`);
-      } else if (kind === "cquery") {
-        assert.ok(preset.label, `Missing label output for ${expr}`);
-        assert.ok(preset.transitions, `Missing transitions output for ${expr}`);
-      } else {
-        assert.ok(preset.actionOutputs?.length, `Missing actions for ${expr}`);
-      }
-    }
+function sidebarCaptures(kind: keyof typeof EXAMPLES) {
+  const examples = Object.values(EXAMPLES[kind]).flat();
+  assert.ok(examples.length > 0, `Missing sidebar examples for ${kind}`);
+  return examples.map(({ expr }) => {
+    const preset = queries.find((candidate) => candidate.kind === kind && candidate.expr === expr);
+    assert.ok(preset, `Missing ${kind} preset for ${expr}`);
+    return preset;
+  });
+}
+
+test("sidebar query examples have label and graph output", () => {
+  for (const preset of sidebarCaptures("query")) {
+    assert.ok(preset.label, `Missing label output for ${preset.expr}`);
+    assert.ok(preset.graph?.includes("digraph"), `Missing graph output for ${preset.expr}`);
+  }
+});
+
+test("sidebar cquery examples have label and transition output", () => {
+  for (const preset of sidebarCaptures("cquery")) {
+    assert.ok(preset.label, `Missing label output for ${preset.expr}`);
+    assert.ok(preset.transitions, `Missing transitions output for ${preset.expr}`);
+  }
+});
+
+test("sidebar aquery examples have action output", () => {
+  for (const preset of sidebarCaptures("aquery")) {
+    assert.ok(preset.actionOutputs?.length, `Missing actions for ${preset.expr}`);
   }
 });
 
