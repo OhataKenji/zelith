@@ -177,20 +177,33 @@ test("TargetView renders target details", async (t) => {
       });
       const selected: string[] = [];
       const label = "@@other+//:lib";
-      const disabled = parse(view(deps(false)));
-      assert.ok(disabled.querySelector(`[title="${label}"]`));
-      assert.ok(!disabled.querySelector(`button[title="${label}"]`));
+      const tool = "//tools:protoc";
+      const recordSelection = (label: string) => selected.push(label);
 
-      const { document } = await showTarget(t, deps(true), {
-        onselect: (label) => selected.push(label),
+      await t.test("unavailable dependencies remain inert labels", async (t) => {
+        const { document, window } = await showTarget(t, deps(false), {
+          onselect: recordSelection,
+        });
+        for (const value of [label, tool]) {
+          const chip = document.querySelector(`span[title="${value}"]`);
+          assert.ok(chip instanceof window.HTMLElement);
+          assert.equal(chip.textContent.trim(), value);
+          chip.click();
+        }
+        assert.deepEqual(selected, []);
       });
+
+      const { document, window } = await showTarget(t, deps(true), { onselect: recordSelection });
       const external = [...document.querySelectorAll("button")].find(
         (button) => button.title === label,
       );
       assert.ok(external);
       external.click();
+      const unindexed = document.querySelector(`span[title="${tool}"]`);
+      assert.ok(unindexed instanceof window.HTMLElement);
+      assert.equal(unindexed.textContent.trim(), tool);
+      unindexed.click();
       assert.deepEqual(selected, [label]);
-      assert.ok(!document.querySelector('button[title="//tools:protoc"]'));
     },
   );
 
@@ -339,15 +352,11 @@ test("TargetView renders target details", async (t) => {
           ],
         },
       });
-      const copied: string[] = [];
-      Object.defineProperty(window.navigator, "clipboard", {
-        configurable: true,
-        value: {
-          async writeText(path: string) {
-            copied.push(path);
-          },
-        },
-      });
+      const writeText = t.mock.method(
+        window.navigator.clipboard,
+        "writeText",
+        async (_path: string) => {},
+      );
       const buttons = [...document.querySelectorAll("button")];
       const first = buttons.find(
         (button) =>
@@ -361,14 +370,17 @@ test("TargetView renders target details", async (t) => {
       assert.equal(first.textContent.trim(), "Parser.java");
       first.click();
       second.click();
-      assert.deepEqual(copied, ["/ws/app/lib/Parser.java", "/ws/assets/test data.txt"]);
+      assert.deepEqual(
+        writeText.mock.calls.map(({ arguments: [path] }) => path),
+        ["/ws/app/lib/Parser.java", "/ws/assets/test data.txt"],
+      );
       assert.ok(document.querySelector('[title="@other//:a.txt"]'));
       assert.ok(!document.querySelector('button[title="@other//:a.txt"]'));
     },
   );
 
-  await t.test("Definition offers inline help only for attributes", () => {
-    const html = view({
+  await t.test("Definition offers inline help only for attributes", async (t) => {
+    const { document, client } = await showTarget(t, {
       detail: {
         ...DETAIL,
         ruleClassInfo: {
@@ -390,34 +402,38 @@ test("TargetView renders target details", async (t) => {
         ],
       },
     });
-    const root = parse(html);
-    const help = [...root.querySelectorAll("button[aria-controls]")].filter((button) =>
+    const help = [...document.querySelectorAll("button")].filter((button) =>
       button.getAttribute("aria-label")?.startsWith("Documentation for "),
     );
     assert.deepEqual(
       help.map((button) => button.getAttribute("aria-label")),
       ["Documentation for srcs", "Documentation for malloc", "Documentation for data"],
     );
-    const allIds = [...root.querySelectorAll("[id]")];
-    for (const [index, expectedType, expectedCount] of [
-      [0, "LABEL_LIST", 2],
-      [1, "LABEL", 1],
-      [2, "", 1],
+    for (const [index, name, type, description] of [
+      [0, "srcs", "LABEL_LIST", "Keep indentation."],
+      [1, "malloc", "LABEL", ""],
+      [2, "data", "", "Runtime files."],
     ] as const) {
       const button = help[index];
+      const term = button.closest("dt");
+      assert.equal(term?.firstChild?.textContent?.trim(), name);
       assert.equal(button.getAttribute("aria-expanded"), "false");
-      const ids = button.getAttribute("aria-controls")?.split(/\s+/u);
-      assert.equal(ids?.length, expectedCount);
-      for (const id of ids ?? []) {
-        const controlled = allIds.find((element) => element.id === id);
-        assert.ok(controlled?.hasAttribute("hidden"), `missing hidden help for ${id}`);
-      }
-      if (expectedType) {
-        assert.equal(
-          allIds.find((element) => element.id === ids?.[0])?.textContent.trim(),
-          expectedType,
-        );
-      }
+      const ids = button.getAttribute("aria-controls")?.split(/\s+/u) ?? [];
+      const controlled = ids.map((id) => document.getElementById(id));
+      assert.equal(controlled.length, Number(Boolean(type)) + Number(Boolean(description)));
+      const typeHint = controlled.find((element) => element && term?.contains(element));
+      const doc = controlled.find(
+        (element) => element && term?.nextElementSibling?.contains(element),
+      );
+      assert.equal(typeHint?.textContent.trim() ?? "", type);
+      if (description) assert.ok(doc, `Missing controlled documentation for ${name}`);
+      assert.ok(controlled.every((element) => element?.hasAttribute("hidden")));
+
+      button.click();
+      client.flushSync();
+      assert.equal(button.getAttribute("aria-expanded"), "true");
+      assert.ok(controlled.every((element) => element?.hasAttribute("hidden") === false));
+      if (description) assert.ok(doc?.textContent.includes(description));
     }
     assert.ok(
       ![...parse(view()).querySelectorAll("button")].some((button) =>
@@ -929,7 +945,9 @@ test("TargetView renders target details", async (t) => {
   });
 
   await t.test("attributes render without the label filter and keep Show more", async (t) => {
+    const labelFilter = '[placeholder="Filter labels"], [aria-label="Filter labels"]';
     const empty = parse(view({ tabData: { actions: actionPage([]) } }));
+    assert.ok(!empty.querySelector(labelFilter));
     assert.doesNotMatch(empty.textContent, /Filter labels|No matching/);
     assert.ok(!empty.querySelector("dt"));
 
@@ -962,6 +980,7 @@ test("TargetView renders target details", async (t) => {
       detail: MANY,
       tabData: { actions: actionPage([]) },
     });
+    assert.ok(!document.querySelector(labelFilter));
     const terms = [...document.querySelectorAll("dt")];
     assert.deepEqual(
       terms.map((term) => term.textContent.trim()),
