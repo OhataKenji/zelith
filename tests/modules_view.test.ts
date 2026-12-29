@@ -80,6 +80,14 @@ test("module page and browser preview", async (t) => {
     return graph;
   }
 
+  function assertDisclosure(notice: Element, summary: string, text: string) {
+    const details = notice.querySelector("details");
+    assert.ok(details, "Bazel diagnostics should be in a disclosure");
+    assert.equal(details.open, false);
+    assert.equal(details.querySelector(":scope > summary")?.textContent?.trim(), summary);
+    assert.equal(details.querySelector("pre")?.textContent?.trim(), text);
+  }
+
   await t.test("unloaded page offers explicit load, unavailable and retry states", () => {
     const initial = output();
     assert.equal(buttonNamed(initial, "Load modules")?.disabled, false);
@@ -89,8 +97,7 @@ test("module page and browser preview", async (t) => {
     const error = output({ loadError: "graph failed: <root>" }).querySelector('[role="alert"]');
     assert.ok(error);
     assert.match(error.textContent ?? "", /Could not load the module graph/);
-    assert.equal(error.querySelector("summary")?.textContent?.trim(), "Show details");
-    assert.equal(error.querySelector("pre")?.textContent?.trim(), "graph failed: <root>");
+    assertDisclosure(error, "Show details", "graph failed: <root>");
     assert.ok(buttonNamed(error, "Retry"));
 
     const stale = output({ snapshot, loadError: "refresh failed" });
@@ -129,9 +136,9 @@ test("module page and browser preview", async (t) => {
     assert.equal(pane.getAttribute("data-focus-region"), "content");
     assert.equal(pane.getAttribute("tabindex"), "-1");
     const warning = view.querySelector('[role="status"]');
-    assert.match(warning?.textContent ?? "", /Bazel returned a partial module graph/);
-    assert.equal(warning?.querySelector("summary")?.textContent?.trim(), "Show Bazel output");
-    assert.equal(warning?.querySelector("pre")?.textContent?.trim(), "Graph extension failed");
+    assert.ok(warning);
+    assert.match(warning.textContent, /Bazel returned a partial module graph/);
+    assertDisclosure(warning, "Show Bazel output", "Graph extension failed");
     const graph = tree(view);
     assert.equal(graph.querySelectorAll("tbody tr").length, snapshot.root.dependencies.length + 1);
     assert.ok(graph.querySelector(`button[aria-label="Expand ${module.key}"]`));
