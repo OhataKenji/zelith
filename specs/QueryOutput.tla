@@ -38,4 +38,5 @@ ValidOutputOnly == outcome \in {"ok", "partial"} => parse \in {"empty", "data"}
 PartialRequiresData == outcome = "partial" => exit = "other" /\ parse = "data"
 PartialDataIsPublished == phase = "done" /\ exit = "other" /\ parse = "data" => outcome = "partial"
 ZeroKeepsEmpty == phase = "done" /\ exit = "zero" /\ parse = "empty" => outcome = "ok"
+NonzeroEmptyFails == phase = "done" /\ exit = "other" /\ parse = "empty" => outcome = "failed"
 =============================================================================

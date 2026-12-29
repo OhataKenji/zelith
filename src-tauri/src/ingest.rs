@@ -509,6 +509,7 @@ done
 case "$scenario" in
   success) code=0 ;;
   partial | malformed-partial) code=9 ;;
+  empty-failure) : > "$file"; exit 7 ;;
   *) exit 99 ;;
 esac
 case "$output" in
@@ -539,6 +540,11 @@ exit "$code"
             };
             drop(st);
             Self { workspace, core }
+        }
+
+        fn assert_output_removed(&self) {
+            let path = fs::read_to_string(self.workspace.join("output-path")).unwrap();
+            assert!(!std::path::Path::new(&path).exists());
         }
     }
 
@@ -578,8 +584,7 @@ exit "$code"
             query_proto::parse_query,
             has_rules,
         );
-        let path = fs::read_to_string(fixture.workspace.join("output-path")).unwrap();
-        assert!(!std::path::Path::new(&path).exists());
+        fixture.assert_output_removed();
         result
     }
 
@@ -587,14 +592,24 @@ exit "$code"
     fn heavy_stderr_does_not_block_target_list_success() {
         let fixture = QueryFixture::new();
         let load = target_load(fetch_list(&fixture, "success"));
-        let path = fs::read_to_string(fixture.workspace.join("output-path")).unwrap();
-        assert!(!std::path::Path::new(&path).exists());
+        fixture.assert_output_removed();
         let snapshot = load.snapshot.expect("success carries an index");
         assert!(load.error.is_none());
         assert!(matches!(snapshot.meta.status, Status::Ok));
         assert_eq!(snapshot.targets.len(), 1);
         assert_eq!(snapshot.targets[0].label, "//app:chosen");
         assert_eq!(snapshot.targets[0].rule_class, "cc_library");
+    }
+
+    #[test]
+    fn empty_target_list_with_a_nonzero_exit_reports_failure() {
+        let fixture = QueryFixture::new();
+        let load = target_load(fetch_list(&fixture, "empty-failure"));
+        assert!(load.snapshot.is_none());
+        let error = load.error.expect("failure retains the Bazel diagnostic");
+        assert_eq!(error.exit_code, Some(7));
+        assert_eq!(error.summary, "final diagnostic marker");
+        fixture.assert_output_removed();
     }
 
     #[test]
