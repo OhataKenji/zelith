@@ -13,7 +13,7 @@ import type {
   TargetTab,
 } from "../src/lib/types.ts";
 import { buildTree, packageContents, splitLabel } from "../src/lib/model.ts";
-import { createHtmlParser, createSvelteDom } from "./svelte-dom.ts";
+import { createHtmlParser } from "./svelte-dom.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
 const PARSER: Target = {
@@ -131,16 +131,20 @@ test("TargetView renders target details", async (t) => {
       },
     ): () => Promise<void>;
   }
-  let mounted: ReturnType<typeof createSvelteDom<TargetClient>> | undefined;
+  async function loadTargetDom() {
+    const { createSvelteDom } = await import("./svelte-dom.ts");
+    return createSvelteDom<TargetClient>(
+      t,
+      new URL("./fixtures/target_view_client.js", import.meta.url),
+    );
+  }
+  let mounted: ReturnType<typeof loadTargetDom> | undefined;
   async function showTarget(
     child: TestContext,
     options: ViewOptions,
     overrides: Partial<Parameters<TargetClient["mountTargetView"]>[0]> = {},
   ) {
-    mounted ??= createSvelteDom<TargetClient>(
-      t,
-      new URL("./fixtures/target_view_client.js", import.meta.url),
-    );
+    mounted ??= loadTargetDom();
     const dom = await mounted;
     child.after(dom.client.mountTargetView({ ...viewProps(options), ...overrides }));
     return dom;
