@@ -2432,6 +2432,14 @@ mod tests {
         waiting_rx
             .recv_timeout(Duration::from_secs(5))
             .expect("exit must wait for the reaped invocation's save");
+        // Wake shutdown while the save still owns the invocation.
+        {
+            let _state = core.state.lock().unwrap();
+            core.invocation_finished.notify_all();
+        }
+        waiting_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("exit must recheck ownership and wait again");
         finish_tx.send(()).unwrap();
         assert!(
             !exited_rx.recv_timeout(Duration::from_secs(1)).unwrap(),
@@ -2448,6 +2456,7 @@ mod tests {
     pub(super) fn signal_exit_wait() {
         if let Some(waiting) = EXIT_WAIT.take() {
             waiting.send(()).unwrap();
+            EXIT_WAIT.set(Some(waiting));
         }
     }
 
