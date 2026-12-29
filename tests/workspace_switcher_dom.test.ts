@@ -49,6 +49,7 @@ test("WorkspaceSwitcher returns focus on Escape and delivers a workspace choice"
   const entryButton = button(next);
   entryButton.focus();
   assert.ok(document.activeElement === entryButton, "Focus the workspace entry before Escape");
+  assert.equal(details.open, true);
   entryButton.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   client.flushSync();
   assert.equal(details.open, false);
@@ -57,7 +58,13 @@ test("WorkspaceSwitcher returns focus on Escape and delivers a workspace choice"
 
   summary.click();
   await window.happyDOM.waitUntilComplete();
-  button(next).click();
+  const choice = button(next);
+  const menu = choice.closest('[tabindex="-1"]');
+  assert.ok(menu instanceof window.HTMLElement);
+  menu.focus();
+  assert.ok(document.activeElement === menu, "Focus the menu before selecting a workspace");
+  assert.equal(details.open, true);
+  choice.click();
   client.flushSync();
   assert.equal(details.open, false);
   assert.deepEqual(
