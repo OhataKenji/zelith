@@ -104,16 +104,16 @@ export function isTestRule(ruleClass: string): boolean {
 }
 
 export interface PackageContents {
-  readonly dirs: DirNode[];
+  readonly path: string;
   readonly targets: Target[];
   readonly pattern: `//${string}:all`;
   readonly primaryCmd: "test" | "build";
 }
 
-/** The package view's data: direct targets, the shared //path:all pattern, and primary command. */
-export function packageContents({ path, targets, dirs }: DirNode): PackageContents {
+/** Sidebar rules determine the primary command. Package contents load separately. */
+export function packageContents({ path, targets }: DirNode): PackageContents {
   return {
-    dirs,
+    path,
     targets,
     pattern: `//${path}:all`,
     primaryCmd: targets.some((t) => isTestRule(t.ruleClass)) ? "test" : "build",

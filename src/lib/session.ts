@@ -23,7 +23,7 @@ import {
   type InvocationTab,
 } from "./invocation.ts";
 import type { PackageContents } from "./model.ts";
-import { createModules, type Modules } from "./modules.ts";
+import { createModules, type ModuleDetail, type Modules } from "./modules.ts";
 import type { QueryKind, QueryOutput } from "./query.ts";
 import type { Page } from "./pages.ts";
 import { isExternalTarget, targetError } from "./target.ts";
@@ -38,6 +38,7 @@ import type {
   OpenWorkspaceResult,
   ZelithOwnedInvocation,
   ProcessDiagnostic,
+  PackageTarget,
   TargetDetail,
   TargetIndex,
   TargetLoad,
@@ -76,6 +77,7 @@ interface SavedReader extends Reader<InvocationDetail> {
 interface TargetReaders {
   /** Static detail: fetched once per selection, independent of tab/options. */
   detail: Reader<TargetDetail>;
+  packageTargets: Reader<PackageTarget[]>;
   build: Reader<string>;
   /** The Configured or Actions result; replaced whenever its
    * tab (re)activates or the applied options change. */
@@ -156,6 +158,7 @@ function readError<T>(state?: ReadState<T>): string | null {
 function targetReaders(): TargetReaders {
   return {
     detail: reader(),
+    packageTargets: reader(),
     build: reader(),
     tabData: reader(),
   };
@@ -382,6 +385,8 @@ function sessionView(state: SessionState) {
     selection: destination?.selection ?? null,
     canGoBack: !!ws?.nav.back.length,
     canGoForward: !!ws?.nav.forward.length,
+    packageTargets: target?.packageTargets.state.value ?? null,
+    packageError: readError(target?.packageTargets.state),
     targetDetail: target?.detail.state.value ?? null,
     targetDetailError: readError(target?.detail.state),
     targetTab: destination?.tab ?? "definition",
@@ -435,9 +440,8 @@ export interface Session {
   loadWorkspaceInfo: () => void;
   refresh: () => void;
   loadModules: () => Promise<void> | undefined;
-  explainModule: Modules["explain"];
   selectModule: (key: string | null) => void;
-  loadModuleRepos: () => Promise<void> | undefined;
+  readModuleDetail: (kind: ModuleDetail) => Promise<void> | undefined;
   paletteInvocations: (workspace: string, query: string | null) => Promise<InvocationRecord[]>;
   selectInvocation: (id: string) => void;
   openPaletteInvocation: (row: InvocationRow) => void;
@@ -534,8 +538,14 @@ export function createSession(
     );
   }
 
-  function canInspect(snapshot: TargetIndex, label: string): boolean {
-    return isExternalTarget(label) || snapshot.targets.some((item) => item.label === label);
+  function canInspect(snapshot: TargetIndex, selection: ExplorerSelection): boolean {
+    if (selection.kind === "package")
+      return snapshot.targets.some((item) => item.pkg === selection.path);
+    return (
+      selection.fromPackage ||
+      isExternalTarget(selection.label) ||
+      snapshot.targets.some((item) => item.label === selection.label)
+    );
   }
 
   /**
@@ -553,26 +563,36 @@ export function createSession(
       ws.targetBusy ||
       ws.refresh !== null ||
       !state.core?.bazel ||
-      selection?.kind !== "target" ||
+      !selection ||
       !wsEntry(state.core, ws.path) ||
       !ws.snapshot ||
-      !canInspect(ws.snapshot, selection.label)
+      !canInspect(ws.snapshot, selection)
     )
       return;
-    const args = { workspace: ws.path, label: selection.label };
+    if (selection.kind === "package" && target.packageTargets.state.value !== null) return;
     const current = () =>
       !disposed && state.workspace === ws && ws.target === target && ws.refresh === null;
     ws.targetBusy = true;
-    void readSelection(ws, target, args, current);
+    void readSelection(ws, target, selection, current);
   }
 
   async function readSelection(
     ws: Workspace,
     target: TargetReaders,
-    args: { workspace: string; label: string },
+    selection: ExplorerSelection,
     current: () => boolean,
   ) {
     try {
+      if (selection.kind === "package") {
+        const args = { workspace: ws.path, path: selection.path };
+        await read(
+          target.packageTargets,
+          () => transport.invoke<PackageTarget[]>(COMMANDS.getPackageTargets, args),
+          current,
+        );
+        return;
+      }
+      const args = { workspace: ws.path, label: selection.label };
       if (target.detail.state.value === null) {
         const loaded = await read(
           target.detail,
@@ -1389,9 +1409,8 @@ export function createSession(
     loadWorkspaceInfo,
     refresh: refreshSnapshot,
     loadModules,
-    explainModule: (key) => state.workspace?.modules.explain(key),
     selectModule,
-    loadModuleRepos: (): Promise<void> | undefined => state.workspace?.modules.loadRepos(),
+    readModuleDetail: (kind) => state.workspace?.modules.readDetail(kind),
     paletteInvocations: (workspace, query) =>
       transport.invoke<InvocationRecord[]>(COMMANDS.paletteInvocations, { workspace, query }),
     selectInvocation: (id) => openInvocation(id, true),
