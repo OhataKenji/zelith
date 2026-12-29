@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { test, type TestContext } from "node:test";
 import type {
   AppState,
   InvocationDetail,
@@ -15,7 +16,7 @@ interface AppClient {
   ) => () => Promise<void>;
 }
 
-test("a saved target link opens its explorer where F6 moves focus through the visible regions", async (t) => {
+async function mountApp(t: TestContext) {
   let unmount: (() => Promise<void>) | undefined;
   t.after(() => unmount?.());
   const entry = new URL("./fixtures/app_view_client.svelte.js", import.meta.url);
@@ -66,6 +67,13 @@ test("a saved target link opens its explorer where F6 moves focus through the vi
       case "get_invocation":
         assert.equal(args?.id, record.id);
         return detail;
+      case "get_modules":
+        return {
+          root: { key: "<root>", name: "project", version: "1", dependencies: [] },
+          warning: null,
+        };
+      case "get_module_repos":
+        return [{ canonicalName: "alpha+", repoRuleName: "local_repository" }];
       case "get_target_detail":
         assert.equal(args?.label, label);
         return { target, status: "ok", attributes: [], ruleOutput: [] };
@@ -76,6 +84,46 @@ test("a saved target link opens its explorer where F6 moves focus through the vi
   unmount = client.mountAppView(invoke, since + 1_000);
   await window.happyDOM.waitUntilComplete();
 
+  return { window, document, label };
+}
+
+test("module panes share one workspace column and leave it available for Invocations", async (t) => {
+  const { window, document } = await mountApp(t);
+  window.happyDOM.setViewport({ width: 1220, height: 780 });
+  const style = document.createElement("style");
+  style.textContent = readFileSync(new URL("../src/styles/shell.css", import.meta.url), "utf8");
+  document.head.append(style);
+  const shell = document.querySelector(".lens-workspace");
+  assert.ok(shell instanceof window.HTMLElement);
+  const initial = window.getComputedStyle(shell).gridTemplateColumns;
+  assert.ok(initial);
+
+  async function click(name: string) {
+    const button = Array.from(document.querySelectorAll("button")).find(
+      (item) => item.textContent?.trim() === name,
+    );
+    assert.ok(button, `Missing button "${name}"`);
+    button.click();
+    await window.happyDOM.waitUntilComplete();
+  }
+
+  await click("Modules");
+  await click("Load modules");
+  await click("<root>");
+  await click("alpha+");
+  const pane = document.querySelector('aside[aria-label="Repository details"]');
+  assert.ok(pane);
+  assert.equal(window.getComputedStyle(shell).gridTemplateColumns, initial);
+  pane.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(pane.isConnected, false);
+  await click("Invocations");
+  assert.ok(document.querySelector('[aria-label="Invocation timeline"]'));
+  assert.equal(window.getComputedStyle(shell).gridTemplateColumns, initial);
+});
+
+test("a saved target link opens its explorer where F6 moves focus through the visible regions", async (t) => {
+  const { window, document, label } = await mountApp(t);
   const invocation = Array.from(document.querySelectorAll("button[data-list-row]")).find((button) =>
     button.getAttribute("aria-label")?.includes(`build ${label}`),
   );

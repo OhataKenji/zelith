@@ -800,14 +800,16 @@
 
       {#if view.page === "modules" && view.modules}
         {#key st.workspace}
-          <ModulesView
-            view={view.modules}
-            missingKey={view.missingModule}
-            bazelAvailable={core.bazel !== null}
-            onload={session.loadModules}
-            onselect={session.selectModule}
-            onread={session.readModuleDetail}
-          />
+          <div class="module-panes">
+            <ModulesView
+              view={view.modules}
+              missingKey={view.missingModule}
+              bazelAvailable={core.bazel !== null}
+              onload={session.loadModules}
+              onselect={session.selectModule}
+              onread={session.readModuleDetail}
+            />
+          </div>
         {/key}
       {/if}
       <main
