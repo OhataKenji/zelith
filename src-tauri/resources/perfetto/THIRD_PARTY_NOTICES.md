@@ -2,8 +2,8 @@
 
 The files fetched into this directory by `scripts/fetch-perfetto.mjs` are the
 static web UI of [Perfetto](https://perfetto.dev), pinned to upstream release
-`v59.1-491832c0d` and downloaded from
-<https://ui.perfetto.dev/v59.1-491832c0d/>. The exact resource list and
+`v60.0-52bee487d` and downloaded from
+<https://ui.perfetto.dev/v60.0-52bee487d/>. The exact resource list and
 SHA-256 digests are tracked in `../perfetto-manifest.json`; nothing else is
 ever fetched at runtime.
 
