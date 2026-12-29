@@ -86,7 +86,7 @@ test("logWindow bounds the initial long-log viewport", () => {
   assert.deepEqual(logWindow(5000, 0, 240), { first: 0, last: 33 });
 });
 
-test("HTML-looking output stays literal text without generated markup", () => {
+test("logSpans preserves HTML-looking output as text", () => {
   const text = '<img src=x onerror="alert(1)"> & <script>test</script>';
   assert.deepEqual(
     logSpans(`\x1b[31m${text}\x1b[0m`).map((span) => span.text),

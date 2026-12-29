@@ -86,3 +86,9 @@ inputs into row lists, commands, validation messages or section contents.
 Their algorithms use unit tests. `tabs.ts` maps the current DOM tab and key to
 a focus/click request. `commands.ts`, `pages.ts`, `types.ts` and
 `terminal_style.ts` provide mappings, types and constants.
+
+The rendered Targets panel test exercises the log key used by
+[CompareNavigation](CompareNavigation.tla) and [TestLog](TestLog.tla). Opening
+a failed test requests its label and configuration. A read error remains
+visible until the user closes the log. Reopening issues the same request, and
+the panel displays its successful reply as literal log text.
