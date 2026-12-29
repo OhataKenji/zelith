@@ -74,12 +74,13 @@ keep their state in their views.
   Graph opens `<root>` and follows `dependencies`. Search chooses the starting modules.
   Each path expands independently. Expansion and search reset on leaving Modules.
   The inspector lists dependencies, module extensions and repositories.
-  Each extension comes from `extensionUsages`. Selecting a module automatically
+  Extension keys come from `bazel mod graph --extension_info=usages`. Selecting a module automatically
   runs `bazel mod show_repo --all_visible_repos` to list its repositories.
   For dependencies, the inspector then runs `bazel mod explain <key> --verbose --output=text`
   even if the repository lookup failed. Explain displays stdout verbatim in a
   `<pre>` below `show_repo`. The graph stays in place. Each result belongs to the current selection.
-  Selecting an extension or repository opens its details in the third pane.
+  The third pane displays `bazel mod show_extension <key>` stdout verbatim for
+  the selected extension, or the selected repository's fields.
   Selecting the same row closes it. Narrow windows show the most recent panes.
   Changing modules or refreshing the graph successfully clears the selection.
 - Query input changes clear results; execution is explicit.

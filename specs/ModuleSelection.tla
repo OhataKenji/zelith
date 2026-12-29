@@ -24,6 +24,13 @@ Select(k) == /\ phase # "disposed" /\ desired # k
 OpenExtension == /\ phase # "disposed" /\ selected \in graph
                 /\ paneOwner' = selected /\ paneKind' = "extension"
                 /\ UNCHANGED controller
+\* Each new pane starts fresh, even when another extension still holds the slot.
+ShowExtension == /\ phase = "idle" /\ paneKind = "extension"
+                 /\ phase' = "show_extension" /\ paneKind' = "pending"
+                 /\ UNCHANGED <<view, requested, results, changed, paneOwner>>
+ExtensionReply == /\ phase = "show_extension" /\ phase' = "idle"
+                  /\ paneKind' = IF paneKind = "pending" THEN "settled" ELSE paneKind
+                  /\ UNCHANGED <<view, requested, results, changed, paneOwner>>
 OpenRepo == /\ phase # "disposed" /\ selected \in graph /\ results.repos = selected
           /\ paneOwner' = selected /\ paneKind' = "repo"
           /\ UNCHANGED controller
@@ -36,7 +43,7 @@ Ready(k) == /\ phase = "idle" /\ selected \in graph
 Read(k) == /\ Ready(k) /\ phase' = k /\ requested' = selected /\ changed' = FALSE
            /\ results' = [results EXCEPT ![k] = "none"]
            /\ UNCHANGED <<view, paneOwner, paneKind>>
-Auto == \E k \in Kinds : results[k] = "none" /\ Read(k)
+Auto == ShowExtension \/ (\E k \in Kinds : results[k] = "none" /\ Read(k))
 Retry == \E k \in Kinds : results[k] = "failed" /\ Read(k)
 Reply == /\ phase \in Kinds /\ phase' = "idle"
          /\ IF changed THEN results' = results
@@ -58,20 +65,22 @@ Dispose == /\ phase # "disposed" /\ phase' = "disposed"
 Quiet == /\ phase = "disposed" /\ UNCHANGED vars
 Next == (\E k \in Keys \cup {"root","none"} : Select(k))
         \/ OpenExtension \/ OpenRepo \/ ClosePane
-        \/ Auto \/ Retry \/ Reply \/ Load \/ Loaded \/ LoadFailed \/ Dispose \/ Quiet
+        \/ ExtensionReply \/ Auto \/ Retry \/ Reply \/ Load \/ Loaded \/ LoadFailed \/ Dispose \/ Quiet
 Spec == Init /\ [][Next]_vars /\ WF_vars(Auto)
 NeedsLookup == /\ phase = "idle" /\ selected \in graph
-               /\ results.repos = "none" \/ (selected \in Keys /\ results.explanation = "none")
+               /\ paneKind = "extension" \/ results.repos = "none" \/ (selected \in Keys /\ results.explanation = "none")
 LookupProgress == NeedsLookup ~> ~NeedsLookup
 
 SelectionMatchesView == selected = Resolve(desired, graph)
 \* The module view owns a third pane only while a record is selected.
-RecordPane == paneKind \in {"extension", "repo"}
+RecordPane == paneKind \in {"extension", "pending", "settled", "repo"}
 PaneOwned == /\ RecordPane <=> (paneOwner # "none")
             /\ RecordPane => (phase # "disposed" /\ paneOwner = selected)
+            /\ (paneKind = "pending" => phase = "show_extension")
             /\ (paneKind = "repo" => results.repos = selected)
 PaneIndependent == [][(paneOwner' # paneOwner \/ paneKind' # paneKind)
                        /\ selected' = selected /\ ~Loaded /\ ~Dispose
+                       /\ ~ShowExtension /\ ~ExtensionReply
                        => UNCHANGED controller]_vars
 ResultsOwned == \A k \in Kinds : results[k] # "none" =>
     /\ results[k] \in {selected, "failed"} /\ ~changed /\ phase # k
@@ -83,6 +92,6 @@ IndependentReads == [][\A k \in Kinds : (Read(k) \/ (phase = k /\ Reply)) =>
 ExplainTextStable == [][results.explanation \in Keys /\ selected' = selected /\ ~Loaded
                         => UNCHANGED results.explanation]_vars
 KeepGraphOnFailure == [][LoadFailed => UNCHANGED <<view, results>>]_vars
-SlotHeld == [][(phase \in Kinds /\ phase' \notin {"idle","disposed"}) =>
+SlotHeld == [][(phase \in Kinds \cup {"show_extension"} /\ phase' \notin {"idle","disposed"}) =>
                UNCHANGED <<phase, requested>>]_vars
 =============================================================================

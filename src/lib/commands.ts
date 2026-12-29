@@ -5,6 +5,7 @@ export const COMMANDS = {
   getState: "get_state",
   getWorkspaceInfo: "get_workspace_info",
   getModules: "get_modules",
+  showModuleExtension: "show_module_extension",
   explainModule: "explain_module",
   getModuleRepos: "get_module_repos",
   getPackageTargets: "get_package_targets",

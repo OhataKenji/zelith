@@ -1,5 +1,5 @@
 ------------------------------ MODULE Modules ------------------------------
-\* Each operation (graph, explain or repository lookup) holds its permit even if
+\* Each bazel mod operation holds its permit even if
 \* the frontend that submitted it has been replaced.
 CONSTANT Paths, Clients
 VARIABLES held, running, closing

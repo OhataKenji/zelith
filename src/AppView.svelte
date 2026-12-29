@@ -808,6 +808,7 @@
               onload={session.loadModules}
               onselect={session.selectModule}
               onread={session.readModuleDetail}
+              onextension={session.showModuleExtension}
             />
           </div>
         {/key}

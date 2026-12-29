@@ -16,12 +16,14 @@
     onload,
     onselect,
     onread,
+    onextension,
   }: {
     view: ModulesState;
     missingKey: string | null;
     bazelAvailable: boolean;
     onload: () => void;
     onselect: (key: string | null) => void;
+    onextension: (key: string) => Promise<string> | undefined;
     onread: (kind: ModuleDetail) => void;
   } = $props();
 
@@ -243,7 +245,12 @@
     </aside>
     {#if recordSelection}
       {#key recordSelection}
-        <ModuleRecordDetails item={recordSelection.item} onclose={closeRecord} />
+        <ModuleRecordDetails
+          item={recordSelection.item}
+          {disabled}
+          {onextension}
+          onclose={closeRecord}
+        />
       {/key}
     {/if}
   {/key}

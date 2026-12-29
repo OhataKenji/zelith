@@ -36,7 +36,12 @@ test("module page and browser preview", async (t) => {
   assert.ok(repo);
 
   await t.test("preview rejects unopened workspaces and unknown modules", async () => {
-    for (const command of ["get_modules", "get_module_repos", "explain_module"]) {
+    for (const command of [
+      "get_modules",
+      "get_module_repos",
+      "explain_module",
+      "show_module_extension",
+    ]) {
       await assert.rejects(
         invoke(command, { workspace: "/unknown", moduleKey: module.key }),
         /workspace/i,
@@ -57,6 +62,7 @@ test("module page and browser preview", async (t) => {
           onload: () => {},
           onselect: () => {},
           onread: () => {},
+          onextension: () => undefined,
         },
       }).body,
     );
@@ -115,7 +121,7 @@ test("module page and browser preview", async (t) => {
     assert.ok(graph.querySelector('button[aria-label="Collapse <root>"]'));
     assert.doesNotMatch(
       graph.textContent ?? "",
-      /dependencies|extensionUsages|used_repos|unexpanded|parcel_desk@/,
+      /dependencies|extensionUsages|unexpanded|parcel_desk@/,
     );
     assert.ok(!graph.querySelector('button[aria-label="Expand build_tools@_"]'));
   });
@@ -238,9 +244,9 @@ test("module page and browser preview", async (t) => {
     ]);
   });
 
-  await t.test("repository reads need no start button, even without used repositories", () => {
+  await t.test("repository reads need no start button, even without extensions", () => {
     const { root } = snapshot;
-    for (const extensionUsages of [root.extensionUsages, [{ key: "ext", used_repos: [] }], []]) {
+    for (const extensionUsages of [[{ key: "ext" }], []]) {
       const selected = { ...root, extensionUsages };
       const aside = inspector(output({ snapshot, selected }));
       assert.ok(!buttonNamed(aside, "bazel mod show_repo"));
@@ -261,10 +267,14 @@ test("module page and browser preview", async (t) => {
     assert.ok(buttonNamed(failed, "Retry"));
   });
 
-  await t.test("record details show usage fields and repository names", async () => {
+  await t.test("record details show extension keys and repository names", async () => {
     const { default: ModuleRecordDetails } = await load("/src/lib/ModuleRecordDetails.svelte");
     const details = (item: ExtensionUsage | ModuleRepo) =>
-      parseHtml(render(ModuleRecordDetails, { props: { item, onclose: () => {} } }).body);
+      parseHtml(
+        render(ModuleRecordDetails, {
+          props: { item, disabled: false, onextension: () => undefined, onclose: () => {} },
+        }).body,
+      );
     const fields = (scope: Element) =>
       new Map(
         Array.from(scope.querySelectorAll("dt"), (term) => [
@@ -272,17 +282,8 @@ test("module page and browser preview", async (t) => {
           term.nextElementSibling?.textContent?.trim(),
         ]),
       );
-    const ext = details({
-      key: "@@build_tools+//:extensions.bzl%tools",
-      unexpanded: false,
-      used_repos: ["ext_used"],
-      unused_repos: ["ext_unused"],
-    });
+    const ext = details({ key: "@@build_tools+//:extensions.bzl%tools" });
     assert.ok(ext.textContent?.includes("@@build_tools+//:extensions.bzl%tools"));
-    const attributes = fields(ext);
-    assert.equal(attributes.get("unexpanded"), "false");
-    assert.equal(attributes.get("used_repos"), "ext_used");
-    assert.equal(attributes.get("unused_repos"), "ext_unused");
 
     const repoView = details(repo);
     assert.ok(repoView.textContent?.includes(repo.apparentName ?? repo.canonicalName));
