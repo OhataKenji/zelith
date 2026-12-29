@@ -127,13 +127,17 @@ pub fn target_detail(
         spawn_read(&core, ws, "query", &query, query_args(&query, "proto")),
         || core.emit(&app),
         query_proto::parse_query,
-        |query: &ParsedQuery| !query.rules.is_empty(),
+        has_rules,
     ) {
         Outcome::Ok(query) => (query, Status::Ok),
         Outcome::Partial(query, _) => (query, Status::Partial),
         Outcome::Failed(error) => return Err(error.summary),
     };
     snapshot::select_detail(query, status, label).ok_or_else(|| "target rule not found".to_string())
+}
+
+fn has_rules(query: &ParsedQuery) -> bool {
+    !query.rules.is_empty()
 }
 
 #[derive(Debug, Deserialize)]
@@ -356,10 +360,20 @@ fn fetch<T>(
             });
         }
     };
-    let stderr_bytes = drain_stderr(stderr_handle);
-    let stderr_tail = String::from_utf8_lossy(&stderr_bytes);
+    let stderr = drain_stderr(stderr_handle);
+    let parsed = parse(BufReader::new(output));
+    classify_output(exit, parsed, &stderr, has_data)
+}
+
+fn classify_output<T>(
+    exit: i32,
+    parsed: Result<T, String>,
+    stderr: &[u8],
+    has_data: impl Fn(&T) -> bool,
+) -> Outcome<T> {
     let code = (exit >= 0).then_some(exit);
-    let data = match parse(BufReader::new(output)) {
+    let stderr_tail = String::from_utf8_lossy(stderr);
+    let data = match parsed {
         Ok(data) => data,
         Err(parse_error) => {
             // A nonzero Bazel exit can truncate output, so the parser error
@@ -518,27 +532,23 @@ for arg do
 done
 case "$scenario" in
   success) code=0 ;;
-  partial) code=9 ;;
-  failed) code=7 ;;
-  malformed-success) code=0 ;;
-  malformed-partial) code=9 ;;
+  partial | malformed-partial) code=9 ;;
+  empty-failure) : > "$file"; exit 7 ;;
   *) exit 99 ;;
 esac
-if [ "$scenario" != failed ]; then
-  case "$output" in
-    --output=label_kind)
-      printf "wrapper output"
-      printf 'cc_library rule //app:chosen\n' > "$file" ;;
-    --output=proto)
-      printf "wrapper output"
-      case "$scenario" in
-        malformed-*) cat bad.pb > "$file" ;;
-        *) cat query.pb > "$file" ;;
-      esac
-      ;;
-    *) exit 99 ;;
-  esac
-fi
+case "$output" in
+  --output=label_kind)
+    printf "wrapper output"
+    printf 'cc_library rule //app:chosen\n' > "$file" ;;
+  --output=proto)
+    printf "wrapper output"
+    case "$scenario" in
+      malformed-partial) cat bad.pb > "$file" ;;
+      *) cat query.pb > "$file" ;;
+    esac
+    ;;
+  *) exit 99 ;;
+esac
 exit "$code"
 "#,
             )
@@ -554,6 +564,11 @@ exit "$code"
             };
             drop(st);
             Self { workspace, core }
+        }
+
+        fn assert_output_removed(&self) {
+            let path = fs::read_to_string(self.workspace.join("output-path")).unwrap();
+            assert!(!std::path::Path::new(&path).exists());
         }
     }
 
@@ -591,10 +606,9 @@ exit "$code"
             ),
             || (),
             query_proto::parse_query,
-            |query: &ParsedQuery| !query.rules.is_empty(),
+            has_rules,
         );
-        let path = fs::read_to_string(fixture.workspace.join("output-path")).unwrap();
-        assert!(!std::path::Path::new(&path).exists());
+        fixture.assert_output_removed();
         result
     }
 
@@ -602,8 +616,7 @@ exit "$code"
     fn heavy_stderr_does_not_block_target_list_success() {
         let fixture = QueryFixture::new();
         let load = target_load(fetch_list(&fixture, "success"));
-        let path = fs::read_to_string(fixture.workspace.join("output-path")).unwrap();
-        assert!(!std::path::Path::new(&path).exists());
+        fixture.assert_output_removed();
         let snapshot = load.snapshot.expect("success carries an index");
         assert!(load.error.is_none());
         assert!(matches!(snapshot.meta.status, Status::Ok));
@@ -613,16 +626,14 @@ exit "$code"
     }
 
     #[test]
-    fn heavy_stderr_preserves_partial_target_list() {
+    fn empty_target_list_with_a_nonzero_exit_reports_failure() {
         let fixture = QueryFixture::new();
-        let load = target_load(fetch_list(&fixture, "partial"));
-        let snapshot = load.snapshot.expect("partial still carries an index");
-        assert!(matches!(snapshot.meta.status, Status::Partial));
-        assert_eq!(snapshot.targets.len(), 1);
-        assert_eq!(snapshot.targets[0].label, "//app:chosen");
-        let error = load.error.expect("partial carries its cause");
-        assert_eq!(error.exit_code, Some(9));
+        let load = target_load(fetch_list(&fixture, "empty-failure"));
+        assert!(load.snapshot.is_none());
+        let error = load.error.expect("failure retains the Bazel diagnostic");
+        assert_eq!(error.exit_code, Some(7));
         assert_eq!(error.summary, "final diagnostic marker");
+        fixture.assert_output_removed();
     }
 
     #[test]
@@ -639,16 +650,8 @@ exit "$code"
         let fixture = QueryFixture::new();
         assert!(
             matches!(fetch_detail(&fixture, "partial"), Outcome::Partial(query, error)
-            if query.rules.len() == 1 && error.exit_code == Some(9) && error.summary == "final diagnostic marker")
-        );
-    }
-
-    #[test]
-    fn malformed_proto_fails_despite_zero_exit() {
-        let fixture = QueryFixture::new();
-        assert!(
-            matches!(fetch_detail(&fixture, "malformed-success"), Outcome::Failed(error)
-            if error.exit_code == Some(0) && error.summary.contains("protobuf"))
+            if query.rules.len() == 1 && query.rules[0].label == "//app:chosen"
+                && error.exit_code == Some(9) && error.summary == "final diagnostic marker")
         );
     }
 
@@ -666,46 +669,107 @@ exit "$code"
     }
 
     #[test]
-    fn heavy_stderr_reports_failed_selected_target_detail() {
-        let fixture = QueryFixture::new();
-        assert!(
-            matches!(fetch_detail(&fixture, "failed"), Outcome::Failed(error)
-            if error.exit_code == Some(7) && error.summary == "final diagnostic marker")
-        );
-    }
-
-    #[test]
     fn spawn_query_rejects_an_unregistered_workspace_without_a_child() {
-        let fixture = QueryFixture::new();
+        let core = Core::new();
         let spawned = spawn_read(
-            &fixture.core,
+            &core,
             "/missing",
             "query",
-            "success",
-            query_args("success", "label_kind"),
+            "//app:chosen",
+            query_args("//app:chosen", "label_kind"),
         );
         assert_eq!(spawned.unwrap_err(), "workspace is not open");
-        assert!(fixture.core.state.lock().unwrap().invocations.is_empty());
+        assert!(core.state.lock().unwrap().invocations.is_empty());
     }
 
     #[test]
     fn fetch_rejects_missing_bazel() {
-        let fixture = QueryFixture::new();
-        fixture.core.state.lock().unwrap().bazel = None;
-        assert!(
-            matches!(fetch_list(&fixture, "success"), Outcome::Failed(error)
-            if error.exit_code.is_none() && error.summary.contains("no bazel"))
+        let core = Core::new();
+        {
+            let mut state = core.state.lock().unwrap();
+            state
+                .workspaces
+                .insert("/workspace".into(), Default::default());
+            state.bazel = None;
+        }
+        let spawned = spawn_read(
+            &core,
+            "/workspace",
+            "query",
+            "//app:chosen",
+            query_args("//app:chosen", "label_kind"),
         );
+        let outcome = fetch(
+            &core,
+            spawned,
+            || (),
+            snapshot::parse_label_kind,
+            |targets| !targets.is_empty(),
+        );
+        assert!(matches!(outcome, Outcome::Failed(error)
+            if error.exit_code.is_none() && error.summary.contains("no bazel")));
     }
 
     #[test]
-    fn heavy_stderr_reports_failed_target_list() {
-        let fixture = QueryFixture::new();
-        let load = target_load(fetch_list(&fixture, "failed"));
-        assert!(load.snapshot.is_none());
-        let error = load.error.expect("failure carries an error");
-        assert_eq!(error.exit_code, Some(7));
+    fn successful_query_can_return_no_targets() {
+        let outcome = classify_output(0, Ok(Vec::<Target>::new()), b"warning", |targets| {
+            !targets.is_empty()
+        });
+        let load = target_load(outcome);
+        let index = load.snapshot.expect("success retains an empty index");
+        assert!(matches!(index.meta.status, Status::Ok));
+        assert!(index.targets.is_empty());
+        assert!(load.error.is_none());
+    }
+
+    #[test]
+    fn nonzero_exit_with_targets_returns_a_partial_index_and_diagnostic() {
+        let parsed = snapshot::parse_label_kind(b"cc_library rule //app:chosen\n".as_slice());
+        let outcome = classify_output(9, parsed, b"final diagnostic marker", |targets| {
+            !targets.is_empty()
+        });
+        let load = target_load(outcome);
+        let index = load.snapshot.expect("partial result retains targets");
+        assert!(matches!(index.meta.status, Status::Partial));
+        assert_eq!(index.targets[0].label, "//app:chosen");
+        let error = load.error.expect("partial result retains a diagnostic");
+        assert_eq!(error.exit_code, Some(9));
         assert_eq!(error.summary, "final diagnostic marker");
+    }
+
+    #[test]
+    fn nonzero_exit_without_targets_returns_only_a_diagnostic() {
+        let outcome = classify_output(7, Ok(Vec::<Target>::new()), b"query error", |targets| {
+            !targets.is_empty()
+        });
+        let load = target_load(outcome);
+        assert!(load.snapshot.is_none());
+        let error = load.error.expect("failure carries a diagnostic");
+        assert_eq!(error.exit_code, Some(7));
+        assert_eq!(error.summary, "query error");
+    }
+
+    #[test]
+    fn parse_failure_after_success_reports_the_parser_error() {
+        let parsed = Err::<(), _>("invalid query protobuf".into());
+        let outcome = classify_output(0, parsed, b"Bazel warning", |_| true);
+        assert!(matches!(outcome, Outcome::Failed(error)
+            if error.exit_code == Some(0) && error.summary == "invalid query protobuf"));
+    }
+
+    #[test]
+    fn parse_failure_after_error_adds_the_bazel_diagnostic() {
+        let parsed = Err::<(), _>("invalid query protobuf".into());
+        let outcome = classify_output(9, parsed, b"Bazel error", |_| true);
+        assert!(matches!(outcome, Outcome::Failed(error)
+            if error.exit_code == Some(9) && error.summary == "Bazel error (invalid query protobuf)"));
+    }
+
+    #[test]
+    fn interrupted_query_retains_partial_data_without_an_exit_code() {
+        let outcome = classify_output(-1, Ok("data"), b"", |_| true);
+        assert!(matches!(outcome, Outcome::Partial("data", error)
+            if error.exit_code.is_none() && error.summary == "query failed"));
     }
 
     #[test]
