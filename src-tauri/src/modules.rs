@@ -555,16 +555,21 @@ mod tests {
         }
 
         #[test]
+        fn explain_rejects_invalid_keys_before_spawning() {
+            let dir = TempDir::new();
+            let op = operation(&dir, "#!/bin/sh\ntouch invoked\n");
+            assert_eq!(op.explain("--bad").unwrap_err(), "invalid module key");
+            assert_eq!(op.explain("<root>").unwrap_err(), "invalid module key");
+            assert!(!dir.path().join("invoked").exists());
+        }
+
+        #[test]
         fn explain_preserves_bazels_verbose_text() {
             let dir = TempDir::new();
             let op = operation(
                 &dir,
                 "#!/bin/sh\nprintf '%s\\n' \"$@\" > args\ncat explanation.txt\n",
             );
-            assert!(op.explain("--bad").is_err());
-            assert!(op.explain("<root>").is_err());
-            assert!(!dir.path().join("args").exists());
-
             let text = "<root> (demo@1)\n└───alpha@_\n    └───bazel_skylib@1.8.2 (was 1.4.2)\n";
             fs::write(dir.path().join("explanation.txt"), text).unwrap();
             let explanation = op.explain("bazel_skylib@1.8.2").unwrap();
