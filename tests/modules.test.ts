@@ -166,7 +166,7 @@ test("Explain holds the shared slot but discards its reply after reselection", a
   h.select(b.key);
   await h.readDetail("repos");
   assert.equal(h.calls.length, 2);
-  h.succeed(snapshot);
+  h.succeed({ text: "<root>\n└───beta@2\n", warning: null });
   await request;
   assert.equal(h.state.explanation, null);
   assert.equal(h.state.busy, null);
@@ -185,10 +185,7 @@ test("Explain and show_repo retry independently and refresh clears both results"
 
   const retry = h.readDetail("explanation");
   assert.equal(h.state.explanation, null);
-  const result = {
-    root: { ...snapshot.root, dependencies: [{ ...a, dependencies: [] }] },
-    warning: null,
-  };
+  const result = { text: "<root>\n└───alpha@1\n", warning: null };
   h.succeed(result);
   await retry;
   assert.deepEqual(h.state.repos, { error: "Error: server busy" });

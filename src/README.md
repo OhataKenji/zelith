@@ -78,9 +78,9 @@ keep their state in their views.
   The inspector lists dependencies, module extensions and repositories.
   Each extension comes from `extensionUsages`. Selecting a module automatically
   runs `bazel mod show_repo --all_visible_repos` to list its repositories.
-  For dependencies, the inspector then runs `bazel mod explain <key> --verbose`
-  even if the repository lookup failed. Explain shows the paths below show_repo
-  and leaves the graph unchanged. Each result belongs to the current selection.
+  For dependencies, the inspector then runs `bazel mod explain <key> --verbose --output=text`
+  even if the repository lookup failed. Explain displays stdout verbatim in a
+  `<pre>` below `show_repo`. The graph stays in place. Each result belongs to the current selection.
   Selecting an extension or repository opens its details in the third pane.
   Selecting the same row closes it. Narrow windows show the most recent panes.
   Changing modules or refreshing the graph successfully clears the selection.

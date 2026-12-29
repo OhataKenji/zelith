@@ -1,6 +1,6 @@
 import { COMMANDS } from "./commands.ts";
 import type { Transport } from "./query.ts";
-import type { ModuleNode, ModuleRepo, ModulesSnapshot } from "./types.ts";
+import type { ModuleExplanation, ModuleNode, ModuleRepo, ModulesSnapshot } from "./types.ts";
 
 /** A shared dependency may have just one expanded occurrence in Bazel's JSON. */
 export function modulesByKey(root: ModuleNode): Map<string, ModuleNode> {
@@ -62,7 +62,7 @@ export interface ModulesState {
   busy: "load" | ModuleDetail | null;
   loadError: string | null;
   repos: Result<ModuleRepo[]>;
-  explanation: Result<ModulesSnapshot>;
+  explanation: Result<ModuleExplanation>;
 }
 
 function selection(snapshot: ModulesSnapshot | null, key: string | null) {
@@ -136,7 +136,7 @@ export function createModules(
       result =
         kind === "repos"
           ? await transport.invoke<ModuleRepo[]>(COMMANDS.getModuleRepos, args)
-          : await transport.invoke<ModulesSnapshot>(COMMANDS.explainModule, args);
+          : await transport.invoke<ModuleExplanation>(COMMANDS.explainModule, args);
     } catch (error) {
       result = { error: String(error) };
     }

@@ -7,7 +7,6 @@
   import NoticeDetails from "./NoticeDetails.svelte";
   import ModuleRepos, { type ModuleRecordSelection } from "./ModuleRepos.svelte";
   import ModuleRecordDetails from "./ModuleRecordDetails.svelte";
-  import ModuleExplanation from "./ModuleExplanation.svelte";
   import { moduleRows, type ModuleDetail, type ModulesState } from "./modules";
 
   let {
@@ -30,6 +29,7 @@
   let query = $state("");
   const snapshot = $derived(view.snapshot);
   const selected = $derived(view.selected);
+  const explanation = $derived(view.explanation);
   const isRoot = $derived(selected === snapshot?.root);
   const rows = $derived(snapshot ? moduleRows(snapshot, query, toggled) : []);
   const disabled = $derived(!bazelAvailable || view.busy !== null);
@@ -37,7 +37,7 @@
   $effect(() => {
     if (!selected || disabled) return;
     if (view.repos === null) onread("repos");
-    else if (!isRoot && view.explanation === null) onread("explanation");
+    else if (!isRoot && explanation === null) onread("explanation");
   });
 
   function toggle(path: string) {
@@ -195,8 +195,26 @@
         {/if}
       </section>
       <ModuleRepos {view} {disabled} onrepos={() => onread("repos")} bind:selection={recordSelection} />
-      {#if !isRoot && (view.repos !== null || view.explanation)}
-        <ModuleExplanation {view} {disabled} onexplain={() => onread("explanation")} />
+      {#if !isRoot && (view.repos !== null || explanation)}
+        <section class="section">
+          <h3 class="section-head">Explain</h3>
+          {#if explanation && "error" in explanation}
+            <Notice tone="warning" onaction={disabled ? undefined : () => onread("explanation")}>
+              <code>bazel mod explain</code> failed.
+              <NoticeDetails text={explanation.error} />
+            </Notice>
+          {:else if view.busy === "explanation"}
+            <p class="dim" role="status">Running <code>bazel mod explain</code>…</p>
+          {:else if explanation}
+            {#if explanation.warning}
+              <Notice tone="warning">
+                Bazel returned a partial explanation. Some module extensions failed.
+                <NoticeDetails text={explanation.warning} summary="Show Bazel output" />
+              </Notice>
+            {/if}
+            <pre class="code-block raw-output">{explanation.text}</pre>
+          {/if}
+        </section>
       {/if}
     </aside>
     {#if recordSelection}

@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { invoke } from "@tauri-apps/api/core";
 import { emptyModulesState, type ModulesState } from "../src/lib/modules.ts";
-import type { AppState, ExtensionUsage, ModuleRepo, ModulesSnapshot } from "../src/lib/types.ts";
+import type {
+  AppState,
+  ExtensionUsage,
+  ModuleExplanation,
+  ModuleRepo,
+  ModulesSnapshot,
+} from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
 
 test("module page and browser preview", async (t) => {
@@ -100,7 +106,7 @@ test("module page and browser preview", async (t) => {
 
   await t.test("Explain appears below show_repo without replacing the graph", async () => {
     const selected = module.dependencies[0];
-    const explanation = await invoke<ModulesSnapshot>("explain_module", {
+    const explanation = await invoke<ModuleExplanation>("explain_module", {
       workspace,
       moduleKey: selected.key,
     });
@@ -115,20 +121,16 @@ test("module page and browser preview", async (t) => {
     assert.doesNotMatch(output({ snapshot, selected: snapshot.root }), /Explain/);
   });
 
-  await t.test("Explain keeps each requested version and marks indirect paths", () => {
-    const selected = module.dependencies[0];
-    const direct = { ...selected, dependencies: [], originalVersion: "1.0" };
-    const indirect = { ...direct, originalVersion: "2.0", resolvedRequestedBy: ["other@1"] };
-    const via = { ...module, dependencies: [], indirectDependencies: [indirect] };
+  await t.test("Explain preserves Bazel's spacing and escapes markup even with a warning", () => {
     const explanation = {
-      root: { ...snapshot.root, dependencies: [direct, via] },
+      text: "<root>\n└───a@1\n    └───b@2 (was 1)\n<script>alert(1)</script>\n",
       warning: "Extension failed",
     };
-    const aside = output({ snapshot, selected, explanation }).split("</main>")[1];
+    const aside = output({ snapshot, selected: module, explanation }).split("</main>")[1];
     assert.match(aside, /Show Bazel output.*Extension failed/s);
-    assert.match(
-      aside,
-      /Requested .*1\.0.*Indirect.*Requested .*2\.0.*resolvedRequestedBy.*other@1/s,
+    assert.equal(
+      aside.match(/<pre[^>]*raw-output[^>]*>(.*?)<\/pre>/s)?.[1],
+      "&lt;root>\n└───a@1\n    └───b@2 (was 1)\n&lt;script>alert(1)&lt;/script>\n",
     );
   });
 

@@ -2,6 +2,8 @@
 \* Every selection triggers show_repo. Dependencies also get Explain, even
 \* when show_repo fails. A change of selection invalidates the pending reply
 \* without releasing its slot, including when the same key is selected again.
+\* A successful result is represented by its owner's key. Explain passes
+\* Bazel's text through unchanged, so the model treats it as opaque.
 CONSTANT Keys
 Kinds == {"repos", "explanation"}
 Empty == [k \in Kinds |-> "none"]
@@ -75,6 +77,8 @@ Eligible == /\ (phase \in Kinds => requested \in graph)
             /\ (phase = "explanation" => requested \in Keys /\ (changed \/ results.repos # "none"))
 IndependentReads == [][\A k \in Kinds : (Read(k) \/ (phase = k /\ Reply)) =>
     UNCHANGED <<view, [j \in Kinds \ {k} |-> results[j]]>>]_vars
+ExplainTextStable == [][results.explanation \in Keys /\ selected' = selected /\ ~Loaded
+                        => UNCHANGED results.explanation]_vars
 KeepGraphOnFailure == [][LoadFailed => UNCHANGED <<view, results>>]_vars
 SlotHeld == [][(phase \in Kinds /\ phase' \notin {"idle","disposed"}) =>
                UNCHANGED <<phase, requested>>]_vars
