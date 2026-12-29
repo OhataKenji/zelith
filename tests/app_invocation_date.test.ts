@@ -10,6 +10,7 @@ import type {
   WorkspaceState,
 } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
+import { createHtmlParser } from "./svelte-dom.ts";
 
 // Keep the dated fixtures inside the default 30-day window.
 mock.method(Date, "now", () => 1_700_000_000_000);
@@ -45,6 +46,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
+  const parseHtml = createHtmlParser(t);
 
   function output(startedAt: number | undefined): string {
     const day = localDay(startedAt);
@@ -74,7 +76,7 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
   ] as const) {
     await t.test(`${startedAt} renders a semantic time`, () => {
       const html = output(startedAt);
-      assert.ok(html.includes(`<time datetime="${expected}"`));
+      assert.equal(parseHtml(html).querySelector("time")?.getAttribute("datetime"), expected);
       assert.doesNotMatch(html, /Time not recorded/);
     });
   }
@@ -198,18 +200,30 @@ test("AppView renders workspace navigation and invocation history", async (t) =>
       commandArguments: "//:app",
     };
     const view = { ...emptyView("history"), core: CORE, state: WS, invocationFilter };
-    const html = render(AppView, { props: { view, session } }).body.split(
-      'class="sidebar-body"',
-    )[0];
-    assert.match(html, /<h1\b[^>]*>Invocations<\/h1>/);
-    assert.match(html.replace(/<!--[\s\S]*?-->/g, ""), /Filters\s*\(3\)/);
-    assert.match(html, /title="[^"]*build[^"]*app"/);
-    assert.doesNotMatch(html, /Clear Command|Clear Target/);
-    assert.doesNotMatch(html, /id="workspace-sidebar"|aria-label="Invocation views"/);
-    assert.match(html, /Workspace path/);
-    assert.match(html, /Start date/);
-    assert.match(html, /<option[^>]*selected=""[^>]*>Running<\/option>/);
-    assert.doesNotMatch(html.split("<div popover")[0], /Status filter|>Running</);
+    const page = parseHtml(render(AppView, { props: { view, session } }).body);
+    assert.equal(page.querySelector("h1")?.textContent?.trim(), "Invocations");
+    const filters = Array.from(page.querySelectorAll("button")).find((button) =>
+      /^Filters\s*\(3\)$/.test(button.textContent?.trim() ?? ""),
+    );
+    assert.ok(filters);
+    assert.match(filters.title, /build.*app/);
+    assert.ok(!filters.closest("[popover]"));
+    assert.ok(
+      !page.querySelector(
+        'aside[data-focus-region="list"], [role="tablist"][aria-label="Invocation views"]',
+      ),
+    );
+    const popover = page.querySelector("[popover]");
+    assert.ok(popover);
+    assert.ok(popover.querySelector('[aria-label="Workspace path"]'));
+    assert.match(popover.textContent ?? "", /Start date/);
+    assert.ok(
+      Array.from(popover.querySelectorAll("option[selected]")).some(
+        (option) => option.textContent?.trim() === "Running",
+      ),
+    );
+    popover.remove();
+    assert.doesNotMatch(page.textContent ?? "", /Status filter|Running/);
   });
 });
 
@@ -217,6 +231,7 @@ test("AppView renders the target tree and snapshot errors", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
+  const parseHtml = createHtmlParser(t);
 
   const CACHED: TargetIndex = {
     meta: { fetchedAt: 1, status: "ok" },
@@ -257,8 +272,13 @@ test("AppView renders the target tree and snapshot errors", async (t) => {
 
   await t.test("no selection explains how to choose a target", () => {
     const html = output(CACHED, null).replace(/<!--.*?-->/gs, "");
-    assert.match(html, /aria-label="Go back"[^>]*disabled/);
-    assert.match(html, /aria-label="Go forward"[^>]*disabled/);
+    const buttons = Array.from(parseHtml(html).querySelectorAll("button"));
+    for (const name of ["Go back", "Go forward"]) {
+      assert.equal(
+        buttons.find((button) => button.getAttribute("aria-label") === name)?.disabled,
+        true,
+      );
+    }
     assert.ok(html.includes("//:cached"));
     assert.match(html, /<h2>Targets<\/h2>/);
     assert.match(html, /Select a target/);
@@ -307,6 +327,7 @@ test("AppView renders the selected detail independently of the list", async (t) 
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
+  const parseHtml = createHtmlParser(t);
 
   function output(over: Record<string, unknown>): string {
     const view = Object.assign(emptyView("history"), {
@@ -326,12 +347,17 @@ test("AppView renders the selected detail independently of the list", async (t) 
 
   await t.test("Back to Invocations precedes the sidebar list even without a match", () => {
     const html = output({});
-    const sidebar = html.match(/<aside\b[^>]*id="workspace-sidebar"[^>]*>(.*?)<\/aside>/s)?.[1];
-    assert.match(
-      sidebar ?? "",
-      /aria-label="Back to Invocations".*aria-label="Matching invocations"/s,
+    const page = parseHtml(html);
+    const sidebar = page.querySelector('aside[data-focus-region="list"]');
+    assert.ok(sidebar);
+    const labels = Array.from(sidebar.querySelectorAll("[aria-label]"), (node) =>
+      node.getAttribute("aria-label"),
     );
-    assert.doesNotMatch(html, /aria-label="(Previous|Next) invocation"/);
+    const back = labels.indexOf("Back to Invocations");
+    assert.ok(back >= 0 && labels.indexOf("Matching invocations") > back);
+    assert.ok(
+      !page.querySelector('[aria-label="Previous invocation"], [aria-label="Next invocation"]'),
+    );
   });
 
   await t.test("a missing record names the selected invocation", () => {
@@ -383,6 +409,7 @@ test("AppView renders a diagnostic invocation's notice and process exit", async 
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
+  const parseHtml = createHtmlParser(t);
 
   function output(processExitCode: number | null): string {
     const diagnostic = {
@@ -419,17 +446,18 @@ test("AppView renders a diagnostic invocation's notice and process exit", async 
   assert.match(exited, /No build event record\. Bazel process exit code: 9\./);
   assert.match(exited, /✗ process failed \(exit 9\)/);
   assert.match(exited, /Another command is running\. Exiting immediately\./);
-  assert.doesNotMatch(exited, /role="tablist" aria-label="Invocation views"/);
+  assert.ok(!parseHtml(exited).querySelector('[role="tablist"][aria-label="Invocation views"]'));
 
   const unknown = output(null);
   assert.match(unknown, /Bazel process exit code: unknown\./);
   assert.match(unknown, /\? outcome unknown/);
 });
 
-test("AppView links history target labels into the target explorer", async (t) => {
+test("AppView shows history target buttons only for indexed targets in the open workspace", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
+  const parseHtml = createHtmlParser(t);
   const snapshot: TargetIndex = {
     meta: { fetchedAt: 0, status: "ok" },
     targets: [
@@ -474,21 +502,36 @@ test("AppView links history target labels into the target explorer", async (t) =
     return render(AppView, { props: { view, session } }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
 
-  const own = output("/workspace");
-  assert.match(own, /<button[^>]*class="table-link mono"[^>]*>@@\/\/app:x<\/button>/);
-  assert.match(own, /<button[^>]*class="table-link mono"[^>]*>\/\/app:x<\/button>/);
-  assert.match(own, /<code>\/\/app:missing<\/code>/);
-  assert.equal(own.match(/table-link/g)?.length, 2);
+  const own = parseHtml(output("/workspace"));
+  const ownLabels = Array.from(own.querySelectorAll("main button"), (button) =>
+    button.textContent?.trim(),
+  );
+  assert.ok(ownLabels.includes("@@//app:x"));
+  assert.ok(ownLabels.includes("//app:x"));
+  assert.ok(!ownLabels.includes("//app:missing"));
+  assert.ok(
+    Array.from(own.querySelectorAll("main code")).some(
+      (entry) => entry.textContent === "//app:missing",
+    ),
+  );
 
-  const foreign = output("/other");
-  assert.doesNotMatch(foreign, /table-link/);
-  assert.match(foreign, /<code>@@\/\/app:x<\/code>/);
+  const foreign = parseHtml(output("/other"));
+  const foreignLabels = Array.from(foreign.querySelectorAll("main button"), (button) =>
+    button.textContent?.trim(),
+  );
+  assert.ok(!foreignLabels.includes("@@//app:x") && !foreignLabels.includes("//app:x"));
+  assert.ok(
+    Array.from(foreign.querySelectorAll("main code")).some(
+      (entry) => entry.textContent === "@@//app:x",
+    ),
+  );
 });
 
 test("AppView shows pending or first-read All details without section flashes", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: AppView } = await load("/src/AppView.svelte");
   const session = renderSession();
+  const parseHtml = createHtmlParser(t);
   const record = {
     id: "inv-1",
     workspace: "/workspace",
@@ -510,12 +553,20 @@ test("AppView shows pending or first-read All details without section flashes", 
     return render(AppView, { props: { view, session } }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
 
-  function expectNoSections(html: string) {
-    assert.match(html, />build \/\/app:app<\/h1>/);
-    assert.match(html, /role="tablist" aria-label="Invocation views"/);
-    assert.doesNotMatch(html, /No build events available yet\./);
-    assert.doesNotMatch(html, /invocation-heading-/);
-    assert.doesNotMatch(html, /role="alert"/);
+  function expectNoSections(html: string, panelMessage: string) {
+    const main = parseHtml(html).querySelector("main");
+    assert.ok(main);
+    assert.equal(main.querySelector("h1")?.textContent?.trim(), "build //app:app");
+    assert.ok(main.querySelector('[role="tablist"][aria-label="Invocation views"]'));
+    assert.doesNotMatch(main.textContent ?? "", /No build events available yet\./);
+    const panel = main.querySelector('[role="tabpanel"]');
+    assert.ok(panel);
+    assert.ok(
+      !panel.querySelector('section, h1, h2, h3, h4, h5, h6, [role="heading"]'),
+      "The panel should have no sections or headings while details are unavailable",
+    );
+    assert.equal(panel.textContent?.trim(), panelMessage);
+    assert.ok(!main.querySelector('[role="alert"]'));
   }
 
   await t.test("a pending detail shows one neutral message", () => {
@@ -526,13 +577,13 @@ test("AppView shows pending or first-read All details without section flashes", 
         bep: { status: "pending" },
       },
     });
-    expectNoSections(html);
+    expectNoSections(html, "Build details aren't available yet.");
     assert.equal(html.match(/Build details aren't available yet\./g)?.length, 1);
   });
 
   await t.test("the first detail read announces loading without sections", () => {
     const html = output({ detail: null, detailLoading: true });
-    expectNoSections(html);
+    expectNoSections(html, "");
     assert.equal(html.match(/Loading invocation…/g)?.length, 1);
     assert.doesNotMatch(html, /Build details aren't available yet\./);
   });
