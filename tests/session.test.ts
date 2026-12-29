@@ -2979,8 +2979,8 @@ test("retrying a failed refresh clears its error and accepts a partial snapshot"
   assert.match(h.view.snapshotError ?? "", /query exploded/);
 
   const partial: TargetIndex = {
-    ...SNAPSHOT,
     meta: { fetchedAt: 2, status: "partial" },
+    targets: [SNAPSHOT.targets[0]],
   };
   h.session.refresh();
   await settle();
