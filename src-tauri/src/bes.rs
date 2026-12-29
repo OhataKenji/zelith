@@ -435,7 +435,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn history_notifies_after_partial_save_but_not_invalid_input() {
+    async fn missing_stream_id_does_not_notify_history() {
         let fixture = Fixture::new();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let receiver = observed_receiver(&fixture, seen.clone());
@@ -446,9 +446,20 @@ mod tests {
         };
         let mut bad = fixture.ordered(1, fixture.started());
         bad.stream_id = None;
-        assert!(invalid.append(fixture.data.clone(), bad).await.is_err());
+        let error = invalid
+            .append(fixture.data.clone(), bad)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(error.code(), tonic::Code::InvalidArgument);
         assert!(seen.lock().unwrap().is_empty());
+    }
 
+    #[tokio::test]
+    async fn history_notifies_after_partial_save() {
+        let fixture = Fixture::new();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let receiver = observed_receiver(&fixture, seen.clone());
         let stream = Stream {
             receipt: None,
             _permit: receiver.admit().unwrap(),
@@ -677,8 +688,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn binding_errors_do_not_publish_an_endpoint() {
+    async fn invalid_address_fails_to_bind() {
         assert!(bind("invalid address").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn unavailable_app_data_prevents_publishing_an_endpoint() {
         let core = Arc::new(Core::new());
         start(
             Err("app data unavailable".into()),
