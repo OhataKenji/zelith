@@ -65,6 +65,11 @@ a native disclosure. The model names link to the checked transition systems.
 
 ## Remount and verification boundaries
 
+The mounted Modules test drives [ModuleSelection](ModuleSelection.tla) through
+the actual read scheduler. Selecting a dependency waits for its repository read,
+starts Explain automatically, and leaves the same dependency selected after a
+retry displays Bazel's explanation.
+
 `AppView` keys prompts by seed, workspace views by path, target details by
 label, root, configuration checksum and snapshot time, packages by pattern,
 saved invocations by workspace/ID

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { invoke } from "@tauri-apps/api/core";
+import type { Element } from "happy-dom";
 import { emptyModulesState, type ModulesState } from "../src/lib/modules.ts";
 import type {
   AppState,
@@ -10,10 +11,12 @@ import type {
   ModulesSnapshot,
 } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
+import { createHtmlParser } from "./svelte-dom.ts";
 
 test("module page and browser preview", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: ModulesView } = await load("/src/lib/ModulesView.svelte");
+  const parseHtml = createHtmlParser(t);
   const { installPreview } = await load("/src/preview.ts");
   Object.assign(globalThis, { window: {}, location: new URL("http://localhost/") });
   t.after(() => {
@@ -44,64 +47,96 @@ test("module page and browser preview", async (t) => {
     }
   });
 
-  function output(overrides: Partial<ModulesState> = {}, bazelAvailable = true): string {
-    return render(ModulesView, {
-      props: {
-        missingKey: null,
-        view: { ...emptyModulesState(), ...overrides },
-        bazelAvailable,
-        onload: () => {},
-        onselect: () => {},
-        onread: () => {},
-      },
-    }).body.replace(/<!--[\s\S]*?-->/g, "");
+  function output(overrides: Partial<ModulesState> = {}, bazelAvailable = true) {
+    return parseHtml(
+      render(ModulesView, {
+        props: {
+          missingKey: null,
+          view: { ...emptyModulesState(), ...overrides },
+          bazelAvailable,
+          onload: () => {},
+          onselect: () => {},
+          onread: () => {},
+        },
+      }).body,
+    );
+  }
+
+  function buttonNamed(scope: Element, label: string) {
+    return Array.from(scope.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === label,
+    );
+  }
+
+  function inspector(view: Element) {
+    const pane = view.querySelector('aside[aria-label="Module details"]');
+    assert.ok(pane, "Module details pane should be visible");
+    return pane;
+  }
+
+  function tree(view: Element) {
+    const graph = view.querySelector('table[aria-label="Module graph"]');
+    assert.ok(graph, "Module graph table should be visible");
+    return graph;
   }
 
   await t.test("unloaded page offers explicit load, unavailable and retry states", () => {
-    assert.match(output(), />\s*Load modules\s*<\/button>/);
-    assert.doesNotMatch(output(), /<aside/);
-    assert.match(output({}, false), /<button[^>]*disabled[^>]*>\s*Load modules/);
-    const error = output({ loadError: "graph failed: <root>" });
-    assert.match(
-      error,
-      /Could not load the module graph.*<details>.*Show details.*graph failed: &lt;root>.*<\/details>/s,
-    );
+    const initial = output();
+    assert.equal(buttonNamed(initial, "Load modules")?.disabled, false);
+    assert.ok(!initial.querySelector('aside[aria-label="Module details"]'));
+    assert.equal(buttonNamed(output({}, false), "Load modules")?.disabled, true);
+
+    const error = output({ loadError: "graph failed: <root>" }).querySelector('[role="alert"]');
+    assert.ok(error);
+    assert.match(error.textContent ?? "", /Could not load the module graph/);
+    assert.equal(error.querySelector("summary")?.textContent?.trim(), "Show details");
+    assert.equal(error.querySelector("pre")?.textContent?.trim(), "graph failed: <root>");
+    assert.ok(buttonNamed(error, "Retry"));
+
     const stale = output({ snapshot, loadError: "refresh failed" });
-    assert.match(stale, /Showing the previous module graph.*Show details.*refresh failed/s);
-    assert.match(error, /role="alert"[^>]*>[\s\S]*graph failed[\s\S]*Retry/);
+    assert.match(
+      stale.querySelector('[role="status"]')?.textContent ?? "",
+      /Showing the previous module graph.*refresh failed/s,
+    );
+    assert.ok(tree(stale));
   });
 
   await t.test("only modules appear in the tree and only parents expand", () => {
-    const html = output({ snapshot });
-    assert.equal(html.match(/<th\b/g)?.length, 1);
-    assert.match(html, /&lt;root><\/button>/);
-    assert.match(html, /aria-label="Collapse &lt;root>/);
-    assert.doesNotMatch(html, /dependencies|extensionUsages|used_repos|unexpanded|parcel_desk@/);
-    assert.doesNotMatch(html, /Expand build_tools@_/);
+    const graph = tree(output({ snapshot }));
+    assert.equal(graph.querySelectorAll("th").length, 1);
+    assert.ok(buttonNamed(graph, "<root>"));
+    assert.ok(graph.querySelector('button[aria-label="Collapse <root>"]'));
+    assert.doesNotMatch(
+      graph.textContent ?? "",
+      /dependencies|extensionUsages|used_repos|unexpanded|parcel_desk@/,
+    );
+    assert.ok(!graph.querySelector('button[aria-label="Expand build_tools@_"]'));
   });
 
   await t.test("unnamed workspaces keep the root key as the label", () => {
     const root = { ...snapshot.root, name: "", version: "" };
-    const html = output({ snapshot: { ...snapshot, root }, selected: root });
-    assert.match(html, /&lt;root><\/button>/);
-    assert.match(html, /&lt;root><\/h2>/);
+    const view = output({ snapshot: { ...snapshot, root }, selected: root });
+    assert.ok(buttonNamed(tree(view), "<root>"));
+    assert.equal(inspector(view).querySelector("h2")?.textContent?.trim(), "<root>");
   });
 
   await t.test("partial results show the module tree with its warning", () => {
-    const html = output({
+    const view = output({
       snapshot: { ...snapshot, warning: "Graph extension failed" },
       selected: module,
     });
-    const [main, aside] = html.split("</main>");
-    assert.match(aside, /<aside[^>]*data-focus-region="content"[^>]*tabindex="-1"/);
-    assert.match(main, /role="status"[^>]*>[\s\S]*Bazel returned a partial module graph/);
-    assert.match(main, /<details[^>]*>[\s\S]*Show Bazel output[\s\S]*Graph extension failed/);
-    assert.match(main, /<table[^>]*aria-label="Module graph"/);
-    assert.equal(main.match(/data-list-row/g)?.length, snapshot.root.dependencies.length + 1);
-    assert.ok(main.includes(`aria-label="Expand ${module.key}"`));
-    assert.ok(main.includes(`>${module.key}</button>`));
-    assert.equal(main.match(/aria-expanded="true"/g)?.length, 1);
-    assert.match(main, /<button[^>]*data-list-row[^>]*aria-pressed="true"/);
+    const pane = inspector(view);
+    assert.equal(pane.getAttribute("data-focus-region"), "content");
+    assert.equal(pane.getAttribute("tabindex"), "-1");
+    const warning = view.querySelector('[role="status"]');
+    assert.match(warning?.textContent ?? "", /Bazel returned a partial module graph/);
+    assert.equal(warning?.querySelector("summary")?.textContent?.trim(), "Show Bazel output");
+    assert.equal(warning?.querySelector("pre")?.textContent?.trim(), "Graph extension failed");
+    const graph = tree(view);
+    assert.equal(graph.querySelectorAll("tbody tr").length, snapshot.root.dependencies.length + 1);
+    assert.ok(graph.querySelector(`button[aria-label="Expand ${module.key}"]`));
+    assert.equal(buttonNamed(graph, module.key)?.getAttribute("aria-pressed"), "true");
+    assert.equal(graph.querySelectorAll('button[aria-expanded="true"]').length, 1);
   });
 
   await t.test("Explain appears below show_repo without replacing the graph", async () => {
@@ -110,15 +145,29 @@ test("module page and browser preview", async (t) => {
       workspace,
       moduleKey: selected.key,
     });
-    const [main, aside] = output({ snapshot, selected, explanation }).split("</main>");
-    assert.equal(main, output({ snapshot, selected }).split("</main>")[0]);
-    assert.doesNotMatch(main, /Explain/);
-    assert.doesNotMatch(aside, /<table|>Explain<\/button>/);
-    assert.match(aside, />show_repo<\/h3>.*>Explain<\/h3>/s);
-    const paths = aside.split(">Explain</h3>")[1];
-    assert.ok(paths.includes(module.key));
-    assert.ok(paths.includes(selected.key));
-    assert.doesNotMatch(output({ snapshot, selected: snapshot.root }), /Explain/);
+    const view = output({ snapshot, selected, explanation });
+    const graph = tree(view);
+    const originalGraph = tree(output({ snapshot, selected }));
+    assert.deepEqual(
+      Array.from(graph.querySelectorAll("tr"), (row) => row.textContent),
+      Array.from(originalGraph.querySelectorAll("tr"), (row) => row.textContent),
+    );
+    const aside = inspector(view);
+    const headings = Array.from(aside.querySelectorAll("h3"), (heading) =>
+      heading.textContent?.trim(),
+    );
+    assert.deepEqual(
+      headings.filter((heading) => heading === "show_repo" || heading === "Explain"),
+      ["show_repo", "Explain"],
+    );
+    const paths = aside.querySelector("pre");
+    assert.ok(paths);
+    assert.ok(paths.textContent?.includes(module.key));
+    assert.ok(paths.textContent.includes(selected.key));
+    assert.doesNotMatch(
+      inspector(output({ snapshot, selected: snapshot.root })).textContent ?? "",
+      /Explain/,
+    );
   });
 
   await t.test("Explain preserves Bazel's spacing and escapes markup even with a warning", () => {
@@ -126,26 +175,34 @@ test("module page and browser preview", async (t) => {
       text: "<root>\n└───a@1\n    └───b@2 (was 1)\n<script>alert(1)</script>\n",
       warning: "Extension failed",
     };
-    const aside = output({ snapshot, selected: module, explanation }).split("</main>")[1];
-    assert.match(aside, /Show Bazel output.*Extension failed/s);
-    assert.equal(
-      aside.match(/<pre[^>]*raw-output[^>]*>(.*?)<\/pre>/s)?.[1],
-      "&lt;root>\n└───a@1\n    └───b@2 (was 1)\n&lt;script>alert(1)&lt;/script>\n",
+    const aside = inspector(output({ snapshot, selected: module, explanation }));
+    assert.match(aside.textContent ?? "", /Show Bazel output.*Extension failed/s);
+    assert.ok(
+      Array.from(aside.querySelectorAll("pre")).some((pre) => pre.textContent === explanation.text),
     );
+    assert.ok(!aside.querySelector("script"));
   });
 
-  await t.test("a new selection hides progress from the previous Explain request", () => {
-    const html = output({ snapshot, selected: module, busy: "explanation" });
-    assert.doesNotMatch(html, /Explain|bazel mod explain/);
+  await t.test("a selection waiting for repos does not display stale Explain progress", () => {
+    const pane = inspector(output({ snapshot, selected: module, busy: "explanation" }));
+    assert.doesNotMatch(pane.textContent ?? "", /Explain|bazel mod explain/);
   });
 
-  await t.test("Explain shows progress and allows retry when show_repo succeeded", () => {
+  await t.test("Explain shows progress and a retry button when show_repo succeeded", () => {
     const state = { snapshot, selected: module, repos: [repo] };
-    const pending = output({ ...state, busy: "explanation" });
-    assert.match(pending, /Running <code[^>]*>bazel mod explain<\/code>/);
-    const failed = output({ ...state, explanation: { error: "denied" } }).split("</main>")[1];
-    assert.ok(failed.includes(repo.apparentName ?? repo.canonicalName));
-    assert.match(failed, /bazel mod explain<\/code> failed.*denied.*Retry/s);
+    const pending = inspector(output({ ...state, busy: "explanation" }));
+    assert.match(
+      pending.querySelector('[role="status"]')?.textContent ?? "",
+      /Running bazel mod explain/,
+    );
+    const failed = inspector(output({ ...state, explanation: { error: "denied" } }));
+    assert.ok(failed.textContent?.includes(repo.apparentName ?? repo.canonicalName));
+    const notice = Array.from(failed.querySelectorAll('[role="status"]')).find((status) =>
+      status.textContent?.includes("bazel mod explain"),
+    );
+    assert.ok(notice);
+    assert.ok(notice.textContent?.includes("denied"));
+    assert.equal(notice.querySelector("button")?.textContent?.trim(), "Retry");
   });
 
   await t.test("extension usages and repository records are selectable peer rows", () => {
@@ -158,64 +215,79 @@ test("module page and browser preview", async (t) => {
       { ...repo, apparentName: "@bare", canonicalName: "bare++x", originalName: undefined },
     ];
     const usages = root.extensionUsages ?? [];
-    const aside = output({ snapshot, selected: root, repos: rows }).split("</main>")[1];
-    assert.match(aside, />Module extensions<\/h3>/);
-    assert.match(aside, />show_repo<\/h3>/);
-    assert.doesNotMatch(aside, /<details\b/);
-    assert.equal(aside.match(/aria-pressed="false"/g)?.length, usages.length + rows.length);
-    for (const usage of usages) assert.ok(aside.includes(`>${usage.key}</span>`));
-    for (const repo of rows) {
-      assert.ok(aside.includes(`>${repo.apparentName ?? repo.canonicalName}</span>`));
-    }
+    const aside = inspector(output({ snapshot, selected: root, repos: rows }));
+    const headings = Array.from(aside.querySelectorAll("h3"), (heading) =>
+      heading.textContent?.trim(),
+    );
+    assert.ok(headings.includes("Module extensions"));
+    assert.ok(headings.includes("show_repo"));
+    assert.ok(!aside.querySelector("details"));
+    const buttons = Array.from(aside.querySelectorAll('button[aria-pressed="false"]'), (button) =>
+      button.textContent?.trim(),
+    );
+    assert.deepEqual(buttons, [
+      ...usages.map((usage) => usage.key),
+      ...rows.map((repo) => repo.apparentName ?? repo.canonicalName),
+    ]);
   });
 
   await t.test("repository reads need no start button, even without used repositories", () => {
     const { root } = snapshot;
     for (const extensionUsages of [root.extensionUsages, [{ key: "ext", used_repos: [] }], []]) {
       const selected = { ...root, extensionUsages };
-      const aside = output({ snapshot, selected }).split("</main>")[1];
-      assert.doesNotMatch(aside, />\s*bazel mod show_repo\s*<\/button>/);
+      const aside = inspector(output({ snapshot, selected }));
+      assert.ok(!buttonNamed(aside, "bazel mod show_repo"));
     }
   });
 
   await t.test("repository reads show progress, empty results and retry on failure", () => {
     const aside = (overrides: Partial<ModulesState>) =>
-      output({ snapshot, selected: snapshot.root, ...overrides }).split("</main>")[1];
-    assert.match(aside({ busy: "repos" }), /Running <code[^>]*>bazel mod show_repo<\/code>/);
-    assert.match(aside({ repos: [] }), /No repositories\./);
-    const failed = aside({ repos: { error: "denied" } });
-    assert.match(failed, /bazel mod show_repo<\/code> failed/);
-    assert.match(failed, /Retry/);
+      inspector(output({ snapshot, selected: snapshot.root, ...overrides }));
+    assert.match(
+      aside({ busy: "repos" }).querySelector('[role="status"]')?.textContent ?? "",
+      /Running bazel mod show_repo/,
+    );
+    assert.match(aside({ repos: [] }).textContent ?? "", /No repositories\./);
+    const failed = aside({ repos: { error: "denied" } }).querySelector('[role="status"]');
+    assert.ok(failed);
+    assert.match(failed.textContent ?? "", /bazel mod show_repo failed/);
+    assert.ok(buttonNamed(failed, "Retry"));
   });
 
   await t.test("record details show usage fields and repository names", async () => {
     const { default: ModuleRecordDetails } = await load("/src/lib/ModuleRecordDetails.svelte");
     const details = (item: ExtensionUsage | ModuleRepo) =>
-      render(ModuleRecordDetails, { props: { item, onclose: () => {} } }).body;
+      parseHtml(render(ModuleRecordDetails, { props: { item, onclose: () => {} } }).body);
+    const fields = (scope: Element) =>
+      new Map(
+        Array.from(scope.querySelectorAll("dt"), (term) => [
+          term.textContent?.trim(),
+          term.nextElementSibling?.textContent?.trim(),
+        ]),
+      );
     const ext = details({
       key: "@@build_tools+//:extensions.bzl%tools",
       unexpanded: false,
       used_repos: ["ext_used"],
       unused_repos: ["ext_unused"],
     });
-    assert.ok(ext.includes("@@build_tools+//:extensions.bzl%tools"));
-    assert.match(ext, /unexpanded<\/dt>\s*<dd[^>]*>false<\/dd>/);
-    assert.match(ext, />used_repos<\/dt>/);
-    assert.match(ext, />unused_repos<\/dt>/);
-    assert.ok(ext.includes("ext_used"));
-    assert.ok(ext.includes("ext_unused"));
+    assert.ok(ext.textContent?.includes("@@build_tools+//:extensions.bzl%tools"));
+    const attributes = fields(ext);
+    assert.equal(attributes.get("unexpanded"), "false");
+    assert.equal(attributes.get("used_repos"), "ext_used");
+    assert.equal(attributes.get("unused_repos"), "ext_unused");
 
-    const repoHtml = details(repo);
-    assert.ok(repoHtml.includes(repo.apparentName ?? repo.canonicalName));
-    assert.ok(repoHtml.includes(repo.repoRuleName));
-    assert.match(repoHtml, /Canonical name<\/dt>/);
+    const repoView = details(repo);
+    assert.ok(repoView.textContent?.includes(repo.apparentName ?? repo.canonicalName));
+    assert.ok(repoView.textContent?.includes(repo.repoRuleName));
+    assert.equal(fields(repoView).get("Canonical name"), repo.canonicalName);
 
     const plain = details({
       ...repo,
       apparentName: "@bare",
       originalName: undefined,
     });
-    assert.ok(plain.includes("@bare"));
-    assert.doesNotMatch(plain, /Original name/);
+    assert.ok(plain.textContent?.includes("@bare"));
+    assert.equal(fields(plain).has("Original name"), false);
   });
 });
