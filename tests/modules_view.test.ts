@@ -45,9 +45,8 @@ test("module page and browser preview", async (t) => {
         view: { ...emptyModulesState(), ...overrides },
         bazelAvailable,
         onload: () => {},
-        onexplain: () => {},
         onselect: () => {},
-        onrepos: () => {},
+        onread: () => {},
       },
     }).body.replace(/<!--[\s\S]*?-->/g, "");
   }
@@ -99,28 +98,52 @@ test("module page and browser preview", async (t) => {
     assert.match(main, /<button[^>]*data-list-row[^>]*aria-pressed="true"/);
   });
 
-  await t.test("Explain starts in a dependency's header and returns only its paths", async () => {
-    const html = output({
-      snapshot,
-      selected: module,
-    });
-    const aside = html.match(/<\/main>\s*(<aside[\s\S]*?<\/aside>)/)?.[1];
-    assert.ok(aside);
-    assert.doesNotMatch(aside, /Reverse dependencies|Transitive dependency/);
-    assert.match(aside, /<header[^>]*>.*>Explain<\/button>.*<\/header>/s);
-    const { root } = snapshot;
-    assert.doesNotMatch(output({ snapshot, selected: root }).split("</main>")[1], /Explain/);
-    assert.ok(aside.includes(`${module.dependencies[0].key}</button>`));
-    const targetKey = module.dependencies[0].key;
-    const result = await invoke<ModulesSnapshot>("explain_module", {
+  await t.test("Explain appears below show_repo without replacing the graph", async () => {
+    const selected = module.dependencies[0];
+    const explanation = await invoke<ModulesSnapshot>("explain_module", {
       workspace,
-      moduleKey: targetKey,
+      moduleKey: selected.key,
     });
-    const reaches = (node: typeof module): boolean =>
-      node.key === targetKey || node.dependencies.some(reaches);
-    assert.ok(result.root.dependencies.length);
-    assert.ok(result.root.dependencies.every(reaches));
-    assert.ok(result.root.dependencies.some((node) => node.key === module.key));
+    const [main, aside] = output({ snapshot, selected, explanation }).split("</main>");
+    assert.equal(main, output({ snapshot, selected }).split("</main>")[0]);
+    assert.doesNotMatch(main, /Explain/);
+    assert.doesNotMatch(aside, /<table|>Explain<\/button>/);
+    assert.match(aside, />show_repo<\/h3>.*>Explain<\/h3>/s);
+    const paths = aside.split(">Explain</h3>")[1];
+    assert.ok(paths.includes(module.key));
+    assert.ok(paths.includes(selected.key));
+    assert.doesNotMatch(output({ snapshot, selected: snapshot.root }), /Explain/);
+  });
+
+  await t.test("Explain keeps each requested version and marks indirect paths", () => {
+    const selected = module.dependencies[0];
+    const direct = { ...selected, dependencies: [], originalVersion: "1.0" };
+    const indirect = { ...direct, originalVersion: "2.0", resolvedRequestedBy: ["other@1"] };
+    const via = { ...module, dependencies: [], indirectDependencies: [indirect] };
+    const explanation = {
+      root: { ...snapshot.root, dependencies: [direct, via] },
+      warning: "Extension failed",
+    };
+    const aside = output({ snapshot, selected, explanation }).split("</main>")[1];
+    assert.match(aside, /Show Bazel output.*Extension failed/s);
+    assert.match(
+      aside,
+      /Requested .*1\.0.*Indirect.*Requested .*2\.0.*resolvedRequestedBy.*other@1/s,
+    );
+  });
+
+  await t.test("a new selection hides progress from the previous Explain request", () => {
+    const html = output({ snapshot, selected: module, busy: "explanation" });
+    assert.doesNotMatch(html, /Explain|bazel mod explain/);
+  });
+
+  await t.test("Explain shows progress and allows retry when show_repo succeeded", () => {
+    const state = { snapshot, selected: module, repos: [repo] };
+    const pending = output({ ...state, busy: "explanation" });
+    assert.match(pending, /Running <code[^>]*>bazel mod explain<\/code>/);
+    const failed = output({ ...state, explanation: { error: "denied" } }).split("</main>")[1];
+    assert.ok(failed.includes(repo.apparentName ?? repo.canonicalName));
+    assert.match(failed, /bazel mod explain<\/code> failed.*denied.*Retry/s);
   });
 
   await t.test("extension usages and repository records are selectable peer rows", () => {

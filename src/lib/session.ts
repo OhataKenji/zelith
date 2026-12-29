@@ -23,7 +23,7 @@ import {
   type InvocationTab,
 } from "./invocation.ts";
 import type { PackageContents } from "./model.ts";
-import { createModules, type Modules } from "./modules.ts";
+import { createModules, type ModuleDetail, type Modules } from "./modules.ts";
 import type { QueryKind, QueryOutput } from "./query.ts";
 import type { Page } from "./pages.ts";
 import { isExternalTarget, targetError } from "./target.ts";
@@ -435,9 +435,8 @@ export interface Session {
   loadWorkspaceInfo: () => void;
   refresh: () => void;
   loadModules: () => Promise<void> | undefined;
-  explainModule: Modules["explain"];
   selectModule: (key: string | null) => void;
-  loadModuleRepos: () => Promise<void> | undefined;
+  readModuleDetail: (kind: ModuleDetail) => Promise<void> | undefined;
   paletteInvocations: (workspace: string, query: string | null) => Promise<InvocationRecord[]>;
   selectInvocation: (id: string) => void;
   openPaletteInvocation: (row: InvocationRow) => void;
@@ -1389,9 +1388,8 @@ export function createSession(
     loadWorkspaceInfo,
     refresh: refreshSnapshot,
     loadModules,
-    explainModule: (key) => state.workspace?.modules.explain(key),
     selectModule,
-    loadModuleRepos: (): Promise<void> | undefined => state.workspace?.modules.loadRepos(),
+    readModuleDetail: (kind) => state.workspace?.modules.readDetail(kind),
     paletteInvocations: (workspace, query) =>
       transport.invoke<InvocationRecord[]>(COMMANDS.paletteInvocations, { workspace, query }),
     selectInvocation: (id) => openInvocation(id, true),
