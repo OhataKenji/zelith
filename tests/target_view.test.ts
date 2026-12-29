@@ -874,12 +874,19 @@ test("Run dialog shows target scope and option warnings", async (t) => {
     }).body;
   }
 
+  function assertRunAvailable(view: ReturnType<typeof parse>) {
+    const button = view.querySelector('button[type="submit"]');
+    assert.ok(button);
+    assert.equal(button.textContent.trim(), "Run");
+    assert.equal(button.hasAttribute("disabled"), false);
+  }
+
   const root = parse(dialog("//app/..."));
   assert.ok(root.querySelector('input[aria-label="Target pattern"][role="combobox"]'));
   assert.match(root.textContent, /Workspace\s*\/workspace\/demo/);
   assert.ok(root.textContent.includes("bazel build //app/..."));
-  const run = root.querySelector('button[type="submit"]');
-  assert.ok(run && !run.hasAttribute("disabled"));
+  assertRunAvailable(root);
+  assert.ok(!root.querySelector(".notice--warning"));
   assert.doesNotMatch(root.textContent, /Bazel will receive|Recorded flags are unavailable/);
 
   const escaped = parse(dialog("//app/...", { workspace: '/workspace/<script>&"demo"' }));
@@ -887,23 +894,31 @@ test("Run dialog shows target scope and option warnings", async (t) => {
   assert.equal(escaped.querySelector("script"), null);
 
   const withNotice = parse(dialog("//app/...", { notice: "Recorded flags are unavailable." }));
-  assert.match(withNotice.textContent, /Recorded flags are unavailable\./);
+  assert.match(
+    withNotice.querySelector(".notice--warning")?.textContent ?? "",
+    /Recorded flags are unavailable\./,
+  );
 
   const redacted = parse(
     dialog("//app/...", {
       flags: "--remote_cache='https://<REDACTED>@cache.example/'",
     }),
   );
-  const flags = redacted.querySelector("[aria-describedby]");
-  const explanation = [...redacted.querySelectorAll("[id]")].find(
-    (element) => element.id === flags?.getAttribute("aria-describedby"),
+  const flags = redacted.querySelector('input[aria-label="Options and arguments"]');
+  assert.ok(flags);
+  const descriptions = flags.getAttribute("aria-describedby")?.trim().split(/\s+/) ?? [];
+  const redaction = /Bazel will receive <REDACTED> as a literal value/;
+  assert.ok(
+    [...redacted.querySelectorAll(".notice--warning[id]")].some(
+      (notice) => descriptions.includes(notice.id) && redaction.test(notice.textContent),
+    ),
+    "The options input should reference the redacted-value warning",
   );
-  assert.match(explanation?.textContent ?? "", /Bazel will receive <REDACTED> as a literal value/);
-  assert.equal(redacted.querySelector('button[type="submit"]')?.hasAttribute("disabled"), false);
-  assert.doesNotMatch(
-    parse(dialog("//app/...", { flags: "--test_env=MODE=dev" })).textContent,
-    /Bazel will receive/,
-  );
+  assertRunAvailable(redacted);
+
+  const unredacted = parse(dialog("//app/...", { flags: "--test_env=MODE=dev" }));
+  assert.ok(!unredacted.querySelector(".notice--warning"));
+  assert.doesNotMatch(unredacted.textContent, /Bazel will receive/);
 
   const warning =
     "Zelith only lists targets in your workspace scope. Bazel may build or test unlisted targets in this package.";
