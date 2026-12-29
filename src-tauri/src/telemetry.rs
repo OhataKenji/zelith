@@ -397,6 +397,7 @@ mod tests {
 
     fn probe(endpoint: Option<&str>, expected: bool) {
         let mut process = isolated_probe("telemetry::tests::endpoint_env_probe");
+        process.arg("--nocapture");
         process
             .env("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:9")
             .env("ZELITH_TEST_EXPECT_ENABLED", expected.to_string());
@@ -404,11 +405,9 @@ mod tests {
             process.env("ZELITH_OTLP_ENDPOINT", endpoint);
         }
         let output = process.output().unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stdout)
-        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{stdout}");
+        assert!(stdout.contains("endpoint probe completed"), "{stdout}");
     }
 
     #[test]
@@ -429,6 +428,7 @@ mod tests {
         if let Some(tracing) = tracing {
             tracing.provider.shutdown().unwrap();
         }
+        println!("endpoint probe completed");
     }
 
     // SDK environment reads and the global subscriber are isolated in a fresh process.
