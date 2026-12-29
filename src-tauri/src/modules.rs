@@ -200,17 +200,20 @@ impl ModulesOperation {
 
 // Graph and Explain can display partial results alongside a warning.
 fn allow_partial(out: bazel_output::BoundedOutput) -> Result<bazel_output::BoundedOutput, String> {
-    let partial = out.status.code() == Some(2)
-        && out.stderr().lines().any(|line| {
-            line.starts_with("ERROR: Results may be incomplete as ")
-                && (line.ends_with(" extension failed.") || line.ends_with(" extensions failed."))
-        })
-        && !String::from_utf8_lossy(&out.stdout).trim().is_empty();
-    if partial {
+    if is_partial_output(out.status.code(), out.stderr(), &out.stdout) {
         Ok(out)
     } else {
         out.require_success()
     }
+}
+
+fn is_partial_output(exit: Option<i32>, stderr: &str, stdout: &[u8]) -> bool {
+    exit == Some(2)
+        && stderr.lines().any(|line| {
+            line.starts_with("ERROR: Results may be incomplete as ")
+                && (line.ends_with(" extension failed.") || line.ends_with(" extensions failed."))
+        })
+        && !String::from_utf8_lossy(stdout).trim().is_empty()
 }
 
 #[tracing::instrument(target = "zelith::operations", name = "modules.repos_parse", skip_all)]
@@ -508,6 +511,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn partial_output_requires_bazel_extension_error_and_output() {
+        let graph = br#"{"key":"<root>"}"#;
+        let one_failed = "ERROR: Results may be incomplete as 1 extension failed.";
+        let two_failed = "ERROR: Results may be incomplete as 2 extensions failed.";
+        assert!(is_partial_output(Some(2), one_failed, graph));
+        assert!(is_partial_output(Some(2), two_failed, graph));
+        assert!(!is_partial_output(
+            Some(2),
+            "ERROR: invalid argument",
+            graph
+        ));
+        assert!(!is_partial_output(Some(2), one_failed, b" \n"));
+        assert!(!is_partial_output(Some(0), one_failed, graph));
+        assert!(!is_partial_output(Some(1), one_failed, graph));
+        assert!(!is_partial_output(None, one_failed, graph));
+    }
+
     /// Poll until `path` exists or `within` elapses; fails the test
     /// otherwise. Used to prove a fake bazel subprocess is genuinely running.
     fn wait_for_file(path: &Path, within: Duration) {
@@ -617,14 +638,6 @@ mod tests {
         }
 
         #[test]
-        fn snapshot_fails_when_graph_fails() {
-            let dir = TempDir::new();
-            let op = operation(&dir, "#!/bin/sh\nexit 1\n");
-            let err = op.snapshot().unwrap_err();
-            assert!(err.contains("mod graph"), "{err}");
-        }
-
-        #[test]
         fn snapshot_keeps_bazels_partial_graph_with_the_extension_error() {
             let dir = TempDir::new();
             fs::write(dir.path().join("graph.json"), GRAPH_JSON).unwrap();
@@ -656,7 +669,9 @@ mod tests {
                 &dir,
                 "#!/bin/sh\ncat graph.json\necho 'ERROR: invalid argument' >&2\nexit 2\n",
             );
-            assert!(op.snapshot().unwrap_err().contains("invalid argument"));
+            let error = op.snapshot().unwrap_err();
+            assert!(error.contains("bazel mod graph"), "{error}");
+            assert!(error.contains("invalid argument"), "{error}");
         }
 
         #[test]
