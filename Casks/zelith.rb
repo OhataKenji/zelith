@@ -1,8 +1,8 @@
 cask "zelith" do
-  version "0.8.0"
-  sha256 arm:          "22a535015a6e1541596283196b7f3e503785c919481fc51cd8cbeb390c6d30b9",
-         arm64_linux:  "60e4ec77b25b13d09dda175668e1d05cb067813067a779e7e445dfcf38640c77",
-         x86_64_linux: "af3bfa2d5cbf17fe48ec3cd1b3a4ca341c32b04ddaa6ac49b0deb5523715fb89"
+  version "0.9.0"
+  sha256 arm:          "c770924585927a138d4b985b7c81887b666ccc87e279791757f882c41d41da61",
+         arm64_linux:  "ef4c978f22ab20a1885ae180a746874e50155d86693f8b0ef69ca055559b387c",
+         x86_64_linux: "e884c0ae379b5ef72f2b2114d4eaae64e09a000713476534bf0f33c5e2fa48a8"
 
   on_macos do
     url "https://github.com/OhataKenji/zelith/releases/download/v#{version}/Zelith_#{version}_aarch64.dmg"
