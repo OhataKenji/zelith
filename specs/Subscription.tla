@@ -41,4 +41,9 @@ SnapshotAfterListeners == phase = "snapshot" => installed = {"history","state"}
 UnmountClean == ~live => installed = {}
 NoLateFetch == ~live => phase # "snapshot"
 SpanOpen == span = "open" => phase \in {"new","history","state","snapshot"}
+FirstOutcome == [][span = "open" =>
+    CASE phase' \in {"listenFailed","snapshotFailed"} -> span' = "failed"
+      [] phase' \in {"ready","disposed"} -> span' = "ok"
+      [] OTHER -> span' = "open"]_vars
+StableOutcome == [][span # "open" => UNCHANGED span]_vars
 =============================================================================
