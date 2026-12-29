@@ -73,6 +73,14 @@ impl EventFixture {
         (send, response)
     }
 
+    async fn wait_for_started(&self, id: &str) {
+        wait_for_bes(
+            || zelith_lib::read_invocation_record(&self.data, &self.temp.0, id).is_ok(),
+            "BES did not publish the Started record",
+        )
+        .await;
+    }
+
     fn saved_events(&self, id: &str) -> Vec<u8> {
         let file =
             zelith_lib::open_invocation_artifact(&self.data, &self.temp.0, id, "bep.binpb.zst")
@@ -106,37 +114,72 @@ async fn check_ack_after_save() {
     let mut fixture = EventFixture::new().await;
     let id = uuid::Uuid::new_v4().to_string();
     let (send, mut response) = fixture.start_stream(&id).await;
-    let finished = send_final_event_without_eof(&fixture, &id, &send, &mut response).await;
+    let (finished, last) = send_final_events_without_eof(&fixture, &id, &send, &mut response).await;
     drop(send);
 
     assert_ack(&mut response, 1).await;
-    assert_saved_completion(&fixture, &id, finished);
-    assert_final_ack(&mut response).await;
+    assert_saved_completion(&fixture, &id, finished, last);
+    assert_remaining_acks(&mut response).await;
 }
 
-async fn assert_final_ack(response: &mut EventStream) {
+async fn assert_remaining_acks(response: &mut EventStream) {
     assert_ack(response, 2).await;
+    assert_ack(response, 3).await;
     assert!(response.message().await.unwrap().is_none());
 }
 
-async fn send_final_event_without_eof(
+async fn send_final_events_without_eof(
     fixture: &EventFixture,
     id: &str,
     send: &EventSender,
     response: &mut EventStream,
-) -> bep::BuildEvent {
-    while zelith_lib::read_invocation_record(&fixture.data, &fixture.temp.0, id).is_err() {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+) -> (bep::BuildEvent, bep::BuildEvent) {
+    fixture.wait_for_started(id).await;
     let finished = finished_event();
     send_event(send, id, 2, finished.clone()).await;
+
+    // Processing BuildToolLogs copies this temporary execution log and removes its source.
+    let path = fixture
+        .temp
+        .0
+        .join("zelith_tmp_bazel_compact_exec_log.binpb.zst");
+    fs::write(&path, b"sample execution log").unwrap();
+    let last = bep::BuildEvent {
+        payload: Some(bep::build_event::Payload::BuildToolLogs(
+            bep::BuildToolLogs {
+                log: vec![bep::File {
+                    name: "execution_log.binpb.zst".into(),
+                    file: Some(bep::file::File::Uri(
+                        url::Url::from_file_path(&path).unwrap().into(),
+                    )),
+                    ..Default::default()
+                }],
+            },
+        )),
+        last_message: true,
+        ..Default::default()
+    };
+    send_event(send, id, 3, last.clone()).await;
+    wait_for_bes(
+        || !path.try_exists().unwrap(),
+        "BES did not consume the final BuildToolLogs event",
+    )
+    .await;
     assert!(
         tokio::time::timeout(Duration::from_millis(100), response.message())
             .await
             .is_err(),
         "received a response before the request stream ended"
     );
-    finished
+    (finished, last)
+}
+
+async fn wait_for_bes(ready: impl Fn() -> bool, message: &str) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while !ready() {
+        assert!(tokio::time::Instant::now() < deadline, "{message}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
 
 fn finished_event() -> bep::BuildEvent {
@@ -148,7 +191,6 @@ fn finished_event() -> bep::BuildEvent {
             }),
             ..Default::default()
         })),
-        last_message: true,
         ..Default::default()
     }
 }
@@ -160,16 +202,56 @@ async fn assert_ack(response: &mut EventStream, sequence: i64) {
     );
 }
 
-fn assert_saved_completion(fixture: &EventFixture, id: &str, finished: bep::BuildEvent) {
+fn assert_saved_completion(
+    fixture: &EventFixture,
+    id: &str,
+    finished: bep::BuildEvent,
+    last: bep::BuildEvent,
+) {
     let bytes = fixture.saved_events(id);
     let mut frames = bytes.as_slice();
-    bep::BuildEvent::decode_length_delimited(&mut frames).unwrap();
-    let last = bep::BuildEvent::decode_length_delimited(&mut frames).unwrap();
-    assert_eq!(last, finished);
+    assert_eq!(
+        bep::BuildEvent::decode_length_delimited(&mut frames).unwrap(),
+        started(id, &fixture.temp.0)
+    );
+    assert_eq!(
+        bep::BuildEvent::decode_length_delimited(&mut frames).unwrap(),
+        finished
+    );
+    assert_eq!(
+        bep::BuildEvent::decode_length_delimited(&mut frames).unwrap(),
+        last
+    );
     assert!(frames.is_empty());
     let record = zelith_lib::read_invocation_record(&fixture.data, &fixture.temp.0, id).unwrap();
     assert_eq!(record.cmd.as_deref(), Some("build"));
     assert_eq!(record.exit_code, Some(7));
+}
+
+#[tokio::test]
+async fn grpc_does_not_acknowledge_a_failed_final_save() {
+    tokio::time::timeout(Duration::from_secs(10), check_failed_final_save())
+        .await
+        .expect("BES exchange did not finish");
+}
+
+async fn check_failed_final_save() {
+    let mut fixture = EventFixture::new().await;
+    let id = uuid::Uuid::new_v4().to_string();
+    let (send, mut response) = fixture.start_stream(&id).await;
+    fixture.wait_for_started(&id).await;
+
+    // Started is published. Reject the next database open when EOF triggers the save.
+    let conn = rusqlite::Connection::open(fixture.data.join("zelith.db")).unwrap();
+    conn.pragma_update(None, "user_version", i32::MAX).unwrap();
+    drop(conn);
+    drop(send);
+
+    let status = response
+        .message()
+        .await
+        .expect_err("failed final save must be the first response");
+    assert_eq!(status.code(), tonic::Code::Unavailable);
 }
 
 #[tokio::test]

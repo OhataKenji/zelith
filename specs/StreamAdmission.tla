@@ -68,6 +68,9 @@ FinishAfterEOF == [][\A c \in Clients : phase[c] # "finish" /\ phase'[c] = "fini
     phase[c] = "eof"]_vars
 FlushBeforeAck == [][\A c \in Clients : phase[c] # "ack" /\ phase'[c] = "ack" =>
     phase[c] = "finish" /\ events[c] > 0]_vars
+FinishFailureDoesNotAck == [][\A c \in Clients :
+    phase[c] = "finish" /\ phase'[c] = "closed" =>
+        sent'[c] = 0 /\ ~buffered'[c]]_vars
 AckRange == \A c \in Clients :
     /\ sent[c] \in 0..events[c]
     /\ (sent[c] > 0 => phase[c] \in {"ack", "complete", "disconnect", "sendTimeout"})
