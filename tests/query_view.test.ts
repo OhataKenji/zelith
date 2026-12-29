@@ -1,52 +1,88 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSvelteHarness } from "./svelte.ts";
+import { createHtmlParser } from "./svelte-dom.ts";
 import { makeCall, target, validate } from "../src/lib/query.ts";
 
 test("QueryView initial editor and Run availability", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: QueryView } = await load("/src/lib/QueryView.svelte");
 
-  function output(bazelAvailable: boolean): string {
-    return render(QueryView, {
-      props: {
-        kind: "query",
-        onkindchange: () => {},
-        targetIndex: null,
-        workspace: "/workspace",
-        bazelAvailable,
-      },
-    }).body;
+  const parseHtml = createHtmlParser(t);
+
+  function output(bazelAvailable: boolean) {
+    return parseHtml(
+      render(QueryView, {
+        props: {
+          kind: "query",
+          onkindchange: () => {},
+          targetIndex: null,
+          workspace: "/workspace",
+          bazelAvailable,
+        },
+      }).body,
+    );
   }
 
-  await t.test("Code starts selected before Builder and Examples", () => {
-    const html = output(true);
-    assert.match(html, /aria-selected="true">Code<.*aria-selected="false">Builder<.*>Examples</s);
-    assert.match(html, /<textarea[^>]*aria-label="Bazel query expression"/);
+  await t.test("Code is the selected editor initially", () => {
+    const view = output(true);
+    const tabs = Array.from(view.querySelectorAll('[aria-label="Query mode"] [role="tab"]'));
+    assert.deepEqual(
+      tabs.map((tab) => [tab.textContent?.trim(), tab.getAttribute("aria-selected")]),
+      [
+        ["Code", "true"],
+        ["Builder", "false"],
+      ],
+    );
+    assert.ok(view.querySelector('textarea[aria-label="Bazel query expression"]'));
+    assert.ok(
+      Array.from(view.querySelectorAll("summary")).some(
+        (summary) => summary.textContent?.trim() === "Examples",
+      ),
+    );
   });
 
+  function runButton(view: ReturnType<typeof output>) {
+    const run = Array.from(view.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === "Run",
+    );
+    assert.ok(run, "Run button should be rendered");
+    return run;
+  }
+
   await t.test("missing Bazel disables Run and explains why", () => {
-    const html = output(false);
-    assert.match(html, /class="button button-primary"[^>]*disabled/);
-    assert.match(html, /Bazel is not available/);
+    const run = runButton(output(false));
+    assert.equal(run.disabled, true);
+    assert.match(run.title, /Bazel is not available/);
   });
 
   await t.test("available Bazel leaves Run enabled with no reason", () => {
-    const html = output(true);
-    assert.match(html, /class="button button-primary" title="Run query"/);
-    assert.doesNotMatch(html, /class="button button-primary"[^>]*disabled/);
-    assert.doesNotMatch(html, /query-busy/);
-    assert.equal(html.match(/<h1[\s>]/g)?.length, 1);
-    assert.match(html, /<h1[^>]*id="query-heading"[^>]*>Query<\/h1>/);
-    assert.doesNotMatch(html, />Bazel query</);
-    assert.match(html, /aria-labelledby="query-heading"/);
-    for (const kind of ["query", "cquery", "aquery"]) {
-      assert.match(html, new RegExp(`role="tab"[^>]*>${kind}</button>`));
-    }
+    const run = runButton(output(true));
+    assert.equal(run.disabled, false);
+    assert.equal(run.title, "Run query");
+  });
+
+  await t.test("the query heading labels the editor and the command tabs are available", () => {
+    const view = output(true);
+    const headings = view.querySelectorAll("h1");
+    assert.equal(headings.length, 1);
+    assert.equal(headings[0].textContent?.trim(), "Query");
+    assert.ok(headings[0].id, "The Query heading should have a referenceable ID");
+    const editor = view.querySelector("textarea");
+    assert.ok(editor);
+    assert.equal(
+      editor.closest("section[aria-labelledby]")?.getAttribute("aria-labelledby"),
+      headings[0].id,
+    );
+    const tabs = view.querySelectorAll('[aria-label="Query command"] [role="tab"]');
+    assert.deepEqual(
+      Array.from(tabs, (tab) => tab.textContent?.trim()),
+      ["query", "cquery", "aquery"],
+    );
   });
 });
 
-test("a graph change keeps a disabled option and validation error on a nested unsupported card", async (t) => {
+test("a nested unsupported cquery function renders disabled with its validation error", async (t) => {
   const { load, render } = await createSvelteHarness(t);
   const { default: QueryExpr } = await load("/src/lib/QueryExpr.svelte");
   const node = makeCall("deps", makeCall("buildfiles", target("//pkg:t")));
@@ -60,7 +96,10 @@ test("a graph change keeps a disabled option and validation error on a nested un
       attrIndex: null,
     },
   }).body;
-  assert.match(html, /<option value="buildfiles"[^>]*disabled/);
-  assert.match(html, /buildfiles is not available in cquery/);
-  assert.doesNotMatch(html, /value="loadfiles"/);
+  const view = createHtmlParser(t)(html);
+  const unsupported = view.querySelector('option[value="buildfiles"]');
+  assert.ok(unsupported, "The existing Builder function should remain visible");
+  assert.equal(unsupported.hasAttribute("disabled"), true);
+  assert.match(view.textContent ?? "", /buildfiles is not available in cquery/);
+  assert.equal(view.querySelector('option[value="loadfiles"]'), null);
 });

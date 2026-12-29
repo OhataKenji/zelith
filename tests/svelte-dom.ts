@@ -55,3 +55,13 @@ export async function createSvelteDom<Entry>(
   const client = window.eval(script.code + "\nZelithTest") as Entry;
   return { window, document: window.document, client };
 }
+
+export function createHtmlParser(t: TestContext): (html: string) => Window["document"]["body"] {
+  const window = new Window();
+  t.after(() => window.happyDOM.close());
+  return (html) => {
+    const body = window.document.createElement("body");
+    body.innerHTML = html;
+    return body;
+  };
+}
