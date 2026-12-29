@@ -244,6 +244,7 @@ const FRONTEND_SPAN_NAMES: &[&str] = &[
     "ipc.open_workspace",
     "ipc.get_workspace_info",
     "ipc.refresh",
+    "ipc.get_package_targets",
     "ipc.get_target_detail",
     "ipc.read_target",
     "ipc.get_modules",
