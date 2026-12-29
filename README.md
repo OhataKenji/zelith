@@ -117,7 +117,7 @@ Follow Bazel invocations across worktrees. Check logs and test results, find slo
 
 Track daily results, build times, and cache hits. Select a day to see its runs in Invocations.
 
-![Daily build, test, and run counts by result and total duration per day](docs/screenshots/analytics-invocations.png)
+![Sample data showing daily build, test, and run counts by result and total duration per day](docs/screenshots/analytics-invocations.png)
 
 ## Desktop keymap
 
