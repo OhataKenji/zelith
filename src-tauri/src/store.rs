@@ -8,8 +8,13 @@ mod redact;
 #[path = "securefs.rs"]
 mod securefs;
 
+/// GUI IPC, like saved artifacts, belongs under the user's private data directory.
+pub(crate) fn private_directory(data: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    Ok(securefs::Dir::root(data)?.path().to_owned())
+}
+
 pub use database::*;
-use database::{Store, fail, id};
+use database::{fail, id};
 
 #[derive(Clone, Copy)]
 pub(crate) struct TestKey<'a> {

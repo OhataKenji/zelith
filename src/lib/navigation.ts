@@ -41,6 +41,8 @@ export type Destination =
   | { workspace: string; page: "query"; kind: QueryKind }
   | { workspace: string; page: "analytics"; filter: InvocationFilter; breakdown: Breakdown };
 
+export type CliDestination = Extract<Destination, { page: "history" | "analytics" }>;
+
 export interface Navigation {
   readonly page: Page;
   readonly pages: { readonly [D in Destination as D["page"]]: D };

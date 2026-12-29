@@ -1,3 +1,4 @@
+use super::analytics::{self, Filter};
 use super::securefs::{Dir, SIDECARS};
 use crate::workspace::GitMetadata;
 use rusqlite::{Connection, OpenFlags, params};
@@ -133,7 +134,7 @@ pub(super) fn workspace_path(ws: &Path) -> Result<PathBuf, StoreError> {
     Ok(ws.canonicalize().unwrap_or_else(|_| ws.to_path_buf()))
 }
 
-pub(super) struct Store {
+pub(crate) struct Store {
     pub(super) conn: Connection,
     pub(super) root: Dir,
 }
@@ -156,6 +157,25 @@ impl Store {
 
     pub(super) fn read(data: &Path) -> Result<Self, StoreError> {
         Self::connect(data, OpenFlags::SQLITE_OPEN_READ_ONLY)
+    }
+
+    /// Open the current schema without creating, migrating, or repairing storage.
+    #[tracing::instrument(target = "zelith::operations", name = "store.existing", skip_all)]
+    pub(crate) fn existing(data: &Path) -> Result<Self, StoreError> {
+        let root = Dir::read_only_root(data)?;
+        root.check_path()?;
+        let conn = match Self::current(&root, OpenFlags::SQLITE_OPEN_READ_ONLY)? {
+            Some(conn) => conn,
+            None => {
+                return Err(fail(match root.database_file("zelith.db")? {
+                    None => ErrorKind::Missing,
+                    Some(0) => ErrorKind::Corrupt,
+                    Some(_) => ErrorKind::UnsupportedSchema,
+                }));
+            }
+        };
+        root.check_path()?;
+        Ok(Self { conn, root })
     }
 
     fn connect(data: &Path, mode: OpenFlags) -> Result<Self, StoreError> {
@@ -259,6 +279,8 @@ fn check_sidecars(root: &Dir) -> Result<bool, StoreError> {
 }
 
 const RECORD_COLS: &str = "r.id,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,w.canonical_path,w.root_relpath";
+const EXACT_SCOPE: &str =
+    "FROM invocation r JOIN workspace w ON w.id=r.workspace_id WHERE w.id=?1 AND r.id=?2";
 const ATTEMPT_COLS: &str = "r.attempt,r.received_complete";
 const WORKSPACE_SCOPE: &str = "FROM invocation r JOIN workspace w ON w.id=r.workspace_id JOIN workspace current ON current.canonical_path=?1 WHERE (w.id=current.id OR w.repo_url=current.repo_url)";
 /// Number of recent records returned by [`list`], before any pinned records.
@@ -327,6 +349,86 @@ pub(crate) struct SavedInvocation {
 }
 
 impl Store {
+    pub(super) fn workspace_path_bytes(
+        conn: &Connection,
+        workspace_id: &str,
+    ) -> Result<Vec<u8>, StoreError> {
+        Ok(conn.query_row(
+            "SELECT canonical_path FROM workspace WHERE id=?1",
+            [id(workspace_id)?],
+            |row| row.get(0),
+        )?)
+    }
+
+    #[tracing::instrument(target = "zelith::operations", name = "store.saved", skip_all)]
+    pub(crate) fn saved(
+        &self,
+        workspace_id: &str,
+        invocation_id: &str,
+    ) -> Result<SavedInvocation, StoreError> {
+        Ok(self.conn.query_row(
+            &format!("SELECT {RECORD_COLS},{ATTEMPT_COLS} {EXACT_SCOPE}"),
+            params![id(workspace_id)?, id(invocation_id)?],
+            |row| self.saved_invocation(row),
+        )?)
+    }
+
+    #[tracing::instrument(target = "zelith::operations", name = "store.raw", skip_all)]
+    pub(crate) fn raw(
+        &self,
+        workspace_id: &str,
+        invocation_id: &str,
+        name: &str,
+    ) -> Result<(File, bool), StoreError> {
+        let require_complete = match name {
+            "bep.binpb.zst" => false,
+            super::events::EXECUTION_LOG => true,
+            _ => return Err(fail(ErrorKind::Invalid)),
+        };
+        let (dir, complete) = self.saved_attempt(workspace_id, invocation_id, require_complete)?;
+        Ok((dir.artifact(name)?, complete))
+    }
+
+    pub(crate) fn exact_record(
+        &self,
+        workspace_id: &str,
+        invocation_id: &str,
+    ) -> Result<InvocationRecord, StoreError> {
+        Ok(self.conn.query_row(
+            &format!("SELECT {RECORD_COLS} {EXACT_SCOPE}"),
+            params![id(workspace_id)?, id(invocation_id)?],
+            row_record,
+        )?)
+    }
+
+    pub(crate) fn saved_test_log(
+        &self,
+        workspace_id: &str,
+        invocation_id: &str,
+        key: super::TestKey<'_>,
+    ) -> io::Result<(File, bool)> {
+        let (dir, _) = self.saved_attempt(workspace_id, invocation_id, false)?;
+        open_test_log(&dir, key)
+    }
+
+    fn saved_attempt(
+        &self,
+        workspace_id: &str,
+        invocation_id: &str,
+        require_complete: bool,
+    ) -> Result<(Dir, bool), StoreError> {
+        let invocation_id = id(invocation_id)?;
+        let (attempt, complete): (i64, bool) = self.conn.query_row(
+            &format!("SELECT {ATTEMPT_COLS} {EXACT_SCOPE}"),
+            params![id(workspace_id)?, invocation_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        if require_complete && !complete {
+            return Err(fail(ErrorKind::Missing));
+        }
+        Ok((self.attempt_directory(&invocation_id, attempt)?, complete))
+    }
+
     fn saved_invocation(&self, row: &rusqlite::Row<'_>) -> rusqlite::Result<SavedInvocation> {
         let record = row_record(row)?;
         let events = self.open_events(&record.id, row).map_err(Into::into);
@@ -377,39 +479,68 @@ pub(crate) fn comparison_invocation(
     right_id: Option<&str>,
     live: &[String],
 ) -> Result<Option<SavedInvocation>, StoreError> {
-    use rusqlite::OptionalExtension;
-
     let ws = workspace_path(ws)?;
     let path = ws.as_os_str().as_bytes();
-    let left_id = id(left_id)?;
     let store = Store::read(data)?;
-    let pair = format!(
-        "WITH visible AS (SELECT {RECORD_COLS},{ATTEMPT_COLS} {WORKSPACE_SCOPE})
-         SELECT r.* FROM visible a JOIN visible r WHERE a.id=?2"
-    );
-    if let Some(right_id) = right_id {
-        return Ok(Some(store.conn.query_row(
-            &format!("{pair} AND r.id=?3"),
-            params![path, left_id, id(right_id)?],
-            |row| store.saved_invocation(row),
-        )?));
+    store.compare(&store.conn, path, left_id, right_id, live)
+}
+
+impl Store {
+    #[tracing::instrument(target = "zelith::operations", name = "store.comparison", skip_all)]
+    pub(crate) fn comparison(
+        &self,
+        workspace_id: &str,
+        left_id: &str,
+        right_id: Option<&str>,
+    ) -> Result<Option<SavedInvocation>, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.query_row(
+            &format!("SELECT 1 {EXACT_SCOPE}"),
+            params![id(workspace_id)?, id(left_id)?],
+            |_| Ok(()),
+        )?;
+        let path = Self::workspace_path_bytes(&tx, workspace_id)?;
+        self.compare(&tx, &path, left_id, right_id, &[])
     }
 
-    let live = serde_json::to_string(live).expect("serialize live invocation IDs");
-    let sql = format!(
-        "{pair} AND r.exit_code=0
+    fn compare(
+        &self,
+        conn: &Connection,
+        path: &[u8],
+        left_id: &str,
+        right_id: Option<&str>,
+        live: &[String],
+    ) -> Result<Option<SavedInvocation>, StoreError> {
+        use rusqlite::OptionalExtension;
+
+        let left_id = id(left_id)?;
+        let pair = format!(
+            "WITH visible AS (SELECT {RECORD_COLS},{ATTEMPT_COLS} {WORKSPACE_SCOPE})
+         SELECT r.* FROM visible a JOIN visible r WHERE a.id=?2"
+        );
+        if let Some(right_id) = right_id {
+            return Ok(Some(conn.query_row(
+                &format!("{pair} AND r.id=?3"),
+                params![path, left_id, id(right_id)?],
+                |row| self.saved_invocation(row),
+            )?));
+        }
+
+        let live = serde_json::to_string(live).expect("serialize live invocation IDs");
+        let sql = format!(
+            "{pair} AND r.exit_code=0
            AND r.root_relpath IS a.root_relpath
            AND r.started_at_ms<a.started_at_ms
            AND r.cmd=NULLIF(a.cmd,'') AND r.target_pattern=NULLIF(a.target_pattern,'')
            AND r.id NOT IN (SELECT value FROM json_each(?3))
          ORDER BY r.started_at_ms DESC,r.id LIMIT 1"
-    );
-    Ok(store
-        .conn
-        .query_row(&sql, params![path, left_id, live], |row| {
-            store.saved_invocation(row)
-        })
-        .optional()?)
+        );
+        Ok(conn
+            .query_row(&sql, params![path, left_id, live], |row| {
+                self.saved_invocation(row)
+            })
+            .optional()?)
+    }
 }
 
 /// Quick Open filters recent commands locally. ID fragments search the entire repository.
@@ -463,7 +594,6 @@ pub(crate) fn list_history(
     filter: Option<&(super::analytics::Filter, String)>,
     diagnostics: &[String],
 ) -> Result<(Vec<InvocationRecord>, Vec<String>), StoreError> {
-    use super::analytics::{self, COMMAND_RESULT, DATE_RANGE};
     let ws = workspace_path(ws)?;
     let path = ws.as_os_str().as_bytes();
     let mut store = Store::read(data)?;
@@ -489,9 +619,39 @@ pub(crate) fn list_history(
             .collect::<Result<_, _>>()?;
         return Ok((records, recorded));
     };
+    let records = filtered_history(&tx, path, filter, status, live, &pins)?;
+    Ok((records, recorded))
+}
+
+impl Store {
+    #[tracing::instrument(target = "zelith::operations", name = "store.list_history", skip_all)]
+    pub(crate) fn history(&self, filter: &Filter) -> Result<Vec<InvocationRecord>, StoreError> {
+        let mut filter = filter.clone();
+        let workspace_id = id(filter
+            .workspace_id
+            .as_deref()
+            .ok_or(fail(ErrorKind::Invalid))?)?;
+        let tx = self.conn.unchecked_transaction()?;
+        let path = Self::workspace_path_bytes(&tx, &workspace_id)?;
+        filter.workspace_id = Some(workspace_id);
+        analytics::validate_filter(&tx, &filter)?;
+        filtered_history(&tx, &path, &filter, "all", &[], "[]")
+    }
+}
+
+fn filtered_history(
+    conn: &Connection,
+    path: &[u8],
+    filter: &Filter,
+    status: &str,
+    live: &[String],
+    pins: &str,
+) -> Result<Vec<InvocationRecord>, StoreError> {
+    use super::analytics::{COMMAND_RESULT, DATE_RANGE};
+
     let failed = status == "failed";
-    let dates = analytics::date_range(&tx, filter)?;
-    let (from, until) = analytics::bounds(&tx, &dates.start, &dates.end)?;
+    let dates = analytics::date_range(conn, filter)?;
+    let (from, until) = analytics::bounds(conn, &dates.start, &dates.end)?;
     // Keep the date predicate in WHEN so SQLite skips local-time conversion
     // for unrelated commands and records outside the timestamp bounds.
     let sql = list_sql(&format!(
@@ -504,7 +664,7 @@ pub(crate) fn list_history(
              WHEN {DATE_RANGE} THEN 1
          END"
     ));
-    let records = tx
+    Ok(conn
         .prepare(&sql)?
         .query_map(
             rusqlite::named_params! {
@@ -518,8 +678,7 @@ pub(crate) fn list_history(
             },
             row_record,
         )?
-        .collect::<Result<_, _>>()?;
-    Ok((records, recorded))
+        .collect::<Result<_, _>>()?)
 }
 
 pub fn frequent_workspaces(data: &Path) -> Result<Vec<PathBuf>, StoreError> {
@@ -589,6 +748,10 @@ pub fn test_log(
     key: super::TestKey<'_>,
 ) -> io::Result<(File, bool)> {
     let dir = attempt_dir(data, ws, invocation_id, false)?;
+    open_test_log(&dir, key)
+}
+
+fn open_test_log(dir: &Dir, key: super::TestKey<'_>) -> io::Result<(File, bool)> {
     let logs = dir.child("test_logs", false)?;
     match logs.artifact(&key.log_name(false)) {
         Ok(file) => Ok((file, false)),
@@ -1418,6 +1581,189 @@ mod tests {
         f.complete();
         sibling.complete();
         (f, sibling)
+    }
+
+    #[test]
+    fn existing_store_preserves_missing_and_old_storage() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let f = Fixture::new();
+        let open_error = || {
+            Store::existing(&f.data)
+                .err()
+                .expect("storage read failed")
+                .kind
+        };
+        assert_eq!(open_error(), ErrorKind::Missing);
+        assert!(!f.data.exists());
+
+        drop(released_db(&f, V4));
+        let db = f.data.join("zelith.db");
+        let before = fs::read(&db).unwrap();
+        assert_eq!(open_error(), ErrorKind::UnsupportedSchema);
+        assert_eq!(fs::read(&db).unwrap(), before);
+        assert!(!f.data.join("zelith.db-wal").exists());
+        fs::set_permissions(&f.data, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(open_error(), ErrorKind::Permission);
+        assert_eq!(
+            fs::metadata(&f.data).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+    }
+
+    #[test]
+    fn existing_store_limits_history_but_counts_all_matches_in_one_workspace() {
+        let (f, sibling) = shared_repo_pair();
+        let id = &f.stream.invocation_id;
+        let other = &sibling.stream.invocation_id;
+        let writer = Store::open(&f.data).unwrap();
+        let workspace = workspace_id(&writer, &f.ws);
+        writer
+            .conn
+            .execute(
+                "UPDATE invocation SET started_at_ms=1728043200000,finished_at_ms=1728043300000",
+                [],
+            )
+            .unwrap();
+        for offset in 1..=LIST_LIMIT as i64 {
+            writer
+                .conn
+                .execute(
+                    "INSERT INTO invocation(id,workspace_id,cmd,started_at_ms,finished_at_ms)
+                 VALUES(?1,?2,'build',1728043200000+?3,1728043200001+?3)",
+                    params![uuid::Uuid::new_v4().to_string(), workspace, offset],
+                )
+                .unwrap();
+        }
+        drop(writer);
+
+        let store = Store::existing(&f.data).unwrap();
+        assert!(store.conn.is_readonly(rusqlite::MAIN_DB).unwrap());
+        assert_eq!(store.workspaces().unwrap().len(), 2);
+        let day: String = store
+            .conn
+            .query_row(
+                "SELECT date(1728043200,'unixepoch','localtime')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let filter = Filter {
+            workspace_id: Some(workspace.clone()),
+            start: Some(day.clone()),
+            end: Some(day),
+            ..Filter::default()
+        };
+        let history = store.history(&filter).unwrap();
+        let analytics = store.analytics(&filter).unwrap();
+        assert_eq!(history.len(), LIST_LIMIT);
+        assert!(history.iter().all(|row| &row.id != id && &row.id != other));
+        assert_eq!(analytics.days[0].count, LIST_LIMIT as i64 + 1);
+        assert_eq!(analytics.days[0].workspace_counts.len(), 1);
+    }
+
+    #[test]
+    fn saved_detail_and_comparison_require_the_left_workspace() {
+        let (f, sibling) = shared_repo_pair();
+        let id = &f.stream.invocation_id;
+        let other = &sibling.stream.invocation_id;
+        let store = Store::existing(&f.data).unwrap();
+        let workspace = workspace_id(&store, &f.ws);
+        let sibling_workspace = workspace_id(&store, &sibling.ws);
+        assert_eq!(store.saved(&workspace, id).unwrap().record.id, *id);
+        assert_eq!(
+            store.saved(&workspace, other).unwrap_err().kind,
+            ErrorKind::Missing
+        );
+        assert_eq!(
+            store
+                .comparison(&workspace, id, Some(other))
+                .unwrap()
+                .unwrap()
+                .record
+                .id,
+            *other
+        );
+        assert_eq!(
+            store
+                .comparison(&sibling_workspace, id, Some(other))
+                .unwrap_err()
+                .kind,
+            ErrorKind::Missing
+        );
+    }
+
+    #[test]
+    fn raw_reads_current_attempt_with_completion_checks() {
+        use std::io::Read as _;
+
+        let f = Fixture::new();
+        f.complete();
+        let id = &f.stream.invocation_id;
+        let writer = Store::open(&f.data).unwrap();
+        let workspace = workspace_id(&writer, &f.ws);
+        let store = Store::existing(&f.data).unwrap();
+
+        let dir = f.dir().join("attempt/1");
+        let bep = dir.join("bep.binpb.zst");
+        let execution_log = super::super::events::EXECUTION_LOG;
+        let (mut file, complete) = store.raw(&workspace, id, "bep.binpb.zst").unwrap();
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, fs::read(&bep).unwrap());
+        assert!(complete);
+
+        fs::write(dir.join(execution_log), b"execution-log bytes").unwrap();
+        assert!(store.raw(&workspace, id, execution_log).unwrap().1);
+        writer
+            .conn
+            .execute("UPDATE invocation SET received_complete=0", [])
+            .unwrap();
+        assert!(!store.raw(&workspace, id, "bep.binpb.zst").unwrap().1);
+        assert_eq!(
+            store.raw(&workspace, id, execution_log).unwrap_err().kind,
+            ErrorKind::Missing
+        );
+    }
+
+    #[test]
+    fn raw_rejects_unsafe_attempt_directories_and_files() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let f = Fixture::new();
+        f.complete();
+        let id = &f.stream.invocation_id;
+        let writer = Store::open(&f.data).unwrap();
+        let workspace = workspace_id(&writer, &f.ws);
+        let store = Store::existing(&f.data).unwrap();
+        let dir = f.dir().join("attempt/1");
+        let bep = dir.join("bep.binpb.zst");
+
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(
+            store.raw(&workspace, id, "bep.binpb.zst").unwrap_err().kind,
+            ErrorKind::Permission
+        );
+        assert_eq!(
+            fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+
+        fs::remove_file(&bep).unwrap();
+        symlink(f.data.join("zelith.db"), &bep).unwrap();
+        assert_eq!(
+            store.raw(&workspace, id, "bep.binpb.zst").unwrap_err().kind,
+            ErrorKind::Permission
+        );
+        writer
+            .conn
+            .execute("UPDATE invocation SET attempt=2", [])
+            .unwrap();
+        assert_eq!(
+            store.raw(&workspace, id, "bep.binpb.zst").unwrap_err().kind,
+            ErrorKind::Missing
+        );
     }
 
     #[test]

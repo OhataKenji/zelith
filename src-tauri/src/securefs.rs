@@ -29,6 +29,7 @@ fn sync_entry(fd: &File, parent: &File) -> io::Result<()> {
 pub(super) struct Dir {
     fd: File,
     path: PathBuf,
+    repair_permissions: bool,
 }
 
 fn name(value: &OsStr) -> io::Result<CString> {
@@ -61,14 +62,18 @@ fn owned(file: &File, directory: bool) -> io::Result<fs::Metadata> {
 impl Dir {
     /// Open an existing root without creating or syncing directory entries.
     pub(super) fn existing_root(path: &Path) -> io::Result<Self> {
-        Self::open_root(path, false)
+        Self::open_root(path, false, true)
+    }
+
+    pub(super) fn read_only_root(path: &Path) -> io::Result<Self> {
+        Self::open_root(path, false, false)
     }
 
     pub(super) fn root(path: &Path) -> io::Result<Self> {
-        Self::open_root(path, true)
+        Self::open_root(path, true, true)
     }
 
-    fn open_root(path: &Path, create: bool) -> io::Result<Self> {
+    fn open_root(path: &Path, create: bool, repair_permissions: bool) -> io::Result<Self> {
         let parent = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -84,7 +89,7 @@ impl Dir {
             }
             Err(e) => return Err(e),
         };
-        Self::at(&fd, &parent, base, create, false)
+        Self::at(&fd, &parent, base, create, false, repair_permissions)
     }
 
     fn at(
@@ -93,6 +98,7 @@ impl Dir {
         child: &OsStr,
         create: bool,
         exclusive: bool,
+        repair_permissions: bool,
     ) -> io::Result<Self> {
         let name = name(child)?;
         if create
@@ -112,7 +118,11 @@ impl Dir {
             Mode::empty(),
         )?);
         let meta = owned(&fd, true)?;
-        if meta.mode() & 0o7777 != 0o700 {
+        let needs_repair = meta.mode() & 0o7777 != 0o700;
+        if needs_repair && !repair_permissions {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        if needs_repair {
             fd.set_permissions(fs::Permissions::from_mode(0o700))?;
         }
         if create {
@@ -123,14 +133,29 @@ impl Dir {
         Ok(Self {
             fd,
             path: path.join(child),
+            repair_permissions,
         })
     }
 
     pub(super) fn child(&self, child: &str, create: bool) -> io::Result<Self> {
-        Self::at(&self.fd, &self.path, OsStr::new(child), create, false)
+        Self::at(
+            &self.fd,
+            &self.path,
+            OsStr::new(child),
+            create,
+            false,
+            self.repair_permissions,
+        )
     }
     pub(super) fn create_child(&self, child: &str) -> io::Result<Self> {
-        Self::at(&self.fd, &self.path, OsStr::new(child), true, true)
+        Self::at(
+            &self.fd,
+            &self.path,
+            OsStr::new(child),
+            true,
+            true,
+            self.repair_permissions,
+        )
     }
     pub(super) fn path(&self) -> &Path {
         &self.path
