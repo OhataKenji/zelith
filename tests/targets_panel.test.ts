@@ -62,7 +62,7 @@ test("TargetsPanel distinguishes same-label results by aspect and configuration"
     assert.doesNotMatch(html, /<script>alert/);
     assert.match(html, /&lt;script>alert\(1\)&lt;\/script>/);
   });
-  await t.test("failed test rows render a Re-run button inheriting explicit flags", () => {
+  await t.test("failed test rows render a Re-run button that reflects eligibility", () => {
     const section: Section<Bep> = {
       status: "ok",
       data: {
