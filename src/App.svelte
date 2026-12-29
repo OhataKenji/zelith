@@ -24,7 +24,7 @@
     requestedPage === "settings"
       ? requestedPage
       : undefined;
-  const initialPage = validPage ?? untrack(() => (preview ? "query" : undefined));
+  const initialPage = validPage ?? untrack(() => (preview ? "targets" : undefined));
   let view = $state.raw(emptyView(initialPage));
   let previewTargetSeeded = false;
   let previewModuleSeeded = false;
