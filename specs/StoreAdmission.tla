@@ -135,7 +135,7 @@ FailedUpgradeRollsBack == [][\A c \in Clients :
     phase[c] \in (Stages \cup {"commit"}) /\ phase'[c] = "error"
     => UNCHANGED <<disk, writes>>]_vars
 RefuseInvalid == [][\A c \in Clients :
-    MustReject(c) /\ phase[c] # phase'[c] => phase'[c] = "error" /\ UNCHANGED disk]_vars
+    MustReject(c) /\ phase[c] # phase'[c] => phase'[c] = "error" /\ UNCHANGED <<disk, walReady, writes>>]_vars
 \* Finite non-recurring clients, assuming local operations eventually step.
 AllReleased == <>(Done /\ owner = "none")
 =============================================================================
