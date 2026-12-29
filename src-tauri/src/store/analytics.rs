@@ -1096,14 +1096,21 @@ mod tests {
     }
     // Each timezone is a separate process. Changing TZ inside a multithreaded
     // Rust test process would be unsafe and contaminate unrelated tests.
+    const TZ_CASE_COMPLETED: &str = "zelith timezone assertions passed";
+
     fn run_timezone_case(zone: &str, case: &str) {
         let test = format!("store::analytics::tests::{case}");
-        let status = Command::new(std::env::current_exe().unwrap())
-            .args([test.as_str(), "--exact", "--ignored"])
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([test.as_str(), "--exact", "--ignored", "--nocapture"])
             .env("TZ", zone)
-            .status()
+            .output()
             .unwrap();
-        assert!(status.success(), "{case} failed in {zone}");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains(TZ_CASE_COMPLETED),
+            "expected one passing {case} test in {zone}: {stdout}{}",
+            String::from_utf8_lossy(&output.stderr),
+        );
     }
 
     #[test]
@@ -1177,6 +1184,7 @@ mod tests {
             ..Filter::default()
         });
         assert_eq!(total(&empty), 0);
+        println!("{TZ_CASE_COMPLETED}");
     }
 
     #[test]
@@ -1206,6 +1214,7 @@ mod tests {
             ..Filter::default()
         });
         assert_eq!(total(&selected), 2);
+        println!("{TZ_CASE_COMPLETED}");
     }
 
     #[test]
@@ -1221,6 +1230,7 @@ mod tests {
             ..Filter::default()
         });
         assert_eq!(total(&result), 1);
+        println!("{TZ_CASE_COMPLETED}");
     }
 
     #[test]
@@ -1235,6 +1245,7 @@ mod tests {
             ..Filter::default()
         });
         assert_eq!(total(&skipped), 0);
+        println!("{TZ_CASE_COMPLETED}");
     }
 
     #[test]
@@ -1270,6 +1281,7 @@ mod tests {
             ..Filter::default()
         });
         assert_eq!(total(&selected), 2);
+        println!("{TZ_CASE_COMPLETED}");
     }
     const SHARED_URL: &str = "git@example.com:org/shared.git";
     const OTHER_URL: &str = "git@example.com:org/other.git";
