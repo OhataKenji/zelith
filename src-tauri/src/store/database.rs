@@ -625,7 +625,7 @@ mod tests {
     use crate::store::events::test_support::Fixture;
     use crate::store::migration::CURRENT;
     use std::fs;
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::fs::symlink;
 
     #[test]
     fn frequent_workspaces_ranks_paths_within_the_latest_hundred_invocations() {
@@ -1052,27 +1052,54 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_newer_and_orphan_sidecars_are_not_reset() {
+    fn orphan_wal_is_preserved_when_database_is_missing() {
         let f = Fixture::new();
-        let root = Dir::root(&f.data).unwrap();
-        root.file("zelith.db-wal", true).unwrap();
+        let sidecar = f.data.join("zelith.db-wal");
+        Dir::root(&f.data)
+            .unwrap()
+            .file("zelith.db-wal", true)
+            .unwrap();
+        fs::write(&sidecar, b"orphan WAL").unwrap();
+
         assert_rejected(&f.data, ErrorKind::Corrupt);
         assert!(!f.data.join("zelith.db").exists());
-        fs::remove_file(f.data.join("zelith.db-wal")).unwrap();
+        assert_eq!(fs::read(sidecar).unwrap(), b"orphan WAL");
+    }
+
+    #[test]
+    fn empty_database_is_not_initialized() {
+        let f = Fixture::new();
         drop(released_db(&f, ""));
+
         assert_rejected(&f.data, ErrorKind::Corrupt);
-        assert_eq!(fs::metadata(f.data.join("zelith.db")).unwrap().len(), 0);
-        fs::write(f.data.join("zelith.db"), b"invalid").unwrap();
-        fs::set_permissions(f.data.join("zelith.db"), fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(fs::read(f.data.join("zelith.db")).unwrap(), b"");
+    }
+
+    #[test]
+    fn corrupt_database_bytes_are_preserved() {
+        let f = Fixture::new();
+        drop(released_db(&f, ""));
+        let database = f.data.join("zelith.db");
+        fs::write(&database, b"invalid").unwrap();
+
         assert_rejected(&f.data, ErrorKind::Corrupt);
-        fs::remove_file(f.data.join("zelith.db")).unwrap();
+        assert_eq!(fs::read(database).unwrap(), b"invalid");
+    }
+
+    #[test]
+    fn newer_database_bytes_are_preserved() {
+        let f = Fixture::new();
         let store = Store::open(&f.data).unwrap();
         store
             .conn
             .pragma_update(None, "user_version", CURRENT + 1)
             .unwrap();
         drop(store);
+        let database = f.data.join("zelith.db");
+        let before = fs::read(&database).unwrap();
+
         assert_rejected(&f.data, ErrorKind::NewerSchema);
+        assert_eq!(fs::read(database).unwrap(), before);
     }
     #[test]
     fn invocations_are_invisible_to_unobserved_workspaces() {
