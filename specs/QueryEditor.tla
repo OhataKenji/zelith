@@ -22,9 +22,10 @@ Init == /\ env \in [requested: BOOLEAN, tauri: BOOLEAN]
 EditTree(v) == draft = "none" /\ tree' = v /\ UNCHANGED <<draft,error,kind,view>>
 ToCode == draft = "none" /\ tree # "bad" /\ draft' = tree /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
 EditCode(v) == draft # "none" /\ draft' = v /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
-ToBuilder == draft # "none" /\ UNCHANGED <<kind,view>>
+ToBuilder == draft # "none" /\ draft # tree /\ UNCHANGED <<kind,view>>
              /\ IF ~FitsKind(draft, kind) THEN error' = TRUE /\ UNCHANGED <<tree,draft>>
                 ELSE tree' = draft /\ draft' = "none" /\ error' = FALSE
+\* Switching back with unchanged normalized text uses the same path as discarding a draft.
 Revert == draft # "none" /\ draft' = "none" /\ error' = FALSE /\ UNCHANGED <<tree,kind,view>>
 Example(v) == tree' = v /\ draft' = (IF draft = "none" THEN "none" ELSE v)
               /\ error' = FALSE /\ UNCHANGED <<kind,view>>

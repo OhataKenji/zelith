@@ -56,9 +56,11 @@ test("switching Query commands revalidates the open Builder expression", async (
   assert.equal(button("Run").disabled, false);
   button("Run").click();
   await window.happyDOM.waitUntilComplete();
-  assert.deepEqual(
-    invoke.mock.calls.map(({ arguments: [command] }) => command),
-    ["run_query"],
-  );
+  assert.equal(invoke.mock.callCount(), 1);
+  const [command, payload] = invoke.mock.calls[0].arguments;
+  assert.equal(command, "run_query");
+  assert.partialDeepStrictEqual(structuredClone(payload), {
+    request: { workspace: "/workspace", kind: "query", expr: "deps(buildfiles(//pkg:t))" },
+  });
   assert.match(document.body.textContent ?? "", /Query failed \(exit 2\).*Invalid target/s);
 });
