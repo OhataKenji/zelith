@@ -155,6 +155,7 @@ test("WorkspacePrompt presents the workspace form and availability states", asyn
   await t.test("the default workspace-wide scope shows an advisory warning", () => {
     const view = output("/workspace");
     const descriptions = scopeDescriptions(view).join(" ");
+    assert.match(descriptions, /One Bazel target pattern per line/);
     assert.match(descriptions, /may be slow in large workspaces/);
     assert.match(descriptions, /Consider using a narrower scope/);
     assert.equal(buttonNamed(view, "Open workspace").disabled, false);
@@ -163,7 +164,9 @@ test("WorkspacePrompt presents the workspace form and availability states", asyn
   for (const include of [[" \t//... \t"], ["//app/...", "", " //... ", "//tools:all"]]) {
     await t.test(`workspace-wide patterns warn after trimming: ${JSON.stringify(include)}`, () => {
       const view = output("/workspace", include);
-      assert.match(scopeDescriptions(view).join(" "), /may be slow in large workspaces/);
+      const descriptions = scopeDescriptions(view).join(" ");
+      assert.match(descriptions, /One Bazel target pattern per line/);
+      assert.match(descriptions, /may be slow in large workspaces/);
       assert.equal(buttonNamed(view, "Open workspace").disabled, false);
     });
   }
