@@ -72,12 +72,13 @@
   const tree = $derived(snap ? buildTree(snap.targets) : null);
   const targetIndex = $derived(snap ? createIndex(snap.targets) : null);
   const selection = $derived(view.selection);
-  const selectedTarget = $derived(selection?.kind === "target" ? selection.label : null);
-  const targetContext = $derived(selection?.kind === "target" ? selection.context : undefined);
+  const ruleSelection = $derived(selection?.kind === "target" ? selection : null);
+  const selectedTarget = $derived(ruleSelection?.label ?? null);
+  const targetContext = $derived(ruleSelection?.context);
   const pkg = $derived.by(() => {
     if (view.page !== "targets" || selection?.kind !== "package") return null;
     const node = tree?.byPath.get(selection.path);
-    return node ? packageContents(node) : null;
+    return node?.targets.length ? packageContents(node) : null;
   });
   const missingPackage = $derived(view.page === "targets" && selection?.kind === "package" && !pkg);
   const invocation = $derived(view.invocation);
@@ -617,13 +618,13 @@
                     />
                   {/key}
                 {/if}
-                {#if !target && !isExternalTarget(selectedTarget)}
+                {#if !target && !isExternalTarget(selectedTarget) && !ruleSelection?.fromPackage}
                   <p class="dim">Not Found — {selectedTarget}</p>
                 {:else if !detail && view.targetDetailError}
                   <Notice
                     tone="error"
                     onaction={() =>
-                      view.snapshotError ? session.refresh() : selectTarget(selectedTarget, targetContext)}
+                      view.snapshotError || !selection ? session.refresh() : session.select(selection)}
                   >
                     Could not load target details: {view.targetDetailError}
                   </Notice>
@@ -631,12 +632,17 @@
                   <p class="dim">Loading target details…</p>
                 {/if}
               {:else if pkg}
-                {#key pkg.pattern}
+                {#key view.packageTargets}
                   <PackageView
                     {pkg}
-                    onfolder={(path) => session.select({ kind: "package", path })}
+                    targets={view.packageTargets}
+                    error={view.packageError}
+                    onretry={() => session.select({ kind: "package", path: pkg.path })}
                     canRun={canRunPackage(view, pkg)}
-                    onselect={selectTarget}
+                    onselect={(label) =>
+                      pkg.targets.some((item) => item.label === label)
+                        ? selectTarget(label)
+                        : session.select({ kind: "target", label, fromPackage: true })}
                     onrun={startWithZelithFlags}
                     onopenflags={openRunDialog}
                   />
@@ -750,9 +756,8 @@
             missingKey={view.missingModule}
             bazelAvailable={core.bazel !== null}
             onload={session.loadModules}
-            onexplain={session.explainModule}
             onselect={session.selectModule}
-            onrepos={session.loadModuleRepos}
+            onread={session.readModuleDetail}
           />
         {/key}
       {/if}
