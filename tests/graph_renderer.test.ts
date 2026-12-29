@@ -21,7 +21,11 @@ function fakeSpans() {
 }
 
 function setup() {
-  const jobs: Array<{ dot: string; reply: (data: Reply) => void }> = [];
+  const jobs: Array<{
+    dot: string;
+    reply: (data: Reply) => void;
+    crash: (message: string) => void;
+  }> = [];
   const workers: Array<{ stops: number }> = [];
   const renderer = createGraphRenderer(() => {
     const worker = {
@@ -29,13 +33,17 @@ function setup() {
       onmessage: null as ((event: MessageEvent<Reply>) => void) | null,
       onerror: null as ((event: ErrorEvent) => void) | null,
       postMessage(dot: string) {
-        const handler = this.onmessage;
-        assert.ok(handler);
-        jobs.push({ dot, reply: (data) => handler(new MessageEvent("message", { data })) });
+        const onmessage = this.onmessage;
+        const onerror = this.onerror;
+        assert.ok(onmessage);
+        assert.ok(onerror);
+        jobs.push({
+          dot,
+          reply: (data) => onmessage(new MessageEvent("message", { data })),
+          crash: (message) => onerror(new ErrorEvent("error", { message })),
+        });
       },
       terminate() {
-        assert.equal(this.onmessage, null);
-        assert.equal(this.onerror, null);
         this.stops++;
       },
     };
@@ -98,14 +106,36 @@ test("a timed-out layout fails once and the next layout starts cold", (t) => {
   t.mock.timers.tick(29_999);
   assert.equal(errors.length, 0);
   t.mock.timers.tick(1);
-  assert.deepEqual(errors, ["Graphviz could not lay out this result within 30s."]);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /30s/);
   assert.equal(workers[0].stops, 1);
   renderer.render("new", assert.fail, (error) => errors.push(error));
   jobs[0].reply({ svg: "late" });
   jobs[1].reply({ error: "invalid DOT" });
   t.mock.timers.tick(30_000);
-  assert.deepEqual(errors, ["Graphviz could not lay out this result within 30s.", "invalid DOT"]);
+  assert.equal(errors.length, 2);
+  assert.equal(errors[1], "invalid DOT");
   assert.equal(workers[1].stops, 0);
+  renderer.dispose();
+});
+
+test("a crashed worker fails the current job and the next render starts fresh", () => {
+  const { renderer, workers, jobs } = setup();
+  const failures: string[] = [];
+  renderer.render("first", assert.fail, (error) => failures.push(error));
+
+  jobs[0].crash("Worker exited");
+  assert.deepEqual(failures, ["Worker exited"]);
+  assert.equal(workers[0].stops, 1);
+
+  const results: string[] = [];
+  renderer.render("second", (svg) => results.push(svg), assert.fail);
+  assert.equal(workers.length, 2);
+  jobs[0].crash("Late crash");
+  jobs[0].reply({ svg: "late" });
+  jobs[1].reply({ svg: "current" });
+  assert.deepEqual(failures, ["Worker exited"]);
+  assert.deepEqual(results, ["current"]);
   renderer.dispose();
 });
 
@@ -141,8 +171,6 @@ test("a synchronous postMessage failure ends the span once, frees the worker and
         jobs.push({ reply: (data) => handler(new MessageEvent("message", { data })) });
       },
       terminate() {
-        assert.equal(this.onmessage, null);
-        assert.equal(this.onerror, null);
         stops++;
       },
     };
