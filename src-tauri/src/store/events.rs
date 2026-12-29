@@ -1370,7 +1370,7 @@ mod tests {
     }
 
     #[test]
-    fn flush_failure_never_returns_ack_or_marks_complete() {
+    fn flush_failure_leaves_the_receipt_retryable() {
         let f = Fixture::new();
         let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
         let path = f.dir().join("attempt/1/bep.binpb.zst");
@@ -1388,6 +1388,10 @@ mod tests {
             .query_row("SELECT received_complete FROM invocation", [], |r| r.get(0))
             .unwrap();
         assert!(!complete);
+
+        f.complete();
+        let retry = f.dir().join("attempt/2/bep.binpb.zst");
+        assert!(std::fs::metadata(retry).unwrap().len() > 0);
     }
 
     #[test]
