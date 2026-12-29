@@ -829,7 +829,7 @@ exit "$code"
     }
 
     #[test]
-    fn inspector_results_use_the_requested_tab_as_the_key() {
+    fn configured_result_uses_the_configured_tab_as_the_key() {
         let data = TargetTabData::Configured(configured::ConfiguredTarget {
             configuration: None,
             inputs: vec![],
@@ -840,6 +840,21 @@ exit "$code"
             serde_json::json!({"configured": {
                 "configuration": null, "inputs": [], "attributes": []
             }})
+        );
+    }
+
+    #[test]
+    fn actions_result_uses_the_actions_tab_as_the_key() {
+        let graphs = actions::Graphs::default();
+        let page = graphs
+            .editor
+            .begin()
+            .open(actions::ActionGraphContainer::default())
+            .unwrap();
+        let expected = serde_json::json!({"actions": &page});
+        assert_eq!(
+            serde_json::to_value(TargetTabData::Actions(page)).unwrap(),
+            expected
         );
     }
 }
