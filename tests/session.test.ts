@@ -1583,6 +1583,8 @@ test("canSend requires readiness, a workspace, bazel, BES, and a valid target", 
   const h = harness();
   await initReady(h);
   assert.equal(canSend(h.view, "//app:first"), true);
+  assert.equal(canSend({ ...h.view, core: null }, "//app:first"), false);
+  assert.equal(canSend({ ...h.view, starting: true }, "//app:first"), false);
   const noBazel = { ...h.view, core: { ...READY, bazel: null } };
   assert.equal(canSend(noBazel, "//app:first"), false);
   const noBes = { ...h.view, core: { ...READY, besEndpoint: null } };
