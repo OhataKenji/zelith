@@ -124,7 +124,7 @@ enum ReceiptSink {
 }
 
 pub struct Receipt {
-    data: PathBuf,
+    root: Dir,
     stream: bes::StreamId,
     sink: ReceiptSink,
     range: Option<AckRange>,
@@ -143,10 +143,9 @@ impl Receipt {
             return Err(fail(ErrorKind::Invalid));
         }
         let invocation_id = id(&stream.invocation_id)?;
-        let attempt = reserve_attempt(data, &invocation_id)?;
+        let (root, attempt) = reserve_attempt(data, &invocation_id)?;
         // No Store or SQL transaction survives into file writes.
         let sink = if let Some(attempt) = attempt {
-            let root = Dir::root(data)?;
             let dir = root
                 .child("invocations", true)?
                 .child(&invocation_id, true)?
@@ -167,7 +166,7 @@ impl Receipt {
             ReceiptSink::Replay
         };
         Ok(Self {
-            data: data.into(),
+            root,
             stream: stream.clone(),
             sink,
             range: None,
@@ -342,10 +341,8 @@ impl Receipt {
             execution_ms: Option<i64>,
         }
 
-        let mut store = Store::open(&self.data)?;
-        let tx = store
-            .conn
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let mut conn = Store::reopen(&self.root)?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let invocation_id = id(&self.stream.invocation_id)?;
         let existing = tx.query_row(
             "SELECT w.canonical_path,r.cmd,r.target_pattern,r.started_at_ms,r.finished_at_ms,r.exit_code,r.spawn_cache_hits,r.spawn_total,r.analysis_ms,r.execution_ms FROM invocation r LEFT JOIN workspace w ON w.id=r.workspace_id WHERE r.id=?1",
@@ -640,11 +637,9 @@ fn copy_tool_log(uri: &str, dir: &Dir, name: &str) -> io::Result<PathBuf> {
 }
 
 /// Reserve a new attempt before opening its files. Completed receipts are replayed read-only.
-fn reserve_attempt(data: &Path, invocation_id: &str) -> Result<Option<i64>, StoreError> {
-    let mut store = Store::open(data)?;
-    let tx = store
-        .conn
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+fn reserve_attempt(data: &Path, invocation_id: &str) -> Result<(Dir, Option<i64>), StoreError> {
+    let Store { root, mut conn } = Store::open(data)?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     tx.execute(
         "INSERT INTO invocation(id) VALUES(?1) ON CONFLICT(id) DO NOTHING",
         [invocation_id],
@@ -656,7 +651,7 @@ fn reserve_attempt(data: &Path, invocation_id: &str) -> Result<Option<i64>, Stor
     )?;
     if complete {
         tx.commit()?;
-        return Ok(None);
+        return Ok((root, None));
     }
     let next = previous
         .checked_add(1)
@@ -666,7 +661,7 @@ fn reserve_attempt(data: &Path, invocation_id: &str) -> Result<Option<i64>, Stor
         params![invocation_id, next],
     )?;
     tx.commit()?;
-    Ok(Some(next))
+    Ok((root, Some(next)))
 }
 
 fn target_patterns(children: &[bep::BuildEventId]) -> Result<String, StoreError> {
@@ -804,6 +799,7 @@ mod tests {
     use super::test_support::Fixture;
     use super::*;
     use crate::store::migration::CURRENT;
+    use crate::store::securefs::FAIL_NEXT_PARENT_SYNC;
     use crate::store::{artifact, list, read_record};
 
     #[test]
@@ -1096,6 +1092,42 @@ mod tests {
     }
 
     #[test]
+    fn saves_reuse_the_synced_root_but_a_retry_must_sync_again() {
+        let f = Fixture::new();
+        let mut receipt = Receipt::begin(&f.data, &f.stream).unwrap();
+        FAIL_NEXT_PARENT_SYNC.set(true);
+        receipt.append(&f.ordered(1, f.started())).unwrap();
+        receipt.append(&f.ordered(2, f.finished())).unwrap();
+        receipt.finish().unwrap();
+
+        // A failed parent sync leaves the directory present, but no receipt.
+        assert_eq!(
+            Receipt::begin(&f.data, &f.stream).err().unwrap().kind,
+            ErrorKind::Io
+        );
+        let mut replay = Receipt::begin(&f.data, &f.stream).unwrap();
+        replay.append(&f.ordered(2, f.finished())).unwrap();
+        replay.finish().unwrap();
+        assert!(!f.dir().join("attempt/2").exists());
+    }
+
+    #[test]
+    fn replacing_the_root_cannot_commit_an_old_receipt_in_a_new_database() {
+        let f = Fixture::new();
+        let mut old = Receipt::begin(&f.data, &f.stream).unwrap();
+        old.append(&f.ordered(1, f.started())).unwrap();
+        old.append(&f.ordered(2, f.finished())).unwrap();
+
+        // The new database has the same invocation ID and attempt number.
+        std::fs::rename(&f.data, f.root.join("previous")).unwrap();
+        let mut new = Receipt::begin(&f.data, &f.stream).unwrap();
+        assert_eq!(old.finish().unwrap_err().kind, ErrorKind::Permission);
+        new.append(&f.ordered(1, f.started())).unwrap();
+        new.append(&f.ordered(2, f.finished())).unwrap();
+        new.finish().unwrap();
+    }
+
+    #[test]
     fn restart_after_writer_flush_retries_before_ack() {
         const ROOT: &str = "ZELITH_TEST_FLUSHED_RECEIPT_ROOT";
         const ID: &str = "ZELITH_TEST_FLUSHED_RECEIPT_ID";
@@ -1123,6 +1155,8 @@ mod tests {
             .status()
             .unwrap();
         assert_eq!(status.code(), Some(FLUSHED));
+        FAIL_NEXT_PARENT_SYNC.set(true);
+        assert!(Receipt::begin(&f.data, &f.stream).is_err());
         let record = || read_record(&f.data, &f.ws, &f.stream.invocation_id).unwrap();
         let partial = record();
         assert_eq!(
