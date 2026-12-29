@@ -715,7 +715,7 @@ mod tests {
 
     #[test]
     fn captures_keep_the_stdout_head_and_the_stderr_tail() {
-        let data = "0123456789".repeat(2000); // 20_000 bytes
+        let data = "0123456789".repeat(2000) + "final stderr message";
         let (head, truncated) = capture_head(&mut data.as_bytes(), 4096).unwrap();
         assert_eq!(head, data.as_bytes()[..4096]);
         assert!(truncated);
@@ -731,7 +731,7 @@ mod tests {
 
     #[test]
     fn interrupted_reads_retry_and_keep_the_capture() {
-        let data = "0123456789".repeat(2000);
+        let data = "0123456789".repeat(2000) + "final stderr message";
         let mut head = InterruptOnce {
             inner: data.as_bytes(),
             interruption: Some(io::ErrorKind::Interrupted.into()),
