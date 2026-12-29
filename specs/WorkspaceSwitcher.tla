@@ -3,35 +3,41 @@
 \* The toolbar is focusable for region navigation. WebKit may focus the
 \* nearest focusable ancestor of a pressed button before dispatching click.
 CONSTANT MenuFocusable
-VARIABLES phase, expanded
-vars == <<phase, expanded>>
+VARIABLES phase, expanded, focusTarget
+vars == <<phase, expanded, focusTarget>>
 
-Init == /\ phase = "open" /\ expanded = TRUE
+Init == /\ phase = "open" /\ expanded = TRUE /\ focusTarget = "summary"
 
 Press == /\ phase = "open"
          /\ phase' = "pressed"
-         /\ UNCHANGED expanded
+         /\ UNCHANGED <<expanded, focusTarget>>
 
 \* closeIfOutside runs on focusin. Direct button focus stays inside.
 Focus == /\ phase = "pressed"
          /\ phase' = "focused"
-         /\ \E target \in {"button", IF MenuFocusable THEN "menu" ELSE "toolbar"} :
-               expanded' = (target # "toolbar")
+         /\ focusTarget' \in {"button", IF MenuFocusable THEN "menu" ELSE "toolbar"}
+         /\ expanded' = (focusTarget' # "toolbar")
 
 Click == /\ phase \in {"pressed", "focused"}
          /\ phase' = IF expanded THEN "activated" ELSE "missed"
          /\ expanded' = FALSE
+         /\ UNCHANGED focusTarget
 
-\* Outside pointer/focus, Escape or cancellation abandons this gesture.
+Escape == /\ expanded /\ focusTarget # "toolbar"
+          /\ phase' = "escaped" /\ expanded' = FALSE /\ focusTarget' = "summary"
+
+\* Outside pointer/focus or cancellation abandons this gesture.
 Dismiss == /\ phase \in {"open", "pressed", "focused"}
            /\ phase' = "dismissed"
            /\ expanded' = FALSE
+         /\ UNCHANGED focusTarget
 
-Done == /\ phase \in {"activated", "missed", "dismissed"}
+Done == /\ phase \in {"activated", "missed", "dismissed", "escaped"}
         /\ UNCHANGED vars
 
-Next == Press \/ Focus \/ Click \/ Dismiss \/ Done
+Next == Press \/ Focus \/ Click \/ Escape \/ Dismiss \/ Done
 Spec == Init /\ [][Next]_vars
 ClickDelivered == phase # "missed"
-ClosedAfterAction == phase \in {"activated", "dismissed"} => ~expanded
+ClosedAfterAction == phase \in {"activated", "dismissed", "escaped"} => ~expanded
+EscapeRestoresSummary == phase = "escaped" => focusTarget = "summary"
 ========================================================================
