@@ -12,7 +12,7 @@ EXTENDS Naturals, FiniteSets
 CONSTANT Clients, Capacity
 VARIABLES phase, free, events, sent, buffered
 vars == <<phase, free, events, sent, buffered>>
-Working == {"receive", "append", "detached", "partial", "finish", "ack"}
+Working == {"receive", "append", "detached", "partial", "eof", "finish", "ack"}
 Owners == {c \in Clients : phase[c] \in Working}
 Init == /\ phase = [c \in Clients |-> "new"] /\ free = Capacity
         /\ events = [c \in Clients |-> 0] /\ sent = [c \in Clients |-> 0]
@@ -25,11 +25,14 @@ TryAdmit(c) == /\ phase[c] = "new"
                /\ IF free = 0 THEN Step(c, "rejected")
                   ELSE /\ Move(c, "receive") /\ free' = free - 1
                        /\ UNCHANGED <<events, sent, buffered>>
-Receive(c) == /\ phase[c] = "receive"
-              /\ \/ (events[c] < 2 /\ Step(c, "append"))
-                 \/ Step(c, "partial")  \* idle timeout, malformed request or input error
-                 \/ (events[c] > 0 /\ Step(c, "finish"))  \* normal EOF
-                 \/ (events[c] = 0 /\ Drop(c, "empty") /\ UNCHANGED <<events, sent, buffered>>)
+Receive(c) ==
+    \/ /\ phase[c] = "receive"
+       /\ \/ (events[c] < 2 /\ Step(c, "append"))
+          \/ Step(c, "partial")  \* idle timeout, malformed request or input error
+          \/ (events[c] > 0 /\ Step(c, "eof"))  \* normal EOF after one or more events
+          \/ (events[c] = 0 /\ Drop(c, "empty") /\ UNCHANGED <<events, sent, buffered>>)
+    \/ /\ phase[c] = "eof"
+       /\ Step(c, "finish")
 Append(c) == /\ phase[c] = "append"
              /\ \/ Step(c, "partial")  \* append_event calls save_partial on append error
                 \/ /\ Move(c, "receive") /\ events' = [events EXCEPT ![c] = @ + 1]
@@ -66,8 +69,18 @@ CancellationKeepsPermit == [][\A c \in Clients :
     phase[c] \in {"append", "partial"} /\ phase'[c] = "detached" => free' = free]_vars
 AckAfterSave == [][\A c \in Clients : sent'[c] > sent[c] =>
     phase[c] = "ack" /\ ~buffered[c] /\ c \in Owners]_vars
+FinishAfterEOF == [][\A c \in Clients : phase[c] # "finish" /\ phase'[c] = "finish" =>
+    phase[c] = "eof"]_vars
+EOFPreservesEventCount == [][\A c \in Clients : phase[c] = "receive" /\ phase'[c] = "eof" =>
+    events'[c] = events[c]]_vars
 FlushBeforeAck == [][\A c \in Clients : phase[c] # "ack" /\ phase'[c] = "ack" =>
     phase[c] = "finish" /\ events[c] > 0]_vars
+FinishFailureDoesNotAck == [][\A c \in Clients :
+    phase[c] = "finish" /\ phase'[c] = "closed" =>
+        sent'[c] = 0 /\ ~buffered'[c]]_vars
+PartialCloseDoesNotAck == [][\A c \in Clients :
+    phase[c] = "partial" /\ phase'[c] = "closed" =>
+        sent'[c] = 0 /\ ~buffered'[c]]_vars
 AckRange == \A c \in Clients :
     /\ sent[c] \in 0..events[c]
     /\ (sent[c] > 0 => phase[c] \in {"ack", "complete", "disconnect", "sendTimeout"})
