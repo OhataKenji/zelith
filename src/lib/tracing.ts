@@ -24,6 +24,7 @@ const TRACED_COMMANDS: ReadonlySet<string> = new Set([
   COMMANDS.openWorkspace,
   COMMANDS.getWorkspaceInfo,
   COMMANDS.refresh,
+  COMMANDS.getPackageTargets,
   COMMANDS.getTargetDetail,
   COMMANDS.readTarget,
   COMMANDS.getModules,
