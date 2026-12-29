@@ -65,7 +65,10 @@ NeedsLookup == /\ phase = "idle" /\ selected \in graph
 LookupProgress == NeedsLookup ~> ~NeedsLookup
 
 SelectionMatchesView == selected = Resolve(desired, graph)
-PaneOwned == /\ paneOwner # "none" => paneOwner = selected
+\* The module view owns a third pane only while a record is selected.
+RecordPane == paneKind \in {"extension", "repo"}
+PaneOwned == /\ RecordPane <=> (paneOwner # "none")
+            /\ RecordPane => (phase # "disposed" /\ paneOwner = selected)
             /\ (paneKind = "repo" => results.repos = selected)
 PaneIndependent == [][(paneOwner' # paneOwner \/ paneKind' # paneKind)
                        /\ selected' = selected /\ ~Loaded /\ ~Dispose

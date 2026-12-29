@@ -61,7 +61,7 @@
 .lens-workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: var(--nav-width) auto minmax(0, 1fr) auto;
+  grid-template-columns: var(--nav-width) auto minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
   background: var(--surface-chrome);
@@ -100,48 +100,54 @@
     margin-top: auto;
   }
 
-  .lens-workspace > :is(.sidebar, .content, .inspector) {
+  .lens-workspace > :is(.sidebar, .content),
+  .module-panes > * {
     border-block: var(--divider);
   }
 
   .rail + :is(.sidebar, .content),
-  .sidebar[hidden] + .content {
+  .sidebar[hidden] + .content,
+  .module-panes > :first-child {
     border-left: var(--divider);
     border-radius: var(--radius-lg) 0 0 var(--radius-lg);
   }
 
-  .lens-workspace > :is(.content, .inspector):not(:has(+ .inspector)) {
+  .lens-workspace > .content,
+  .module-panes > :last-child {
     border-right: var(--divider);
     border-top-right-radius: var(--radius-lg);
     border-bottom-right-radius: var(--radius-lg);
   }
 
-  .lens-workspace:has(> .inspector + .inspector) {
-    grid-template-columns: var(--nav-width) auto repeat(3, minmax(0, 1fr));
+  .module-panes {
+    grid-column: 3;
+    display: flex;
+    min-height: 0;
   }
 
-  .inspector:has(+ .inspector),
+  .module-panes > .content,
+  .inspector:not(:last-child),
   .inspector + .inspector {
-    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .inspector:not(:last-child),
+  .inspector + .inspector {
     padding-inline: clamp(16px, 2vw, 28px);
   }
 
   .inspector + .inspector {
-    grid-column: 5;
     background: var(--background);
   }
 }
 
 @media (761px <= width < 1180px) {
-  .lens-workspace:has(> .inspector + .inspector) {
-    grid-template-columns: var(--nav-width) auto 0 repeat(2, minmax(0, 1fr));
-  }
-
-  .content:has(+ .inspector + .inspector) {
+  .module-panes > .content:nth-last-child(3) {
     display: none;
   }
 
-  .inspector:has(+ .inspector) {
+  .inspector:not(:last-child) {
     border-radius: var(--radius-lg) 0 0 var(--radius-lg);
   }
 }
@@ -174,8 +180,11 @@
   padding: 10px 8px;
 }
 
-.content {
+.lens-workspace > .content {
   grid-column: 3;
+}
+
+.content {
   /* Keep absolutely positioned screen reader messages inside this scroll area. */
   position: relative;
   min-width: 0;
@@ -186,7 +195,7 @@
 }
 
 .inspector {
-  grid-column: 4;
+  flex: none;
   width: clamp(520px, 50vw, 960px);
   min-height: 0;
   overflow-y: auto;
@@ -328,12 +337,15 @@
   }
 
   /* An open inspector replaces the reading area instead of clipping offscreen. */
-  .lens-workspace:has(> .inspector) > :is(.sidebar, .content),
-  .inspector:has(+ .inspector) {
+  .module-panes {
+    display: contents;
+  }
+
+  .module-panes > :not(:last-child) {
     display: none;
   }
 
-  .lens-workspace > .inspector {
+  .module-panes > .inspector {
     width: auto;
     flex: 1;
     overflow: auto;
