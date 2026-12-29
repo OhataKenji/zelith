@@ -3,31 +3,57 @@ import assert from "node:assert/strict";
 import { logColumns, logLines, logSpans, logWindow } from "../src/lib/log.ts";
 import { TERMINAL_COLORS } from "../src/lib/terminal_style.ts";
 
+function styledText(log: string) {
+  return logSpans(log).map(({ text, style }) => ({
+    text,
+    style: Object.fromEntries(
+      style
+        .split(";")
+        .filter((declaration) => declaration.trim())
+        .map((declaration) => {
+          const separator = declaration.indexOf(":");
+          return [declaration.slice(0, separator).trim(), declaration.slice(separator + 1).trim()];
+        }),
+    ),
+  }));
+}
+
 test("Bazel color labels keep their text, color and reset across lines", () => {
-  const spans = logSpans("\x1b[1;31mERROR:\x1b[0m failed\n\x1b[32mINFO:\x1b[0m next\n");
-  assert.equal(spans.map((span) => span.text).join(""), "ERROR: failed\nINFO: next\n");
-  assert.ok(spans[0].style.includes(`color:${TERMINAL_COLORS.red}`));
-  assert.match(spans[0].style, /font-weight:700/);
-  assert.equal(spans[1].style, "");
-  assert.notEqual(spans[0].style, spans[2].style);
+  assert.deepEqual(styledText("\x1b[1;31mERROR:\x1b[0m failed\n\x1b[32mINFO:\x1b[0m next\n"), [
+    { text: "ERROR:", style: { color: TERMINAL_COLORS.red, "font-weight": "700" } },
+    { text: " failed\n", style: {} },
+    { text: "INFO:", style: { color: TERMINAL_COLORS.green } },
+    { text: " next\n", style: {} },
+  ]);
 });
 
 test("normal, bright and indexed ANSI colors use the Console palette", () => {
-  const spans = logSpans("\x1b[32mnormal\x1b[92mbright\x1b[38;5;2mindexed\x1b[104mbackground");
-  assert.equal(spans[0].style, `color:${TERMINAL_COLORS.green}`);
-  assert.equal(spans[1].style, `color:${TERMINAL_COLORS.brightGreen}`);
-  assert.equal(spans[2].style, `color:${TERMINAL_COLORS.green}`);
-  assert.equal(
-    spans[3].style,
-    `color:${TERMINAL_COLORS.green};background-color:${TERMINAL_COLORS.brightBlue}`,
+  assert.deepEqual(
+    styledText("\x1b[32mnormal\x1b[92mbright\x1b[38;5;2mindexed\x1b[104mbackground"),
+    [
+      { text: "normal", style: { color: TERMINAL_COLORS.green } },
+      { text: "bright", style: { color: TERMINAL_COLORS.brightGreen } },
+      { text: "indexed", style: { color: TERMINAL_COLORS.green } },
+      {
+        text: "background",
+        style: { color: TERMINAL_COLORS.green, "background-color": TERMINAL_COLORS.brightBlue },
+      },
+    ],
   );
 });
 
 test("extended grayscale and truecolor backgrounds retain their specified colors", () => {
-  const spans = logSpans("\x1b[38;5;232mblack\x1b[38;5;255mwhite\x1b[48;2;10;20;30mbackground");
-  assert.equal(spans[0].style, "color:rgb(8, 8, 8)");
-  assert.equal(spans[1].style, "color:rgb(238, 238, 238)");
-  assert.equal(spans[2].style, "color:rgb(238, 238, 238);background-color:rgb(10, 20, 30)");
+  assert.deepEqual(
+    styledText("\x1b[38;5;232mdark\x1b[38;5;255mlight\x1b[48;2;10;20;30mbackground"),
+    [
+      { text: "dark", style: { color: "rgb(8, 8, 8)" } },
+      { text: "light", style: { color: "rgb(238, 238, 238)" } },
+      {
+        text: "background",
+        style: { color: "rgb(238, 238, 238)", "background-color": "rgb(10, 20, 30)" },
+      },
+    ],
+  );
 });
 
 test("extended colors are rendered and a new snapshot does not inherit old styles", () => {
