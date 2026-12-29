@@ -74,8 +74,15 @@ mod tests {
         let (f, id) = fixture_with_profile(b"gzip");
         let path = f.dir().join("attempt/1/profile.json.gz");
         let file = std::fs::File::create(&path).unwrap();
+        file.set_len(COMPRESSED_LIMIT).unwrap();
+        let granted = open(&f.data, &f.ws, &id).unwrap();
+        assert_eq!(granted.metadata().unwrap().len(), COMPRESSED_LIMIT);
+
         file.set_len(COMPRESSED_LIMIT + 1).unwrap();
-        assert!(open(&f.data, &f.ws, &id).is_err());
+        assert_eq!(
+            open(&f.data, &f.ws, &id).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 
     #[test]
