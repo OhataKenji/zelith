@@ -33,7 +33,6 @@
     PACKAGE_GROUP: "Package group",
     ENVIRONMENT_GROUP: "Environment group",
   };
-  const pageSize = 500;
   const { path, pattern, primaryCmd } = $derived(pkg);
   const types = Object.keys(kinds) as PackageTarget["type"][];
   const groups = $derived(
@@ -44,7 +43,6 @@
   );
   let filter = $state<PackageTarget["type"] | null>(null);
   let expanded = $state<string | null>(null);
-  let limit = $state(pageSize);
   const rows = $derived(
     (filter ? groups.find((group) => group.type === filter)?.items : targets) ?? [],
   );
@@ -52,7 +50,6 @@
   function show(type: PackageTarget["type"] | null) {
     filter = type;
     expanded = null;
-    limit = pageSize;
   }
 
   function open(target: PackageTarget) {
@@ -93,7 +90,7 @@
       <tr><th>Target</th><th>Type</th><th>Rule class</th></tr>
     </thead>
     <tbody>
-      {#each rows.slice(0, limit) as target (target.name)}
+      {#each rows as target (target.name)}
         {const rule = $derived(target.type === "RULE")}
         {const active = $derived(expanded === target.name)}
         <tr
@@ -126,9 +123,6 @@
       {/each}
     </tbody>
   </table>
-  {#if rows.length > limit}
-    <button type="button" class="button" onclick={() => limit += pageSize}>Show more ({limit} of {rows.length})</button>
-  {/if}
 {/if}
 
 <style>

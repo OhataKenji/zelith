@@ -114,19 +114,6 @@
     </div>
     {#if open}{@render children(dir, depth + 1)}{/if}
   {/each}
-  {#if node === root && root.targets.length}
-    <button
-      type="button"
-      class="selectable row tree-row tree-body"
-      data-list-row
-      title="//"
-      aria-current={selection?.kind === "package" && selection.path === "" ? "true" : undefined}
-      onkeydown={rowKeydown}
-      onclick={() => onselect({ kind: "package", path: "" })}
-    >
-      <Package size={15} /> <span class="grow">//</span><small>{root.targets.length}</small>
-    </button>
-  {/if}
   {#each node.targets as target (target.label)}
     {const isTarget = $derived(selection?.kind === "target" && selection.label === target.label)}
     <button

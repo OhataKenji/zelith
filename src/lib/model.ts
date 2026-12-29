@@ -86,7 +86,6 @@ export function buildTree(targets: readonly Target[]): {
     return node;
   }
   for (const target of targets) ensure(target.pkg).targets.push(target);
-  if (root.targets.length) byPath.set("", root);
   // One bottom-up pass sorts each level and rolls child counts upward.
   const finish = (n: DirNode): number => {
     n.dirs.sort((a, b) => a.name.localeCompare(b.name));

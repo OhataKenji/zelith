@@ -970,9 +970,8 @@ test("PackageView shows all query target types and keeps actions on rules", asyn
   const large = output(
     Array.from({ length: 501 }, (_, i) => ({ ...rule, name: "//app/lib:t" + i })),
   );
-  assert.ok(large.includes(":t499"));
-  assert.ok(!large.includes(":t500"));
-  assert.match(large, /Show more \(500 of 501\)/);
+  assert.ok(large.includes(":t500"));
+  assert.doesNotMatch(large, /Show more/);
 });
 
 test("Tree lists collapsed directories before root targets", async (t) => {
@@ -1005,6 +1004,6 @@ test("Tree lists collapsed directories before root targets", async (t) => {
   assert.match(html, /\/\/:r \(cc_library\)/);
   assert.deepEqual(
     [...html.matchAll(/title="([^"]+)"/g)].map((match) => match[1]),
-    ["//outer", "//real", "//", "//:r (cc_library)"],
+    ["//outer", "//real", "//:r (cc_library)"],
   );
 });
