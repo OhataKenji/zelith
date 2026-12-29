@@ -26,4 +26,8 @@ Next == (\E j \in Jobs : Submit(j) \/ Reply(j,TRUE) \/ Reply(j,FALSE))
 Spec == Init /\ [][Next]_vars
 SafeFocus == [][focus' # focus /\ focus' \in Jobs
                 => live /\ focus' \notin detached /\ target[focus'] = workspace]_vars
+\* Focus identifies the launch routed to openInvocation. HistorySelection
+\* decides whether the Running filter can show that invocation's detail.
+CurrentLaunchRoutes == [][\A j \in Jobs :
+    live /\ feedback = j /\ Reply(j,TRUE) => focus' = j]_vars
 =============================================================================
