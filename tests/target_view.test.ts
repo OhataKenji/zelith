@@ -853,6 +853,7 @@ test("TargetView renders target details", async (t) => {
 });
 
 test("Run dialog shows target scope and option warnings", async (t) => {
+  const parse = createHtmlParser(t);
   const { load, render } = await createSvelteHarness(t);
   const { default: RunDialog } = await load("/src/lib/RunDialog.svelte");
   function dialog(
@@ -874,39 +875,56 @@ test("Run dialog shows target scope and option warnings", async (t) => {
     }).body;
   }
 
-  const html = dialog("//app/...");
-  const field = html.match(/<input[^>]*aria-label="Target pattern"[^>]*>/)?.[0] ?? "";
-  assert.match(field, /role="combobox"/);
-  assert.match(html, />Workspace<\/span>/);
-  assert.match(html, /<code[^>]*>\/workspace\/demo<\/code>/);
-  assert.ok(html.includes("bazel build //app/..."));
-  assert.doesNotMatch(html, /class="button button-primary"[^>]*disabled/);
-  assert.doesNotMatch(html, /notice--warning/);
+  function assertRunAvailable(view: ReturnType<typeof parse>) {
+    const button = view.querySelector('button[type="submit"]');
+    assert.ok(button);
+    assert.equal(button.textContent.trim(), "Run");
+    assert.equal(button.hasAttribute("disabled"), false);
+  }
 
-  const escaped = dialog("//app/...", { workspace: '/workspace/<script>&"demo"' });
-  assert.ok(escaped.includes('/workspace/&lt;script>&amp;"demo"'));
-  assert.doesNotMatch(escaped, /<script>/);
+  const root = parse(dialog("//app/..."));
+  assert.ok(root.querySelector('input[aria-label="Target pattern"][role="combobox"]'));
+  assert.match(root.textContent, /Workspace\s*\/workspace\/demo/);
+  assert.ok(root.textContent.includes("bazel build //app/..."));
+  assertRunAvailable(root);
+  assert.ok(!root.querySelector(".notice--warning"));
+  assert.doesNotMatch(root.textContent, /Bazel will receive|Recorded flags are unavailable/);
 
-  const withNotice = dialog("//app/...", { notice: "Recorded flags are unavailable." });
-  assert.match(withNotice, /class="notice notice--warning"/);
-  assert.ok(withNotice.includes("Recorded flags are unavailable."));
+  const escaped = parse(dialog("//app/...", { workspace: '/workspace/<script>&"demo"' }));
+  assert.ok(escaped.textContent.includes('/workspace/<script>&"demo"'));
+  assert.equal(escaped.querySelector("script"), null);
 
-  const redacted = dialog("//app/...", {
-    flags: "--remote_cache='https://<REDACTED>@cache.example/'",
-  });
-  assert.match(redacted, /notice--warning/);
-  assert.match(redacted, /Bazel will receive &lt;REDACTED> as a literal value/);
-  assert.match(redacted, /aria-describedby="redacted-options"/);
-  assert.match(redacted, /<button type="submit"(?![^>]*disabled)[^>]*>Run<\/button>/);
-  assert.doesNotMatch(dialog("//app/...", { flags: "--test_env=MODE=dev" }), /notice--warning/);
+  const withNotice = parse(dialog("//app/...", { notice: "Recorded flags are unavailable." }));
+  assert.match(
+    withNotice.querySelector(".notice--warning")?.textContent ?? "",
+    /Recorded flags are unavailable\./,
+  );
 
+  const redacted = parse(
+    dialog("//app/...", {
+      flags: "--remote_cache='https://<REDACTED>@cache.example/'",
+    }),
+  );
+  const flags = redacted.querySelector('input[aria-label="Options and arguments"]');
+  assert.ok(flags);
+  const descriptions = flags.getAttribute("aria-describedby")?.trim().split(/\s+/) ?? [];
+  const redaction = /Bazel will receive <REDACTED> as a literal value/;
+  assert.ok(
+    [...redacted.querySelectorAll(".notice--warning[id]")].some(
+      (notice) => descriptions.includes(notice.id) && redaction.test(notice.textContent),
+    ),
+    "The options input should reference the redacted-value warning",
+  );
+  assertRunAvailable(redacted);
+
+  const unredacted = parse(dialog("//app/...", { flags: "--test_env=MODE=dev" }));
+  assert.ok(!unredacted.querySelector(".notice--warning"));
+  assert.doesNotMatch(unredacted.textContent, /Bazel will receive/);
+
+  const warning =
+    "Workspace target patterns limit the sidebar. Bazel may build or test other targets in this package.";
   for (const pattern of ["//:all", "//app:all", "//app:*", "//app:all-targets"]) {
-    const html = dialog(pattern);
-    assert.ok(
-      html.includes(
-        "Workspace target patterns limit the sidebar. Bazel may build or test other targets in this package.",
-      ),
-    );
+    assert.ok(parse(dialog(pattern)).textContent.includes(warning), pattern);
   }
   for (const pattern of [
     "//...",
@@ -918,7 +936,7 @@ test("Run dialog shows target scope and option warnings", async (t) => {
     "//app:parser",
     "//app:individual/...",
   ]) {
-    assert.doesNotMatch(dialog(pattern), /class="view-meta"/);
+    assert.ok(!parse(dialog(pattern)).textContent.includes(warning), pattern);
   }
 });
 
