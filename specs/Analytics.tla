@@ -5,10 +5,12 @@
 CONSTANT Tokens, None, Unknown
 Roots == {"app", Unknown}
 Filters == [root: Roots \cup {None}, workspace: {"selected", "*", None}, commandArguments: {"//:test", None}]
-VARIABLES jobs, owner, latest, visible, input, chart, drilled, phase
-vars == <<jobs,owner,latest,visible,input,chart,drilled,phase>>
+VARIABLES jobs, owner, latest, visible, input, chart, drilled, phase, breakdown
+queryState == <<jobs,owner,latest,visible,input,chart,drilled,phase>>
+vars == <<queryState,breakdown>>
 Pending == {t \in Tokens : jobs[t] # None}
 Init == /\ jobs = [t \in Tokens |-> None] /\ owner = "idle" /\ latest = None
+        /\ breakdown = "result"
         /\ visible = FALSE /\ input \in Filters /\ chart = None /\ drilled = None /\ phase = "empty"
 Request(t,f) == /\ owner # "disposed" /\ t \in Tokens \ Pending
                 /\ jobs' = [jobs EXCEPT ![t] = f] /\ owner' = t /\ latest' = t
@@ -38,10 +40,14 @@ Reply(t,ok) == /\ t \in Pending /\ jobs' = [jobs EXCEPT ![t] = None]
 Dispose == /\ owner # "disposed" /\ owner' = "disposed" /\ latest' = None
            /\ visible' = FALSE /\ UNCHANGED <<jobs,phase,input,chart,drilled>>
 Settle(t) == \E ok \in BOOLEAN : Reply(t,ok)
-Next == Hide \/ ClickDay \/ Dispose \/
+QueryStep == Hide \/ ClickDay \/ Dispose \/
         (\E t \in Tokens : Activate(t) \/ Notify(t) \/ Settle(t) \/
           (\E r \in Roots : ClickRow(t,r)) \/ (\E f \in Filters : Load(t,f)))
-Spec == Init /\ [][Next]_vars /\ \A t \in Tokens : WF_vars(Settle(t))
+ChangeBreakdown == /\ visible /\ UNCHANGED queryState
+                   /\ breakdown' = IF breakdown = "result" THEN "workspace" ELSE "result"
+Next == ChangeBreakdown \/ (QueryStep /\ UNCHANGED breakdown)
+Spec == Init /\ [][Next]_vars /\ \A t \in Tokens : WF_queryState(Settle(t))
+LocalBreakdown == [][breakdown' # breakdown => UNCHANGED queryState]_vars
 Owned == owner \in Pending \cup {"idle","disposed"}
 NoStalePublication == [][\A t \in Pending \ Pending' :
                           t # latest => UNCHANGED <<owner,phase,chart>>]_vars

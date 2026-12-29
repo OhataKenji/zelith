@@ -32,10 +32,13 @@
   onDestroy(controller.dispose);
   let filters: ReturnType<typeof InvocationFilters>;
   let chartWidth = $state(0);
+  // A new session view can change just the breakdown. Both series are already loaded.
+  const activeFilter = $derived(active ? value : null);
+  const recent = $derived(invocations);
   $effect(() => {
-    if (!active) return;
-    void invocations;
-    void controller.load(analyticsQuery(value));
+    if (!activeFilter) return;
+    void recent;
+    void controller.load(analyticsQuery(activeFilter));
   });
   const data = $derived(view.data);
   const allWorkspaces = $derived(data?.filter.workspaceId === "*");
