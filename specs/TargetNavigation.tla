@@ -70,6 +70,11 @@ NewVisit ==
   /\ SubSeq(entries', 1, cursor'-1) =
        SubSeq(entries, IF cursor = Capacity THEN 2 ELSE 1, cursor)
 
+\* The preview selects its sample binary from the empty target view.
+PreviewShowsAttributes ==
+  [][Current.item = "none" /\ Pick("app") =>
+       Current'.tab = "definition" /\ ~Current'.build]_vars
+
 PickUpdatesHistory ==
   [][\A i \in Items : Pick(i) =>
        IF i = Current.item /\ ~Pinned THEN UNCHANGED vars
