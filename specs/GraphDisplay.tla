@@ -17,15 +17,24 @@ Drop == phase # "idle" /\ phase' = "idle" /\ owner' = "none" /\ UNCHANGED issued
 Render(ok) == phase = "layout" /\ phase' = (IF ok THEN "ready" ELSE "failed")
               /\ allocated' = (IF ok THEN allocated \cup {owner} ELSE allocated)
               /\ UNCHANGED <<owner,issued,revoked,modal,zoom>>
+\* Returning to Graph retries the failed layout for the same DOT result.
+Retry == phase = "failed" /\ phase' = "layout"
+         /\ UNCHANGED <<owner,issued,allocated,revoked,modal,zoom>>
 Open == phase = "ready" /\ ~modal /\ modal' = TRUE /\ zoom' = 4
         /\ UNCHANGED <<owner,issued,allocated,revoked,phase>>
 Close == modal /\ modal' = FALSE /\ UNCHANGED <<owner,issued,allocated,revoked,phase,zoom>>
 Zoom == modal /\ zoom' \in {4,zoom+1,zoom-1} \cap (1..16)
         /\ UNCHANGED <<owner,issued,allocated,revoked,phase,modal>>
-Next == (\E j \in Jobs : NewDot(j)) \/ Drop \/ Render(TRUE) \/ Render(FALSE) \/ Open \/ Close \/ Zoom
+Next == (\E j \in Jobs : NewDot(j)) \/ Drop \/ Render(TRUE) \/ Render(FALSE) \/ Retry \/ Open \/ Close \/ Zoom
         \/ (phase = "idle" /\ issued = Jobs /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars
 OwnedUrl == allocated \ revoked = (IF phase = "ready" THEN {owner} ELSE {})
 ModalHasImage == (modal => phase = "ready") /\ zoom \in 1..16
+CanRetrySameDot ==
+    phase = "failed" => ENABLED (Next /\ phase' = "layout" /\ UNCHANGED <<owner, issued>>)
+FailedLayoutKeepsDot ==
+    [][(phase = "layout" /\ phase' = "failed") =>
+       /\ UNCHANGED <<owner,issued,allocated,revoked>>
+       /\ ~modal']_vars
 ReopenResetsZoom == [][~modal /\ modal' => zoom' = 4]_vars
 =============================================================================
