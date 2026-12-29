@@ -11,6 +11,20 @@ use std::path::{Path, PathBuf};
 
 pub(super) const SIDECARS: [&str; 3] = ["zelith.db-wal", "zelith.db-shm", "zelith.db-journal"];
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static FAIL_NEXT_PARENT_SYNC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn sync_entry(fd: &File, parent: &File) -> io::Result<()> {
+    fd.sync_all()?;
+    #[cfg(test)]
+    if FAIL_NEXT_PARENT_SYNC.replace(false) {
+        return Err(io::Error::other("injected parent sync failure"));
+    }
+    parent.sync_all()
+}
+
 #[derive(Debug)]
 pub(super) struct Dir {
     fd: File,
@@ -104,8 +118,7 @@ impl Dir {
         if create {
             // Sync every link in the path before exposing a usable child. This
             // also covers an existing entry left by an earlier failed sync.
-            fd.sync_all()?;
-            parent.sync_all()?;
+            sync_entry(&fd, parent)?;
         }
         Ok(Self {
             fd,
@@ -122,6 +135,17 @@ impl Dir {
     pub(super) fn path(&self) -> &Path {
         &self.path
     }
+
+    /// SQLite opens by path. Refuse a replacement, even another private directory.
+    pub(super) fn check_path(&self) -> io::Result<()> {
+        let held = owned(&self.fd, true)?;
+        let named = fs::symlink_metadata(&self.path)?;
+        if (held.dev(), held.ino()) != (named.dev(), named.ino()) || held.mode() & 0o7777 != 0o700 {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(())
+    }
+
     pub(super) fn sync(&self) -> io::Result<()> {
         self.fd.sync_all()
     }

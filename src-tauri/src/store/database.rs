@@ -135,12 +135,23 @@ pub(super) fn workspace_path(ws: &Path) -> Result<PathBuf, StoreError> {
 
 pub(super) struct Store {
     pub(super) conn: Connection,
-    root: Dir,
+    pub(super) root: Dir,
 }
 
 impl Store {
     pub(super) fn open(data: &Path) -> Result<Self, StoreError> {
         Self::connect(data, OpenFlags::SQLITE_OPEN_READ_WRITE)
+    }
+
+    /// Reservation already synced this root. Keep SQLite connections local to each save.
+    pub(super) fn reopen(root: &Dir) -> Result<Connection, StoreError> {
+        root.check_path()?;
+        let conn = match Self::current(root, OpenFlags::SQLITE_OPEN_READ_WRITE)? {
+            Some(conn) => conn,
+            None => Self::initialize(root.path())?.conn,
+        };
+        root.check_path()?;
+        Ok(conn)
     }
 
     pub(super) fn read(data: &Path) -> Result<Self, StoreError> {
