@@ -89,6 +89,9 @@ PromptCompletion ==
     [][pending = "submitting" /\ pending' = "none" =>
        ~opening' /\ ((closeTick' # closeTick) = (last' = "true" /\ canClose)) /\
        phase' = (IF last' = "error" THEN "failed" ELSE "idle")]_vars
+PickerSelection ==
+    [][pending = "choosing" /\ pending' = "none" /\ last' \in {"A", "B"} =>
+       phase' = "idle" /\ text' = last' /\ UNCHANGED closeTick]_vars
 PickerCancellation ==
     [][pending = "choosing" /\ pending' = "none" /\ last' = "null" =>
        phase' = "idle" /\ UNCHANGED <<text, closeTick>>]_vars
