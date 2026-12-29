@@ -50,8 +50,10 @@ test("WorkspacePrompt presents the workspace form and availability states", asyn
   }
 
   function targetPatterns(view: ReturnType<typeof output>) {
-    const field = view.querySelector("textarea");
-    assert.ok(field, "Target patterns textarea should be rendered");
+    const field = Array.from(view.querySelectorAll("label"))
+      .find((label) => label.textContent?.trim().startsWith("Target patterns"))
+      ?.querySelector("textarea");
+    assert.ok(field, "Target patterns should label a textarea");
     return field;
   }
 
