@@ -161,9 +161,12 @@ pub(crate) fn run_bazel_bounded(
     if cancelled.load(Ordering::Relaxed) {
         return Err("application is shutting down".to_string());
     }
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("failed to start {label}: {e}"))?;
+    let mut child = {
+        let span = tracing::info_span!(target: "zelith::operations", "bazel.spawn");
+        let _entered = span.enter();
+        cmd.spawn()
+    }
+    .map_err(|e| format!("failed to start {label}: {e}"))?;
     let pid = child.id();
     let out_pipe = child.stdout.take().expect("stdout piped");
     let err_pipe = child.stderr.take().expect("stderr piped");
@@ -177,13 +180,25 @@ pub(crate) fn run_bazel_bounded(
             let mut pipe = DeadlinePipe(err_pipe, deadline);
             capture_tail(&mut pipe, STDERR_TAIL_CAP)
         });
-        // `?` still joins both readers on the way out; DeadlinePipe ends them
-        // at the deadline even when a descendant keeps a pipe open. Once
-        // `wait_with_timeout` returns, the child is reaped and its pid — and
-        // process group id — may be recycled, so nothing may be signalled.
-        let status = wait_with_timeout(&mut child, pid, deadline, &label, &cancelled)?;
-        let (stdout, stdout_truncated) = join_reader(out, &label, "stdout")?;
-        let stderr = utf8_tail(&join_reader(err, &label, "stderr")?);
+        // DeadlinePipe ends the readers at the deadline even when a
+        // descendant keeps a pipe open. Once `wait_with_timeout` returns,
+        // the child is reaped and its pid — and process group id — may be
+        // recycled, so nothing may be signalled. The result is stored so the
+        // reader joins below stay inside the drain span even on wait failure.
+        let waited = wait_with_timeout(&mut child, pid, deadline, &label, &cancelled);
+        // The child is reaped; joining the readers is the post-exit drain,
+        // still bounded by the deadline for descendants holding a pipe open.
+        // Neither join propagates yet: wait, stdout then stderr keep order.
+        let (stdout, stderr) = {
+            let _drain = tracing::info_span!(target: "zelith::operations", "bazel.drain").entered();
+            (
+                join_reader(out, &label, "stdout"),
+                join_reader(err, &label, "stderr"),
+            )
+        };
+        let status = waited?;
+        let (stdout, stdout_truncated) = stdout?;
+        let stderr = utf8_tail(&stderr?);
         Ok(BoundedOutput {
             stdout,
             stdout_truncated,
@@ -233,6 +248,7 @@ fn utf8_tail(bytes: &[u8]) -> String {
     String::from_utf8_lossy(&bytes[start..]).into_owned()
 }
 
+#[tracing::instrument(target = "zelith::operations", name = "bazel.wait", skip_all)]
 fn wait_with_timeout(
     child: &mut Child,
     pid: u32,
@@ -380,5 +396,82 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.contains("failed to start bazel info"), "{err}");
+    }
+
+    /// The bounded run reports its phases as separate spans: `bazel.wait`
+    /// ends at reap and the post-exit pipe drain is its own span. The
+    /// recording subscriber runs in a subprocess because span interest is
+    /// process-global and parallel tests can rebuild the cache mid-run.
+    #[test]
+    fn run_bazel_bounded_records_spawn_wait_and_drain_spans() {
+        const PROBE: &str = "ZELITH_SPAN_PROBE";
+        if std::env::var_os(PROBE).is_some() {
+            record_bazel_output_spans();
+            return;
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bazel_output::tests::run_bazel_bounded_records_spawn_wait_and_drain_spans",
+            ])
+            .env(PROBE, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    #[derive(Clone, Default)]
+    struct SpanNames(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
+
+    impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for SpanNames {
+        fn on_new_span(
+            &self,
+            attrs: &tracing::span::Attributes<'_>,
+            _id: &tracing::span::Id,
+            _ctx: tracing_subscriber::layer::Context<'_, S>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(attrs.metadata().name().to_owned());
+        }
+    }
+
+    fn record_bazel_output_spans() {
+        use tracing_subscriber::layer::SubscriberExt;
+
+        let dir = TempDir::new();
+        let names = SpanNames::default();
+        let subscriber = tracing_subscriber::registry().with(names.clone());
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::callsite::rebuild_interest_cache();
+            let bazel = fake_bazel(dir.path(), "bazel", "#!/bin/sh\nprintf 'ok'\\n");
+            run(&bazel, dir.path(), &["info"], 1024).unwrap();
+            assert_eq!(
+                names.0.lock().unwrap().as_slice(),
+                ["bazel.spawn", "bazel.wait", "bazel.drain"]
+            );
+
+            // A timed-out wait still joins the readers inside the drain span.
+            names.0.lock().unwrap().clear();
+            let bazel = fake_bazel(dir.path(), "bazel-sleep", "#!/bin/sh\nsleep 30\n");
+            run_bazel_bounded(
+                &Core::new(),
+                &bazel,
+                dir.path(),
+                &["info"],
+                Instant::now(),
+                1024,
+            )
+            .unwrap_err();
+            assert_eq!(
+                names.0.lock().unwrap().as_slice(),
+                ["bazel.spawn", "bazel.wait", "bazel.drain"]
+            );
+        });
     }
 }

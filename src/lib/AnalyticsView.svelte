@@ -2,7 +2,7 @@
   import { onDestroy, untrack, type Snippet } from "svelte";
   import { ArrowClockwise } from "phosphor-svelte";
   import Notice from "./Notice.svelte";
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "./tracing";
   import { analyticsQuery, commandArgumentChoice, type InvocationFilter } from "./invocation";
   import InvocationFilters from "./InvocationFilters.svelte";
   import {
@@ -32,10 +32,13 @@
   onDestroy(controller.dispose);
   let filters: ReturnType<typeof InvocationFilters>;
   let chartWidth = $state(0);
+  // A new session view can change just the breakdown. Both series are already loaded.
+  const activeFilter = $derived(active ? value : null);
+  const recent = $derived(invocations);
   $effect(() => {
-    if (!active) return;
-    void invocations;
-    void controller.load(analyticsQuery(value));
+    if (!activeFilter) return;
+    void recent;
+    void controller.load(analyticsQuery(activeFilter));
   });
   const data = $derived(view.data);
   const allWorkspaces = $derived(data?.filter.workspaceId === "*");
@@ -201,7 +204,7 @@
       {@render body()}
       {#each data?.days ?? [] as day, index}
         {#if day.count > 0}
-          {@const tip = dayTip(tipKind, day, index)}
+          {const tip = $derived(dayTip(tipKind, day, index))}
           <rect
             class="day-hit"
             x={PLOT.left + index * step - 1.5}
@@ -357,8 +360,8 @@
         <p class="dim">Daily cached vs non-cached spawns</p>
         {#snippet cacheChart()}
           {#each data.days as day, index}
-            {@const cachedH = (Math.min(day.spawnCacheHits, day.spawnTotal) / maxSpawns) * PLOT.height}
-            {@const execH = (Math.max(0, day.spawnTotal - day.spawnCacheHits) / maxSpawns) * PLOT.height}
+            {const cachedH = $derived((Math.min(day.spawnCacheHits, day.spawnTotal) / maxSpawns) * PLOT.height)}
+            {const execH = $derived((Math.max(0, day.spawnTotal - day.spawnCacheHits) / maxSpawns) * PLOT.height)}
             {#if cachedH > 0}
               <rect
                 fill="var(--success)"
@@ -405,7 +408,7 @@
           </thead>
           <tbody>
             {#each data.commandArgumentRanking as t}
-              {@const choice = allWorkspaces ? null : commandArgumentChoice(value, t)}
+              {const choice = $derived(allWorkspaces ? null : commandArgumentChoice(value, t))}
               <tr>
                 <td>
                   {#if choice}

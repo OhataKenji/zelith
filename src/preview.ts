@@ -36,7 +36,7 @@ import type {
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
 import { dateRange, matchesRecord, recordedOutcome } from "./lib/invocation";
 import type { AnalyticsFilter } from "./lib/analytics";
-import { previewAnalytics } from "./preview/analytics.ts";
+import { previewAnalytics, previewWorkspaces } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
 import { capturedRecord, findReplay, type CapturedInvocation } from "./preview/history.ts";
@@ -570,6 +570,10 @@ export function installPreview(): void {
             (!payload.query || inv.id.includes(String(payload.query).toLowerCase())),
         )
         .slice(0, payload?.query ? 8 : 200),
+    list_invocation_workspaces: (payload) => {
+      wsEntry(payload?.workspace);
+      return previewWorkspaces(analyticsSamples);
+    },
     list_history: (payload) => {
       const filter = payload?.filter as AnalyticsFilter;
       const range = dateRange(filter);

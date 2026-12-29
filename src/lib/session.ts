@@ -26,7 +26,8 @@ import type { PackageContents } from "./model.ts";
 import { createModules, type Modules } from "./modules.ts";
 import type { QueryKind, QueryOutput } from "./query.ts";
 import type { Page } from "./pages.ts";
-import { isExternalTarget, targetError, traceparent } from "./target.ts";
+import { isExternalTarget, targetError } from "./target.ts";
+import { startSpan, type Span, type SpanContext } from "./tracing.ts";
 import type {
   AppState,
   BazelCommand,
@@ -50,7 +51,11 @@ import type {
 
 /** IPC boundary used by a session to call the core and subscribe to events. */
 export interface Transport {
-  invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
+  invoke<T>(
+    command: string,
+    args?: Record<string, unknown>,
+    parent?: SpanContext | null,
+  ): Promise<T>;
   listen<T>(event: string, callback: (payload: T) => void): Promise<() => void>;
 }
 
@@ -422,7 +427,7 @@ export function emptyView(page?: Page): SessionView {
 }
 
 export interface Session {
-  init: () => Promise<void>;
+  init: (startupSpan?: Span | null) => Promise<void>;
   dispose: () => void;
   start: (cmd: BazelCommand, pattern: string, argumentsText?: string) => void;
   stop: (id: string) => void;
@@ -521,7 +526,6 @@ export function createSession(
           tab,
           flags,
           context: selection?.kind === "target" ? selection.context : undefined,
-          traceparent: traceparent(),
         }),
       () => current() && state.page === "targets",
       (data) => {
@@ -535,8 +539,8 @@ export function createSession(
   }
 
   /**
-   * The selected target's reads: static detail once per selection, then only
-   * the active BUILD or tab read while the targets page is showing.
+   * Start reads only while Targets is visible. A detail read already
+   * in flight still belongs to the selection when the user leaves.
    */
   function loadTarget() {
     const ws = state.workspace;
@@ -545,6 +549,7 @@ export function createSession(
     if (
       !ws ||
       !target ||
+      state.page !== "targets" ||
       ws.targetBusy ||
       ws.refresh !== null ||
       !state.core?.bazel ||
@@ -634,6 +639,7 @@ export function createSession(
   }
 
   async function fetchSnapshot(ws: Workspace, scope: TargetScope) {
+    const span = startSpan("ui.refresh");
     const token = {};
     ws.refresh = token;
     ws.snapshotError = null;
@@ -642,21 +648,32 @@ export function createSession(
     ws.target = targetReaders();
     publish();
     const current = () => !disposed && state.workspace === ws && ws.refresh === token;
+    let failed = false;
     try {
-      const load = await transport.invoke<TargetLoad>(COMMANDS.refresh, {
-        workspace: ws.path,
-        scope,
-      });
-      if (!current()) return;
+      const load = await transport.invoke<TargetLoad>(
+        COMMANDS.refresh,
+        {
+          workspace: ws.path,
+          scope,
+        },
+        span,
+      );
+      if (!current()) {
+        span?.end();
+        return;
+      }
       ws.refresh = null;
       if (load.snapshot !== null) acceptSnapshot(ws, load.snapshot);
       ws.snapshotError = load.error?.summary ?? null;
+      failed = load.error !== null;
     } catch (error) {
+      span?.end(true);
       if (!current()) return;
       ws.refresh = null;
       ws.snapshotError = `Could not load the workspace snapshot: ${String(error)}`;
     }
     publish();
+    span?.end(failed);
     loadTarget();
   }
 
@@ -838,7 +855,6 @@ export function createSession(
           transport.invoke<InvocationDetail>(COMMANDS.getInvocation, {
             workspace,
             id,
-            traceparent: traceparent(),
           }),
         cached,
       );
@@ -1313,12 +1329,12 @@ export function createSession(
     }
   }
 
-  async function initialize() {
+  async function initialize(startupSpan?: Span | null) {
     const subscribed = initialization.unlistens.length > 0 || (await subscribe());
     if (!subscribed || disposed) return;
     initialization.phase = "fetchingSnapshot";
     try {
-      const snapshot = await transport.invoke<AppState>(COMMANDS.getState);
+      const snapshot = await transport.invoke<AppState>(COMMANDS.getState, undefined, startupSpan);
       if (disposed) return;
       applyState(snapshot);
       initialization.phase = "ready";
@@ -1332,7 +1348,7 @@ export function createSession(
     }
   }
 
-  function init(): Promise<void> {
+  function init(startupSpan?: Span | null): Promise<void> {
     if (disposed) return Promise.resolve();
     if (initialization.phase !== "new" && initialization.phase !== "failed") {
       return initialization.promise;
@@ -1343,7 +1359,15 @@ export function createSession(
       start = resolve;
     });
     initialization.promise = promise;
-    start(initialize());
+    start(
+      initialize(startupSpan).then(
+        () => startupSpan?.end(initialization.phase === "failed"),
+        (error: unknown) => {
+          startupSpan?.end(true);
+          throw error;
+        },
+      ),
+    );
     return promise;
   }
 

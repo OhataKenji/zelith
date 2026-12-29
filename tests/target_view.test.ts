@@ -282,7 +282,7 @@ test("TargetView renders target details", async (t) => {
     assert.ok(!html.includes("/ws/@other"));
   });
 
-  await t.test("Definition links each help button to its collapsed documentation", () => {
+  await t.test("Definition offers inline help only for attributes", () => {
     const html = view({
       detail: {
         ...DETAIL,
@@ -305,11 +305,7 @@ test("TargetView renders target details", async (t) => {
         ],
       },
     });
-    assert.match(
-      html,
-      /aria-label="Documentation for java_library" aria-expanded="false" aria-controls="rule-doc"/,
-    );
-    assert.match(html, /id="rule-doc"[^>]* hidden="">\s*<\/div>/);
+    assert.doesNotMatch(html, /Documentation for java_library|rule-doc/);
     assert.match(
       html,
       /aria-label="Documentation for malloc" aria-expanded="false" aria-controls="attribute-type-definition-1"/,
@@ -762,7 +758,7 @@ test("TargetView renders target details", async (t) => {
     assert.doesNotMatch(view({ tab: "configured" }), /Definition view/);
   });
 
-  await t.test("header shows the label, rule class, and relative source location", () => {
+  await t.test("header offers the Rule class tab even without rule metadata", () => {
     const html = view({
       target: {
         ...PARSER,
@@ -770,7 +766,7 @@ test("TargetView renders target details", async (t) => {
       },
     });
     assert.match(html, /<h1\b[^>]*>\/\/app\/lib:parser<\/h1>/);
-    assert.ok(html.includes(PARSER.ruleClass));
+    assert.match(html, /<button[^>]*title="Open Rule class tab"[^>]*>\s*java_library\s*<\/button>/);
     assert.match(html, />\s*app\/lib\/BUILD\.bazel:14\s*</);
 
     assert.ok(html.includes('aria-label="Copy absolute path /ws/app/lib/BUILD.bazel"'));

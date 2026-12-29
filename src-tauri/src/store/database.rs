@@ -358,6 +358,7 @@ pub(crate) fn read_invocation(
 /// Recheck the left invocation even when the UI has cached its details.
 /// Both sides must be visible in History. Automatic choices must also
 /// match the left Git-relative path, grouping unknown paths together.
+#[tracing::instrument(target = "zelith::operations", name = "store.comparison", skip_all)]
 pub(crate) fn comparison_invocation(
     data: &Path,
     ws: &Path,
@@ -442,6 +443,7 @@ pub fn list(
 
 /// Diagnostic IDs are lookup-only. A recorded invocation can retire a local
 /// diagnostic even when it does not match the filter or the 100-row window.
+#[tracing::instrument(target = "zelith::operations", name = "store.list_history", skip_all)]
 pub(crate) fn list_history(
     data: &Path,
     ws: &Path,

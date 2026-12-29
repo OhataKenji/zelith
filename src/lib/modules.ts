@@ -1,6 +1,5 @@
 import { COMMANDS } from "./commands.ts";
 import type { Transport } from "./query.ts";
-import { traceparent } from "./target.ts";
 import type { ModuleNode, ModuleRepo, ModulesSnapshot } from "./types.ts";
 
 /** A shared dependency may have just one expanded occurrence in Bazel's JSON. */
@@ -133,7 +132,6 @@ export function createModules(
       .invoke<ModulesSnapshot>(COMMANDS.explainModule, {
         workspace,
         moduleKey,
-        traceparent: traceparent(),
       })
       .finally(() => update({ busy: null }));
   }
@@ -149,7 +147,6 @@ export function createModules(
       result = await transport.invoke<ModuleRepo[]>(COMMANDS.getModuleRepos, {
         workspace,
         moduleKey,
-        traceparent: traceparent(),
       });
     } catch (error) {
       result = { error: String(error) };

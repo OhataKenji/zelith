@@ -13,6 +13,7 @@ use std::sync::{
 };
 use tauri::State;
 
+#[tracing::instrument(target = "zelith::operations", name = "actions.parse", skip_all)]
 pub fn parse(mut input: impl Read) -> Result<ActionGraphContainer, String> {
     let mut bytes = Vec::new();
     input
@@ -23,6 +24,7 @@ pub fn parse(mut input: impl Read) -> Result<ActionGraphContainer, String> {
 }
 
 /// Query Editor also shows the raw JSON, so it requests JSON encoding.
+#[tracing::instrument(target = "zelith::operations", name = "actions.parse_json", skip_all)]
 pub fn parse_json(input: &[u8]) -> Result<ActionGraphContainer, String> {
     serde_json::from_slice(input).map_err(|e| format!("invalid aquery jsonproto: {e}"))
 }
@@ -87,6 +89,7 @@ struct Graph {
 }
 
 impl From<ActionGraphContainer> for Graph {
+    #[tracing::instrument(target = "zelith::operations", name = "actions.graph_index", skip_all)]
     fn from(data: ActionGraphContainer) -> Self {
         // When multiple actions declare an output, trace to the first one.
         let producers = data

@@ -25,4 +25,5 @@ CacheState == (phase = "ready" => cached) /\ (phase = "empty" => ~cached)
 OrphanSilent == retired => ~published
 RetainOnFailure == [][phase = "loading" /\ phase' = "failed" => cached' = cached]_vars
 Released == (phase = "loading") ~> (phase # "loading")
+CacheSuccess == [][Current /\ Success => cached' /\ phase' = "ready" /\ published']_vars
 =============================================================================

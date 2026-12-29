@@ -13,11 +13,11 @@ Log(l,n) == /\ phase = "record" /\ logs[l] = "absent" /\ used < Budget
             /\ n <= FileLimit /\ used+n <= Budget
             /\ logs' = [logs EXCEPT ![l] = "present"] /\ used' = used+n
             /\ UNCHANGED <<phase,toolLog,source,oversized,removed>>
-\* Model one tool log. Only execution logs check metadata before create.
+\* Model one tool log. Check the open file size before creating the copy.
 \* n is the streamed size, which may differ if the file changes after open.
 \* workspaceTemp is an execution log with the expected name and canonical parent.
 Copy(n) == /\ phase = "record" /\ toolLog = "absent"
-           /\ (source = "profile" \/ ~oversized)
+           /\ ~oversized
            /\ toolLog' \in (IF n > ToolLogLimit THEN {"overCap"} ELSE {"present","partial"})
            /\ removed' \in (IF source = "workspaceTemp" /\ toolLog' = "present" THEN BOOLEAN ELSE {FALSE})
            /\ UNCHANGED <<phase,logs,used,source,oversized>>
@@ -31,7 +31,7 @@ TypeOK == /\ phase \in {"record","sealed","incomplete"}
           /\ logs \in [Labels -> {"absent","present"}]
           /\ used \in 0..Budget /\ toolLog \in {"absent","present","partial","overCap"}
           /\ source \in Sources /\ oversized \in BOOLEAN /\ removed \in BOOLEAN
-Preflight == oversized /\ source # "profile" => toolLog = "absent"
+Preflight == oversized => toolLog = "absent"
 SafeCleanup == removed => toolLog = "present" /\ source = "workspaceTemp"
 FirstLogWins == [][\A l \in Labels : logs[l] = "present" =>
                             logs'[l] = "present"]_vars

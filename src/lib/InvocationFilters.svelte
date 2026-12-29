@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { SlidersHorizontal } from "phosphor-svelte";
   import { OUTCOMES, analyticsDateError, type DailyAnalytics } from "./analytics";
   import { COMMANDS } from "./commands";
+  import { invoke } from "./tracing";
   import { ALL_WORKSPACES, DEFAULT_FILTER, dateRange, type InvocationFilter } from "./invocation";
 
   let {
@@ -118,18 +118,11 @@
     const top = Math.min(rect.bottom + 6, window.innerHeight - panel.offsetHeight - 8);
     panel.style.left = Math.max(8, left) + "px";
     panel.style.top = Math.max(8, top) + "px";
-    // A single-day query supplies the full workspace list even
-    // when the list has only a few recent rows from one checkout.
     if (loading) return;
     loading = true;
     loadError = false;
     try {
-      const today = dateRange(DEFAULT_FILTER).end;
-      const data = await invoke<DailyAnalytics>(COMMANDS.getAnalytics, {
-        workspace,
-        filter: { start: today, end: today },
-      });
-      candidates = data.workspaces;
+      candidates = await invoke<DailyAnalytics["workspaces"]>(COMMANDS.listInvocationWorkspaces, { workspace });
     } catch {
       loadError = true;
     } finally {
@@ -165,7 +158,7 @@
         </select>
       </label>
     {/if}
-    <label class:wide={compact}>Workspace <select title={workspaceLabel} class="input full" aria-label="Workspace path" value={value.workspace?.id ?? ""}
+    <label class={{ wide: compact }}>Workspace <select title={workspaceLabel} class="input full" aria-label="Workspace path" value={value.workspace?.id ?? ""}
       onchange={(e) => patch({workspace:choices.find(w => w.id === e.currentTarget.value) ?? null})}>
       <option value="">Current repository</option>
       {#if value.workspace?.path && !options.some(w => w.id === value.workspace?.id)}
@@ -178,7 +171,7 @@
     <label>Command
       {#if editingCommand}
         <input class="input full" placeholder="e.g. coverage" value={custom ? value.cmd : ""}
-          maxlength="64" use:focusCommand
+          maxlength="64" {@attach focusCommand}
           onblur={(e) => finishCommand(e.currentTarget)}
           onkeydown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();

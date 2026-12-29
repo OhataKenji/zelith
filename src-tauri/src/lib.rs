@@ -55,8 +55,19 @@ fn saved_invocation_scope(
     Ok((data, ws, id))
 }
 
+/// Run blocking work inside `span` so worker spans report under the request
+/// that spawned them.
+fn spawn_in_span<T: Send + 'static>(
+    span: tracing::Span,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> tauri::async_runtime::JoinHandle<T> {
+    tauri::async_runtime::spawn_blocking(move || span.in_scope(f))
+}
+
 #[tauri::command]
-fn get_state(core: State<Arc<Core>>) -> AppStateDto {
+#[tracing::instrument(target = "zelith::operations", name = "state.get", skip_all)]
+fn get_state(core: State<Arc<Core>>, traceparent: Option<String>) -> AppStateDto {
+    telemetry::ipc_span(traceparent);
     core.dto()
 }
 
@@ -66,9 +77,11 @@ fn get_state(core: State<Arc<Core>>) -> AppStateDto {
 async fn get_workspace_info(
     core: State<'_, Arc<Core>>,
     workspace: String,
+    traceparent: Option<String>,
 ) -> Result<workspace::WorkspaceInfo, String> {
+    let span = telemetry::ipc_span(traceparent);
     let core = core.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || workspace::fetch_info(&core, &workspace))
+    spawn_in_span(span, move || workspace::fetch_info(&core, &workspace))
         .await
         .map_err(|_| "workspace info worker failed".to_string())?
 }
@@ -80,9 +93,11 @@ async fn get_workspace_info(
 async fn get_modules(
     core: State<'_, Arc<Core>>,
     workspace: String,
+    traceparent: Option<String>,
 ) -> Result<modules::ModulesSnapshot, String> {
+    let span = telemetry::ipc_span(traceparent);
     let op = modules::ModulesOperation::acquire(core.inner(), &workspace)?;
-    tauri::async_runtime::spawn_blocking(move || op.snapshot())
+    spawn_in_span(span, move || op.snapshot())
         .await
         .map_err(|_| "modules worker failed".to_string())?
 }
@@ -93,11 +108,11 @@ async fn explain_module(
     core: State<'_, Arc<Core>>,
     workspace: String,
     module_key: String,
-    traceparent: String,
+    traceparent: Option<String>,
 ) -> Result<modules::ModulesSnapshot, String> {
     let span = telemetry::ipc_span(traceparent);
     let op = modules::ModulesOperation::acquire(core.inner(), &workspace)?;
-    tauri::async_runtime::spawn_blocking(move || span.in_scope(|| op.explain(&module_key)))
+    spawn_in_span(span, move || op.explain(&module_key))
         .await
         .map_err(|_| "module explanation worker failed".to_string())?
 }
@@ -109,11 +124,11 @@ async fn get_module_repos(
     core: State<'_, Arc<Core>>,
     workspace: String,
     module_key: String,
-    traceparent: String,
+    traceparent: Option<String>,
 ) -> Result<Vec<modules::ModuleRepo>, String> {
     let span = telemetry::ipc_span(traceparent);
     let op = modules::ModulesOperation::acquire(core.inner(), &workspace)?;
-    tauri::async_runtime::spawn_blocking(move || span.in_scope(|| op.repos(&module_key)))
+    spawn_in_span(span, move || op.repos(&module_key))
         .await
         .map_err(|_| "module repositories worker failed".to_string())?
 }
@@ -130,11 +145,13 @@ async fn get_target_detail(
     core: State<'_, Arc<Core>>,
     workspace: String,
     label: String,
+    traceparent: Option<String>,
 ) -> Result<snapshot::TargetDetail, String> {
+    let span = telemetry::ipc_span(traceparent);
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
-    match tauri::async_runtime::spawn_blocking(move || {
+    match spawn_in_span(span, move || {
         ingest::target_detail(app, core, &workspace, &label)
     })
     .await
@@ -157,7 +174,7 @@ async fn read_target(
     flags: String,
     context: Option<ingest::TargetContext>,
     tab: ingest::TargetTab,
-    traceparent: String,
+    traceparent: Option<String>,
 ) -> Result<ingest::TargetTabData, String> {
     let span = telemetry::ipc_span(traceparent);
     let core = app.state::<Arc<Core>>().inner().clone();
@@ -172,8 +189,8 @@ async fn read_target(
         context,
         tab,
     };
-    match tauri::async_runtime::spawn_blocking(move || {
-        span.in_scope(|| ingest::read_target(app, request, core, target))
+    match spawn_in_span(span, move || {
+        ingest::read_target(app, request, core, target)
     })
     .await
     {
@@ -196,7 +213,9 @@ fn open_workspace(
     core: State<Arc<Core>>,
     path: String,
     scope: scope::Scope,
+    traceparent: Option<String>,
 ) -> Result<OpenWorkspaceResult, String> {
+    telemetry::ipc_span(traceparent);
     let scope = scope.validated()?;
     let ws = expand_home(path.trim());
     if !ws.is_dir() {
@@ -237,15 +256,13 @@ async fn refresh(
     core: State<'_, Arc<Core>>,
     workspace: String,
     scope: scope::Scope,
+    traceparent: Option<String>,
 ) -> Result<ingest::TargetLoad, String> {
+    let span = telemetry::ipc_span(traceparent);
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
-    match tauri::async_runtime::spawn_blocking(move || {
-        ingest::request(app, core, &workspace, scope)
-    })
-    .await
-    {
+    match spawn_in_span(span, move || ingest::request(app, core, &workspace, scope)).await {
         Ok(result) => result,
         Err(_) => {
             emit_core.emit(&emit_app);
@@ -277,7 +294,9 @@ fn start_invocation(
     cmd: String,
     pattern: String,
     arguments: Option<String>,
+    traceparent: Option<String>,
 ) -> Result<StartInvocationResult, String> {
+    telemetry::ipc_span(traceparent);
     let ws = registered_workspace(&core, &workspace)?;
     let id = runner::start(
         app,
@@ -301,7 +320,9 @@ fn stop_invocation(
     core: State<Arc<Core>>,
     workspace: String,
     id: String,
+    traceparent: Option<String>,
 ) -> Result<(), String> {
+    telemetry::ipc_span(traceparent);
     let ws = registered_workspace(&core, &workspace)?;
     runner::stop(app, core.inner().clone(), &ws, &id)
 }
@@ -310,20 +331,21 @@ fn stop_invocation(
 /// invocation. The blocking work is spawned so this command does not hold
 /// the main thread for the whole query.
 #[tauri::command]
-#[tracing::instrument(target = "zelith::operations", name = "query.exec", skip_all)]
+#[tracing::instrument(target = "zelith::operations", name = "query.request", skip_all)]
 async fn run_query(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
     request: query::QueryRequest,
+    traceparent: Option<String>,
 ) -> Result<QueryOutput, String> {
+    let span = telemetry::ipc_span(traceparent);
     let core = core.inner().clone();
     let emit_core = core.clone();
     let emit_app = app.clone();
     // A target BUILD query must leave the editor's action graph available.
     let graph = (request.kind == query::QueryKind::Aquery)
         .then(|| app.state::<actions::Graphs>().editor.begin());
-    match tauri::async_runtime::spawn_blocking(move || query::run(app, core, &request, graph)).await
-    {
+    match spawn_in_span(span, move || query::run(app, core, &request, graph)).await {
         Ok(result) => result,
         // A panicked worker released its slot without emitting (Drop skips
         // emit while unwinding); tell the UI the query state changed here.
@@ -387,11 +409,14 @@ async fn list_invocations(
     core: State<'_, Arc<Core>>,
     workspace: String,
     selected_id: Option<String>,
+    traceparent: Option<String>,
 ) -> Result<InvocationHistory, String> {
-    invocation_history(app, core, workspace, selected_id, None).await
+    let span = telemetry::ipc_span(traceparent);
+    invocation_history(app, core, workspace, selected_id, None, span).await
 }
 
 #[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "history.list", skip_all)]
 async fn list_history(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
@@ -399,8 +424,18 @@ async fn list_history(
     filter: store::analytics::Filter,
     selected_id: Option<String>,
     status: String,
+    traceparent: Option<String>,
 ) -> Result<InvocationHistory, String> {
-    invocation_history(app, core, workspace, selected_id, Some((filter, status))).await
+    let span = telemetry::ipc_span(traceparent);
+    invocation_history(
+        app,
+        core,
+        workspace,
+        selected_id,
+        Some((filter, status)),
+        span,
+    )
+    .await
 }
 
 async fn invocation_history(
@@ -409,11 +444,12 @@ async fn invocation_history(
     workspace: String,
     selected_id: Option<String>,
     filter: Option<(store::analytics::Filter, String)>,
+    span: tracing::Span,
 ) -> Result<InvocationHistory, String> {
     let ws = registered_workspace(&core, &workspace)?;
     let core = core.inner().clone();
     let data = app.path().app_data_dir().map_err(|error| error.to_string());
-    tauri::async_runtime::spawn_blocking(move || {
+    spawn_in_span(span, move || {
         load_invocation_history(&core, &ws, selected_id, data, filter)
     })
     .await
@@ -473,17 +509,42 @@ async fn palette_invocations(
     .map_err(|_| "invocation search worker failed".to_string())?
 }
 
+#[tauri::command]
+#[tracing::instrument(
+    target = "zelith::operations",
+    name = "invocations.workspaces",
+    skip_all
+)]
+async fn list_invocation_workspaces(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    traceparent: Option<String>,
+) -> Result<Vec<store::analytics::Workspace>, String> {
+    let span = telemetry::ipc_span(traceparent);
+    let ws = registered_workspace(&core, &workspace)?;
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    spawn_in_span(span, move || {
+        store::analytics::invocation_workspaces(&data, &ws).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "workspace list worker failed".to_string())?
+}
+
 /// A registered workspace anchors the query. The app supplies the database.
 #[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "analytics.request", skip_all)]
 async fn get_analytics(
     app: AppHandle,
     core: State<'_, Arc<Core>>,
     workspace: String,
     filter: store::analytics::Filter,
+    traceparent: Option<String>,
 ) -> Result<store::analytics::Analytics, String> {
+    let span = telemetry::ipc_span(traceparent);
     let ws = registered_workspace(&core, &workspace)?;
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    spawn_in_span(span, move || {
         store::analytics::query(&data, &ws, filter).map_err(|e| e.to_string())
     })
     .await
@@ -502,12 +563,11 @@ async fn get_invocation(
     core: State<'_, Arc<Core>>,
     workspace: String,
     id: String,
-    traceparent: String,
+    traceparent: Option<String>,
 ) -> Result<InvocationDetail, String> {
     let span = telemetry::ipc_span(traceparent);
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let _entered = span.enter();
+    spawn_in_span(span, move || {
         let ws = store::invocation_workspace(&data, &ws, &id).map_err(|e| e.to_string())?;
         detail::invocation_detail(&data, &ws, &id).map_err(|e| e.to_string())
     })
@@ -523,13 +583,15 @@ async fn get_comparison(
     workspace: String,
     left_id: String,
     right_id: Option<String>,
+    traceparent: Option<String>,
 ) -> Result<Option<detail::ComparisonInvocation>, String> {
+    let span = telemetry::ipc_span(traceparent);
     let (data, ws, left_id) = saved_invocation_scope(&app, core.inner(), &workspace, &left_id)?;
     let live: Vec<_> = {
         let state = core.state.lock().expect("application state lock poisoned");
         state.invocations.keys().cloned().collect()
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    spawn_in_span(span, move || {
         let ws = store::invocation_workspace(&data, &ws, &left_id).map_err(|e| e.to_string())?;
         store::comparison_invocation(&data, &ws, &left_id, right_id.as_deref(), &live)
             .map(|record| record.map(|r| detail::record_detail(r).into_comparison()))
@@ -554,13 +616,15 @@ async fn prepare_invocation_timing(
     pending: State<'_, perfetto::PendingTrace>,
     workspace: String,
     id: String,
+    traceparent: Option<String>,
 ) -> Result<String, String> {
+    let span = telemetry::ipc_span(traceparent);
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
     perfetto::asset_root(&app)?;
     // Reserve the grant before the first await so a newer selection can
     // supersede this one while the artifact is still opening.
     let token = pending.begin();
-    let file = tauri::async_runtime::spawn_blocking(move || {
+    let file = spawn_in_span(span, move || {
         let ws = store::invocation_workspace(&data, &ws, &id).map_err(|e| e.to_string())?;
         profile::open(&data, &ws, &id).map_err(|e| match e.kind() {
             io::ErrorKind::NotFound => {
@@ -594,9 +658,11 @@ async fn get_test_log(
     id: String,
     label: String,
     configuration: Option<String>,
+    traceparent: Option<String>,
 ) -> Result<detail::Section<String>, String> {
+    let span = telemetry::ipc_span(traceparent);
     let (data, ws, id) = saved_invocation_scope(&app, core.inner(), &workspace, &id)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    spawn_in_span(span, move || {
         let ws = store::invocation_workspace(&data, &ws, &id).map_err(|e| e.to_string())?;
         detail::invocation_test_log(
             &data,
@@ -647,13 +713,15 @@ fn workspace_registration(
     scope: scope::Scope,
     data: Option<&Path>,
 ) -> RegisteredWorkspace {
-    let git = workspace::GitMetadata::read(ws);
+    let git = tracing::info_span!(target: "zelith::operations", "workspace.git_metadata")
+        .in_scope(|| workspace::GitMetadata::read(ws));
     if let Some(data) = data {
         let _ = store::refresh_workspace(data, ws, &git);
     }
     RegisteredWorkspace { scope, git }
 }
 
+#[tracing::instrument(target = "zelith::operations", name = "workspace.restore", skip_all)]
 fn restore_workspace(app: &tauri::App, core: Arc<Core>) {
     // Re-register the last workspace, if it is still a workspace. Its saved
     // scope restores with it; the caller refreshes explicitly.
@@ -748,13 +816,16 @@ pub fn run() {
             stop_invocation,
             run_query,
             list_invocations,
+            list_invocation_workspaces,
             list_history,
             palette_invocations,
             get_analytics,
             get_invocation,
             get_comparison,
             prepare_invocation_timing,
-            get_test_log
+            get_test_log,
+            telemetry::tracing_enabled,
+            telemetry::record_frontend_span
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

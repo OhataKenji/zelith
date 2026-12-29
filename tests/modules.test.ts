@@ -176,7 +176,6 @@ test("Explain shares the command slot and leaves the module graph and selection 
   assert.equal(h.state.busy, "explain");
   assert.equal(h.calls[1].command, "explain_module");
   assert.equal(h.calls[1].args?.moduleKey, b.key);
-  assert.ok(h.calls[1].args?.traceparent);
   await h.load();
   h.select(a.key);
   await h.loadRepos();
@@ -200,7 +199,6 @@ test("root repository reads discard stale replies, retry errors and reset on ref
   const lookup = h.loadRepos();
   assert.equal(h.calls[1].command, "get_module_repos");
   assert.equal(h.calls[1].args?.moduleKey, "<root>");
-  assert.ok(h.calls[1].args?.traceparent);
   h.select(a.key);
   h.select(snapshot.root.key);
   await h.loadRepos();

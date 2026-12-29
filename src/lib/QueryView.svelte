@@ -1,9 +1,9 @@
 <script lang="ts">
   import VizWorker from "./viz-worker?worker";
   import { createGraphRenderer } from "./graph-renderer";
+  import { invoke } from "./tracing";
   import Notice from "./Notice.svelte";
   import NoticeDetails from "./NoticeDetails.svelte";
-  import { invoke } from "@tauri-apps/api/core";
   import { Bookmarks, CaretDown } from "phosphor-svelte";
   import { onDestroy, tick, untrack } from "svelte";
   import { createIndex, type SearchIndex } from "./search";
@@ -208,35 +208,34 @@
     return lines.length ? lines.join("\n") : null;
   });
 
-  // A successful graph invocation's DOT becomes an SVG blob URL; Graphviz output is
-  // never appended to the DOM (SVG links are an injection surface).
-  const graphDot = $derived(
-    resultView === "graph" &&
-      stored &&
-      !failedOutput &&
-      !stored.truncated &&
-      stored.stdout.trim() !== ""
-      ? stored.stdout
-      : null,
-  );
+  // The result owns the SVG blob URL. Never insert Graphviz markup into the DOM.
   $effect(() => {
-    const dot = graphDot;
+    const result = qstate.graph?.result;
     graph = null;
     graphFit = false;
-    if (!dot) return;
-    const abandon = renderer.render(
-      dot,
-      (svg) => {
-        graph = { url: URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })) };
-      },
-      (error) => {
-        graph = { error };
-      },
-    );
+    if (!result || result.exitCode !== 0 || result.truncated || !result.stdout.trim()) return;
+
+    // Leaving Graph cancels unfinished work. A completed layout survives tab changes.
+    let url: string | undefined;
+    $effect(() => {
+      if (url) return;
+      graph = null;
+      graphFit = false;
+      if (resultView !== "graph") return;
+      return renderer.render(
+        result.stdout,
+        (svg) => {
+          url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+          graph = { url };
+        },
+        (error) => {
+          graph = { error };
+        },
+      );
+    });
     return () => {
-      abandon();
       if (graphDialog?.open) graphDialog.close();
-      if (graph && "url" in graph) URL.revokeObjectURL(graph.url);
+      if (url) URL.revokeObjectURL(url);
     };
   });
 
@@ -567,7 +566,7 @@
                 label="Copy output"
               />
               {#if kind === "query" && onselecttarget}
-                <pre class="code-block raw-output">{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{@const key = resolveTargetLink(line)}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
+                <pre class="code-block raw-output">{#each rawShown as line, i}{#if i > 0}{"\n"}{/if}{const key = $derived(resolveTargetLink(line))}{#if key}<button type="button" class="table-link mono query-raw-link" onclick={() => onselecttarget?.(key)}>{line}</button>{:else}{line}{/if}{/each}</pre>
               {:else}
                 <pre class="code-block raw-output">{rawShown.join("\n")}</pre>
               {/if}
@@ -590,7 +589,7 @@
               <thead><tr><th scope="col">Label</th><th scope="col">Configuration</th>{#if transitions}<th scope="col">Transitions</th>{/if}</tr></thead>
               <tbody>
                 {#each rows.slice(0, RAW_LINE_CAP) as row}
-                  {@const key = resolveTargetLink(row.label)}
+                  {const key = $derived(resolveTargetLink(row.label))}
                   <tr>
                     <td>
                       {#if key}
@@ -702,6 +701,6 @@
     </div>
   </section>
 </section>
-<div role="status" aria-live="polite" class="query-feedback" class:visible={!!feedback}
+<div role="status" aria-live="polite" class={["query-feedback", { visible: !!feedback }]}
   >{feedback}</div
 >

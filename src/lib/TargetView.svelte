@@ -88,7 +88,6 @@
     new Map(index.targets.map((target) => [target.label, target])),
   );
   let showDefaults = $state(false);
-  const ruleDoc = $derived(tab !== "ruleClass" && detail?.ruleClassInfo?.docString);
   const definitions = $derived(
     new Map(detail?.ruleClassInfo?.attribute?.map((attr) => [attr.name, attr])),
   );
@@ -141,16 +140,10 @@
   {/if}
 {/snippet}
 
-{#snippet documentation(id: string, text: string, open: boolean)}
-  <div {id} class="target-doc dim" hidden={!open}>
-    {#if open}<TargetDoc {text} />{/if}
-  </div>
-{/snippet}
-
 {#snippet attributes(rows: TargetAttribute[])}
-  {@const visible = Array.from(rows.entries()).filter(([, attr]) =>
+  {const visible = $derived(Array.from(rows.entries()).filter(([, attr]) =>
     showDefaults || !defaults.has(attr.name)
-  )}
+  ))}
   <div class="row target-section-head">
     <h2 class="dim grow">Attributes</h2>
     {#if rows.some((attr) => defaults.has(attr.name))}
@@ -160,13 +153,13 @@
   {#if visible.length}
     <dl class="properties mono card relations">
       {#each visible as [i, attr]}
-        {@const name = attr.name}
-        {@const metadata = definitions.get(name)}
-        {@const type = attr.type ?? metadata?.type}
-        {@const text = metadata?.docString}
-        {@const typeId = type && `attribute-type-${tab}-${i}`}
-        {@const docId = text?.trim() && `attribute-doc-${tab}-${i}`}
-        {@const controls = [typeId, docId].filter(Boolean).join(" ")}
+        {const name = $derived(attr.name)}
+        {const metadata = $derived(definitions.get(name))}
+        {const type = $derived(attr.type ?? metadata?.type)}
+        {const text = $derived(metadata?.docString)}
+        {const typeId = $derived(type && `attribute-type-${tab}-${i}`)}
+        {const docId = $derived(text?.trim() && `attribute-doc-${tab}-${i}`)}
+        {const controls = $derived([typeId, docId].filter(Boolean).join(" "))}
         <dt>{name}{#if controls}
             {@render help(name, controls)}
           {/if}{#if typeId}
@@ -181,7 +174,10 @@
             <code class="attribute-value">{JSON.stringify(attr.value)}</code>
           {/if}
           {#if docId && text}
-            {@render documentation(docId, text, expanded.has(controls))}
+            {const open = $derived(expanded.has(controls))}
+            <div id={docId} class="target-doc dim" hidden={!open}>
+              {#if open}<TargetDoc {text} />{/if}
+            </div>
           {/if}
         </dd>
       {/each}
@@ -205,10 +201,10 @@
       {#if "label" in item}
         {@render targetLabel(item.label)}
       {:else}
-        {@const path = item.file}
-        {@const caption = displayPath(path, target.pkg)}
+        {const path = $derived(item.file)}
+        {const caption = $derived(displayPath(path, target.pkg))}
         {#if !isExternalTarget(path)}
-          {@const file = absolutePath(path)}
+          {const file = $derived(absolutePath(path))}
           <CopyButton class="chip" text={file} label={`Copy absolute path ${file}`} {caption} />
         {:else}
           <span class="chip" title={path}>{caption}</span>
@@ -360,11 +356,14 @@
     <div class="grow">
       <h1 class="view-title mono">{target.label}</h1>
       <div class="row wrap target-head-meta">
-        <span class="badge rule-class">{target.ruleClass}{#if ruleDoc && ruleDoc.trim()}
-            {@render help(target.ruleClass, "rule-doc")}
-          {/if}</span>
+        <button
+          type="button"
+          class="plain badge rule-class"
+          title="Open Rule class tab"
+          onclick={() => ontab("ruleClass")}>{target.ruleClass}</button
+        >
         {#if target.location}
-          {@const file = absolutePath(target.location.file)}
+          {const file = $derived(absolutePath(target.location.file))}
           <CopyButton
             class="plain source-location"
             text={file}
@@ -383,9 +382,6 @@
         {onrun}
         {onopenflags}
       />
-    {/if}
-    {#if ruleDoc && ruleDoc.trim()}
-      {@render documentation("rule-doc", ruleDoc, expanded.has("rule-doc"))}
     {/if}
   </header>
 {#if detail}
@@ -430,7 +426,7 @@
       {:else if targetBuild.phase === "failed"}
         <p role="alert">{targetBuild.error}</p>
       {:else if targetBuild.phase === "ready"}
-        {@const lines = highlightBuild(targetBuild.value)}
+        {const lines = $derived(highlightBuild(targetBuild.value))}
         <div class="build-source card">
           <pre class="dim" aria-hidden="true">{lines.map((_, i) => i + 1).join("\n")}</pre>
           <pre>{#each lines as line}{@render sourceLine(line)}{/each}</pre>

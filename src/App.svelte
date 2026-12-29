@@ -1,10 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { invoke, isTauri } from "@tauri-apps/api/core";
+  import { isTauri } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import AppView from "./AppView.svelte";
   import { isBrowserPreview } from "./lib/preview-mode";
   import { createSession, emptyView } from "./lib/session";
+  import { invoke, type Span } from "./lib/tracing";
+
+  const { startupSpan = null }: { startupSpan?: Span | null } = $props();
 
   const searchParams = typeof location === "undefined"
     ? new URLSearchParams()
@@ -79,11 +82,14 @@
   });
 
   onMount(() => {
-    void session.init().then(() => {
-      // Preview data is free to load; production keeps the explicit cold-cache action.
-      if (!preview) return;
-      void session.loadModules();
-    });
+    void session
+      .init(startupSpan)
+      .then(() => {
+        // Preview data is free to load; production keeps the explicit cold-cache action.
+        if (!preview) return;
+        void session.loadModules();
+      })
+      .catch(() => {});
     return () => session.dispose();
   });
 </script>

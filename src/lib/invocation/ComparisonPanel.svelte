@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { onDestroy } from "svelte";
   import { COMMANDS } from "../commands";
+  import { invoke } from "../tracing";
   import {
     comparisonLabels,
     comparisonRows,
@@ -175,7 +175,7 @@
   </thead>
   <tbody>
     {#each rows as compareRow (compareRow.label)}
-      <tr class:compare-changed={compareRow.status === "changed"}>
+      <tr class={{ "compare-changed": compareRow.status === "changed" }}>
         <th scope="row">{compareRow.label}</th>
         <td
           ><code

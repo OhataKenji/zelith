@@ -28,6 +28,7 @@ pub fn open(data: &Path, workspace: &Path, id: &str) -> io::Result<File> {
 
 /// Read a granted artifact. The bounded read stays as a backstop if the file
 /// grew past the limit after `open`.
+#[tracing::instrument(target = "zelith::operations", name = "profile.read", skip_all)]
 pub fn read(file: File) -> io::Result<Vec<u8>> {
     trace_bytes(file, COMPRESSED_LIMIT)
 }
