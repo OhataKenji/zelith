@@ -109,7 +109,7 @@ async fn explain_module(
     workspace: String,
     module_key: String,
     traceparent: Option<String>,
-) -> Result<modules::ModulesSnapshot, String> {
+) -> Result<modules::ModuleExplanation, String> {
     let span = telemetry::ipc_span(traceparent);
     let op = modules::ModulesOperation::acquire(core.inner(), &workspace)?;
     spawn_in_span(span, move || op.explain(&module_key))
