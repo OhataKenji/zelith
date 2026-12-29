@@ -23,6 +23,7 @@ import type {
   ZelithOwnedInvocation,
   Target,
   TargetAttribute,
+  PackageTarget,
   ActionPage,
   TargetDetail,
   ConfiguredTarget,
@@ -61,6 +62,7 @@ interface CapturedConfiguredTarget {
 interface WorkspaceCapture {
   info: WorkspaceInfo;
   targets: Target[];
+  packageTargets: Record<string, PackageTarget[]>;
   targetDetails: Record<string, TargetDetail>;
   ruleClasses: Record<string, NonNullable<TargetDetail["ruleClassInfo"]>>;
   configured: Record<string, CapturedConfiguredTarget>;
@@ -454,6 +456,10 @@ export function installPreview(): void {
           row.key === "workspace" ? { ...row, value: entry.workspace } : { ...row },
         ),
       };
+    },
+    get_package_targets: (payload): PackageTarget[] => {
+      wsEntry(payload?.workspace);
+      return capture.packageTargets[String(payload?.path)];
     },
     get_target_detail: (payload): TargetDetail => {
       wsEntry(payload?.workspace);
