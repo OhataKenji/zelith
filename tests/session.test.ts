@@ -2051,10 +2051,14 @@ test("Back restores the package only in its original workspace", async () => {
   await settle();
   assert.equal(h.view.selection, null);
   assert.equal(h.view.canGoBack, true);
-  await loadSnapshot(h);
+  const otherSnapshot: TargetIndex = { meta: { fetchedAt: 2, status: "ok" }, targets: [] };
+  lastPendingRequest(h, "refresh").reply.resolve({ snapshot: otherSnapshot, error: null });
+  await settle();
+  assert.deepEqual(h.view.snapshot, otherSnapshot);
   abandoned.reply.resolve({ snapshot: SNAPSHOT, error: null });
   await settle();
   assert.equal(h.view.state?.workspace, OTHER);
+  assert.deepEqual(h.view.snapshot, otherSnapshot);
   assert.equal(h.view.selection, null);
   h.session.navigate("back");
   assert.equal(h.view.state?.workspace, WS);
@@ -2946,7 +2950,7 @@ test("a failed refresh retains the snapshot and selection and exposes the error"
   await settle();
   lastPendingRequest(h, "refresh").reply.reject(new Error("query exploded"));
   await settle();
-  assert.equal(h.view.snapshot?.meta.fetchedAt, 1);
+  assert.deepEqual(h.view.snapshot, SNAPSHOT);
   assert.deepEqual(h.view.selection, { kind: "target", label: "//app:first" });
   assert.match(h.view.snapshotError ?? "", /query exploded/);
   // Refresh reset the target readers up front; nothing refetches while the
@@ -2954,23 +2958,37 @@ test("a failed refresh retains the snapshot and selection and exposes the error"
   assert.equal(h.view.targetDetail, null);
   // The stale detail's completion frees the chain, which then reads the
   // current selection exactly once.
-  firstDetail.reply.resolve(targetDetail("//app:first"));
+  const staleDetail = { ...targetDetail("//app:first"), ruleClassInfo: { docString: "Stale" } };
+  firstDetail.reply.resolve(staleDetail);
   await settle();
   assert.equal(requestCount(h, "get_target_detail"), 2);
   assert.equal(h.view.targetDetail, null);
-  lastPendingRequest(h, "get_target_detail").reply.resolve(targetDetail("//app:first"));
+  const currentDetail = targetDetail("//app:first");
+  lastPendingRequest(h, "get_target_detail").reply.resolve(currentDetail);
   await settle();
-  // A partial load still installs its snapshot and surfaces the summary; the
-  // pending refresh clears the previous error up front.
+  assert.deepEqual(h.view.targetDetail, currentDetail);
+});
+
+test("retrying a failed refresh clears its error and accepts a partial snapshot", async () => {
+  const h = harness();
+  await initReady(h);
+  pendingRequest(h, "refresh").reply.reject(new Error("query exploded"));
+  await settle();
+  assert.match(h.view.snapshotError ?? "", /query exploded/);
+
+  const partial: TargetIndex = {
+    ...SNAPSHOT,
+    meta: { fetchedAt: 2, status: "partial" },
+  };
   h.session.refresh();
   await settle();
   assert.equal(h.view.snapshotError, null);
   lastPendingRequest(h, "refresh").reply.resolve({
-    snapshot: { ...SNAPSHOT, meta: { fetchedAt: 2, status: "partial" } },
+    snapshot: partial,
     error: { exitCode: 9, summary: "skipped pkg" },
   });
   await settle();
-  assert.equal(h.view.snapshot?.meta.fetchedAt, 2);
+  assert.deepEqual(h.view.snapshot, partial);
   assert.equal(h.view.snapshotError, "skipped pkg");
 });
 

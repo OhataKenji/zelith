@@ -19,6 +19,14 @@ The models below follow the state owners in `src/lib/session.ts` and its views. 
 
 ## Implementation correspondence
 
+The tests in `tests/session.test.ts` exercise [TargetSnapshot](TargetSnapshot.tla)
+with distinct workspace snapshots. A reply for the workspace left behind cannot
+replace the displayed snapshot, and Back restores the package in its original
+workspace. A failed refresh preserves the tree and selection. A retry clears
+the error before accepting a partial snapshot and its diagnostic. The
+[TargetLoader](TargetLoader.tla) check covers holding the read slot until the
+retired target detail settles, then publishing the current read.
+
 [CompareNavigation](CompareNavigation.tla) includes Artifacts as a tab that
 can be restored across visits without opening a test log or a comparison.
 The panel reads the same saved detail as Targets. Each output group
