@@ -2972,7 +2972,9 @@ test("a failed refresh retains the snapshot and selection and exposes the error"
 test("retrying a failed refresh clears its error and accepts a partial snapshot", async () => {
   const h = harness();
   await initReady(h);
-  pendingRequest(h, "refresh").reply.reject(new Error("query exploded"));
+  await loadSnapshot(h);
+  h.session.refresh();
+  lastPendingRequest(h, "refresh").reply.reject(new Error("query exploded"));
   await settle();
   assert.match(h.view.snapshotError ?? "", /query exploded/);
 

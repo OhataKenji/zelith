@@ -70,6 +70,8 @@ BuildAfterDetail == current /\ job = "build" => target /\ detail \in Ready /\ bu
 NoDetailReload == detail \in Ready => ~(current /\ job = "detail")
 BuildOnlyFromQuery == [][(build # "ready" /\ build' = "ready") =>
                           current /\ job = "build"]_vars
+CurrentDetailPublishes == [][\A v \in Ready :
+    (current /\ job = "detail" /\ Finish(v)) => detail' = v]_vars
 NoRetiredPublication == [][(~current \/ job = "idle") =>
                             (detail' \in Ready => detail' = detail) /\
                             (build' = "ready" => build = "ready") /\
