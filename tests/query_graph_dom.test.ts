@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { mockIPC } from "@tauri-apps/api/mocks";
+import { createSvelteDom } from "./svelte-dom.ts";
+
+interface QueryClient {
+  flushSync: () => void;
+  mockIPC: typeof mockIPC;
+  mountQueryView: () => () => Promise<void>;
+}
+
+test("Query shows Worker setup failure and can open the graph again", async (t) => {
+  let unmount: (() => Promise<void>) | undefined;
+  t.after(() => unmount?.());
+  const entry = new URL("./fixtures/query_view_client.svelte.js", import.meta.url);
+  const { window, document, client } = await createSvelteDom<QueryClient>(t, entry);
+  let attempts = 0;
+  class LayoutWorker {
+    onmessage: ((event: MessageEvent<{ svg: string }>) => void) | null = null;
+
+    constructor() {
+      attempts++;
+      if (attempts === 1) throw new Error("Worker not available");
+    }
+
+    postMessage() {
+      queueMicrotask(() => {
+        this.onmessage?.(
+          new MessageEvent("message", {
+            data: { svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' },
+          }),
+        );
+      });
+    }
+
+    terminate() {}
+  }
+  Object.defineProperty(window, "Worker", { value: LayoutWorker });
+
+  client.mockIPC((command, payload) => {
+    assert.equal(command, "run_query");
+    const args = payload as { request: { output: string } };
+    return {
+      exitCode: 0,
+      stdout: args.request.output === "graph" ? "digraph G {}" : "//pkg:target",
+      stderrTail: "",
+      stdoutTruncated: false,
+      truncated: false,
+      actions: null,
+    };
+  });
+  unmount = client.mountQueryView();
+
+  function button(name: string) {
+    const item = Array.from(document.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === name,
+    );
+    assert.ok(item, `Missing button "${name}"`);
+    return item;
+  }
+
+  button("Run").click();
+  await window.happyDOM.waitUntilComplete();
+  assert.match(document.body.textContent ?? "", /\/\/pkg:target/);
+
+  button("Graph").click();
+  client.flushSync();
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /Worker not available/);
+
+  button("Raw").click();
+  client.flushSync();
+  assert.match(document.body.textContent ?? "", /\/\/pkg:target/);
+
+  button("Graph").click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(attempts, 2);
+  assert.ok(button("Open viewer"));
+  assert.doesNotMatch(document.body.textContent ?? "", /Worker not available/);
+});

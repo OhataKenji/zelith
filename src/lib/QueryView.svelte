@@ -221,16 +221,21 @@
       if (url) return;
       graph = null;
       if (resultView !== "graph") return;
-      return renderer.render(
-        result.stdout,
-        (svg) => {
-          url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-          graph = { url };
-        },
-        (error) => {
-          graph = { error };
-        },
-      );
+      const showError = (error: string) => {
+        graph = { error };
+      };
+      try {
+        return renderer.render(
+          result.stdout,
+          (svg) => {
+            url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+            graph = { url };
+          },
+          showError,
+        );
+      } catch (error) {
+        showError(String(error));
+      }
     });
     return () => {
       if (graphDialog?.open) graphDialog.close();
