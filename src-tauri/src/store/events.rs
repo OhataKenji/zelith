@@ -21,7 +21,7 @@ use url::Url;
 use zstd::stream::write::Encoder;
 
 const FRAME_LIMIT: usize = 16 * 1024 * 1024;
-pub(super) const EXECUTION_LOG: &str = "execution_log.binpb.zst";
+pub(crate) const EXECUTION_LOG: &str = "execution_log.binpb.zst";
 const TEMP_EXECUTION_LOG: &str = "zelith_tmp_bazel_compact_exec_log.binpb.zst";
 const TOOL_LOG_STORAGE_LIMIT: u64 = 512 * 1024 * 1024;
 pub const TEST_LOG_LIMIT: usize = 16 * 1024 * 1024;

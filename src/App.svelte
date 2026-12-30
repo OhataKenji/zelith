@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
+  import { isTauri } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import AppView from "./AppView.svelte";
+  import { COMMANDS } from "./lib/commands";
+  import type { CliDestination } from "./lib/navigation";
   import { createSession, emptyView } from "./lib/session";
   import { invoke, type Span } from "./lib/tracing";
 
@@ -62,8 +65,41 @@
   });
 
   onMount(() => {
-    void session.init(startupSpan).catch(() => {});
-    return () => session.dispose();
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    let pending = Promise.resolve();
+
+    function receiveCliDestination() {
+      pending = pending
+        .then(async () => {
+          if (disposed) return;
+          const destination = await invoke<CliDestination | null>(COMMANDS.takeCliDestination);
+          if (!disposed && destination) session.openCliDestination(destination);
+        })
+        .catch(() => {});
+      return pending;
+    }
+
+    async function initialize() {
+      if (!preview && isTauri()) {
+        // Listen before reading the slot. Apply a startup link before the session restores preferences.
+        const remove = await listen<null>("cli-open", receiveCliDestination).catch(() => undefined);
+        if (disposed) {
+          remove?.();
+          return;
+        }
+        unlisten = remove;
+        await receiveCliDestination();
+      }
+      await session.init(startupSpan);
+    }
+
+    void initialize().catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+      session.dispose();
+    };
   });
 </script>
 

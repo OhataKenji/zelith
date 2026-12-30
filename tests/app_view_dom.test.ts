@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
+import { DEFAULT_FILTER } from "../src/lib/invocation.ts";
+import type { CliDestination } from "../src/lib/navigation.ts";
 import type {
   AppState,
   InvocationDetail,
@@ -13,16 +15,18 @@ interface AppClient {
   mountAppView: (
     invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>,
     now: number,
+    destination?: CliDestination,
   ) => () => Promise<void>;
 }
 
-async function mountApp(t: TestContext) {
+async function mountApp(t: TestContext, historyOnly = false) {
   let unmount: (() => Promise<void>) | undefined;
   t.after(() => unmount?.());
   const entry = new URL("./fixtures/app_view_client.svelte.js", import.meta.url);
   const { window, document, client } = await createSvelteDom<AppClient>(t, entry);
 
   const workspace = "/workspace";
+  const invocationWorkspace = historyOnly ? "/history-only" : workspace;
   const label = "//app:server";
   const core: AppState = {
     revision: 1,
@@ -36,7 +40,7 @@ async function mountApp(t: TestContext) {
   const since = 1_700_000_000_000;
   const record: InvocationRecord = {
     id: "run-1",
-    workspace,
+    workspace: invocationWorkspace,
     cmd: "build",
     commandArguments: label,
     startedAt: since,
@@ -47,7 +51,7 @@ async function mountApp(t: TestContext) {
   const snapshot: TargetIndex = { meta: { fetchedAt: since, status: "ok" }, targets: [target] };
   const detail: InvocationDetail = {
     record,
-    log: { status: "missing" },
+    log: { status: "ok", data: "Saved build output" },
     artifacts: { status: "missing" },
     bep: {
       status: "ok",
@@ -81,11 +85,43 @@ async function mountApp(t: TestContext) {
         assert.fail(`Unexpected command ${command}`);
     }
   });
-  unmount = client.mountAppView(invoke, since + 1_000);
+  const destination: CliDestination | undefined = historyOnly
+    ? {
+        workspace: invocationWorkspace,
+        page: "history",
+        filter: {
+          ...DEFAULT_FILTER,
+          workspace: { id: "saved-workspace", path: invocationWorkspace, rootRelpath: null },
+        },
+        invocation: { id: record.id, workspace: invocationWorkspace },
+        tab: "Logs",
+        testLog: null,
+        compareTargetId: null,
+      }
+    : undefined;
+  unmount = client.mountAppView(invoke, since + 1_000, destination);
   await window.happyDOM.waitUntilComplete();
 
   return { window, document, label };
 }
+
+test("CLI opens the Logs tab for a workspace found only in saved history", async (t) => {
+  const { document } = await mountApp(t, true);
+  assert.equal(
+    document.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim(),
+    "Logs",
+  );
+  assert.match(
+    document.querySelector('[role="tabpanel"]')?.textContent ?? "",
+    /Saved build output/,
+  );
+  assert.equal(document.querySelector('[aria-label="Open workspace"]'), null);
+  assert.equal(document.querySelector('nav [aria-label="Targets"]'), null);
+  assert.equal(
+    document.querySelector('nav [aria-label="Analytics"]')?.textContent?.trim(),
+    "Analytics",
+  );
+});
 
 test("module panes share one workspace column and leave it available for Invocations", async (t) => {
   const { window, document } = await mountApp(t);

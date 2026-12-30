@@ -77,7 +77,7 @@
   } = $props();
 
   const st = $derived(view.state);
-  const workspacePath = $derived(st?.workspace ?? null);
+  const workspacePath = $derived(view.workspacePath ?? st?.workspace ?? null);
   const core = $derived(view.core);
   const snap = $derived(view.snapshot);
   const tree = $derived(snap ? buildTree(snap.targets) : null);
@@ -110,7 +110,7 @@
   let paletteQuery = $state("");
   const canOpenPalette = $derived(st !== null && (surface === null || surface.kind === "palette"));
   const promptPath = $derived(surface?.kind === "workspace" ? surface.path : null);
-  const promptInitial = $derived(promptPath ?? st?.workspace ?? core?.lastWorkspace ?? "");
+  const promptInitial = $derived(promptPath ?? workspacePath ?? core?.lastWorkspace ?? "");
 
   const isMac = isMacPlatform();
   const sidebars = $state({
@@ -130,7 +130,7 @@
   });
 
   function toggleSidebar(event: Event) {
-    if (!st || !sidebar || surface || event.defaultPrevented) return;
+    if (!workspacePath || !sidebar || surface || event.defaultPrevented) return;
     event.preventDefault();
     if (!sidebar.hidden && document.activeElement?.closest("#workspace-sidebar")) {
       focusContent();
@@ -250,11 +250,16 @@
     });
   });
 
+  const cliVisit = $derived(view.cliVisit);
+  $effect(() => {
+    if (cliVisit) surface = null;
+  });
+
   // A repeated ⌘O keeps the path already typed; explicit workspace picks
   // may still replace the prompt. With no workspace the prompt is already
   // the whole view, so the shortcut must not remount it.
   function openWorkspaceShortcut() {
-    if (st && surface?.kind !== "workspace") openWorkspacePrompt("");
+    if (workspacePath && surface?.kind !== "workspace") openWorkspacePrompt("");
   }
 
   // An open run form keeps its edits; the prompt owns the keyboard too.
@@ -417,7 +422,7 @@
         <img src="{import.meta.env.BASE_URL}favicon.svg" width="22" height="22" alt="Zelith" />
       </div>
       <div class="sidebar-toggle-slot">
-        {#if st && sidebar && surface?.kind !== "workspace"}
+        {#if workspacePath && sidebar && surface?.kind !== "workspace"}
           {const action = $derived(sidebar.hidden ? "Show sidebar" : "Hide sidebar")}
           <button
             type="button"
@@ -433,13 +438,13 @@
         {/if}
       </div>
       <WorkspaceSwitcher
-        workspace={st?.workspace ?? null}
+        workspace={workspacePath}
         {opening}
         onswitch={switchWorkspace}
         onopennew={() => openWorkspacePrompt()}
-        onreturn={st && surface?.kind === "workspace" ? closeWorkspacePrompt : undefined}
+        onreturn={workspacePath && surface?.kind === "workspace" ? closeWorkspacePrompt : undefined}
       />
-      {#if st && surface?.kind !== "workspace"}
+      {#if workspacePath && surface?.kind !== "workspace"}
         <div class="page-navigation">
           <button
             type="button"
@@ -489,7 +494,7 @@
 
   {#if core === null}
     <div class="content dim">loading…</div>
-  {:else if st === null || surface?.kind === "workspace"}
+  {:else if workspacePath === null || surface?.kind === "workspace"}
     <main class="content" data-focus-region="content" tabindex="-1" aria-label="Open workspace">
       {#key promptPath ?? "initial"}
         <WorkspacePrompt
@@ -499,15 +504,20 @@
           besEndpoint={core.besEndpoint}
           bind:opening
           onopen={session.openWorkspace}
-          onclose={st ? closeWorkspacePrompt : undefined}
+          onclose={workspacePath ? closeWorkspacePrompt : undefined}
         />
       {/key}
     </main>
   {/if}
-  {#if core && st}
+  {#if core && workspacePath}
     <div class="lens-workspace" hidden={surface?.kind === "workspace"}>
       <nav data-focus-region="navigation" class="stack rail" aria-label="Pages">
-        {#each pages as { id, label } (id)}
+        {#each
+          pages.filter(({ id }) => st || id === "history" || id === "analytics") as {
+            id,
+            label,
+          } (id)
+        }
           {const Icon = $derived(pageIcons[id])}
           <button
             type="button"
@@ -571,7 +581,7 @@
       {/if}
 
       {#snippet pageContent()}
-        {#if view.page === "workspace"}
+        {#if st && view.page === "workspace"}
           <div class="page-center">
             {#key st.workspace}
               <WorkspaceView
@@ -583,7 +593,7 @@
               />
             {/key}
           </div>
-        {:else if view.page === "settings"}
+        {:else if st && view.page === "settings"}
           <div class="page-center">
             {#key st.workspace}
               <SettingsView
@@ -594,7 +604,7 @@
               />
             {/key}
           </div>
-        {:else if view.page === "targets"}
+        {:else if st && view.page === "targets"}
           {#if snap?.meta.status === "partial"}
             <Notice tone="warning" onaction={view.snapshotLoading ? undefined : session.refresh}>
               Partial target list{view.snapshotError ? ` — ${view.snapshotError}` : ""}
@@ -717,12 +727,12 @@
             </Notice>
           {/if}
           {#if !detailId}
-            {#key st.workspace}
+            {#key workspacePath}
               <div class="pane scroll invocation-list" bind:this={timeline}>
                 <div class="page-center">
                   <InvocationFilters
                     compact
-                    workspace={st.workspace}
+                    workspace={workspacePath}
                     value={invocationFilter}
                     onchange={session.setInvocationFilter}
                   />
@@ -754,7 +764,7 @@
               </div>
             {/key}
           {:else if invocation || !view.invocationsError}
-            {#key `${st.workspace}:${detailId}`}
+            {#key `${workspacePath}:${detailId}`}
               <InvocationView
                 {view}
                 reload={session.loadDetail}
@@ -768,24 +778,26 @@
             {/key}
           {/if}
         {/if}
-        <div class="page-center" hidden={view.page !== "query"}>
-          {#key st.workspace}
-            <QueryView
-              kind={view.queryKind}
-              onkindchange={session.setQueryKind}
-              {targetIndex}
-              workspace={st.workspace}
-              bazelAvailable={core !== null && core.bazel !== null}
-              onselecttarget={selectTarget}
-              {preview}
-              active={view.page === "query"}
-            />
-          {/key}
-        </div>
+        {#if st}
+          <div class="page-center" hidden={view.page !== "query"}>
+            {#key workspacePath}
+              <QueryView
+                kind={view.queryKind}
+                onkindchange={session.setQueryKind}
+                {targetIndex}
+                workspace={workspacePath}
+                bazelAvailable={core !== null && core.bazel !== null}
+                onselecttarget={selectTarget}
+                {preview}
+                active={view.page === "query"}
+              />
+            {/key}
+          </div>
+        {/if}
         <div class="page-center" hidden={view.page !== "analytics"}>
-          {#key st.workspace}
+          {#key workspacePath}
             <AnalyticsView
-              workspace={st.workspace}
+              workspace={workspacePath}
               active={view.page === "analytics"}
               invocations={view.invocations}
               value={view.analyticsFilter}
@@ -798,7 +810,7 @@
         </div>
       {/snippet}
 
-      {#if view.page === "modules" && view.modules}
+      {#if st && view.page === "modules" && view.modules}
         {#key st.workspace}
           <div class="module-panes">
             <ModulesView
@@ -823,38 +835,40 @@
       </main>
     </div>
 
-    <CommandPalette
-      bind:query={paletteQuery}
-      open={surface?.kind === "palette"}
-      {targetIndex}
-      workspace={st.workspace}
-      paletteInvocations={session.paletteInvocations}
-      invocations={view.paletteRows}
-      canRun={
-        !missingPackage &&
-        (pkg ? canRunPackage(view, pkg) : canSend(view, selectedTarget ?? "//..."))
-      }
-      canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
-      {isMac}
-      onselect={onPaletteSelect}
-      onclose={() => {
-        if (surface?.kind === "palette") surface = null;
-      }}
-    />
-    {#if surface?.kind === "run"}
-      <RunDialog
-        workspace={st.workspace}
-        cmd={surface.cmd}
-        pattern={surface.pattern}
-        flags={surface.flags}
-        notice={surface.notice}
+    {#if st}
+      <CommandPalette
+        bind:query={paletteQuery}
+        open={surface?.kind === "palette"}
         {targetIndex}
-        canRun={(pattern) => canSend(view, pattern)}
-        onrun={(cmd, pattern, flags) => session.start(cmd, pattern, flags)}
+        workspace={st.workspace}
+        paletteInvocations={session.paletteInvocations}
+        invocations={view.paletteRows}
+        canRun={
+          !missingPackage &&
+          (pkg ? canRunPackage(view, pkg) : canSend(view, selectedTarget ?? "//..."))
+        }
+        canRefresh={Boolean(st && core?.bazel && !view.snapshotLoading)}
+        {isMac}
+        onselect={onPaletteSelect}
         onclose={() => {
-          if (surface?.kind === "run") surface = null;
+          if (surface?.kind === "palette") surface = null;
         }}
       />
+      {#if surface?.kind === "run"}
+        <RunDialog
+          workspace={st.workspace}
+          cmd={surface.cmd}
+          pattern={surface.pattern}
+          flags={surface.flags}
+          notice={surface.notice}
+          {targetIndex}
+          canRun={(pattern) => canSend(view, pattern)}
+          onrun={(cmd, pattern, flags) => session.start(cmd, pattern, flags)}
+          onclose={() => {
+            if (surface?.kind === "run") surface = null;
+          }}
+        />
+      {/if}
     {/if}
   {/if}
 </div>

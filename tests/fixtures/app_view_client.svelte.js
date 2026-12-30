@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import AppView from "../../src/AppView.svelte";
 import { createSession, emptyView } from "../../src/lib/session.ts";
 
-export function mountAppView(invoke, now) {
+export function mountAppView(invoke, now, destination) {
   Date.now = () => now;
   let view = $state.raw(emptyView("history"));
   const session = createSession(
@@ -21,6 +21,7 @@ export function mountAppView(invoke, now) {
       session,
     },
   });
+  if (destination) session.openCliDestination(destination);
   void session.init();
   flushSync();
   return async () => {

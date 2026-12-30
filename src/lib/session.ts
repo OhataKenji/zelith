@@ -9,6 +9,7 @@ import {
   replace,
   sameSelection,
   type Breakdown,
+  type CliDestination,
   type Destination,
   type Navigation,
 } from "./navigation.ts";
@@ -99,6 +100,8 @@ interface Workspace {
   snapshot: TargetIndex | null;
   snapshotError: string | null;
   refresh: object | null;
+  /** A saved destination needs discovery only after the user opens Targets or refreshes. */
+  deferDiscovery: boolean;
   target: TargetReaders;
   targetBusy: boolean;
   modules: Modules;
@@ -130,6 +133,7 @@ interface SessionState {
   /** The pending start that may still open its Console in the current view. */
   startFeedback: object | null;
   error: string | null;
+  cliVisit: number;
   /** Saved detail for the selected history invocation; its identity is the
    * race token that orphans in-flight reads on scope changes. */
   saved: SavedReader | null;
@@ -177,6 +181,7 @@ function initialState(page: Page = "workspace"): SessionState {
     },
     startFeedback: null,
     error: null,
+    cliVisit: 0,
     saved: null,
   };
 }
@@ -370,6 +375,8 @@ function sessionView(state: SessionState) {
     selectedInvocationId: state.selectedInvocationId,
     invocation: state.page === "history" ? (selected ?? null) : null,
     core,
+    workspacePath: ws?.path ?? null,
+    cliVisit: state.cliVisit,
     state: wsEntry(core, ws?.path ?? null),
     workspaceInfo: ws?.info.state.value ?? null,
     workspaceInfoLoading: ws?.info.state.phase === "loading",
@@ -437,6 +444,7 @@ export interface Session {
   start: (cmd: BazelCommand, pattern: string, argumentsText?: string) => void;
   stop: (id: string) => void;
   openWorkspace: (path: string, scope: TargetScope) => Promise<boolean>;
+  openCliDestination: (destination: CliDestination) => void;
   loadWorkspaceInfo: () => void;
   refresh: () => void;
   loadModules: () => Promise<void> | undefined;
@@ -653,6 +661,7 @@ export function createSession(
   function refreshSnapshot() {
     const ws = state.workspace;
     if (disposed || !ws) return;
+    ws.deferDiscovery = false;
     const entry = wsEntry(state.core, ws.path);
     if (!entry || !discoveryReady(state.core)) return;
     void fetchSnapshot(ws, entry.scope);
@@ -849,7 +858,7 @@ export function createSession(
   }
 
   function loadInvocations() {
-    void loadList("recent");
+    if (wsEntry(state.core, state.workspace?.path ?? null)) void loadList("recent");
     if (state.page === "history") void loadList("history");
   }
 
@@ -897,12 +906,18 @@ export function createSession(
 
   function visitWorkspace(path: string) {
     const ws = state.workspace;
-    if (ws?.path === path) return;
+    if (ws?.path === path) {
+      if (ws.deferDiscovery) {
+        loadInvocations();
+        refreshSnapshot();
+      }
+      return;
+    }
     const initial = createNavigation(path, state.page);
     selectWorkspace(ws ? push(ws.nav, currentDestination(initial)) : initial);
   }
 
-  function selectWorkspace(nav: Navigation) {
+  function selectWorkspace(nav: Navigation, deferDiscovery = false) {
     const path = currentDestination(nav).workspace;
     state.workspace?.modules.dispose();
 
@@ -912,6 +927,7 @@ export function createSession(
       snapshot: null,
       snapshotError: null,
       refresh: null,
+      deferDiscovery,
       target: targetReaders(),
       targetBusy: false,
       modules: createModules(path, transport, () => state.core?.bazel != null, publish),
@@ -923,9 +939,30 @@ export function createSession(
     state.startFeedback = null;
     state.saved = null;
     publish();
-    loadInvocations();
-    refreshSnapshot();
-    if (state.page === "workspace") loadWorkspaceInfo();
+    if (deferDiscovery) {
+      if (state.page === "history") void loadList("history");
+    } else {
+      loadInvocations();
+      refreshSnapshot();
+      if (state.page === "workspace") loadWorkspaceInfo();
+    }
+  }
+
+  function openCliDestination(destination: CliDestination) {
+    if (disposed) return;
+    const ws = state.workspace;
+    workspaceRequest = null;
+    state.error = null;
+    state.cliVisit += 1;
+    const nav = ws
+      ? push(ws.nav, destination)
+      : replace(createNavigation(destination.workspace, destination.page), destination);
+    if (ws?.path === destination.workspace) {
+      ws.compareOwner = Symbol();
+      present(ws, nav);
+    } else {
+      selectWorkspace(nav, true);
+    }
   }
 
   function filterForInvocation(
@@ -1038,6 +1075,7 @@ export function createSession(
   }
 
   function visit(ws: Workspace, destination: Destination, pin?: InvocationRow) {
+    if (!canVisit(destination)) return;
     present(ws, push(ws.nav, destination), pin);
   }
 
@@ -1058,10 +1096,7 @@ export function createSession(
         maybeLoadWorkspaceInfo();
         break;
       case "targets":
-        if (previous.pages.targets !== destination || ws.target.detail.state.phase === "failed")
-          ws.target = targetReaders();
-        publish();
-        loadTarget();
+        presentTargets(ws, previous);
         return;
       case "modules":
         ws.modules.select(destination.key);
@@ -1071,6 +1106,17 @@ export function createSession(
         break;
     }
     publish();
+  }
+
+  function presentTargets(ws: Workspace, previous: Navigation) {
+    if (
+      previous.pages.targets !== ws.nav.pages.targets ||
+      ws.target.detail.state.phase === "failed"
+    )
+      ws.target = targetReaders();
+    if (ws.deferDiscovery) refreshSnapshot();
+    publish();
+    loadTarget();
   }
 
   function presentHistory(ws: Workspace, previous: Navigation, pin?: InvocationRow) {
@@ -1163,17 +1209,25 @@ export function createSession(
     if (disposed || !ws) return;
     const next = move(ws.nav, direction);
     if (next === ws.nav) return;
-    const path = currentDestination(next).workspace;
-    if (!wsEntry(state.core, path)) {
-      state.error = `Workspace Not Found — ${path}`;
+    const destination = currentDestination(next);
+    if (!canVisit(destination)) {
+      state.error = `Workspace Not Found — ${destination.workspace}`;
       publish();
       return;
     }
     workspaceRequest = null;
     state.error = null;
     ws.compareOwner = Symbol();
-    if (path === ws.path) present(ws, next);
-    else selectWorkspace(next);
+    if (destination.workspace === ws.path) present(ws, next);
+    else selectWorkspace(next, !wsEntry(state.core, destination.workspace));
+  }
+
+  function canVisit(destination: Destination): boolean {
+    return (
+      destination.page === "history" ||
+      destination.page === "analytics" ||
+      wsEntry(state.core, destination.workspace) !== null
+    );
   }
 
   function select(selection: ExplorerSelection) {
@@ -1214,7 +1268,11 @@ export function createSession(
     if (restore !== null) visitWorkspace(restore);
     // A workspace selected above already reset its readers; only an unchanged
     // selection needs its target context reconciled against the new snapshot.
-    if (state.workspace !== null && state.workspace === wsBefore) {
+    if (
+      state.workspace !== null &&
+      state.workspace === wsBefore &&
+      !state.workspace.deferDiscovery
+    ) {
       updateTargetsForWorkspace(
         wsEntry(before, state.workspace.path),
         wsEntry(snapshot, state.workspace.path),
@@ -1406,6 +1464,7 @@ export function createSession(
       void start(cmd, pattern, argumentsText),
     stop: (id: string): void => void stop(id),
     openWorkspace,
+    openCliDestination,
     loadWorkspaceInfo,
     refresh: refreshSnapshot,
     loadModules,

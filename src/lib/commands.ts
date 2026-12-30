@@ -3,6 +3,7 @@
  * preview implements it too — the mock cannot silently fall behind. */
 export const COMMANDS = {
   getState: "get_state",
+  takeCliDestination: "take_cli_destination",
   getWorkspaceInfo: "get_workspace_info",
   getModules: "get_modules",
   explainModule: "explain_module",

@@ -2,6 +2,7 @@ mod actions;
 mod bazel_output;
 mod bep;
 mod bes;
+mod cli;
 mod configured;
 mod console;
 mod detail;
@@ -50,7 +51,7 @@ fn saved_invocation_scope(
     let id = uuid::Uuid::parse_str(id)
         .map_err(|_| "invalid invocation id".to_string())?
         .to_string();
-    let ws = registered_workspace(core, workspace)?;
+    let ws = cli::open::history_workspace(app, core, workspace)?;
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     Ok((data, ws, id))
 }
@@ -468,7 +469,7 @@ async fn invocation_history(
     filter: Option<(store::analytics::Filter, String)>,
     span: tracing::Span,
 ) -> Result<InvocationHistory, String> {
-    let ws = registered_workspace(&core, &workspace)?;
+    let ws = cli::open::history_workspace(&app, &core, &workspace)?;
     let core = core.inner().clone();
     let data = app.path().app_data_dir().map_err(|error| error.to_string());
     spawn_in_span(span, move || {
@@ -544,7 +545,7 @@ async fn list_invocation_workspaces(
     traceparent: Option<String>,
 ) -> Result<Vec<store::analytics::Workspace>, String> {
     let span = telemetry::ipc_span(traceparent);
-    let ws = registered_workspace(&core, &workspace)?;
+    let ws = cli::open::history_workspace(&app, &core, &workspace)?;
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     spawn_in_span(span, move || {
         store::analytics::invocation_workspaces(&data, &ws).map_err(|e| e.to_string())
@@ -564,7 +565,7 @@ async fn get_analytics(
     traceparent: Option<String>,
 ) -> Result<store::analytics::Analytics, String> {
     let span = telemetry::ipc_span(traceparent);
-    let ws = registered_workspace(&core, &workspace)?;
+    let ws = cli::open::history_workspace(&app, &core, &workspace)?;
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     spawn_in_span(span, move || {
         store::analytics::query(&data, &ws, filter).map_err(|e| e.to_string())
@@ -770,7 +771,32 @@ fn emit_invocations_changed(app: &AppHandle, publication: Option<store::events::
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    match std::env::args_os().nth(1) {
+        None => run_gui(None),
+        Some(uri) if uri.as_encoded_bytes().starts_with(b"zelith://") => {
+            run_gui(Some(uri.to_string_lossy().into_owned()))
+        }
+        _ => {
+            if let Err(e) = cli::execute() {
+                eprintln!("zelith: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+}
+
+fn fix_gui_path() {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    if fix_path_env::fix().is_err() {
+        eprintln!("Could not load shell PATH");
+    }
+}
+
+fn run_gui(initial: Option<String>) {
+    let restore = initial.is_none();
+    fix_gui_path();
     tauri::Builder::default()
+        .manage(cli::open::Inbox::new(initial))
         .manage(actions::Graphs::default())
         .on_page_load(|webview, payload| {
             if webview.label() == "main"
@@ -787,7 +813,7 @@ pub fn run() {
                 responder.respond(perfetto::handle(&app, main_webview, &request).await);
             });
         })
-        .setup(|app| {
+        .setup(move |app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -800,6 +826,9 @@ pub fn run() {
             app.manage(core.clone());
             app.manage(perfetto::PendingTrace::default());
             let data = app.path().app_data_dir().map_err(|error| error.to_string());
+            if let Ok(path) = &data {
+                cli::open::listen(app.handle().clone(), path);
+            }
             let receiver_core = core.clone();
             let handle = app.handle().clone();
             let invocations_handle = handle.clone();
@@ -814,10 +843,13 @@ pub fn run() {
                 )
                 .await;
             });
-            restore_workspace(app, core);
+            if restore {
+                restore_workspace(app, core);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cli::open::take_cli_destination,
             get_state,
             get_workspace_info,
             get_modules,

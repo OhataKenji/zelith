@@ -175,14 +175,75 @@ pub fn refresh_timezone() {
 }
 
 #[tracing::instrument(target = "zelith::operations", name = "analytics.query", skip_all)]
-pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, StoreError> {
+pub fn query(data: &Path, ws: &Path, filter: Filter) -> Result<Analytics, StoreError> {
     let ws = super::database::workspace_path(ws)?;
     let mut store = Store::read(data)?;
     let tx = store.conn.transaction()?;
-    let DateRange { today, start, end } = date_range(&tx, &filter)?;
+    query_workspace(&tx, ws.as_os_str().as_encoded_bytes(), filter)
+}
+
+impl Store {
+    #[tracing::instrument(target = "zelith::operations", name = "store.workspaces", skip_all)]
+    pub(crate) fn workspaces(&self) -> Result<Vec<Workspace>, StoreError> {
+        workspace_candidates(&self.conn, None)
+    }
+
+    pub(crate) fn direct_filter(
+        &self,
+        record: &super::InvocationRecord,
+    ) -> Result<Filter, StoreError> {
+        let mut filter = Filter::default();
+        if !matches!(record.cmd.as_deref(), Some("build" | "test" | "run")) {
+            filter.cmd = Some("*".into());
+        }
+        let Some(started_at) = record.started_at else {
+            return Ok(filter);
+        };
+        let range = date_range(&self.conn, &filter)?;
+        let day: String = self.conn.query_row(
+            "SELECT date(?1,'unixepoch','localtime')",
+            [(started_at / 1000) as i64],
+            |row| row.get(0),
+        )?;
+        if day < range.start || day > range.end {
+            filter.cmd = Some("*".into());
+            filter.start = Some(day.clone());
+            filter.end = Some(day);
+        }
+        Ok(filter)
+    }
+
+    pub(crate) fn validate_filter(&self, filter: &Filter) -> Result<(), StoreError> {
+        let workspace_id = filter
+            .workspace_id
+            .as_deref()
+            .ok_or(super::fail(ErrorKind::Invalid))?;
+        Self::workspace_path_bytes(&self.conn, workspace_id)?;
+        validate_filter(&self.conn, filter)?;
+        Ok(())
+    }
+
+    #[tracing::instrument(target = "zelith::operations", name = "analytics.query", skip_all)]
+    pub(crate) fn analytics(&self, filter: &Filter) -> Result<Analytics, StoreError> {
+        let mut filter = filter.clone();
+        let workspace_id = super::id(
+            filter
+                .workspace_id
+                .as_deref()
+                .ok_or(super::fail(ErrorKind::Invalid))?,
+        )?;
+        let tx = self.conn.unchecked_transaction()?;
+        let path = Self::workspace_path_bytes(&tx, &workspace_id)?;
+        filter.workspace_id = Some(workspace_id);
+        query_workspace(&tx, &path, filter)
+    }
+}
+
+pub(super) fn validate_filter(tx: &Connection, filter: &Filter) -> Result<DateRange, StoreError> {
+    let dates = date_range(tx, filter)?;
     let span: f64 = tx.query_row(
         "SELECT julianday(?2)-julianday(?1)+1",
-        params![start, end],
+        params![dates.start, dates.end],
         |r| r.get(0),
     )?;
     // Reject oversized requests explicitly; never silently truncate their data.
@@ -204,8 +265,16 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
     {
         return Err(super::fail(ErrorKind::Invalid));
     }
-    let path = ws.as_os_str().as_encoded_bytes();
-    let workspaces = workspace_candidates(&tx, path)?;
+    Ok(dates)
+}
+
+fn query_workspace(
+    tx: &Connection,
+    path: &[u8],
+    mut filter: Filter,
+) -> Result<Analytics, StoreError> {
+    let DateRange { today, start, end } = validate_filter(tx, &filter)?;
+    let workspaces = workspace_candidates(tx, Some(path))?;
     if let Some(selected) = &filter.workspace_id
         && selected != "*"
         && !workspaces.iter().any(|workspace| &workspace.id == selected)
@@ -238,7 +307,7 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
             })
         })?
         .collect::<Result<_, _>>()?;
-    let (days, command_argument_ranking) = aggregate(&tx, path, &filter, &start, &end, days)?;
+    let (days, command_argument_ranking) = aggregate(tx, path, &filter, &start, &end, days)?;
     filter.start = Some(start);
     filter.end = Some(end);
     Ok(Analytics {
@@ -253,13 +322,16 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
 pub(crate) fn invocation_workspaces(data: &Path, ws: &Path) -> Result<Vec<Workspace>, StoreError> {
     let ws = super::database::workspace_path(ws)?;
     let store = Store::read(data)?;
-    workspace_candidates(&store.conn, ws.as_os_str().as_encoded_bytes())
+    workspace_candidates(&store.conn, Some(ws.as_os_str().as_encoded_bytes()))
 }
 
-fn workspace_candidates(tx: &Connection, path: &[u8]) -> Result<Vec<Workspace>, StoreError> {
+fn workspace_candidates(
+    tx: &Connection,
+    path: Option<&[u8]>,
+) -> Result<Vec<Workspace>, StoreError> {
     let mut statement = tx.prepare(
         "SELECT id,canonical_path,root_relpath FROM workspace
-         WHERE EXISTS (SELECT 1 FROM workspace WHERE canonical_path=:workspace)
+         WHERE :workspace IS NULL OR EXISTS (SELECT 1 FROM workspace WHERE canonical_path=:workspace)
          ORDER BY canonical_path,id",
     )?;
     let rows = statement.query_map(named_params![":workspace": path], |row| {

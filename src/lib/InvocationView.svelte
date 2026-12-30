@@ -45,6 +45,7 @@
   const shown = $derived(selected ? (view.detail?.record ?? selected.record) : undefined);
   const zelithOwnedInvocation = $derived(selected?.zelithOwnedInvocation);
   const diagnostic = $derived(selected?.diagnostic ?? null);
+  const workspace = $derived(view.workspacePath ?? view.state?.workspace ?? "");
   const detail = $derived(view.detail?.record.id === shown?.id ? view.detail : undefined);
   const bep = $derived(sectionData(detail?.bep));
   function triggerRerun(cmd: BazelCommand, pattern: string) {
@@ -161,7 +162,7 @@
             left={view.detail?.record.id === shown.id ? view.detail : null}
             leftLoading={view.detailLoading}
             leftError={view.detailError}
-            workspace={view.state?.workspace ?? ""}
+            {workspace}
             runningIds={view.core?.invocations.map((entry) => entry.id) ?? []}
             history={useRecent ? view.invocations : []}
             targetId={view.compareTargetId}
@@ -183,11 +184,11 @@
                 <h2 class="panel-heading" id="invocation-heading-{section}">{section}</h2>
               {/if}
               {#if section === "Targets"}
-                {#key `${view.state?.workspace ?? ""}:${shown.id}`}
+                {#key `${workspace}:${shown.id}`}
                   <TargetsPanel
                     section={view.detail?.bep}
                     index={targetIndex}
-                    workspace={view.state?.workspace ?? ""}
+                    {workspace}
                     invocationId={shown.id}
                     testLog={view.testLog}
                     {ontestlog}
@@ -320,9 +321,9 @@
               {:else if section === "Timing"}
                 {#if zelithOwnedInvocation}
                   <p class="panel-empty">Timing is available after the invocation finishes.</p>
-                {:else if active === "Timing" && view.state}
-                  {#key `${view.state.workspace}:${shown.id}`}
-                    <PerfettoView workspace={view.state.workspace} id={shown.id} />
+                {:else if active === "Timing" && workspace}
+                  {#key `${workspace}:${shown.id}`}
+                    <PerfettoView {workspace} id={shown.id} />
                   {/key}
                 {:else}
                   <p class="panel-empty">

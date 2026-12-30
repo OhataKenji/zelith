@@ -429,6 +429,7 @@ export function installPreview(): void {
   // missing one a typecheck error instead of a runtime surprise.
   const handlers: Record<CommandName, (payload: Record<string, unknown> | undefined) => unknown> = {
     get_state: () => structuredClone(state),
+    take_cli_destination: () => null,
     get_modules: (payload) => {
       wsEntry(payload?.workspace);
       return structuredClone(capture.modules);

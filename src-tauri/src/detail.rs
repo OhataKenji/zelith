@@ -160,7 +160,22 @@ pub fn invocation_test_log(
     key: TestKey<'_>,
 ) -> io::Result<Section<String>> {
     store::read_record(data, workspace, id)?;
-    let (file, truncated) = match store::test_log(data, workspace, id, key) {
+    decode_test_log(store::test_log(data, workspace, id, key))
+}
+
+#[tracing::instrument(target = "zelith::operations", name = "invocation.test_log", skip_all)]
+pub(crate) fn saved_test_log(
+    store: &store::Store,
+    workspace_id: &str,
+    id: &str,
+    key: TestKey<'_>,
+) -> io::Result<Section<String>> {
+    store.exact_record(workspace_id, id)?;
+    decode_test_log(store.saved_test_log(workspace_id, id, key))
+}
+
+fn decode_test_log(entry: io::Result<(std::fs::File, bool)>) -> io::Result<Section<String>> {
+    let (file, truncated) = match entry {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Section::Missing),
         Err(error) => {
             return Ok(Section::ReadError {

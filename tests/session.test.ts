@@ -366,6 +366,93 @@ test("initial page survives the initial state fetch", async () => {
   assert.equal(h.view.page, "query");
 });
 
+test("a startup CLI destination opens saved history without registering the workspace", async () => {
+  const h = harness();
+  const workspace = { id: "other-id", path: OTHER, rootRelpath: null };
+  const filter = { ...DEFAULT_FILTER, workspace, cmd: "build", outcome: "ok" } as const;
+
+  h.session.openCliDestination({
+    workspace: OTHER,
+    page: "history",
+    filter,
+    invocation: { id: OTHER_RECORD.id, workspace: OTHER },
+    tab: "Logs",
+    testLog: null,
+    compareTargetId: null,
+  });
+  await initReady(h);
+
+  assert.equal(h.view.workspacePath, OTHER);
+  assert.equal(h.view.state, null);
+  assert.equal(h.view.page, "history");
+  assert.equal(h.view.invocationTab, "Logs");
+  assert.equal(h.view.invocationFilter, filter);
+  assert.equal(h.view.selectedInvocationId, OTHER_RECORD.id);
+  assert.equal(h.view.canGoBack, false);
+  assert.equal(canSend(h.view, "//:app"), false);
+  assert.deepEqual(
+    h.pending.map(({ command }) => command),
+    ["list_history"],
+  );
+  const list = lastPendingRequest(h, "list_history");
+  assert.deepEqual(list.args, {
+    workspace: OTHER,
+    selectedId: OTHER_RECORD.id,
+    filter: {
+      workspaceId: workspace.id,
+      cmd: "build",
+      outcome: "ok",
+      start: null,
+      end: null,
+      rootRelpath: null,
+      commandArguments: null,
+    },
+    status: "all",
+  });
+  await loadMatches(h, [OTHER_RECORD]);
+  const detail = lastPendingRequest(h, "get_invocation");
+  assert.deepEqual(detail.args, { workspace: OTHER, id: OTHER_RECORD.id });
+  detail.reply.resolve({ ...COMPLETED, record: OTHER_RECORD });
+  await settle();
+  assert.equal(h.view.detail?.log, COMPLETED.log);
+
+  h.session.showPage("targets");
+  h.session.start("build", "//:app");
+  assert.equal(h.view.page, "history");
+  assert.equal(requestCount(h, "start_invocation"), 0);
+});
+
+test("a cross-workspace CLI analytics destination is one navigation entry", async () => {
+  const h = harness();
+  await initReady(h);
+  const refreshes = requestCount(h, "refresh");
+  const filter = {
+    ...DEFAULT_FILTER,
+    workspace: { id: "other-id", path: OTHER, rootRelpath: null },
+  };
+  h.session.openCliDestination({
+    workspace: OTHER,
+    page: "analytics",
+    filter,
+    breakdown: "workspace",
+  });
+  assert.equal(h.view.workspacePath, OTHER);
+  assert.equal(h.view.page, "analytics");
+  assert.equal(h.view.analyticsFilter, filter);
+  assert.equal(h.view.breakdown, "workspace");
+  assert.equal(requestCount(h, "open_workspace"), 0);
+  assert.equal(requestCount(h, "refresh"), refreshes);
+
+  h.session.navigate("back");
+  assert.equal(h.view.workspacePath, WS);
+  assert.equal(h.view.page, "targets");
+  assert.equal(h.view.canGoBack, false);
+  h.session.navigate("forward");
+  assert.equal(h.view.workspacePath, OTHER);
+  assert.equal(h.view.page, "analytics");
+  assert.equal(h.view.analyticsFilter, filter);
+});
+
 test("the startup span parents the initial get_state and ends successfully", async () => {
   const { span: startup, ends } = fakeSpan();
   const h = harness();
