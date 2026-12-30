@@ -39,13 +39,9 @@ pub struct Summary {
 
 /// The selected local dates and the same number of calendar days immediately before them.
 #[derive(Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct PeriodComparison {
     pub current: Summary,
     pub previous: Summary,
-    pub previous_start: String,
-    pub previous_end: String,
-    pub in_progress: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -368,9 +364,6 @@ fn comparison(
     Ok(PeriodComparison {
         current: summarize(&dates.start, &dates.end)?,
         previous: summarize(&previous_start, &previous_end)?,
-        previous_start,
-        previous_end,
-        in_progress: dates.start <= dates.today && dates.today <= dates.end,
     })
 }
 
@@ -950,9 +943,6 @@ mod tests {
             (2, 3000, 1)
         );
 
-        assert_eq!(summary.previous_start, "2024-02-28");
-        assert_eq!(summary.previous_end, "2024-02-29");
-        assert!(!summary.in_progress);
         assert_eq!(
             invocation_metrics(&f.data, &f.ws, &filter).unwrap(),
             summary
@@ -1174,7 +1164,6 @@ mod tests {
         let f = Fixture::new();
         let result = f.query(Filter::default());
         assert_eq!(result.days.len(), 30);
-        assert!(result.summary.in_progress);
         assert_eq!(total(&result), 0);
         assert_eq!(result.filter.end, Some(result.today));
     }

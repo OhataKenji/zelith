@@ -43,9 +43,7 @@
         {const difference = $derived(change(key, current[key], previous[key]))}
         {format(key, current[key])}
         {#if difference}
-          <span class="caption" title="Previous period: {format(key, previous[key])}">
-            {difference}
-          </span>
+          <span class="caption">{difference}</span>
         {/if}
       {:else}
         …
@@ -54,16 +52,6 @@
   </div>
 {/snippet}
 
-<p class="caption">
-  {#if summary}
-    {const { previousStart, previousEnd } = $derived(summary)}
-    {summary.previous.count ? "Compared with" : "No invocations during"}
-    {previousStart === previousEnd ? previousStart : `${previousStart} – ${previousEnd}`}
-    {summary.inProgress ? " · Today’s data is partial" : ""}
-  {:else}
-    Loading metrics…
-  {/if}
-</p>
 <dl aria-label="Invocation metrics" aria-busy={!summary}>
   {@render card("Invocations", "count")}
   {@render card("Total duration", "total")}
@@ -73,14 +61,11 @@
 </dl>
 
 <style>
-  p {
-    margin: 16px 0 6px;
-  }
   dl {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin: 0 0 16px;
+    margin: 16px 0;
   }
   .card {
     flex: 1 1 140px;

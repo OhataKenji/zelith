@@ -73,6 +73,8 @@ ListStep == Reopen \/ SwitchWorkspace \/ Reply(H, "retry")
 
 \* AppView mounts a separate {#await} only on a settled list. Detail
 \* navigation is independent of list reads. ViewRequest checks late replies.
+\* In both views, InvocationMetrics derives each value and its change from
+\* the current and previous summaries in one reply. Only readiness is modeled.
 Eligible == visible /\ ~detail /\ H \notin Busy /\ ~failed
 ToggleDetail == visible /\ detail' = ~detail /\ UNCHANGED history
 Next ==

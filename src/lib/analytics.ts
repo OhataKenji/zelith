@@ -30,9 +30,6 @@ export interface InvocationSummary {
 export interface PeriodComparison {
   current: InvocationSummary;
   previous: InvocationSummary;
-  previousStart: string;
-  previousEnd: string;
-  inProgress: boolean;
 }
 
 interface AnalyticsDay extends InvocationSummary {

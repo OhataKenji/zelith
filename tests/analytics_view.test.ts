@@ -10,21 +10,12 @@ test("invocation cards compare durations and counts in percent and success in po
   const { load, render } = await createSvelteHarness(t);
   const { default: Metrics } = await load("/src/lib/InvocationMetrics.svelte");
   const parseHtml = createHtmlParser(t);
-  function cards(current: InvocationSummary, previous: InvocationSummary, inProgress: boolean) {
-    const summary = {
-      current,
-      previous,
-      previousStart: "2026-03-01",
-      previousEnd: "2026-03-07",
-      inProgress,
-    };
-    const view = parseHtml(render(Metrics, { props: { summary } }).body);
-    return {
-      caption: view.querySelector("p")!.textContent.replace(/\s+/g, " ").trim(),
-      values: Array.from(view.querySelectorAll("dd"), (item) =>
-        item.textContent?.trim().replace(/\s+/g, " "),
-      ),
-    };
+  function cards(current: InvocationSummary, previous: InvocationSummary) {
+    const view = parseHtml(render(Metrics, { props: { summary: { current, previous } } }).body);
+    assert.equal(view.querySelector("p, [title]"), null);
+    return Array.from(view.querySelectorAll("dd"), (item) =>
+      item.textContent?.trim().replace(/\s+/g, " "),
+    );
   }
 
   const previous = {
@@ -45,9 +36,7 @@ test("invocation cards compare durations and counts in percent and success in po
     p50Ms: 500,
     p95Ms: 3200,
   };
-  const today = cards(current, previous, true);
-  assert.match(today.caption, /Compared with 2026-03-01 – 2026-03-07 · Today’s data is partial/);
-  assert.deepEqual(today.values, [
+  assert.deepEqual(cards(current, previous), [
     "108 ↑ 8%",
     "2m 0s ↓ 20%",
     "90% ↑ 5 pp",
@@ -55,9 +44,7 @@ test("invocation cards compare durations and counts in percent and success in po
     "3.2s ↑ 6.7%",
   ]);
   const empty = { count: 0, timed: 0, ok: 0, failed: 0, totalMs: 0, p50Ms: 0, p95Ms: 0 };
-  const past = cards(empty, empty, false);
-  assert.doesNotMatch(past.caption, /Today/);
-  assert.deepEqual(past.values, ["0", "—", "—", "—", "—"]);
+  assert.deepEqual(cards(empty, empty), ["0", "—", "—", "—", "—"]);
 });
 
 test("Analytics and Invocations offer shared workspace filters", async (t) => {

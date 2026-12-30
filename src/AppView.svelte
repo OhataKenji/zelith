@@ -741,9 +741,6 @@
                       <InvocationMetrics summary={null} />
                     {:then summary}
                       <InvocationMetrics {summary} />
-                      {#if invocationFilter.status !== "all"}
-                        <p class="caption">The Status filter applies only to the list.</p>
-                      {/if}
                     {:catch}
                       <p class="caption" role="alert">Unable to load invocation metrics.</p>
                     {/await}
