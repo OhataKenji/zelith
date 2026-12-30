@@ -81,7 +81,7 @@
   let feedback = $state("");
   let fbTimer: ReturnType<typeof setTimeout> | undefined;
   let qstate = $state<QueryState>(emptyQueryState());
-  let graph = $state.raw<{ url: string } | { error: string } | null>(null);
+  let graph = $state.raw<{ url: string; svg: string } | { error: string } | null>(null);
   let graphFit = $state(false);
   let graphZoom = $state(1);
   let graphPreview = $state<HTMLDivElement>();
@@ -225,7 +225,7 @@
           result.stdout,
           (svg) => {
             url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-            graph = { url };
+            graph = { url, svg };
           },
           showError,
         );
@@ -657,9 +657,12 @@
         {:else if stored.truncated}
           <p class="query-empty">No graph to render.</p>
         {:else if graph && "error" in graph}
-          <pre class="code-block raw-output">{stored.stdout}</pre>
+          <div class="command-preview">
+            <CopyButton text={stored.stdout} label="Copy as DOT" />
+            <pre class="code-block raw-output">{stored.stdout}</pre>
+          </div>
         {:else if graph && "url" in graph}
-          <div class="row">
+          <div class="row wrap">
             <button
               type="button"
               class="button"
@@ -671,6 +674,13 @@
             >
               Open viewer
             </button>
+            <CopyButton class="button" text={graph.svg} label="Copy as SVG" caption="Copy as SVG" />
+            <CopyButton
+              class="button"
+              text={stored.stdout}
+              label="Copy as DOT"
+              caption="Copy as DOT"
+            />
           </div>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex (The scroll container needs focus for keyboard scrolling.) -->
           <div

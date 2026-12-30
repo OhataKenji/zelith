@@ -1,6 +1,7 @@
 ------------------------------ MODULE QueryGraph ------------------------------
-\* QueryView owns the SVG URL for one DOT result. Two results may contain
-\* identical DOT. Zero denotes disposal. GraphRenderer checks late callbacks.
+\* urls tracks the result that owns both the SVG text and its blob URL.
+\* Two results may contain identical DOT. Zero denotes disposal.
+\* GraphRenderer checks late callbacks.
 VARIABLES result, graph, rendering, urls
 vars == <<result, graph, rendering, urls>>
 Init == result = 1 /\ graph \in BOOLEAN /\ rendering = graph /\ urls = {}
@@ -15,6 +16,12 @@ Replace(next) == /\ next # result /\ result' = next /\ UNCHANGED graph
 Next == IF result = 0 THEN UNCHANGED vars
         ELSE Switch \/ Reply \/ Replace(2) \/ Replace(0)
 Spec == Init /\ [][Next]_vars
+
+\* Result IDs passed to CopyButton. A failed layout still exposes the DOT.
+CopyDOT == IF graph /\ result # 0 /\ ~rendering THEN {result} ELSE {}
+CopySVG == IF graph THEN urls ELSE {}
+MatchingCopies == CopySVG \subseteq CopyDOT
+DOTAfterLayout == [][Reply => CopyDOT' = {result}]_vars
 
 CurrentURL == urls \subseteq {result} /\ (result = 0 => urls = {})
 OnDemand == rendering => graph /\ result # 0 /\ urls = {}
