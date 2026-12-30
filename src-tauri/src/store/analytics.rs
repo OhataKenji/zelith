@@ -15,14 +15,35 @@ pub struct Filter {
     pub end: Option<String>,
     pub cmd: Option<String>,
     pub outcome: Option<String>,
-    /// Exact `target_pattern` match. Restricts the daily series only; the
-    /// ranking always includes all command arguments in the filtered period.
+    /// Exact `target_pattern` match for the daily series and period summary.
+    /// The ranking includes all command arguments in the filtered period.
     pub command_arguments: Option<String>,
     /// None selects the current repository, "*" all workspaces, otherwise one ID.
     pub workspace_id: Option<String>,
     /// None includes all paths. An empty string selects unknown paths only.
     pub root_relpath: Option<String>,
 }
+
+/// All dated records in the period, independent of the history list window.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub count: i64,
+    pub timed: i64,
+    pub ok: i64,
+    pub failed: i64,
+    pub total_ms: i64,
+    pub p50_ms: i64,
+    pub p95_ms: i64,
+}
+
+/// The selected local dates and the same number of calendar days immediately before them.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct PeriodComparison {
+    pub current: Summary,
+    pub previous: Summary,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Day {
@@ -75,6 +96,7 @@ pub struct Workspace {
 pub struct Analytics {
     pub filter: Filter,
     pub today: String,
+    pub summary: PeriodComparison,
     pub days: Vec<Day>,
     pub command_argument_ranking: Vec<CommandArgumentDuration>,
     pub workspaces: Vec<Workspace>,
@@ -238,12 +260,14 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
             })
         })?
         .collect::<Result<_, _>>()?;
+    let summary = comparison(&tx, path, &filter, &start, &end)?;
     let (days, command_argument_ranking) = aggregate(&tx, path, &filter, &start, &end, days)?;
     filter.start = Some(start);
     filter.end = Some(end);
     Ok(Analytics {
         filter,
         today,
+        summary,
         days,
         command_argument_ranking,
         workspaces,
@@ -275,6 +299,51 @@ fn workspace_candidates(tx: &Connection, path: &[u8]) -> Result<Vec<Workspace>, 
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+pub(super) fn comparison(
+    tx: &Connection,
+    path: &[u8],
+    filter: &Filter,
+    start: &str,
+    end: &str,
+) -> Result<PeriodComparison, StoreError> {
+    use rusqlite::OptionalExtension;
+
+    // Subtract inclusive calendar days before converting to local timestamps.
+    let (first, last): (String, String) = tx.query_row(
+        "SELECT date(?1,printf('%d days',julianday(?1)-julianday(?2)-1)),date(?1,'-1 day')",
+        params![start, end],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    // A constant day puts all matching invocations in one percentile group.
+    let mut statement = tx.prepare(&days_sql(":first_day"))?;
+    let mut summarize = |start: &str, end: &str| -> Result<Summary, StoreError> {
+        let (from, until) = bounds(tx, start, end)?;
+        let row = statement.query_row(
+            named_params! {
+                ":workspace":path, ":start":from, ":end":until,
+                ":first_day":start, ":last_day":end,
+                ":cmd":filter.cmd, ":outcome":filter.outcome,
+                ":command_arguments":filter.command_arguments, ":selected_workspace":filter.workspace_id,
+                ":root":filter.root_relpath,
+            },
+            |r| Ok(Summary {
+                count: r.get("count")?,
+                timed: r.get("timed")?,
+                ok: r.get("ok")?,
+                failed: r.get("failed")?,
+                total_ms: r.get("total_ms")?,
+                p50_ms: r.get("p50")?,
+                p95_ms: r.get("p95")?,
+            }),
+        ).optional()?;
+        Ok(row.unwrap_or_default())
+    };
+    Ok(PeriodComparison {
+        current: summarize(start, end)?,
+        previous: summarize(&first, &last)?,
+    })
+}
+
 /// Runs the aggregate queries and merges the daily rows into the zero-filled
 /// calendar. Days absent from the result keep their zero counts.
 fn aggregate(
@@ -286,7 +355,9 @@ fn aggregate(
     mut days: Vec<Day>,
 ) -> Result<(Vec<Day>, Vec<CommandArgumentDuration>), StoreError> {
     let (from, until) = bounds(tx, start, end)?;
-    let mut statement = tx.prepare(&days_sql())?;
+    let mut statement = tx.prepare(&days_sql(
+        "date(started_at_ms / 1000,'unixepoch','localtime')",
+    ))?;
     let found = statement.query_map(
         named_params! {
             ":workspace":path, ":start":from, ":end":until,
@@ -388,12 +459,12 @@ const RANKING_LIMIT: usize = 10;
 // i64. The nearest-rank index ceil(n*p/100) is (n*p+99)/100 in integers,
 // and comparisons against a NULL exit code yield NULL, which FILTER skips:
 // `exit_code NOT IN (0,8)` leaves only the failed residue. The command arguments
-// filter narrows only this daily series; the ranking query below always
+// filter narrows the periods and days. The ranking query below always
 // includes all command arguments.
-fn days_sql() -> String {
+fn days_sql(day: &str) -> String {
     format!(
         "WITH matched AS MATERIALIZED (
-            SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,exit_code,
+            SELECT {day} AS day,exit_code,
                 MAX(finished_at_ms - started_at_ms,0) AS ms,
                 spawn_cache_hits,spawn_total,analysis_ms,execution_ms
             {FILTERED_INVOCATIONS} AND {ROOT} AND {COMMAND_RESULT} AND {DATE_RANGE}
@@ -425,7 +496,7 @@ fn days_sql() -> String {
         )
         SELECT daily.day,daily.count,daily.ok,daily.failed,daily.interrupted,
             daily.unknown,daily.timed,daily.total_ms,
-            COALESCE(ranked.p50,0),COALESCE(ranked.p95,0),
+            COALESCE(ranked.p50,0) AS p50,COALESCE(ranked.p95,0) AS p95,
             daily.spawn_cache_hits,daily.spawn_total,daily.analysis_ms,daily.execution_ms
         FROM daily LEFT JOIN ranked USING(day)"
     )
@@ -815,6 +886,47 @@ mod tests {
         });
         assert_eq!(total(&whole), 1);
     }
+    #[test]
+    fn both_views_compare_all_matching_durations_across_calendar_days() {
+        let f = Fixture::new();
+        let record = |start, code, end| f.insert_at(start, "build", Some(code), "//a:x", Some(end));
+        record("2024-02-27", 0, "2024-02-27 00:00:10");
+        record("2024-02-28", 1, "2024-02-28 00:00:01");
+        record("2024-02-29", 0, "2024-02-29 00:00:02");
+        record("2024-03-01", 8, "2024-03-01 00:00:03");
+        record("2024-03-02", 0, "2024-03-02 00:00:04");
+        f.insert_at("2024-03-02", "build", None, "//a:x", None);
+        f.insert_at("2024-02-28", "build", Some(1), "//other", None);
+
+        let filter = Filter {
+            start: Some("2024-03-01".into()),
+            end: Some("2024-03-02".into()),
+            command_arguments: Some("//a:x".into()),
+            ..Filter::default()
+        };
+        let summary = f.query(filter.clone()).summary;
+        let current = &summary.current;
+        assert_eq!(
+            (current.count, current.timed, current.ok, current.failed),
+            (3, 2, 1, 0)
+        );
+        assert_eq!(
+            (current.total_ms, current.p50_ms, current.p95_ms),
+            (7000, 3000, 4000)
+        );
+        let previous = &summary.previous;
+        assert_eq!(
+            (previous.count, previous.total_ms, previous.failed),
+            (2, 3000, 1)
+        );
+
+        let request = (filter, "running".into());
+        let history =
+            crate::store::list_history(&f.data, &f.ws, &[], None, Some(&request), &[]).unwrap();
+        assert!(history.records.is_empty());
+        assert_eq!(history.summary, Some(summary));
+    }
+
     #[test]
     fn daily_duration_statistics_use_only_observed_invocations() {
         let f = Fixture::new();
@@ -1352,9 +1464,10 @@ mod tests {
         let result = f.query(all.clone());
         assert_eq!(total(&result), 5);
         let history = (all, "all".into());
-        let (rows, _) =
+        let history =
             crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
-        assert_eq!(rows.len(), 5);
+        assert_eq!(history.records.len(), 5);
+        assert_eq!(history.summary, Some(result.summary));
     }
 
     #[test]
@@ -1413,9 +1526,10 @@ mod tests {
         assert_eq!(result.workspaces.len(), 5);
 
         let history = (filter, "all".into());
-        let (rows, _) =
+        let history =
             crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
-        assert!(rows.is_empty());
+        assert!(history.records.is_empty());
+        assert_eq!(history.summary.unwrap().current.count, 0);
     }
 
     #[test]
@@ -1527,10 +1641,11 @@ mod tests {
         assert_eq!(result.command_argument_ranking[0].root_relpath, None);
 
         let history = (filter, "all".into());
-        let (rows, _) =
+        let history =
             crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].root_relpath, None);
+        assert_eq!(history.records.len(), 1);
+        assert_eq!(history.records[0].root_relpath, None);
+        assert_eq!(history.summary.unwrap().current.total_ms, 900);
     }
 
     #[test]

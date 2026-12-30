@@ -49,6 +49,10 @@ const RESULT: DailyAnalytics = {
     rootRelpath: null,
   },
   today: "2026-03-30",
+  summary: {
+    current: { count: 2, timed: 2, ok: 1, failed: 1, totalMs: 5000, p50Ms: 2000, p95Ms: 3000 },
+    previous: { count: 0, timed: 0, ok: 0, failed: 0, totalMs: 0, p50Ms: 0, p95Ms: 0 },
+  },
   days: [
     {
       day: "2026-03-30",

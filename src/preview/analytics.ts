@@ -1,4 +1,4 @@
-import type { AnalyticsFilter, DailyAnalytics } from "../lib/analytics.ts";
+import type { AnalyticsFilter, DailyAnalytics, InvocationSummary } from "../lib/analytics.ts";
 import { dateRange, matchesRecord, recordedOutcome } from "../lib/invocation.ts";
 import type { InvocationRecord } from "../lib/types.ts";
 
@@ -85,12 +85,15 @@ function timing(durations: readonly number[]) {
   };
 }
 
+// Offset date labels in UTC. Record matching uses the local start day.
+function calendarDay(first: number, offset: number): string {
+  return new Date(first + offset * 86400000).toISOString().slice(0, 10);
+}
+
 function emptyDays(first: number, spanDays: number): Map<string, DaySamples> {
   const days = new Map<string, DaySamples>();
   for (let index = 0; index < spanDays; index++) {
-    const date = new Date(first + index * 86400000);
-    const day = `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
-    days.set(day, {
+    days.set(calendarDay(first, index), {
       count: 0,
       ok: 0,
       failed: 0,
@@ -232,15 +235,30 @@ export function previewAnalytics(
   ) {
     throw new Error("invalid analytics filter");
   }
-  const ranking = { ...filter, commandArguments: null };
-  const invocations = records.filter(
-    (inv) =>
-      (selected == null || selected === "*" || inv.workspace === selected) &&
-      matchesRecord(inv, ranking, filter),
+  const scoped = records.filter(
+    (inv) => selected == null || selected === "*" || inv.workspace === selected,
   );
+  function summarize(range: { start: string; end: string }): InvocationSummary {
+    const rows = scoped.filter((inv) => matchesRecord(inv, filter, range));
+    const durations = rows.map(duration).filter((ms) => ms !== null);
+    const outcomes = rows.map((inv) => recordedOutcome(inv.exitCode));
+    return {
+      count: rows.length,
+      timed: durations.length,
+      ok: outcomes.filter((result) => result === "ok").length,
+      failed: outcomes.filter((result) => result === "failed").length,
+      ...timing(durations),
+    };
+  }
+  const ranking = { ...filter, commandArguments: null };
+  const invocations = scoped.filter((inv) => matchesRecord(inv, ranking, filter));
   return {
     filter,
     today: dayString(new Date(now)),
+    summary: {
+      current: summarize(filter),
+      previous: summarize({ start: calendarDay(first, -spanDays), end: calendarDay(first, -1) }),
+    },
     days: dailyAnalytics(invocations, filter, first, spanDays),
     // The ranking intentionally ignores the selected arguments.
     commandArgumentRanking: rankCommandArguments(invocations, filter.workspaceId === "*"),

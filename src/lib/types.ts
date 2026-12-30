@@ -1,3 +1,5 @@
+import type { PeriodComparison } from "./analytics.ts";
+
 export interface ModuleNode {
   key: string;
   name: string;
@@ -258,6 +260,8 @@ export interface ProcessDiagnostic {
 export type InvocationHistory = {
   saved: { Ok: InvocationRecord[] } | { Err: string };
   diagnostics: ProcessDiagnostic[];
+  /** Only the filtered history request returns a period summary. */
+  summary?: PeriodComparison;
 };
 
 /** The aggregate core snapshot pushed on every change; `revision` grows

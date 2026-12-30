@@ -290,6 +290,7 @@
 {#if compact}
   <div class="row wrap view-head">
     <h1 class="view-title">Invocations</h1>
+    <span class="caption">{hasDates ? period : "Last 30 days"}</span>
     <button
       type="button"
       class={["button button-ghost push trigger", { changed: changes > 0 }]}

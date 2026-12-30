@@ -54,6 +54,7 @@
   import InvocationView from "./lib/InvocationView.svelte";
   import InvocationList from "./lib/InvocationList.svelte";
   import InvocationFilters from "./lib/InvocationFilters.svelte";
+  import InvocationMetrics from "./lib/InvocationMetrics.svelte";
   import AnalyticsView from "./lib/AnalyticsView.svelte";
   import QueryView from "./lib/QueryView.svelte";
   import ModulesView from "./lib/ModulesView.svelte";
@@ -726,6 +727,12 @@
                     value={invocationFilter}
                     onchange={session.setInvocationFilter}
                   />
+                  {#if view.historySummary && !view.historyLoading}
+                    <InvocationMetrics summary={view.historySummary} />
+                    {#if invocationFilter.status !== "all"}
+                      <p class="caption">The Status filter applies only to the list.</p>
+                    {/if}
+                  {/if}
                   <InvocationList
                     rows={filteredInvocations}
                     {workspaceNames}

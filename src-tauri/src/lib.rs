@@ -422,6 +422,8 @@ async fn read_console(
 struct InvocationHistory {
     saved: Result<Vec<InvocationRecord>, String>,
     diagnostics: Vec<state::ProcessDiagnostic>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<store::analytics::PeriodComparison>,
 }
 
 #[tauri::command]
@@ -503,14 +505,18 @@ fn load_invocation_history(
             .map_err(|error| error.to_string())
     });
     let mut state = core.state.lock().expect("application state lock poisoned");
-    let saved = result.map(|(records, recorded)| {
-        state
-            .diagnostics
-            .retain(|d| Path::new(&d.workspace) != ws || !recorded.contains(&d.id));
-        records
-    });
+    let (saved, summary) = match result {
+        Ok(history) => {
+            state.diagnostics.retain(|d| {
+                Path::new(&d.workspace) != ws || !history.recorded_diagnostics.contains(&d.id)
+            });
+            (Ok(history.records), history.summary)
+        }
+        Err(error) => (Err(error), None),
+    };
     InvocationHistory {
         saved,
+        summary,
         diagnostics: state.diagnostics_for(ws),
     }
 }

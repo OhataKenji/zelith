@@ -33,8 +33,7 @@ import type {
   WorkspaceState,
 } from "./lib/types";
 import type { OutputFormat, QueryOutput, QueryRequest } from "./lib/query.ts";
-import { dateRange, matchesRecord, recordedOutcome } from "./lib/invocation";
-import type { AnalyticsFilter } from "./lib/analytics";
+import { matchesRecord, recordedOutcome } from "./lib/invocation";
 import { previewAnalytics, previewWorkspaces } from "./preview/analytics.ts";
 import { interpretConsoleInput } from "./preview/console.ts";
 import type { CommandName } from "./lib/commands.ts";
@@ -495,9 +494,10 @@ export function installPreview(): void {
       return previewWorkspaces(records);
     },
     list_history: (payload) => {
-      const filter = payload?.filter as AnalyticsFilter;
-      const range = dateRange(filter);
-      const selected = filter.workspaceId ?? payload?.workspace;
+      const { workspace } = wsEntry(payload?.workspace);
+      const filter = payload?.filter ?? {};
+      const { filter: range, summary } = previewAnalytics(records, filter, Date.now(), workspace);
+      const selected = range.workspaceId ?? workspace;
       const scoped = records.filter((r) => selected === "*" || r.workspace === selected);
       const matches = scoped
         .filter(
@@ -512,7 +512,7 @@ export function installPreview(): void {
         (r) =>
           matches.includes(r) || r.id === payload?.selectedId || zelithOwnedInvocationFor(r.id),
       );
-      return { saved: { Ok: structuredClone(rows) }, diagnostics: [] };
+      return { saved: { Ok: structuredClone(rows) }, diagnostics: [], summary };
     },
     list_invocations: (payload) => ({
       saved: {
@@ -590,7 +590,7 @@ export function installPreview(): void {
     // The app sends this command with the AnalyticsFilter shape.
     get_analytics: (payload) => {
       const { workspace } = wsEntry(payload?.workspace);
-      return previewAnalytics(records, payload?.filter ?? {}, NOW, workspace);
+      return previewAnalytics(records, payload?.filter ?? {}, Date.now(), workspace);
     },
     list_workspaces: () => structuredClone(candidates()),
     open_workspace: (payload) => {
