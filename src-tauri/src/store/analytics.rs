@@ -25,7 +25,7 @@ pub struct Filter {
 }
 
 /// All dated records in the period, independent of the history list window.
-#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub count: i64,
@@ -108,8 +108,12 @@ pub(super) const COMMAND_RESULT: &str = "((:cmd IS NULL AND cmd IN ('build','tes
         CASE WHEN exit_code IS NULL THEN 'unknown' WHEN exit_code=0 THEN 'ok' WHEN exit_code=8 THEN 'interrupted'
         ELSE 'failed' END = :outcome)";
 
+// Local and UTC dates differ by at most one day. Only the UTC dates
+// touching either boundary need per-row conversion to local time.
 pub(super) const DATE_RANGE: &str = "started_at_ms >= :start AND started_at_ms < :end
-    AND date(started_at_ms / 1000,'unixepoch','localtime') BETWEEN :first_day AND :last_day";
+    AND ((started_at_ms >= unixepoch(:first_day,'+1 day')*1000
+          AND started_at_ms < unixepoch(:last_day)*1000)
+         OR date(started_at_ms / 1000,'unixepoch','localtime') BETWEEN :first_day AND :last_day)";
 
 // History uses the same workspace selection for its results and pinned rows.
 pub(super) const FILTERED_INVOCATIONS: &str = "FROM invocation r JOIN workspace w ON w.id=r.workspace_id
@@ -141,14 +145,11 @@ fn valid_day(conn: &Connection, day: &str) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// An indexable superset of the selected local dates. A nonexistent midnight
-/// may normalize backwards, and some historical rollbacks even cross the date
-/// boundary twice. The shared local-date predicate is authoritative, rather
-/// than assuming every local date is one contiguous UTC interval. Neighboring
-/// calendar dates give a conservative scan without fixed-length-day arithmetic.
+/// Scan one extra UTC day on each side of the selected dates using the
+/// timestamp index. DATE_RANGE handles skipped or repeated local midnights.
 pub(super) fn bounds(conn: &Connection, start: &str, end: &str) -> Result<(i64, i64), StoreError> {
     let (start, end): (Option<i64>, Option<i64>) = conn.query_row(
-        "SELECT unixepoch(?1,'-2 days','utc')*1000,unixepoch(?2,'+3 days','utc')*1000",
+        "SELECT unixepoch(?1,'-1 day')*1000,unixepoch(?2,'+2 days')*1000",
         params![start, end],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
@@ -323,22 +324,45 @@ fn workspace_candidates(tx: &Connection, path: &[u8]) -> Result<Vec<Workspace>, 
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+fn matching_invocations_sql() -> String {
+    format!(
+        "{FILTERED_INVOCATIONS} AND {ROOT} AND {COMMAND_RESULT} AND {DATE_RANGE}
+         AND (:command_arguments IS NULL OR target_pattern=:command_arguments)"
+    )
+}
+
 fn comparison(
     tx: &Connection,
     path: &[u8],
     filter: &Filter,
     dates: &DateRange,
 ) -> Result<PeriodComparison, StoreError> {
-    use rusqlite::OptionalExtension;
-
     // Subtract inclusive calendar days before converting to local timestamps.
     let (previous_start, previous_end): (String, String) = tx.query_row(
         "SELECT date(?1,printf('%d days',julianday(?1)-julianday(?2)-1)),date(?1,'-1 day')",
         params![dates.start, dates.end],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    // A constant day puts all matching invocations in one percentile group.
-    let mut statement = tx.prepare(&days_sql(":first_day"))?;
+    // Rank just the durations for the whole period. Untimed rows still
+    // contribute to the result counts, but follow every timed row.
+    let mut statement = tx.prepare(&format!(
+        "WITH matched AS (
+            SELECT exit_code, MAX(finished_at_ms - started_at_ms,0) AS ms
+            {}
+        ), ranked AS (
+            SELECT exit_code,ms,ROW_NUMBER() OVER (ORDER BY ms NULLS LAST) AS rn,
+                COUNT(ms) OVER () AS n
+            FROM matched
+        )
+        SELECT COUNT(*) AS count, COUNT(ms) AS timed,
+            COUNT(*) FILTER (WHERE exit_code=0) AS ok,
+            COUNT(*) FILTER (WHERE exit_code NOT IN (0,8)) AS failed,
+            COALESCE(SUM(ms),0) AS total_ms,
+            COALESCE(MAX(ms) FILTER (WHERE rn=(n*50+99)/100),0) AS p50,
+            COALESCE(MAX(ms) FILTER (WHERE rn=(n*95+99)/100),0) AS p95
+        FROM ranked",
+        matching_invocations_sql()
+    ))?;
     let mut summarize = |start: &str, end: &str| -> Result<Summary, StoreError> {
         let (from, until) = bounds(tx, start, end)?;
         let row = statement.query_row(
@@ -358,8 +382,8 @@ fn comparison(
                 p50_ms: r.get("p50")?,
                 p95_ms: r.get("p95")?,
             }),
-        ).optional()?;
-        Ok(row.unwrap_or_default())
+        )?;
+        Ok(row)
     };
     Ok(PeriodComparison {
         current: summarize(&dates.start, &dates.end)?,
@@ -378,9 +402,7 @@ fn aggregate(
     mut days: Vec<Day>,
 ) -> Result<(Vec<Day>, Vec<CommandArgumentDuration>), StoreError> {
     let (from, until) = bounds(tx, start, end)?;
-    let mut statement = tx.prepare(&days_sql(
-        "date(started_at_ms / 1000,'unixepoch','localtime')",
-    ))?;
+    let mut statement = tx.prepare(&days_sql())?;
     let found = statement.query_map(
         named_params! {
             ":workspace":path, ":start":from, ":end":until,
@@ -418,9 +440,9 @@ fn aggregate(
     }
     let mut statement = tx.prepare(&format!(
         "SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,workspace_id,COUNT(*)
-         {FILTERED_INVOCATIONS} AND {ROOT} AND {COMMAND_RESULT} AND {DATE_RANGE}
-             AND (:command_arguments IS NULL OR target_pattern=:command_arguments)
-         GROUP BY day,workspace_id ORDER BY day,workspace_id"
+         {}
+         GROUP BY day,workspace_id ORDER BY day,workspace_id",
+        matching_invocations_sql()
     ))?;
     let rows = statement.query_map(
         named_params! {
@@ -484,14 +506,13 @@ const RANKING_LIMIT: usize = 10;
 // `exit_code NOT IN (0,8)` leaves only the failed residue. The command arguments
 // filter narrows the periods and days. The ranking query below always
 // includes all command arguments.
-fn days_sql(day: &str) -> String {
+fn days_sql() -> String {
     format!(
         "WITH matched AS MATERIALIZED (
-            SELECT {day} AS day,exit_code,
+            SELECT date(started_at_ms / 1000,'unixepoch','localtime') AS day,exit_code,
                 MAX(finished_at_ms - started_at_ms,0) AS ms,
                 spawn_cache_hits,spawn_total,analysis_ms,execution_ms
-            {FILTERED_INVOCATIONS} AND {ROOT} AND {COMMAND_RESULT} AND {DATE_RANGE}
-                AND (:command_arguments IS NULL OR target_pattern=:command_arguments)
+            {}
         ),
         daily AS (
             SELECT day,COUNT(*) AS count,
@@ -521,7 +542,8 @@ fn days_sql(day: &str) -> String {
             daily.unknown,daily.timed,daily.total_ms,
             COALESCE(ranked.p50,0) AS p50,COALESCE(ranked.p95,0) AS p95,
             daily.spawn_cache_hits,daily.spawn_total,daily.analysis_ms,daily.execution_ms
-        FROM daily LEFT JOIN ranked USING(day)"
+        FROM daily LEFT JOIN ranked USING(day)",
+        matching_invocations_sql()
     )
 }
 
@@ -577,7 +599,9 @@ mod tests {
     use std::process::Command;
     use std::time::Instant;
     fn total(result: &Analytics) -> i64 {
-        result.days.iter().map(|day| day.count).sum()
+        let count = result.days.iter().map(|day| day.count).sum::<i64>();
+        assert_eq!(result.summary.current.count, count);
+        count
     }
 
     struct Fixture {
@@ -950,6 +974,28 @@ mod tests {
     }
 
     #[test]
+    fn period_percentiles_rank_only_finished_invocations() {
+        let f = Fixture::new();
+        let start = f.noon_ms();
+        for ms in 1..=20 {
+            f.insert_ms(&f.ws, start, Some(start + ms), Some(0), "//a:x");
+        }
+        f.insert_ms(&f.ws, start, None, Some(1), "//a:x");
+        let result = f.query(Filter {
+            start: Some("2026-03-01".into()),
+            end: Some("2026-03-31".into()),
+            ..Filter::default()
+        });
+        let current = &result.summary.current;
+        assert_eq!((current.count, current.timed, current.failed), (21, 20, 1));
+        assert_eq!(
+            (current.total_ms, current.p50_ms, current.p95_ms),
+            (210, 10, 19)
+        );
+        assert_eq!(result.summary.previous.count, 0);
+    }
+
+    #[test]
     fn daily_duration_statistics_use_only_observed_invocations() {
         let f = Fixture::new();
         f.insert_at(
@@ -1318,6 +1364,7 @@ mod tests {
             ..Filter::default()
         });
         assert_eq!(total(&result), 2);
+        assert_eq!(result.summary.previous.count, 1);
         let empty = f.query(Filter {
             start: Some("2026-11-01".into()),
             end: Some("2026-11-01".into()),
@@ -1421,6 +1468,7 @@ mod tests {
             ..Filter::default()
         });
         assert_eq!(total(&selected), 2);
+        assert_eq!(selected.summary.previous.count, 1);
         println!("{TZ_CASE_COMPLETED}");
     }
     const SHARED_URL: &str = "git@example.com:org/shared.git";
