@@ -26,11 +26,7 @@
   } from "phosphor-svelte";
   import { canRunPackage, canSend } from "./lib/session";
   import type { Session, SessionView } from "./lib/session";
-  import type { PeriodComparison } from "./lib/analytics";
-  import { COMMANDS } from "./lib/commands";
-  import { invoke } from "./lib/tracing";
   import {
-    analyticsQuery,
     filterInvocations,
     historyEmptyMessage,
     invocationWorkspaceNames,
@@ -731,13 +727,8 @@
                     value={invocationFilter}
                     onchange={session.setInvocationFilter}
                   />
-                  {#if !view.historyLoading && !view.invocationsError}
-                    {#await
-                      invoke<PeriodComparison>(COMMANDS.getInvocationMetrics, {
-                        workspace: workspacePath,
-                        filter: analyticsQuery(invocationFilter),
-                      })
-                    }
+                  {#if workspacePath && !view.historyLoading && !view.invocationsError}
+                    {#await session.invocationMetrics(workspacePath, invocationFilter)}
                       <InvocationMetrics summary={null} />
                     {:then summary}
                       <InvocationMetrics {summary} />

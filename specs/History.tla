@@ -71,8 +71,9 @@ Complete(s) == \E v \in Results \cup {"error"} : Reply(s, v)
 ListStep == Reopen \/ SwitchWorkspace \/ Reply(H, "retry")
             \/ (\E s \in Lists : Request(s) \/ Complete(s) \/ Late(s))
 
-\* AppView mounts a separate {#await} only on a settled list. Detail
-\* navigation is independent of list reads. ViewRequest checks late replies.
+\* Session.invocationMetrics forwards the request to the session transport.
+\* AppView's {#await} owns metrics state once the list settles.
+\* Detail navigation is independent of list reads. ViewRequest checks late replies.
 \* In both views, InvocationMetrics derives each value and its change from
 \* the current and previous summaries in one reply. Only readiness is modeled.
 Eligible == visible /\ ~detail /\ H \notin Busy /\ ~failed

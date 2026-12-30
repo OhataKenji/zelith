@@ -1,3 +1,4 @@
+import type { PeriodComparison } from "./analytics.ts";
 import { COMMANDS } from "./commands.ts";
 import {
   current as currentDestination,
@@ -443,6 +444,7 @@ export interface Session {
   selectModule: (key: string | null) => void;
   readModuleDetail: (kind: ModuleDetail) => Promise<void> | undefined;
   paletteInvocations: (workspace: string, query: string | null) => Promise<InvocationRecord[]>;
+  invocationMetrics: (workspace: string, filter: InvocationFilter) => Promise<PeriodComparison>;
   selectInvocation: (id: string) => void;
   openPaletteInvocation: (row: InvocationRow) => void;
   setInvocationFilter: (filter: InvocationFilter) => void;
@@ -1413,6 +1415,11 @@ export function createSession(
     readModuleDetail: (kind) => state.workspace?.modules.readDetail(kind),
     paletteInvocations: (workspace, query) =>
       transport.invoke<InvocationRecord[]>(COMMANDS.paletteInvocations, { workspace, query }),
+    invocationMetrics: (workspace, filter) =>
+      transport.invoke<PeriodComparison>(COMMANDS.getInvocationMetrics, {
+        workspace,
+        filter: analyticsQuery(filter),
+      }),
     selectInvocation: (id) => openInvocation(id, true),
     openPaletteInvocation: (row) => openInvocation(row, false),
     setInvocationFilter,
