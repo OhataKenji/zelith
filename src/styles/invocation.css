@@ -160,6 +160,23 @@
   padding-left: 12px;
 }
 
+.build-metrics-rate {
+  min-width: min(18ch, 100%);
+}
+
+.build-metrics-bar {
+  display: flex;
+  flex: 1 1 96px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--chart-executed);
+}
+
+.build-metrics-bar > span {
+  background: var(--success);
+}
+
 .log-panel {
   flex: 1;
   min-height: 150px;

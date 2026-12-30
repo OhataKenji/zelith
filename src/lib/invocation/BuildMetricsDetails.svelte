@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { summarizeRunners } from "../invocation";
   import type { Bep } from "../types";
 
   let {
@@ -31,7 +32,11 @@
   }
 
   type MetricRow = { label: string; value: string; title?: string; indent?: boolean };
-  type MetricGroup = { title: string; rows: MetricRow[] };
+  type MetricGroup = {
+    title: string;
+    rate?: { label: string; hits: number; total: number };
+    rows: MetricRow[];
+  };
 
   const groups = $derived.by((): MetricGroup[] => {
     if (!bep) return [];
@@ -42,6 +47,7 @@
       const local = cm.localActionCache;
       out.push({
         title: "Local action cache",
+        rate: { label: "Hit rate", hits: local.hits, total: local.hits + local.misses },
         rows: [
           { label: "Hits", value: fmt.format(local.hits) },
           { label: "Misses", value: fmt.format(local.misses) },
@@ -69,10 +75,14 @@
     }
 
     if (bep.runnerCounts?.length) {
+      const spawns = summarizeRunners(bep.runnerCounts);
       const rows = bep.runnerCounts.filter((r) => r.name !== "total");
       const totals = bep.runnerCounts.filter((r) => r.name === "total");
       out.push({
         title: "Runner count",
+        rate: spawns
+          ? { label: "Spawn cache hit rate", hits: spawns.cached, total: spawns.total }
+          : undefined,
         rows: [
           ...rows.map((r) => ({ label: r.name, value: fmt.format(r.count) })),
           ...totals.map((r) => ({ label: "Total", value: fmt.format(r.count) })),
@@ -116,11 +126,25 @@
 {#if bep || loading}
   <h3 class="panel-subheading">Build metrics</h3>
   {#if groups.length}
-    {#each groups as group}
+    {#each groups as { title, rate, rows }}
       <section class="invocation-command-block build-metrics-group">
-        <h4>{group.title}</h4>
+        <h4>{title}</h4>
         <dl class="properties invocation-details build-metrics-list">
-          {#each group.rows as row}
+          {#if rate && rate.total > 0}
+            {const percent = $derived((rate.hits / rate.total) * 100)}
+            <dt>{rate.label}</dt>
+            <dd>
+              <div class="row wrap">
+                <span class="build-metrics-rate">
+                  {Math.round(percent)}% ({fmt.format(rate.hits)}/{fmt.format(rate.total)})
+                </span>
+                <span class="build-metrics-bar" aria-hidden="true">
+                  <span style:width="{percent}%"></span>
+                </span>
+              </div>
+            </dd>
+          {/if}
+          {#each rows as row}
             <dt title={row.title} class={{ "build-metrics-subkey": row.indent }}>{row.label}</dt>
             <dd>{row.value}</dd>
           {/each}

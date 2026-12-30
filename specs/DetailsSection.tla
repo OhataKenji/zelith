@@ -29,6 +29,11 @@ MetricsBody ==
     ELSE IF HasBepData THEN "empty"
     ELSE "loading"
 
+\* Represent a hit rate by its numerator and denominator before rounding.
+CacheGroup(rows, hits, total) ==
+    IF MetricsBody # "groups" THEN [rows |-> <<>>, rate |-> <<>>]
+    ELSE [rows |-> rows, rate |-> IF total > 0 THEN <<hits, total>> ELSE <<>>]
+
 Init ==
     /\ active \in Tabs
     /\ loading = FALSE
@@ -99,4 +104,17 @@ MetricsBodyMatchesHeading ==
 
 IncompleteKeepsPartialMetrics ==
     (bepStatus = "incomplete" /\ hasMetrics) => (DetailsNoticeCount = 1 /\ MetricsBody = "groups")
+
+\* Neither rate includes the internal or total runner rows.
+CacheRatesMatchRows ==
+    \A h, m, c, o, i, t \in 0..2 :
+        LET cache == [hits |-> h, misses |-> m]
+            runners == [cached |-> c, other |-> o, internal |-> i, total |-> t]
+            local == CacheGroup(cache, cache.hits, cache.hits + cache.misses)
+            spawn == CacheGroup(runners, runners.cached, runners.cached + runners.other)
+        IN IF MetricsBody # "groups"
+           THEN local = spawn /\ local = [rows |-> <<>>, rate |-> <<>>]
+           ELSE /\ local.rows = cache /\ spawn.rows = runners
+                /\ local.rate = (IF h + m = 0 THEN <<>> ELSE <<h, h + m>>)
+                /\ spawn.rate = (IF c + o = 0 THEN <<>> ELSE <<c, c + o>>)
 =============================================================================

@@ -34,21 +34,22 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
     );
   }
 
-  await t.test("renders all recorded groups with formatted counts and pins Total last", () => {
+  await t.test("shows separate action and spawn hit rates and pins Total last", () => {
     const view = ok({
       cacheMetrics: {
         localActionCache: {
-          hits: 6787,
-          misses: 19,
-          missReasons: [{ name: "DIGEST_MISMATCH", count: 19 }],
+          hits: 6000,
+          misses: 2000,
+          missReasons: [{ name: "DIGEST_MISMATCH", count: 2000 }],
         },
         reusedArtifacts: { files: 7, bytes: 2048 },
         remoteAnalysisCache: { hits: 5, misses: 0 },
       },
       runnerCounts: [
-        { name: "total", count: 9 },
-        { name: "internal", count: 4 },
-        { name: "darwin-sandbox", count: 5 },
+        { name: "total", count: 5 },
+        { name: "internal", count: 1 },
+        { name: "remote cache hit", count: 2 },
+        { name: "darwin-sandbox", count: 6 },
       ],
       tests: [
         { label: "//pkg:a", status: "PASSED", totalNumCached: 2, totalRunCount: 4 },
@@ -56,12 +57,14 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
       ],
     });
     assert.deepEqual(rows(view, "Local action cache"), [
+      "Hit rate",
+      "75% (6,000/8,000)",
       "Hits",
-      "6,787",
+      "6,000",
       "Misses",
-      "19",
+      "2,000",
       "Digest mismatch",
-      "19",
+      "2,000",
     ]);
     const missReason = group(view, "Local action cache").querySelector(
       'dt[title="DIGEST_MISMATCH"]',
@@ -74,15 +77,29 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
       "2.00 KiB (2,048 B)",
     ]);
     assert.deepEqual(rows(view, "Runner count"), [
+      "Spawn cache hit rate",
+      "25% (2/8)",
       "internal",
-      "4",
+      "1",
+      "remote cache hit",
+      "2",
       "darwin-sandbox",
-      "5",
+      "6",
       "Total",
-      "9",
+      "5",
     ]);
     assert.deepEqual(rows(view, "Test cache"), ["Cached test actions", "3", "Test attempts", "5"]);
     assert.deepEqual(rows(view, "Remote analysis cache"), ["Hits", "5", "Misses", "0"]);
+  });
+
+  await t.test("keeps runner counts without a hit rate when there are no spawns", () => {
+    const view = ok({
+      runnerCounts: [
+        { name: "total", count: 1 },
+        { name: "internal", count: 1 },
+      ],
+    });
+    assert.deepEqual(rows(view, "Runner count"), ["internal", "1", "Total", "1"]);
   });
 
   await t.test("omits unrecorded groups and shows one empty message when none exist", () => {
