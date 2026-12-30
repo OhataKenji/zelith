@@ -49,6 +49,10 @@ Next == ChangeBreakdown \/ (QueryStep /\ UNCHANGED breakdown)
 Spec == Init /\ [][Next]_vars /\ \A t \in Tokens : WF_queryState(Settle(t))
 LocalBreakdown == [][breakdown' # breakdown => UNCHANGED queryState]_vars
 Owned == owner \in Pending \cup {"idle","disposed"}
+\* The chart and summary share one reply. Only the chart can stay on
+\* screen while the replacement request is pending.
+Cards == IF visible /\ phase = "ready" THEN chart ELSE None
+CurrentSummary == Cards = IF visible /\ owner = "idle" /\ chart # None THEN input ELSE None
 NoStalePublication == [][\A t \in Pending \ Pending' :
                           t # latest => UNCHANGED <<owner,phase,chart>>]_vars
 Frozen == [][owner = "disposed" => UNCHANGED <<phase,chart,drilled>>]_vars

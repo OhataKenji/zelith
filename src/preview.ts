@@ -425,6 +425,10 @@ export function installPreview(): void {
       .slice(0, 5)
       .map(([path]) => path);
   }
+  function analytics(payload?: Record<string, unknown>) {
+    const { workspace } = wsEntry(payload?.workspace);
+    return previewAnalytics(records, payload?.filter ?? {}, Date.now(), workspace);
+  }
   // Every command the app invokes needs a handler; the Record type makes a
   // missing one a typecheck error instead of a runtime surprise.
   const handlers: Record<CommandName, (payload: Record<string, unknown> | undefined) => unknown> = {
@@ -587,11 +591,8 @@ export function installPreview(): void {
         );
       return entry ? { status: "ok" as const, data: entry.log } : { status: "missing" as const };
     },
-    // The app sends this command with the AnalyticsFilter shape.
-    get_analytics: (payload) => {
-      const { workspace } = wsEntry(payload?.workspace);
-      return previewAnalytics(records, payload?.filter ?? {}, NOW, workspace);
-    },
+    get_analytics: analytics,
+    get_invocation_metrics: (payload) => analytics(payload).summary,
     list_workspaces: () => structuredClone(candidates()),
     open_workspace: (payload) => {
       const workspace = String(payload?.path ?? WORKSPACE);

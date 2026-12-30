@@ -5,6 +5,7 @@
   import { invoke } from "./tracing";
   import { analyticsQuery, commandArgumentChoice, type InvocationFilter } from "./invocation";
   import InvocationFilters from "./InvocationFilters.svelte";
+  import InvocationMetrics from "./InvocationMetrics.svelte";
   import { OUTCOMES, createAnalytics, emptyAnalytics, fmtMs, PLOT, segments } from "./analytics";
   import type { Breakdown } from "./navigation";
   import type { InvocationRecord } from "./types";
@@ -254,6 +255,9 @@
   {#if view.loading}<p role="status">Loading…</p>{/if}
   {#if view.error}<Notice tone="error">Unable to load analytics: {view.error}</Notice>{/if}
   {#if data}
+    {#if !view.loading}
+      <InvocationMetrics summary={data.summary} />
+    {/if}
     <section class="card">
       <h2>Invocations</h2>
       <p class="dim">

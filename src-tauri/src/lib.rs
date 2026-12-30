@@ -553,6 +553,25 @@ async fn list_invocation_workspaces(
     .map_err(|_| "workspace list worker failed".to_string())?
 }
 
+#[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "invocations.metrics", skip_all)]
+async fn get_invocation_metrics(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    filter: store::analytics::Filter,
+    traceparent: Option<String>,
+) -> Result<store::analytics::PeriodComparison, String> {
+    let span = telemetry::ipc_span(traceparent);
+    let ws = registered_workspace(&core, &workspace)?;
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    spawn_in_span(span, move || {
+        store::analytics::invocation_metrics(&data, &ws, &filter).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "invocation metrics worker failed".to_string())?
+}
+
 /// A registered workspace anchors the query. The app supplies the database.
 #[tauri::command]
 #[tracing::instrument(target = "zelith::operations", name = "analytics.request", skip_all)]
@@ -842,6 +861,7 @@ pub fn run() {
             list_invocation_workspaces,
             list_history,
             palette_invocations,
+            get_invocation_metrics,
             get_analytics,
             get_invocation,
             get_comparison,

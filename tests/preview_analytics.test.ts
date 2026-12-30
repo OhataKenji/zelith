@@ -74,6 +74,36 @@ test("selecting command arguments limits daily counts but preserves the ranking 
   assert.deepEqual(records, before);
 });
 
+test("both periods apply argument filters and rank durations across local calendar days", () => {
+  const first = new Date(2026, 2, 28).getTime();
+  const start = new Date(2026, 2, 30).getTime();
+  function build(startedAt: number, ms: number, commandArguments = "//:a") {
+    return {
+      workspace: "/demo",
+      cmd: "build",
+      commandArguments,
+      startedAt,
+      finishedAt: startedAt + ms,
+    };
+  }
+  const { summary } = previewAnalytics(
+    [
+      build(first - 1, 900),
+      build(first, 100),
+      build(first, 500, "//:b"),
+      build(start - 1, 200),
+      build(start, 300),
+      build(start, 800, "//:b"),
+      build(new Date(2026, 2, 31).getTime(), 400),
+    ],
+    { ...PERIOD, commandArguments: "//:a" },
+    NOW,
+  );
+  assert.equal(summary.previous.totalMs, 300);
+  assert.equal(summary.current.p50Ms, 300);
+  assert.equal(summary.current.p95Ms, 400);
+});
+
 test("ranking combines worktrees by root, including one group for unknown roots", () => {
   const run = { cmd: "test", commandArguments: "//:a //:b", startedAt: NOW, finishedAt: NOW + 50 };
   const { commandArgumentRanking } = previewAnalytics(

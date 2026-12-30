@@ -9,12 +9,14 @@ R == "Recent"
 Lists == {H, R}
 Results == {"A", "B"}
 None == "none"
-VARIABLES visible, outstanding, queued, stale, rows, pin, failed
-vars == <<visible, outstanding, queued, stale, rows, pin, failed>>
+VARIABLES visible, outstanding, queued, stale, rows, pin, failed, detail, metrics
+history == <<visible, outstanding, queued, stale, rows, pin, failed>>
+vars == <<history, detail, metrics>>
 Idle == [s \in Lists |-> 0]
 Empty == [s \in Lists |-> None]
 Init == /\ visible = FALSE /\ outstanding = Idle /\ queued = {}
         /\ rows = Empty /\ pin = None /\ failed = FALSE /\ stale = {}
+        /\ detail = FALSE /\ metrics = None
 Busy == {s \in Lists : outstanding[s] > 0}
 
 \* A notification may request both lists. Their reads interleave independently.
@@ -66,9 +68,27 @@ Reply(s, result) ==
        ELSE UNCHANGED <<rows, pin>>
     /\ UNCHANGED <<visible, stale>>
 Complete(s) == \E v \in Results \cup {"error"} : Reply(s, v)
-Next == Reopen \/ SwitchWorkspace \/ Reply(H, "retry")
-        \/ (\E s \in Lists : Request(s) \/ Complete(s) \/ Late(s))
-Spec == Init /\ [][Next]_vars /\ (\A s \in Lists : WF_vars(Complete(s)))
+ListStep == Reopen \/ SwitchWorkspace \/ Reply(H, "retry")
+            \/ (\E s \in Lists : Request(s) \/ Complete(s) \/ Late(s))
+
+\* Session.invocationMetrics forwards the request to the session transport.
+\* AppView's {#await} owns metrics state once the list settles.
+\* Detail navigation is independent of list reads. ViewRequest checks late replies.
+\* In both views, InvocationMetrics derives each value and its change from
+\* the current and previous summaries in one reply. Only readiness is modeled.
+Eligible == visible /\ ~detail /\ H \notin Busy /\ ~failed
+ToggleDetail == visible /\ detail' = ~detail /\ UNCHANGED history
+Next ==
+    \/ /\ ToggleDetail \/ (ListStep /\ UNCHANGED detail)
+       /\ metrics' = IF ~Eligible' THEN None ELSE IF Eligible THEN metrics ELSE "loading"
+    \/ /\ metrics = "loading" /\ metrics' \in {"ready","failed"}
+       /\ UNCHANGED <<history,detail>>
+Spec == Init /\ [][Next]_vars /\ (\A s \in Lists : WF_history(Complete(s)))
+
+CurrentSummary == (metrics # None) =
+                  (visible /\ ~detail /\ outstanding[H] = 0 /\ ~failed /\ rows[H] \in Results)
+MetricsIndependent == [][metrics = "loading" /\ metrics' \in {"ready","failed"} =>
+                          UNCHANGED history]_vars
 
 \* The main pane must not report an empty history after a failed lookup.
 EmptyMessage == visible /\ H \notin Busy /\ ~failed /\ rows[H] = None /\ pin = None

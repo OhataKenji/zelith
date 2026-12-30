@@ -1,9 +1,51 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Element, HTMLSelectElement } from "happy-dom";
+import type { InvocationSummary } from "../src/lib/analytics.ts";
 import { DEFAULT_FILTER } from "../src/lib/invocation.ts";
 import { createHtmlParser } from "./svelte-dom.ts";
 import { createSvelteHarness } from "./svelte.ts";
+
+test("invocation cards compare durations and counts in percent and success in points", async (t) => {
+  const { load, render } = await createSvelteHarness(t);
+  const { default: Metrics } = await load("/src/lib/InvocationMetrics.svelte");
+  const parseHtml = createHtmlParser(t);
+  function cards(current: InvocationSummary, previous: InvocationSummary) {
+    const view = parseHtml(render(Metrics, { props: { summary: { current, previous } } }).body);
+    assert.equal(view.querySelector("p, [title]"), null);
+    return Array.from(view.querySelectorAll("dd"), (item) =>
+      item.textContent?.trim().replace(/\s+/g, " "),
+    );
+  }
+
+  const previous = {
+    count: 100,
+    timed: 100,
+    ok: 85,
+    failed: 15,
+    totalMs: 150000,
+    p50Ms: 500,
+    p95Ms: 3000,
+  };
+  const current = {
+    count: 108,
+    timed: 107,
+    ok: 90,
+    failed: 10,
+    totalMs: 120000,
+    p50Ms: 500,
+    p95Ms: 3200,
+  };
+  assert.deepEqual(cards(current, previous), [
+    "108 ↑ 8%",
+    "2m 0s ↓ 20%",
+    "90% ↑ 5 pp",
+    "500ms 0%",
+    "3.2s ↑ 6.7%",
+  ]);
+  const empty = { count: 0, timed: 0, ok: 0, failed: 0, totalMs: 0, p50Ms: 0, p95Ms: 0 };
+  assert.deepEqual(cards(empty, empty), ["0", "—", "—", "—", "—"]);
+});
 
 test("Analytics and Invocations offer shared workspace filters", async (t) => {
   const { load, render } = await createSvelteHarness(t);

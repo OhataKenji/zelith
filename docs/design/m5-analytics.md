@@ -8,11 +8,13 @@ Bazel ルートとコマンド引数（ターゲットパターンまたはク�
 ```mermaid
 flowchart LR
     DB[("M4のrecord")] --> FILTER["Git-relative path / Workspace / 期間 / cmd / 結果"]
+    FILTER --> SUMMARY["期間全体のカード"]
     FILTER --> COUNT["日次件数グラフ"]
     FILTER --> WAIT["日次合計時間"]
     FILTER --> DUR["日次p50/p95所要時間"]
     FILTER --> RANK["ルートと引数別の合計時間"]
     TGT["引数"] --> COUNT
+    TGT --> SUMMARY
     TGT --> WAIT
     TGT --> DUR
 ```
@@ -20,6 +22,7 @@ flowchart LR
 ## 表示と操作
 
 - filterはGit-relative path、実行元のWorkspace、期間(既定30日、1〜366日)、cmd(既定は`build`/`test`/`run`、`*`で全command)、outcome(ok/failed/interrupted/unknown)、引数(完全一致)。
+- InvocationsとAnalyticsのフィルター直下に共通のカードを置く。選択期間の実行数、合計時間、成功率、所要時間のP50とP95を表示する。履歴一覧の表示上限やピン留めは集計に影響しない。
 - 画面見出しは「Analytics」、グラフ見出しは「Invocations」「Total duration」「Duration」とする。ランキングの見出し、列名、フィルターのラベルは「Command arguments」とする。
 - Invocationsは日別件数をok/failed/interrupted/unknownの積み上げ棒で表示する。
 - Total durationは日別の合計実行時間、Durationは日別のp50/p95所要時間を表示する。
@@ -39,18 +42,24 @@ flowchart LR
 
 基準は `started_at_ms`、dayはSQLの `date(started_at_ms / 1000, 'unixepoch', 'localtime')` とする。
 期間はlocal日付の開始日以上、終了日の翌日未満で絞る。
-index用のUnix ms範囲は前後のcalendar日まで広く取り、同じSQLの日付条件で正確に絞る。
+現地日付と UTC 日付の差は最大 1 日なので、対象期間の前後 1 日を含めて UTC で index を引く。
+期間に含まれるかを判定するときは、開始日とその前日、終了日とその翌日の記録だけを現地日付に変換する。
 存在しない深夜0時や、日付をまたいで時計が戻る地域でも、日付ごとの件数を正確に数える。
 固定86,400秒で日付境界を計算しない。
 タイムゾーンと期間と表示を一致させ、OS設定変更はworkspaceを開き直したときに反映する。
 
-日別集計とランキングは SQLite で計算する。記録のない日は 0 件とする。
-どちらも同じ時点の履歴を使い、集計中に保存した履歴は次の集計から反映する。
+期間全体の集計、日別集計、ランキングは SQLite で計算する。記録のない日は 0 件とする。
+Invocationsでは一覧を先に表示し、カードは別に読み込む。集計が遅れたり失敗したりしても一覧を操作できる。
+Analyticsではカードとグラフを同じ時点の履歴から集計する。
 `invocation(workspace_id, started_at_ms DESC, id)` にindexを置き、途中切詰め、事前集計表、cache、OLAPは使わない。
 percentileは昇順列に対するnearest-rankとし、対象がない日・引数は0とする。
+カードのP50とP95は期間内の個々の所要時間から求める。成功率は `ok / (ok + failed)` とする。
+選択期間の直前にある同じ日数の期間と比べ、成功率は差をポイント（pp）で、件数と時間は増減率を%で表示する。
+比較に必要な値がない場合や、増減率の分母が0の場合は増減を表示しない。
+所要時間の記録がなければ時間のカードに、成功率の分母が0なら成功率のカードに「—」を表示する。
 経過時間は `finished_at_ms - started_at_ms` とし、終了時刻がないrecordは件数と結果には含め、
 時間集計からは外す。負の経過時間は0に丸める。
-引数の条件は日別系列だけに適用する。ランキングにはそれ以外の条件を適用する。
+引数の条件は期間全体と日別の集計に適用する。ランキングにはそれ以外の条件を適用する。
 詳細fileの有無や読込/parse状態は集計に影響させない。
 ビルドイベントに記録された開始時刻が既知のrecordを集計する。開始時刻がNULLなら日付を決められないため除外する。
 結果は保存済みexit codeから `0=ok`、`8=interrupted`、その他は `failed`、NULLは `unknown` とする。

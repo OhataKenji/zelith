@@ -15,27 +15,40 @@ export interface AnalyticsFilter {
   /** null selects the current repository, "*" all workspaces, otherwise one ID. */
   workspaceId: string | null;
 }
-/** Daily totals and rankings by target patterns or query expression. */
+/** Recorded results and nearest-rank durations over all matching invocations. */
+export interface InvocationSummary {
+  count: number;
+  timed: number;
+  ok: number;
+  failed: number;
+  totalMs: number;
+  p50Ms: number;
+  p95Ms: number;
+}
+
+/** The selected calendar dates and the same number of days immediately before them. */
+export interface PeriodComparison {
+  current: InvocationSummary;
+  previous: InvocationSummary;
+}
+
+interface AnalyticsDay extends InvocationSummary {
+  day: string;
+  interrupted: number;
+  unknown: number;
+  workspaceCounts: Record<string, number>;
+  spawnCacheHits: number;
+  spawnTotal: number;
+  analysisMs: number;
+  executionMs: number;
+}
+
+/** Period summary, daily totals and rankings by target patterns or query expression. */
 export interface DailyAnalytics {
   filter: AnalyticsFilter;
   today: string;
-  days: Array<{
-    day: string;
-    count: number;
-    timed: number;
-    ok: number;
-    failed: number;
-    interrupted: number;
-    unknown: number;
-    workspaceCounts: Record<string, number>;
-    totalMs: number;
-    p50Ms: number;
-    p95Ms: number;
-    spawnCacheHits: number;
-    spawnTotal: number;
-    analysisMs: number;
-    executionMs: number;
-  }>;
+  summary: PeriodComparison;
+  days: AnalyticsDay[];
   commandArgumentRanking: Array<{
     repository?: string;
     rootRelpath: string | null;

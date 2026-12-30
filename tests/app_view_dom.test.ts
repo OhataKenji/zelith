@@ -54,6 +54,10 @@ async function mountApp(t: TestContext) {
       data: { targets: [{ label: "@@//app:server", ok: true }], tests: [], truncated: false },
     },
   };
+  let rejectMetrics!: (error: Error) => void;
+  const metrics = new Promise<never>((_, reject) => {
+    rejectMetrics = reject;
+  });
 
   const invoke = t.mock.fn(async (command: string, args?: Record<string, unknown>) => {
     switch (command) {
@@ -64,6 +68,8 @@ async function mountApp(t: TestContext) {
       case "list_invocations":
       case "list_history":
         return { saved: { Ok: [record] }, diagnostics: [] };
+      case "get_invocation_metrics":
+        return metrics;
       case "get_invocation":
         assert.equal(args?.id, record.id);
         return detail;
@@ -84,8 +90,19 @@ async function mountApp(t: TestContext) {
   unmount = client.mountAppView(invoke, since + 1_000);
   await window.happyDOM.waitUntilComplete();
 
-  return { window, document, label };
+  return { window, document, label, rejectMetrics };
 }
+
+test("the history list stays available while metrics load and after they fail", async (t) => {
+  const { window, document, rejectMetrics } = await mountApp(t);
+  const row = document.querySelector('[data-invocation-id="run-1"]');
+  assert.ok(row);
+  assert.ok(document.querySelector('[aria-label="Invocation metrics"][aria-busy="true"]'));
+  rejectMetrics(new Error("metrics unavailable"));
+  await window.happyDOM.waitUntilComplete();
+  assert.match(document.body.textContent, /Unable to load invocation metrics/);
+  assert.ok(row.isConnected);
+});
 
 test("module panes share one workspace column and leave it available for Invocations", async (t) => {
   const { window, document } = await mountApp(t);

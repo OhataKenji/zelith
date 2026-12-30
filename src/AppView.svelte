@@ -54,6 +54,7 @@
   import InvocationView from "./lib/InvocationView.svelte";
   import InvocationList from "./lib/InvocationList.svelte";
   import InvocationFilters from "./lib/InvocationFilters.svelte";
+  import InvocationMetrics from "./lib/InvocationMetrics.svelte";
   import AnalyticsView from "./lib/AnalyticsView.svelte";
   import QueryView from "./lib/QueryView.svelte";
   import ModulesView from "./lib/ModulesView.svelte";
@@ -726,6 +727,15 @@
                     value={invocationFilter}
                     onchange={session.setInvocationFilter}
                   />
+                  {#if workspacePath && !view.historyLoading && !view.invocationsError}
+                    {#await session.invocationMetrics(workspacePath, invocationFilter)}
+                      <InvocationMetrics summary={null} />
+                    {:then summary}
+                      <InvocationMetrics {summary} />
+                    {:catch}
+                      <p class="caption" role="alert">Unable to load invocation metrics.</p>
+                    {/await}
+                  {/if}
                   <InvocationList
                     rows={filteredInvocations}
                     {workspaceNames}
