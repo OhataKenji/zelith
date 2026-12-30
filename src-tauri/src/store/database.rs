@@ -449,13 +449,7 @@ pub fn list(
     ws: &Path,
     pinned_ids: &[String],
 ) -> Result<Vec<InvocationRecord>, StoreError> {
-    Ok(list_history(data, ws, pinned_ids, None, None, &[])?.records)
-}
-
-pub(crate) struct History {
-    pub records: Vec<InvocationRecord>,
-    pub recorded_diagnostics: Vec<String>,
-    pub summary: Option<super::analytics::PeriodComparison>,
+    Ok(list_history(data, ws, pinned_ids, None, None, &[])?.0)
 }
 
 /// Diagnostic IDs are lookup-only. A recorded invocation can retire a local
@@ -468,12 +462,12 @@ pub(crate) fn list_history(
     selected: Option<String>,
     filter: Option<&(super::analytics::Filter, String)>,
     diagnostics: &[String],
-) -> Result<History, StoreError> {
+) -> Result<(Vec<InvocationRecord>, Vec<String>), StoreError> {
     use super::analytics::{self, COMMAND_RESULT, DATE_RANGE};
     let ws = workspace_path(ws)?;
     let path = ws.as_os_str().as_bytes();
     let mut store = Store::read(data)?;
-    // Diagnostics, history and the summary must describe the same committed rows.
+    // Diagnostics and history must describe the same committed rows.
     let tx = store.conn.transaction()?;
     let mut recorded = Vec::new();
     if !diagnostics.is_empty() {
@@ -493,17 +487,11 @@ pub(crate) fn list_history(
             .prepare(&list_sql(""))?
             .query_map(params![path, None::<&str>, pins], row_record)?
             .collect::<Result<_, _>>()?;
-        return Ok(History {
-            records,
-            recorded_diagnostics: recorded,
-            summary: None,
-        });
+        return Ok((records, recorded));
     };
     let failed = status == "failed";
     let dates = analytics::date_range(&tx, filter)?;
     let (from, until) = analytics::bounds(&tx, &dates.start, &dates.end)?;
-    // Process status, pins and the list limit only affect the visible rows.
-    let summary = analytics::comparison(&tx, path, filter, &dates.start, &dates.end)?;
     // Keep the date predicate in WHEN so SQLite skips local-time conversion
     // for unrelated commands and records outside the timestamp bounds.
     let sql = list_sql(&format!(
@@ -531,11 +519,7 @@ pub(crate) fn list_history(
             row_record,
         )?
         .collect::<Result<_, _>>()?;
-    Ok(History {
-        records,
-        recorded_diagnostics: recorded,
-        summary: Some(summary),
-    })
+    Ok((records, recorded))
 }
 
 pub fn frequent_workspaces(data: &Path) -> Result<Vec<PathBuf>, StoreError> {
@@ -1253,7 +1237,6 @@ mod tests {
             Some((Default::default(), "all".into())),
         );
         assert!(history.diagnostics.is_empty());
-        assert_eq!(history.summary.unwrap().current.count, 120);
         let ids =
             |rows: Vec<InvocationRecord>| rows.into_iter().map(|r| r.id.parse::<i32>().unwrap());
         assert!(ids(recent).eq((116..=215).rev()));
@@ -1290,7 +1273,7 @@ mod tests {
             );
             list_history(&f.data, &f.ws, &[], None, Some(&filter), &[])
                 .unwrap()
-                .records
+                .0
         };
         let recent = history(None);
         assert_eq!(recent.len(), LIST_LIMIT);
@@ -1320,9 +1303,8 @@ mod tests {
                 },
                 "all".into(),
             );
-            let history = list_history(&f.data, &f.ws, &[], None, Some(&filter), &[]).unwrap();
-            assert_eq!(history.summary.unwrap().current.count, 0);
-            history.records.len()
+            let (rows, _) = list_history(&f.data, &f.ws, &[], None, Some(&filter), &[]).unwrap();
+            rows.len()
         };
         assert_eq!(count(None, None), 1);
         assert_eq!(count(Some("2026-01-01".into()), None), 0);

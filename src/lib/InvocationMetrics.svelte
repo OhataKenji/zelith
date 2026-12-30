@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fmtMs, type InvocationSummary, type PeriodComparison } from "./analytics";
 
-  let { summary }: { summary: PeriodComparison } = $props();
+  let { summary }: { summary: PeriodComparison | null } = $props();
   const decimal = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 
   function metrics(s: InvocationSummary) {
@@ -15,9 +15,9 @@
     };
   }
 
-  const current = $derived(metrics(summary.current));
-  const previous = $derived(metrics(summary.previous));
-  type Metric = keyof typeof current;
+  const current = $derived(summary && metrics(summary.current));
+  const previous = $derived(summary && metrics(summary.previous));
+  type Metric = keyof ReturnType<typeof metrics>;
 
   function format(key: Metric, value: number | null): string {
     if (value === null) return "—";
@@ -36,21 +36,35 @@
 </script>
 
 {#snippet card(label: string, key: Metric)}
-  {const difference = $derived(change(key, current[key], previous[key]))}
   <div class="card">
     <dt class="dim text-sm">{label}</dt>
     <dd class="row wrap">
-      {format(key, current[key])}
-      {#if difference}
-        <span class="caption" title="Previous period: {format(key, previous[key])}">
-          {difference}
-        </span>
+      {#if current && previous}
+        {const difference = $derived(change(key, current[key], previous[key]))}
+        {format(key, current[key])}
+        {#if difference}
+          <span class="caption" title="Previous period: {format(key, previous[key])}">
+            {difference}
+          </span>
+        {/if}
+      {:else}
+        …
       {/if}
     </dd>
   </div>
 {/snippet}
 
-<dl aria-label="Invocation metrics">
+<p class="caption">
+  {#if summary}
+    {const { previousStart, previousEnd } = $derived(summary)}
+    {summary.previous.count ? "Compared with" : "No invocations during"}
+    {previousStart === previousEnd ? previousStart : `${previousStart} – ${previousEnd}`}
+    {summary.inProgress ? " · Today’s data is partial" : ""}
+  {:else}
+    Loading metrics…
+  {/if}
+</p>
+<dl aria-label="Invocation metrics" aria-busy={!summary}>
   {@render card("Invocations", "count")}
   {@render card("Total duration", "total")}
   {@render card("Success rate", "rate")}
@@ -59,11 +73,14 @@
 </dl>
 
 <style>
+  p {
+    margin: 16px 0 6px;
+  }
   dl {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin: 16px 0;
+    margin: 0 0 16px;
   }
   .card {
     flex: 1 1 140px;

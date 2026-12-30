@@ -1,8 +1,8 @@
 ------------------------------ MODULE ViewRequest ------------------------------
-\* WorkspaceSwitcher, PerfettoView and TargetsPanel are projections of one
-\* current promise (#await). This models replacement and render eligibility;
-\* starting a new promise does not cancel its native IPC. Keys represent
-\* distinct requests, including a retry against the same path or label.
+\* WorkspaceSwitcher, PerfettoView, TargetsPanel and the Invocations cards
+\* each render one current promise (#await). Replacing a promise does not
+\* cancel its native IPC. Each request has its own key, including retries
+\* against the same path or label.
 CONSTANT Requests
 VARIABLES issued, waiting, current, shown, mounted
 vars == <<issued,waiting,current,shown,mounted>>

@@ -20,6 +20,7 @@ export const COMMANDS = {
   listInvocations: "list_invocations",
   listInvocationWorkspaces: "list_invocation_workspaces",
   listHistory: "list_history",
+  getInvocationMetrics: "get_invocation_metrics",
   getComparison: "get_comparison",
   getInvocation: "get_invocation",
   prepareInvocationTiming: "prepare_invocation_timing",

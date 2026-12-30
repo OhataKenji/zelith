@@ -422,8 +422,6 @@ async fn read_console(
 struct InvocationHistory {
     saved: Result<Vec<InvocationRecord>, String>,
     diagnostics: Vec<state::ProcessDiagnostic>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    summary: Option<store::analytics::PeriodComparison>,
 }
 
 #[tauri::command]
@@ -505,18 +503,14 @@ fn load_invocation_history(
             .map_err(|error| error.to_string())
     });
     let mut state = core.state.lock().expect("application state lock poisoned");
-    let (saved, summary) = match result {
-        Ok(history) => {
-            state.diagnostics.retain(|d| {
-                Path::new(&d.workspace) != ws || !history.recorded_diagnostics.contains(&d.id)
-            });
-            (Ok(history.records), history.summary)
-        }
-        Err(error) => (Err(error), None),
-    };
+    let saved = result.map(|(records, recorded)| {
+        state
+            .diagnostics
+            .retain(|d| Path::new(&d.workspace) != ws || !recorded.contains(&d.id));
+        records
+    });
     InvocationHistory {
         saved,
-        summary,
         diagnostics: state.diagnostics_for(ws),
     }
 }
@@ -557,6 +551,25 @@ async fn list_invocation_workspaces(
     })
     .await
     .map_err(|_| "workspace list worker failed".to_string())?
+}
+
+#[tauri::command]
+#[tracing::instrument(target = "zelith::operations", name = "invocations.metrics", skip_all)]
+async fn get_invocation_metrics(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    filter: store::analytics::Filter,
+    traceparent: Option<String>,
+) -> Result<store::analytics::PeriodComparison, String> {
+    let span = telemetry::ipc_span(traceparent);
+    let ws = registered_workspace(&core, &workspace)?;
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    spawn_in_span(span, move || {
+        store::analytics::invocation_metrics(&data, &ws, &filter).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "invocation metrics worker failed".to_string())?
 }
 
 /// A registered workspace anchors the query. The app supplies the database.
@@ -848,6 +861,7 @@ pub fn run() {
             list_invocation_workspaces,
             list_history,
             palette_invocations,
+            get_invocation_metrics,
             get_analytics,
             get_invocation,
             get_comparison,

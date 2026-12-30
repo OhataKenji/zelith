@@ -39,9 +39,13 @@ pub struct Summary {
 
 /// The selected local dates and the same number of calendar days immediately before them.
 #[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PeriodComparison {
     pub current: Summary,
     pub previous: Summary,
+    pub previous_start: String,
+    pub previous_end: String,
+    pub in_progress: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -196,15 +200,15 @@ pub fn refresh_timezone() {
     }
 }
 
-#[tracing::instrument(target = "zelith::operations", name = "analytics.query", skip_all)]
-pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, StoreError> {
-    let ws = super::database::workspace_path(ws)?;
-    let mut store = Store::read(data)?;
-    let tx = store.conn.transaction()?;
-    let DateRange { today, start, end } = date_range(&tx, &filter)?;
+fn validated_selection(
+    tx: &Connection,
+    path: &[u8],
+    filter: &Filter,
+) -> Result<(DateRange, Vec<Workspace>), StoreError> {
+    let dates = date_range(tx, filter)?;
     let span: f64 = tx.query_row(
         "SELECT julianday(?2)-julianday(?1)+1",
-        params![start, end],
+        params![dates.start, dates.end],
         |r| r.get(0),
     )?;
     // Reject oversized requests explicitly; never silently truncate their data.
@@ -226,14 +230,39 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
     {
         return Err(super::fail(ErrorKind::Invalid));
     }
-    let path = ws.as_os_str().as_encoded_bytes();
-    let workspaces = workspace_candidates(&tx, path)?;
+    let workspaces = workspace_candidates(tx, path)?;
     if let Some(selected) = &filter.workspace_id
         && selected != "*"
         && !workspaces.iter().any(|workspace| &workspace.id == selected)
     {
         return Err(super::fail(ErrorKind::Invalid));
     }
+    Ok((dates, workspaces))
+}
+
+#[tracing::instrument(target = "zelith::operations", name = "analytics.metrics", skip_all)]
+pub(crate) fn invocation_metrics(
+    data: &Path,
+    ws: &Path,
+    filter: &Filter,
+) -> Result<PeriodComparison, StoreError> {
+    let ws = super::database::workspace_path(ws)?;
+    let path = ws.as_os_str().as_encoded_bytes();
+    let mut store = Store::read(data)?;
+    let tx = store.conn.transaction()?;
+    let (dates, _) = validated_selection(&tx, path, filter)?;
+    comparison(&tx, path, filter, &dates)
+}
+
+#[tracing::instrument(target = "zelith::operations", name = "analytics.query", skip_all)]
+pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, StoreError> {
+    let ws = super::database::workspace_path(ws)?;
+    let path = ws.as_os_str().as_encoded_bytes();
+    let mut store = Store::read(data)?;
+    let tx = store.conn.transaction()?;
+    let (dates, workspaces) = validated_selection(&tx, path, &filter)?;
+    let summary = comparison(&tx, path, &filter, &dates)?;
+    let DateRange { today, start, end } = dates;
     let days: Vec<Day> = tx
         .prepare(
             "WITH RECURSIVE calendar(day) AS (
@@ -260,7 +289,6 @@ pub fn query(data: &Path, ws: &Path, mut filter: Filter) -> Result<Analytics, St
             })
         })?
         .collect::<Result<_, _>>()?;
-    let summary = comparison(&tx, path, &filter, &start, &end)?;
     let (days, command_argument_ranking) = aggregate(&tx, path, &filter, &start, &end, days)?;
     filter.start = Some(start);
     filter.end = Some(end);
@@ -299,19 +327,18 @@ fn workspace_candidates(tx: &Connection, path: &[u8]) -> Result<Vec<Workspace>, 
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-pub(super) fn comparison(
+fn comparison(
     tx: &Connection,
     path: &[u8],
     filter: &Filter,
-    start: &str,
-    end: &str,
+    dates: &DateRange,
 ) -> Result<PeriodComparison, StoreError> {
     use rusqlite::OptionalExtension;
 
     // Subtract inclusive calendar days before converting to local timestamps.
-    let (first, last): (String, String) = tx.query_row(
+    let (previous_start, previous_end): (String, String) = tx.query_row(
         "SELECT date(?1,printf('%d days',julianday(?1)-julianday(?2)-1)),date(?1,'-1 day')",
-        params![start, end],
+        params![dates.start, dates.end],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
     // A constant day puts all matching invocations in one percentile group.
@@ -339,8 +366,11 @@ pub(super) fn comparison(
         Ok(row.unwrap_or_default())
     };
     Ok(PeriodComparison {
-        current: summarize(start, end)?,
-        previous: summarize(&first, &last)?,
+        current: summarize(&dates.start, &dates.end)?,
+        previous: summarize(&previous_start, &previous_end)?,
+        previous_start,
+        previous_end,
+        in_progress: dates.start <= dates.today && dates.today <= dates.end,
     })
 }
 
@@ -920,11 +950,13 @@ mod tests {
             (2, 3000, 1)
         );
 
-        let request = (filter, "running".into());
-        let history =
-            crate::store::list_history(&f.data, &f.ws, &[], None, Some(&request), &[]).unwrap();
-        assert!(history.records.is_empty());
-        assert_eq!(history.summary, Some(summary));
+        assert_eq!(summary.previous_start, "2024-02-28");
+        assert_eq!(summary.previous_end, "2024-02-29");
+        assert!(!summary.in_progress);
+        assert_eq!(
+            invocation_metrics(&f.data, &f.ws, &filter).unwrap(),
+            summary
+        );
     }
 
     #[test]
@@ -1142,6 +1174,7 @@ mod tests {
         let f = Fixture::new();
         let result = f.query(Filter::default());
         assert_eq!(result.days.len(), 30);
+        assert!(result.summary.in_progress);
         assert_eq!(total(&result), 0);
         assert_eq!(result.filter.end, Some(result.today));
     }
@@ -1199,6 +1232,12 @@ mod tests {
                 ..f.filter()
             },
         ] {
+            assert_eq!(
+                invocation_metrics(&f.data, &f.ws, &filter)
+                    .unwrap_err()
+                    .kind,
+                ErrorKind::Invalid
+            );
             assert_eq!(
                 query(&f.data, &f.ws, filter).unwrap_err().kind,
                 ErrorKind::Invalid
@@ -1464,10 +1503,9 @@ mod tests {
         let result = f.query(all.clone());
         assert_eq!(total(&result), 5);
         let history = (all, "all".into());
-        let history =
+        let (rows, _) =
             crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
-        assert_eq!(history.records.len(), 5);
-        assert_eq!(history.summary, Some(result.summary));
+        assert_eq!(rows.len(), 5);
     }
 
     #[test]
@@ -1526,10 +1564,9 @@ mod tests {
         assert_eq!(result.workspaces.len(), 5);
 
         let history = (filter, "all".into());
-        let history =
+        let (rows, _) =
             crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
-        assert!(history.records.is_empty());
-        assert_eq!(history.summary.unwrap().current.count, 0);
+        assert!(rows.is_empty());
     }
 
     #[test]
@@ -1641,11 +1678,10 @@ mod tests {
         assert_eq!(result.command_argument_ranking[0].root_relpath, None);
 
         let history = (filter, "all".into());
-        let history =
+        let (rows, _) =
             crate::store::list_history(&f.data, &f.ws, &[], None, Some(&history), &[]).unwrap();
-        assert_eq!(history.records.len(), 1);
-        assert_eq!(history.records[0].root_relpath, None);
-        assert_eq!(history.summary.unwrap().current.total_ms, 900);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].root_relpath, None);
     }
 
     #[test]

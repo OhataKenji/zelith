@@ -99,6 +99,13 @@ test("both periods apply argument filters and rank durations across local calend
     { ...PERIOD, commandArguments: "//:a" },
     NOW,
   );
+  assert.equal(summary.previousStart, "2026-03-28");
+  assert.equal(summary.previousEnd, "2026-03-29");
+  assert.equal(summary.inProgress, true);
+  assert.equal(
+    previewAnalytics([], PERIOD, new Date(2026, 3, 1).getTime()).summary.inProgress,
+    false,
+  );
   assert.equal(summary.previous.totalMs, 300);
   assert.equal(summary.current.p50Ms, 300);
   assert.equal(summary.current.p95Ms, 400);

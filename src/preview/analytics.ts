@@ -252,12 +252,18 @@ export function previewAnalytics(
   }
   const ranking = { ...filter, commandArguments: null };
   const invocations = scoped.filter((inv) => matchesRecord(inv, ranking, filter));
+  const today = dayString(new Date(now));
+  const previousStart = calendarDay(first, -spanDays);
+  const previousEnd = calendarDay(first, -1);
   return {
     filter,
-    today: dayString(new Date(now)),
+    today,
     summary: {
       current: summarize(filter),
-      previous: summarize({ start: calendarDay(first, -spanDays), end: calendarDay(first, -1) }),
+      previous: summarize({ start: previousStart, end: previousEnd }),
+      previousStart,
+      previousEnd,
+      inProgress: filter.start <= today && today <= filter.end,
     },
     days: dailyAnalytics(invocations, filter, first, spanDays),
     // The ranking intentionally ignores the selected arguments.

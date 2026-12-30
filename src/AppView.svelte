@@ -26,7 +26,11 @@
   } from "phosphor-svelte";
   import { canRunPackage, canSend } from "./lib/session";
   import type { Session, SessionView } from "./lib/session";
+  import type { PeriodComparison } from "./lib/analytics";
+  import { COMMANDS } from "./lib/commands";
+  import { invoke } from "./lib/tracing";
   import {
+    analyticsQuery,
     filterInvocations,
     historyEmptyMessage,
     invocationWorkspaceNames,
@@ -727,11 +731,22 @@
                     value={invocationFilter}
                     onchange={session.setInvocationFilter}
                   />
-                  {#if view.historySummary && !view.historyLoading}
-                    <InvocationMetrics summary={view.historySummary} />
-                    {#if invocationFilter.status !== "all"}
-                      <p class="caption">The Status filter applies only to the list.</p>
-                    {/if}
+                  {#if !view.historyLoading && !view.invocationsError}
+                    {#await
+                      invoke<PeriodComparison>(COMMANDS.getInvocationMetrics, {
+                        workspace: workspacePath,
+                        filter: analyticsQuery(invocationFilter),
+                      })
+                    }
+                      <InvocationMetrics summary={null} />
+                    {:then summary}
+                      <InvocationMetrics {summary} />
+                      {#if invocationFilter.status !== "all"}
+                        <p class="caption">The Status filter applies only to the list.</p>
+                      {/if}
+                    {:catch}
+                      <p class="caption" role="alert">Unable to load invocation metrics.</p>
+                    {/await}
                   {/if}
                   <InvocationList
                     rows={filteredInvocations}

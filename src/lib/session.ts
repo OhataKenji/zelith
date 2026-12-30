@@ -87,7 +87,6 @@ interface TargetReaders {
 interface InvocationList {
   records: InvocationRecord[];
   diagnostics: ProcessDiagnostic[];
-  summary?: InvocationHistory["summary"];
   error?: string;
   loading?: boolean;
   pin?: InvocationRow;
@@ -407,7 +406,6 @@ function sessionView(state: SessionState) {
     paletteRows: state.page === "history" ? invocationRows(state, "recent") : rows,
     invocationsError: (state.page === "history" ? ws?.history : ws?.recent)?.error ?? null,
     historyLoading: !!(ws?.history.loading || ws?.history.queued),
-    historySummary: ws?.history.summary,
     detail: saved?.value ?? null,
     detailError: readError(saved),
     detailLoading: state.page === "history" && saved?.phase === "loading",
@@ -819,7 +817,7 @@ export function createSession(
       }
     }
 
-    function accept({ saved, diagnostics, summary }: InvocationHistory, selectedId: string | null) {
+    function accept({ saved, diagnostics }: InvocationHistory, selectedId: string | null) {
       if (!current()) return false;
       if ("Err" in saved) {
         list.error = saved.Err;
@@ -832,7 +830,6 @@ export function createSession(
         list.pin = undefined;
       }
       list.diagnostics = diagnostics;
-      list.summary = summary;
       if (history) syncHistory();
       return true;
     }
