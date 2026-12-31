@@ -28,7 +28,9 @@ test("history records preserve captured results and measured durations", () => {
     assert.equal(row.executionMs, item.timing?.executionMs);
     assert.equal(row.exitCode, item.record.exitCode);
     const spawns =
-      item.bep.runnerCounts?.filter((r) => r.name !== "total" && r.name !== "internal") ?? [];
+      item.bep.actionSummary?.runnerCount.filter(
+        (r) => r.name !== "total" && r.name !== "internal",
+      ) ?? [];
     assert.equal(
       row.spawnTotal ?? 0,
       spawns.reduce((sum, r) => sum + r.count, 0),

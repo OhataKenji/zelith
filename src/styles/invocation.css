@@ -156,21 +156,27 @@
   overflow-wrap: break-word;
 }
 
-.build-metrics-subkey {
+.bep-action-summary .build-metrics-list {
+  grid-template-columns: min(60%, 280px) minmax(0, 1fr);
+}
+
+.bep-action-summary dt {
+  padding-right: 12px;
+}
+
+.bep-action-summary :is(h5, caption, summary) {
+  margin: 14px 0 6px;
+  font: 600 var(--text-xs) var(--font-sans);
+  text-align: left;
+}
+
+.bep-action-summary summary {
+  margin-block: 6px;
+}
+
+.bep-action-summary section {
+  border-left: var(--divider);
   padding-left: 12px;
-}
-
-.build-metrics-list dd:has(.build-metrics-bar) {
-  display: grid;
-  grid-template-columns: min(36%, 12ch) minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-}
-
-.build-metrics-bar {
-  height: 6px;
-  border-radius: var(--radius-sm);
-  background: var(--info);
 }
 
 .log-panel {

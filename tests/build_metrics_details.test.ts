@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HTMLElement } from "happy-dom";
 import type { Bep } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
 import { createHtmlParser } from "./svelte-dom.ts";
@@ -35,107 +34,124 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
     );
   }
 
-  function barWidths(view: ReturnType<typeof output>, title: string) {
-    return Array.from(
-      group(view, title).querySelectorAll("dd"),
-      (cell) => cell.querySelector<HTMLElement>('[aria-hidden="true"]')?.style.width,
+  function table(view: ReturnType<typeof output>, name: string) {
+    const tables = group(view, "action_summary").querySelectorAll("table");
+    const match = Array.from(tables).find(
+      (el) => (el.caption?.textContent ?? el.getAttribute("aria-label")) === name,
+    );
+    assert.ok(match, `Missing table "${name}"`);
+    return Array.from(match.rows, (row) =>
+      Array.from(row.cells, (cell) => cell.textContent.trim()),
     );
   }
 
-  await t.test("renders all recorded groups with formatted counts and pins Total last", () => {
+  await t.test("renders the other metric groups without an action summary", () => {
     const view = ok({
       cacheMetrics: {
-        localActionCache: {
-          hits: 6787,
-          misses: 19,
-          missReasons: [{ name: "DIGEST_MISMATCH", count: 19 }],
-        },
         reusedArtifacts: { files: 7, bytes: 2048 },
         remoteAnalysisCache: { hits: 5, misses: 0 },
       },
-      runnerCounts: [
-        { name: "total", count: 9 },
-        { name: "internal", count: 4 },
-        { name: "darwin-sandbox", count: 5 },
-      ],
       tests: [
         { label: "//pkg:a", status: "PASSED", totalNumCached: 2, totalRunCount: 4 },
         { label: "//pkg:b", status: "PASSED", totalNumCached: 1, totalRunCount: 1 },
       ],
     });
-    assert.deepEqual(rows(view, "Local action cache"), [
-      "Hits",
-      "6,787",
-      "Misses",
-      "19",
-      "Digest mismatch",
-      "19",
-    ]);
-    const missReason = group(view, "Local action cache").querySelector(
-      'dt[title="DIGEST_MISMATCH"]',
-    );
-    assert.equal(missReason?.textContent?.trim(), "Digest mismatch");
+    assert.doesNotMatch(view.textContent, /action_summary/);
     assert.deepEqual(rows(view, "Output artifacts from local action cache"), [
       "Files",
       "7",
       "Size",
       "2.00 KiB (2,048 B)",
     ]);
-    assert.deepEqual(rows(view, "Runner count"), [
-      "internal",
-      "4",
-      "darwin-sandbox",
-      "5",
-      "Total",
-      "9",
-    ]);
     assert.deepEqual(rows(view, "Test cache"), ["Cached test actions", "3", "Test attempts", "5"]);
     assert.deepEqual(rows(view, "Remote analysis cache"), ["Hits", "5", "Misses", "0"]);
   });
 
-  await t.test("scales bars to the largest plotted count in each group", () => {
+  await t.test("shows the reported action counters and runner rows in BEP order", () => {
     const view = ok({
-      cacheMetrics: {
-        localActionCache: {
-          hits: 8,
-          misses: 4,
-          missReasons: [{ name: "DIGEST_MISMATCH", count: 4 }],
+      actionSummary: {
+        actionsCreated: "12",
+        actionsCreatedNotIncludingAspects: "10",
+        actionsExecuted: "5",
+        actionData: [],
+        runnerCount: [
+          { name: "total", count: 5, execKind: "" },
+          { name: "disk cache hit", count: 2, execKind: "Remote" },
+          { name: "internal", count: 1 },
+          { name: "local", count: 6, execKind: "Local" },
+        ],
+      },
+    });
+    assert.deepEqual(rows(view, "action_summary"), [
+      "actions_created",
+      "12",
+      "actions_created_not_including_aspects",
+      "10",
+      "actions_executed",
+      "5",
+    ]);
+    assert.deepEqual(table(view, "runner_count"), [
+      ["name", "count", "exec_kind"],
+      ["total", "5", "—"],
+      ["disk cache hit", "2", "Remote"],
+      ["internal", "1", "—"],
+      ["local", "6", "Local"],
+    ]);
+    assert.doesNotMatch(view.textContent, /action_cache_statistics|action_data|No build metrics/);
+  });
+
+  await t.test("keeps action data and repeated miss details under their BEP fields", () => {
+    const view = ok({
+      actionSummary: {
+        actionsExecuted: "1",
+        runnerCount: [],
+        actionData: [
+          {
+            mnemonic: "Genrule",
+            actionsExecuted: "1",
+            firstStartedMs: "1700000000000",
+            lastEndedMs: "1700000000010",
+            userTime: "0.001s",
+            actionsCreated: "4",
+          },
+        ],
+        actionCacheStatistics: {
+          hits: 0,
+          misses: 3,
+          sizeInBytes: "9007199254740993",
+          missDetails: [
+            { reason: "NOT_CACHED", count: 1 },
+            { reason: 99, count: 0 },
+            { reason: "NOT_CACHED", count: 2 },
+          ],
         },
       },
-      runnerCounts: [
-        { name: "total", count: 16 },
-        { name: "internal", count: 9 },
-        { name: "remote cache hit", count: 1 },
-        { name: "disk cache hit", count: 2 },
-        { name: "local", count: 4 },
-        { name: "remote", count: 0 },
-      ],
     });
-    assert.deepEqual(barWidths(view, "Local action cache"), ["100%", "50%", undefined]);
-    assert.deepEqual(barWidths(view, "Runner count"), [
-      undefined,
-      "25%",
-      "50%",
-      "100%",
-      undefined,
-      undefined,
+    const summary = group(view, "action_summary");
+    assert.equal(summary.querySelector("h5")?.textContent, "action_cache_statistics");
+    assert.match(summary.textContent, /9,007,199,254,740,993/);
+    assert.doesNotMatch(summary.textContent, /runner_count/);
+    assert.deepEqual(table(view, "miss_details"), [
+      ["reason", "count"],
+      ["NOT_CACHED", "1"],
+      ["99", "0"],
+      ["NOT_CACHED", "2"],
+    ]);
+    assert.deepEqual(table(view, "action_data")[1], [
+      "Genrule",
+      "1",
+      "1700000000000",
+      "1700000000010",
+      "—",
+      "0.001s",
+      "4",
     ]);
   });
 
-  await t.test("omits unrecorded groups and shows one empty message when none exist", () => {
+  await t.test("shows one empty message when no metrics exist", () => {
     const empty = ok({});
-    assert.match(empty.textContent ?? "", /No build metrics recorded\./);
-    assert.ok(!empty.querySelector("h4"), "Empty metrics should not show a group heading");
-
-    const partial = ok({
-      cacheMetrics: { localActionCache: { hits: 0, misses: 0 } },
-    });
-    assert.deepEqual(rows(partial, "Local action cache"), ["Hits", "0", "Misses", "0"]);
-    assert.deepEqual(barWidths(partial, "Local action cache"), [undefined, undefined]);
-    assert.deepEqual(
-      Array.from(partial.querySelectorAll("h4"), (heading) => heading.textContent),
-      ["Local action cache"],
-    );
+    assert.match(empty.textContent, /No build metrics recorded\./);
+    assert.ok(!empty.querySelector("h4"));
   });
 
   await t.test("renders loading and omits heading when BEP is absent and idle", () => {

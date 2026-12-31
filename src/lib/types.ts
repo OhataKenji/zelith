@@ -313,17 +313,40 @@ export interface WorkspaceInfo {
   entries: BazelInfoEntry[];
 }
 
-/** Named non-negative counter from BEP `BuildMetrics` (runner counts or cache miss reasons). */
-export interface NamedCount {
+/** One BEP runner_count entry. Bazel can leave exec_kind empty. */
+export interface RunnerCount {
   name: string;
   count: number;
+  execKind?: string;
 }
 
-/** Local action cache counters and non-zero miss breakdown from BEP `ActionCacheStatistics`. */
-export interface LocalActionCache {
+export interface ActionCacheStatistics {
+  sizeInBytes?: string;
+  saveTimeInMs?: string;
   hits: number;
   misses: number;
-  missReasons?: NamedCount[];
+  missDetails: Array<{ reason: string | number; count: number }>;
+  loadTimeInMs?: string;
+  cacheCheckSemaphoreWaitTimeInMs?: string;
+}
+
+/** BEP BuildMetrics.ActionSummary. Decimal strings preserve 64-bit integers. */
+export interface BepActionSummary {
+  actionsCreated?: string;
+  actionsCreatedNotIncludingAspects?: string;
+  actionsExecuted: string;
+  actionData: Array<{
+    mnemonic: string;
+    actionsExecuted: string;
+    firstStartedMs: string;
+    lastEndedMs: string;
+    systemTime?: string;
+    userTime?: string;
+    actionsCreated: string;
+  }>;
+  remoteCacheHits?: string;
+  runnerCount: RunnerCount[];
+  actionCacheStatistics?: ActionCacheStatistics;
 }
 
 /** Output artifacts reused from the action cache. */
@@ -340,7 +363,6 @@ export interface CounterPair {
 
 /** Bazel-reported cache counters from BEP `BuildMetrics`. */
 export interface CacheMetrics {
-  localActionCache?: LocalActionCache;
   reusedArtifacts?: ReusedArtifacts;
   remoteAnalysisCache?: CounterPair;
 }
@@ -368,7 +390,7 @@ export interface Bep {
     cmdLine: string[];
     explicitCmdLine: string[];
   };
-  runnerCounts?: NamedCount[];
+  actionSummary?: BepActionSummary;
   cacheMetrics?: CacheMetrics;
   truncated: boolean;
 }

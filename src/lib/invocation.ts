@@ -5,7 +5,7 @@ import type {
   InvocationRecord,
   ZelithOwnedInvocation,
   ProcessDiagnostic,
-  NamedCount,
+  RunnerCount,
   Section,
   TestKey,
 } from "./types.ts";
@@ -289,7 +289,7 @@ export interface RunnerSummary {
 }
 
 /** Summarizes BEP `runner_count` entries, excluding non-spawn `"total"` and `"internal"` rows. */
-export function summarizeRunners(counts: NamedCount[] | undefined): RunnerSummary | null {
+export function summarizeRunners(counts: RunnerCount[] | undefined): RunnerSummary | null {
   if (!counts?.length) return null;
   const runners = counts
     .filter((entry) => entry.name !== "total" && entry.name !== "internal" && entry.count > 0)

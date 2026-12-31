@@ -29,12 +29,11 @@ MetricsBody ==
     ELSE IF HasBepData THEN "empty"
     ELSE "loading"
 
-\* Each bar width is represented by its count and the largest plotted count.
-CountGroup(rows, plotted) ==
-    LET peak == CHOOSE k \in plotted : \A j \in plotted : rows[k] >= rows[j]
-        visible == {k \in plotted : rows[k] > 0}
-    IN IF MetricsBody # "groups" THEN [rows |-> <<>>, bars |-> <<>>]
-       ELSE [rows |-> rows, bars |-> [k \in visible |-> <<rows[k], rows[peak]>>]]
+ActionSummaryRows(summary) ==
+    IF MetricsBody # "groups" THEN <<>>
+    ELSE [actions_executed |-> summary.actions_executed,
+          runner_count |-> [i \in DOMAIN summary.runner_count |->
+              LET row == summary.runner_count[i] IN <<row.name, row.count, row.exec_kind>>]]
 
 Init ==
     /\ active \in Tabs
@@ -107,14 +106,15 @@ MetricsBodyMatchesHeading ==
 IncompleteKeepsPartialMetrics ==
     (bepStatus = "incomplete" /\ hasMetrics) => (DetailsNoticeCount = 1 /\ MetricsBody = "groups")
 
-\* Hits and misses or two runners, plus a miss reason, internal or total row.
-CountBarsMatchRows ==
-    \A a, b, excluded \in 0..2 :
-        LET rows == <<a, b, excluded>>
-            group == CountGroup(rows, {1, 2})
-            scale == IF a > b THEN a ELSE b
-        IN IF MetricsBody # "groups" THEN group = [rows |-> <<>>, bars |-> <<>>]
-           ELSE /\ group.rows = rows
-                /\ DOMAIN group.bars = {k \in 1..2 : rows[k] > 0}
-                /\ \A k \in DOMAIN group.bars : group.bars[k] = <<rows[k], scale>>
+\* actions_executed varies independently of the ordered runner counts.
+ActionSummaryMatchesBep ==
+    \A executed, a, b \in 0..2 :
+        LET first == [name |-> "runner", count |-> a, exec_kind |-> "remote"]
+            second == [name |-> "runner", count |-> b, exec_kind |-> "local"]
+            show(rows) == ActionSummaryRows([actions_executed |-> executed, runner_count |-> rows])
+            view == show(<<first, second>>)
+        IN IF MetricsBody # "groups" THEN view = <<>> /\ show(<<>>) = <<>>
+           ELSE /\ show(<<>>) = [actions_executed |-> executed, runner_count |-> <<>>]
+                /\ view.actions_executed = executed
+                /\ view.runner_count = <<<<"runner", a, "remote">>, <<"runner", b, "local">>>>
 =============================================================================
