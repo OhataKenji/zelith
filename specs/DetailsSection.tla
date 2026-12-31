@@ -29,10 +29,12 @@ MetricsBody ==
     ELSE IF HasBepData THEN "empty"
     ELSE "loading"
 
-\* Represent a hit rate by its numerator and denominator before rounding.
-CacheGroup(rows, hits, total) ==
-    IF MetricsBody # "groups" THEN [rows |-> <<>>, rate |-> <<>>]
-    ELSE [rows |-> rows, rate |-> IF total > 0 THEN <<hits, total>> ELSE <<>>]
+\* Each bar width is represented by its count and the largest plotted count.
+CountGroup(rows, plotted) ==
+    LET peak == CHOOSE k \in plotted : \A j \in plotted : rows[k] >= rows[j]
+        visible == {k \in plotted : rows[k] > 0}
+    IN IF MetricsBody # "groups" THEN [rows |-> <<>>, bars |-> <<>>]
+       ELSE [rows |-> rows, bars |-> [k \in visible |-> <<rows[k], rows[peak]>>]]
 
 Init ==
     /\ active \in Tabs
@@ -105,16 +107,14 @@ MetricsBodyMatchesHeading ==
 IncompleteKeepsPartialMetrics ==
     (bepStatus = "incomplete" /\ hasMetrics) => (DetailsNoticeCount = 1 /\ MetricsBody = "groups")
 
-\* Neither rate includes the internal or total runner rows.
-CacheRatesMatchRows ==
-    \A h, m, c, o, i, t \in 0..2 :
-        LET cache == [hits |-> h, misses |-> m]
-            runners == [cached |-> c, other |-> o, internal |-> i, total |-> t]
-            local == CacheGroup(cache, cache.hits, cache.hits + cache.misses)
-            spawn == CacheGroup(runners, runners.cached, runners.cached + runners.other)
-        IN IF MetricsBody # "groups"
-           THEN local = spawn /\ local = [rows |-> <<>>, rate |-> <<>>]
-           ELSE /\ local.rows = cache /\ spawn.rows = runners
-                /\ local.rate = (IF h + m = 0 THEN <<>> ELSE <<h, h + m>>)
-                /\ spawn.rate = (IF c + o = 0 THEN <<>> ELSE <<c, c + o>>)
+\* Hits and misses or two runners, plus a miss reason, internal or total row.
+CountBarsMatchRows ==
+    \A a, b, excluded \in 0..2 :
+        LET rows == <<a, b, excluded>>
+            group == CountGroup(rows, {1, 2})
+            scale == IF a > b THEN a ELSE b
+        IN IF MetricsBody # "groups" THEN group = [rows |-> <<>>, bars |-> <<>>]
+           ELSE /\ group.rows = rows
+                /\ DOMAIN group.bars = {k \in 1..2 : rows[k] > 0}
+                /\ \A k \in DOMAIN group.bars : group.bars[k] = <<rows[k], scale>>
 =============================================================================

@@ -160,21 +160,17 @@
   padding-left: 12px;
 }
 
-.build-metrics-rate {
-  min-width: min(18ch, 100%);
+.build-metrics-list dd:has(.build-metrics-bar) {
+  display: grid;
+  grid-template-columns: min(36%, 12ch) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
 }
 
 .build-metrics-bar {
-  display: flex;
-  flex: 1 1 96px;
   height: 6px;
-  overflow: hidden;
   border-radius: var(--radius-sm);
-  background: var(--chart-executed);
-}
-
-.build-metrics-bar > span {
-  background: var(--success);
+  background: var(--info);
 }
 
 .log-panel {

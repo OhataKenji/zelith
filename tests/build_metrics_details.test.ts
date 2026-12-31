@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { HTMLElement } from "happy-dom";
 import type { Bep } from "../src/lib/types.ts";
 import { createSvelteHarness } from "./svelte.ts";
 import { createHtmlParser } from "./svelte-dom.ts";
@@ -34,22 +35,28 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
     );
   }
 
-  await t.test("shows separate action and spawn hit rates and pins Total last", () => {
+  function barWidths(view: ReturnType<typeof output>, title: string) {
+    return Array.from(
+      group(view, title).querySelectorAll("dd"),
+      (cell) => cell.querySelector<HTMLElement>('[aria-hidden="true"]')?.style.width,
+    );
+  }
+
+  await t.test("renders all recorded groups with formatted counts and pins Total last", () => {
     const view = ok({
       cacheMetrics: {
         localActionCache: {
-          hits: 6000,
-          misses: 2000,
-          missReasons: [{ name: "DIGEST_MISMATCH", count: 2000 }],
+          hits: 6787,
+          misses: 19,
+          missReasons: [{ name: "DIGEST_MISMATCH", count: 19 }],
         },
         reusedArtifacts: { files: 7, bytes: 2048 },
         remoteAnalysisCache: { hits: 5, misses: 0 },
       },
       runnerCounts: [
-        { name: "total", count: 5 },
-        { name: "internal", count: 1 },
-        { name: "remote cache hit", count: 2 },
-        { name: "darwin-sandbox", count: 6 },
+        { name: "total", count: 9 },
+        { name: "internal", count: 4 },
+        { name: "darwin-sandbox", count: 5 },
       ],
       tests: [
         { label: "//pkg:a", status: "PASSED", totalNumCached: 2, totalRunCount: 4 },
@@ -57,14 +64,12 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
       ],
     });
     assert.deepEqual(rows(view, "Local action cache"), [
-      "Hit rate",
-      "75% (6,000/8,000)",
       "Hits",
-      "6,000",
+      "6,787",
       "Misses",
-      "2,000",
+      "19",
       "Digest mismatch",
-      "2,000",
+      "19",
     ]);
     const missReason = group(view, "Local action cache").querySelector(
       'dt[title="DIGEST_MISMATCH"]',
@@ -77,29 +82,44 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
       "2.00 KiB (2,048 B)",
     ]);
     assert.deepEqual(rows(view, "Runner count"), [
-      "Spawn cache hit rate",
-      "25% (2/8)",
       "internal",
-      "1",
-      "remote cache hit",
-      "2",
+      "4",
       "darwin-sandbox",
-      "6",
-      "Total",
       "5",
+      "Total",
+      "9",
     ]);
     assert.deepEqual(rows(view, "Test cache"), ["Cached test actions", "3", "Test attempts", "5"]);
     assert.deepEqual(rows(view, "Remote analysis cache"), ["Hits", "5", "Misses", "0"]);
   });
 
-  await t.test("keeps runner counts without a hit rate when there are no spawns", () => {
+  await t.test("scales bars to the largest plotted count in each group", () => {
     const view = ok({
+      cacheMetrics: {
+        localActionCache: {
+          hits: 8,
+          misses: 4,
+          missReasons: [{ name: "DIGEST_MISMATCH", count: 4 }],
+        },
+      },
       runnerCounts: [
-        { name: "total", count: 1 },
-        { name: "internal", count: 1 },
+        { name: "total", count: 16 },
+        { name: "internal", count: 9 },
+        { name: "remote cache hit", count: 1 },
+        { name: "disk cache hit", count: 2 },
+        { name: "local", count: 4 },
+        { name: "remote", count: 0 },
       ],
     });
-    assert.deepEqual(rows(view, "Runner count"), ["internal", "1", "Total", "1"]);
+    assert.deepEqual(barWidths(view, "Local action cache"), ["100%", "50%", undefined]);
+    assert.deepEqual(barWidths(view, "Runner count"), [
+      undefined,
+      "25%",
+      "50%",
+      "100%",
+      undefined,
+      undefined,
+    ]);
   });
 
   await t.test("omits unrecorded groups and shows one empty message when none exist", () => {
@@ -111,6 +131,7 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
       cacheMetrics: { localActionCache: { hits: 0, misses: 0 } },
     });
     assert.deepEqual(rows(partial, "Local action cache"), ["Hits", "0", "Misses", "0"]);
+    assert.deepEqual(barWidths(partial, "Local action cache"), [undefined, undefined]);
     assert.deepEqual(
       Array.from(partial.querySelectorAll("h4"), (heading) => heading.textContent),
       ["Local action cache"],
