@@ -62,7 +62,6 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
         actionsCreated: "12",
         actionsCreatedNotIncludingAspects: "10",
         actionsExecuted: "5",
-        actionData: [],
         runnerCount: [
           { name: "total", count: 5, execKind: "" },
           { name: "disk cache hit", count: 2, execKind: "Remote" },
@@ -95,36 +94,19 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
     assert.doesNotMatch(view.textContent, /action_cache_statistics|No build metrics/);
   });
 
-  await t.test("shows cache totals without individual actions or miss reasons", () => {
+  await t.test("preserves 64-bit cache sizes and zero hits without runner rows", () => {
     const view = ok({
       actionSummary: {
         actionsExecuted: "1",
         runnerCount: [],
-        actionData: [
-          {
-            mnemonic: "Genrule",
-            actionsExecuted: "1",
-            firstStartedMs: "1700000000000",
-            lastEndedMs: "1700000000010",
-            actionsCreated: "4",
-          },
-        ],
-        actionCacheStatistics: {
-          hits: 0,
-          misses: 3,
-          sizeInBytes: "9007199254740993",
-          missDetails: [{ reason: "NOT_CACHED", count: 3 }],
-        },
+        actionCacheStatistics: { hits: 0, misses: 3, sizeInBytes: "9007199254740993" },
       },
     });
     const summary = group(view, "action_summary");
     assert.equal(summary.querySelector("h5")?.textContent, "action_cache_statistics");
     assert.match(summary.textContent, /9,007,199,254,740,993/);
     assert.match(summary.textContent, /hits\s*0\s*misses\s*3/);
-    assert.doesNotMatch(
-      summary.textContent,
-      /runner_count|action_data|Genrule|miss_details|NOT_CACHED/,
-    );
+    assert.doesNotMatch(summary.textContent, /runner_count/);
   });
 
   await t.test("shows one empty message when no metrics exist", () => {

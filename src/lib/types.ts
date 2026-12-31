@@ -325,7 +325,6 @@ export interface ActionCacheStatistics {
   saveTimeInMs?: string;
   hits: number;
   misses: number;
-  missDetails: Array<{ reason: string | number; count: number }>;
   loadTimeInMs?: string;
   cacheCheckSemaphoreWaitTimeInMs?: string;
 }
@@ -335,15 +334,6 @@ export interface BepActionSummary {
   actionsCreated?: string;
   actionsCreatedNotIncludingAspects?: string;
   actionsExecuted: string;
-  actionData: Array<{
-    mnemonic: string;
-    actionsExecuted: string;
-    firstStartedMs: string;
-    lastEndedMs: string;
-    systemTime?: string;
-    userTime?: string;
-    actionsCreated: string;
-  }>;
   remoteCacheHits?: string;
   runnerCount: RunnerCount[];
   actionCacheStatistics?: ActionCacheStatistics;

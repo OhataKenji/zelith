@@ -1257,18 +1257,7 @@ mod tests {
             remote_cache_hits: 2,
             action_data: vec![ActionData {
                 mnemonic: "Genrule".into(),
-                actions_created: 2,
-                actions_executed: 1,
-                first_started_ms: 1_766_000_000_000,
-                last_ended_ms: 1_766_000_000_414,
-                system_time: Some(prost_types::Duration {
-                    seconds: 0,
-                    nanos: 2400,
-                }),
-                user_time: Some(prost_types::Duration {
-                    seconds: 1,
-                    nanos: 5_000_000,
-                }),
+                ..Default::default()
             }],
             runner_count: vec![
                 RunnerCount {
@@ -1290,20 +1279,10 @@ mod tests {
             action_cache_statistics: Some(ActionCacheStatistics {
                 hits: 3,
                 misses: 1,
-                miss_details: vec![
-                    MissDetail {
-                        reason: MissReason::DigestMismatch as i32,
-                        count: 1,
-                    },
-                    MissDetail {
-                        reason: 99,
-                        count: 4,
-                    },
-                    MissDetail {
-                        reason: MissReason::DigestMismatch as i32,
-                        count: 0,
-                    },
-                ],
+                miss_details: vec![MissDetail {
+                    reason: MissReason::DigestMismatch as i32,
+                    count: 1,
+                }],
                 size_in_bytes: u64::MAX,
                 save_time_in_ms: 28,
                 load_time_in_ms: 12,
@@ -1313,7 +1292,7 @@ mod tests {
     }
 
     #[test]
-    fn action_summary_keeps_bazel_fields_and_order_in_json() {
+    fn action_summary_json_omits_action_data_and_miss_details() {
         let stream = summary_frame(sample_action_summary());
         let json = serde_json::to_value(parse(stream.as_slice())).unwrap();
         assert!(json.get("cacheMetrics").is_none());
@@ -1325,15 +1304,6 @@ mod tests {
                 "actionsCreatedNotIncludingAspects": "6",
                 "actionsExecuted": "4",
                 "remoteCacheHits": "2",
-                "actionData": [{
-                    "mnemonic": "Genrule",
-                    "actionsCreated": "2",
-                    "actionsExecuted": "1",
-                    "firstStartedMs": "1766000000000",
-                    "lastEndedMs": "1766000000414",
-                    "systemTime": "0.000002400s",
-                    "userTime": "1.005s"
-                }],
                 "runnerCount": [
                     {"name": "total", "count": 20, "execKind": ""},
                     {"name": "sandbox", "count": 4, "execKind": "local"},
@@ -1342,11 +1312,6 @@ mod tests {
                 "actionCacheStatistics": {
                     "hits": 3,
                     "misses": 1,
-                    "missDetails": [
-                        {"reason": "DIGEST_MISMATCH", "count": 1},
-                        {"reason": 99, "count": 4},
-                        {"reason": "DIGEST_MISMATCH", "count": 0}
-                    ],
                     "sizeInBytes": "18446744073709551615",
                     "saveTimeInMs": "28",
                     "loadTimeInMs": "12",
@@ -1354,20 +1319,6 @@ mod tests {
                 }
             })
         );
-    }
-
-    #[test]
-    fn invalid_cpu_time_does_not_hide_the_rest_of_the_action() {
-        let mut summary = sample_action_summary();
-        summary.action_data[0].system_time = Some(prost_types::Duration {
-            seconds: i64::MIN,
-            nanos: 0,
-        });
-        let stream = summary_frame(summary);
-        let json = serde_json::to_value(parse(stream.as_slice())).unwrap();
-        let action = &json["actionSummary"]["actionData"][0];
-        assert!(action.get("systemTime").is_none());
-        assert_eq!(action["userTime"], "1.005s");
     }
 
     #[test]
@@ -1384,7 +1335,6 @@ mod tests {
                 "actionsCreatedNotIncludingAspects": "0",
                 "actionsExecuted": "0",
                 "remoteCacheHits": "0",
-                "actionData": [],
                 "runnerCount": []
             })
         );
@@ -1392,24 +1342,14 @@ mod tests {
 
     #[test]
     fn latest_nonempty_summary_replaces_the_whole_previous_summary() {
-        use crate::protocol::bep::build_metrics::action_summary::ActionData;
-
         let mut stream = summary_frame(sample_action_summary());
         let latest = ActionSummary {
-            action_data: vec![ActionData {
-                mnemonic: "TestRunner".into(),
-                ..Default::default()
-            }],
+            actions_executed: 7,
             ..Default::default()
         };
         stream.extend(summary_frame(latest.clone()));
         stream.extend(summary_frame(ActionSummary::default()));
-        let parsed = parse(stream.as_slice());
-        assert_eq!(parsed.action_summary, Some(latest));
-        let json = serde_json::to_value(parsed).unwrap();
-        let data = &json["actionSummary"]["actionData"][0];
-        assert!(data.get("systemTime").is_none());
-        assert!(data.get("userTime").is_none());
+        assert_eq!(parse(stream.as_slice()).action_summary, Some(latest));
     }
 
     #[test]

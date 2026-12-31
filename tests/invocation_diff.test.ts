@@ -296,7 +296,6 @@ test("spawn cache hits and tests row", () => {
         truncated: false,
         actionSummary: {
           actionsExecuted: "4",
-          actionData: [],
           runnerCount: [
             { name: "remote cache hit", count: 1, execKind: "Remote" },
             { name: "linux-sandbox", count: 3, execKind: "Local" },
@@ -316,7 +315,7 @@ test("spawn cache hits and tests row", () => {
           { label: "//app:b", status: "PASSED" },
         ],
         truncated: false,
-        actionSummary: { actionsExecuted: "0", actionData: [], runnerCount: [] },
+        actionSummary: { actionsExecuted: "0", runnerCount: [] },
       },
     },
   );
