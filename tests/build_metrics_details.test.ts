@@ -34,17 +34,6 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
     );
   }
 
-  function table(view: ReturnType<typeof output>, name: string) {
-    const tables = group(view, "action_summary").querySelectorAll("table");
-    const match = Array.from(tables).find(
-      (el) => (el.caption?.textContent ?? el.getAttribute("aria-label")) === name,
-    );
-    assert.ok(match, `Missing table "${name}"`);
-    return Array.from(match.rows, (row) =>
-      Array.from(row.cells, (cell) => cell.textContent.trim()),
-    );
-  }
-
   await t.test("renders the other metric groups without an action summary", () => {
     const view = ok({
       cacheMetrics: {
@@ -90,17 +79,23 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
       "actions_executed",
       "5",
     ]);
-    assert.deepEqual(table(view, "runner_count"), [
+    const table = group(view, "action_summary").querySelector("table");
+    assert.ok(table);
+    assert.equal(table.caption?.textContent, "runner_count");
+    const runners = Array.from(table.rows, (row) =>
+      Array.from(row.cells, (cell) => cell.textContent.trim()),
+    );
+    assert.deepEqual(runners, [
       ["name", "count", "exec_kind"],
       ["total", "5", "—"],
       ["disk cache hit", "2", "Remote"],
       ["internal", "1", "—"],
       ["local", "6", "Local"],
     ]);
-    assert.doesNotMatch(view.textContent, /action_cache_statistics|action_data|No build metrics/);
+    assert.doesNotMatch(view.textContent, /action_cache_statistics|No build metrics/);
   });
 
-  await t.test("keeps action data and repeated miss details under their BEP fields", () => {
+  await t.test("shows cache totals without individual actions or miss reasons", () => {
     const view = ok({
       actionSummary: {
         actionsExecuted: "1",
@@ -111,7 +106,6 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
             actionsExecuted: "1",
             firstStartedMs: "1700000000000",
             lastEndedMs: "1700000000010",
-            userTime: "0.001s",
             actionsCreated: "4",
           },
         ],
@@ -119,33 +113,18 @@ test("BuildMetricsDetails renders only recorded BEP metric groups", async (t) =>
           hits: 0,
           misses: 3,
           sizeInBytes: "9007199254740993",
-          missDetails: [
-            { reason: "NOT_CACHED", count: 1 },
-            { reason: 99, count: 0 },
-            { reason: "NOT_CACHED", count: 2 },
-          ],
+          missDetails: [{ reason: "NOT_CACHED", count: 3 }],
         },
       },
     });
     const summary = group(view, "action_summary");
     assert.equal(summary.querySelector("h5")?.textContent, "action_cache_statistics");
     assert.match(summary.textContent, /9,007,199,254,740,993/);
-    assert.doesNotMatch(summary.textContent, /runner_count/);
-    assert.deepEqual(table(view, "miss_details"), [
-      ["reason", "count"],
-      ["NOT_CACHED", "1"],
-      ["99", "0"],
-      ["NOT_CACHED", "2"],
-    ]);
-    assert.deepEqual(table(view, "action_data")[1], [
-      "Genrule",
-      "1",
-      "1700000000000",
-      "1700000000010",
-      "—",
-      "0.001s",
-      "4",
-    ]);
+    assert.match(summary.textContent, /hits\s*0\s*misses\s*3/);
+    assert.doesNotMatch(
+      summary.textContent,
+      /runner_count|action_data|Genrule|miss_details|NOT_CACHED/,
+    );
   });
 
   await t.test("shows one empty message when no metrics exist", () => {

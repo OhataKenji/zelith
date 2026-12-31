@@ -32,6 +32,7 @@ MetricsBody ==
 ActionSummaryRows(summary) ==
     IF MetricsBody # "groups" THEN <<>>
     ELSE [actions_executed |-> summary.actions_executed,
+          action_cache_statistics |-> [k \in {"hits", "misses"} |-> summary.action_cache_statistics[k]],
           runner_count |-> [i \in DOMAIN summary.runner_count |->
               LET row == summary.runner_count[i] IN <<row.name, row.count, row.exec_kind>>]]
 
@@ -106,15 +107,17 @@ MetricsBodyMatchesHeading ==
 IncompleteKeepsPartialMetrics ==
     (bepStatus = "incomplete" /\ hasMetrics) => (DetailsNoticeCount = 1 /\ MetricsBody = "groups")
 
-\* actions_executed varies independently of the ordered runner counts.
+\* Detail lists vary independently of the displayed totals and ordered runners.
 ActionSummaryMatchesBep ==
-    \A executed, a, b \in 0..2 :
+    \A executed, a, b \in 0..2, hits, misses \in 0..1, data, details \in {<<>>, <<2>>} :
         LET first == [name |-> "runner", count |-> a, exec_kind |-> "remote"]
             second == [name |-> "runner", count |-> b, exec_kind |-> "local"]
-            show(rows) == ActionSummaryRows([actions_executed |-> executed, runner_count |-> rows])
-            view == show(<<first, second>>)
-        IN IF MetricsBody # "groups" THEN view = <<>> /\ show(<<>>) = <<>>
-           ELSE /\ show(<<>>) = [actions_executed |-> executed, runner_count |-> <<>>]
-                /\ view.actions_executed = executed
-                /\ view.runner_count = <<<<"runner", a, "remote">>, <<"runner", b, "local">>>>
+            show(rows) == ActionSummaryRows([
+                actions_executed |-> executed, runner_count |-> rows, action_data |-> data,
+                action_cache_statistics |-> [hits |-> hits, misses |-> misses, miss_details |-> details]])
+            expected(rows) == IF MetricsBody # "groups" THEN <<>>
+                ELSE [actions_executed |-> executed, runner_count |-> rows,
+                      action_cache_statistics |-> [hits |-> hits, misses |-> misses]]
+        IN /\ show(<<>>) = expected(<<>>)
+           /\ show(<<first, second>>) = expected(<<<<"runner", a, "remote">>, <<"runner", b, "local">>>>)
 =============================================================================

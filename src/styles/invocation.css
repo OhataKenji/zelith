@@ -164,14 +164,10 @@
   padding-right: 12px;
 }
 
-.bep-action-summary :is(h5, caption, summary) {
+.bep-action-summary :is(h5, caption) {
   margin: 14px 0 6px;
   font: 600 var(--text-xs) var(--font-sans);
   text-align: left;
-}
-
-.bep-action-summary summary {
-  margin-block: 6px;
 }
 
 .bep-action-summary section {

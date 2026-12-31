@@ -51,40 +51,6 @@
     </div>
   {/if}
 
-  {#if summary.actionData.length}
-    <details class="invocation-collapsible">
-      <summary>action_data</summary>
-      <div class="scroll-x">
-        <table class="lens-table" aria-label="action_data">
-          <thead>
-            <tr>
-              <th scope="col">mnemonic</th>
-              <th scope="col">actions_executed</th>
-              <th scope="col">first_started_ms</th>
-              <th scope="col">last_ended_ms</th>
-              <th scope="col">system_time</th>
-              <th scope="col">user_time</th>
-              <th scope="col">actions_created</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each summary.actionData as action}
-              <tr>
-                <td>{action.mnemonic}</td>
-                <td>{action.actionsExecuted}</td>
-                <td>{action.firstStartedMs}</td>
-                <td>{action.lastEndedMs}</td>
-                <td>{action.systemTime ?? "—"}</td>
-                <td>{action.userTime ?? "—"}</td>
-                <td>{action.actionsCreated}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </details>
-  {/if}
-
   {#if stats}
     <section>
       <h5>action_cache_statistics</h5>
@@ -99,29 +65,6 @@
           stats.cacheCheckSemaphoreWaitTimeInMs,
         )}
       </dl>
-      {#if stats.missDetails.length}
-        <div class="scroll-x">
-          <table class="lens-table">
-            <caption>
-              miss_details
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">reason</th>
-                <th scope="col">count</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each stats.missDetails as detail}
-                <tr>
-                  <td>{detail.reason}</td>
-                  <td>{detail.count}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
     </section>
   {/if}
 </section>
