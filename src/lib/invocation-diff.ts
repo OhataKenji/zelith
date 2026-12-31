@@ -121,7 +121,7 @@ const formatDuration = (value: number) => `${(value / 1000).toFixed(3)}s`;
 
 function spawnCacheHits(invocation: ComparisonInvocation): string | undefined {
   if (invocation.bep.status !== "ok") return undefined;
-  const counts = invocation.bep.data.runnerCounts;
+  const counts = invocation.bep.data.actionSummary?.runnerCount;
   if (counts === undefined) return undefined;
   const summary = summarizeRunners(counts);
   return summary === null ? "0 spawns" : `${summary.hitPct}% (${summary.cached}/${summary.total})`;

@@ -29,6 +29,18 @@ MetricsBody ==
     ELSE IF HasBepData THEN "empty"
     ELSE "loading"
 
+\* Serde omits the two detail lists from IPC, leaving the BEP message intact.
+ActionSummaryJson(summary) ==
+    LET cache == summary.action_cache_statistics
+    IN [k \in DOMAIN summary \ {"action_data"} |->
+        IF k = "action_cache_statistics" THEN [f \in DOMAIN cache \ {"miss_details"} |-> cache[f]]
+        ELSE summary[k]]
+
+ActionSummaryRows(summary) ==
+    IF MetricsBody # "groups" THEN <<>>
+    ELSE [summary EXCEPT !.runner_count = [i \in DOMAIN summary.runner_count |->
+        LET row == summary.runner_count[i] IN <<row.name, row.count, row.exec_kind>>]]
+
 Init ==
     /\ active \in Tabs
     /\ loading = FALSE
@@ -99,4 +111,20 @@ MetricsBodyMatchesHeading ==
 
 IncompleteKeepsPartialMetrics ==
     (bepStatus = "incomplete" /\ hasMetrics) => (DetailsNoticeCount = 1 /\ MetricsBody = "groups")
+
+\* Detail lists vary independently of the displayed totals and ordered runners.
+ActionSummaryMatchesBep ==
+    \A executed, a, b \in 0..2, hits, misses \in 0..1, data, details \in {<<>>, <<2>>} :
+        LET first == [name |-> "runner", count |-> a, exec_kind |-> "remote"]
+            second == [name |-> "runner", count |-> b, exec_kind |-> "local"]
+            json(rows) == ActionSummaryJson([
+                actions_executed |-> executed, runner_count |-> rows, action_data |-> data,
+                action_cache_statistics |-> [hits |-> hits, misses |-> misses, miss_details |-> details]])
+            expected(rows) == [actions_executed |-> executed, runner_count |-> rows,
+                               action_cache_statistics |-> [hits |-> hits, misses |-> misses]]
+            matches(rows, shown) ==
+                /\ json(rows) = expected(rows)
+                /\ ActionSummaryRows(json(rows)) = IF MetricsBody = "groups" THEN expected(shown) ELSE <<>>
+        IN /\ matches(<<>>, <<>>)
+           /\ matches(<<first, second>>, <<<<"runner", a, "remote">>, <<"runner", b, "local">>>>)
 =============================================================================

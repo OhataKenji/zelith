@@ -294,10 +294,13 @@ test("spawn cache hits and tests row", () => {
           { label: "//app:b", status: "FAILED" },
         ],
         truncated: false,
-        runnerCounts: [
-          { name: "remote cache hit", count: 1 },
-          { name: "linux-sandbox", count: 3 },
-        ],
+        actionSummary: {
+          actionsExecuted: "4",
+          runnerCount: [
+            { name: "remote cache hit", count: 1, execKind: "Remote" },
+            { name: "linux-sandbox", count: 3, execKind: "Local" },
+          ],
+        },
       },
     },
   );
@@ -312,7 +315,7 @@ test("spawn cache hits and tests row", () => {
           { label: "//app:b", status: "PASSED" },
         ],
         truncated: false,
-        runnerCounts: [],
+        actionSummary: { actionsExecuted: "0", runnerCount: [] },
       },
     },
   );

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Bep } from "../types";
+  import ActionSummaryDetails from "./ActionSummaryDetails.svelte";
 
   let {
     bep,
@@ -24,13 +25,7 @@
       : `${value.toFixed(2)} ${units[i]} (${fmt.format(bytes)} B)`;
   }
 
-  function formatMissReason(name: string): string {
-    if (!/^[A-Z0-9_]+$/.test(name)) return name;
-    const words = name.toLowerCase().replaceAll("_", " ");
-    return words.charAt(0).toUpperCase() + words.slice(1);
-  }
-
-  type MetricRow = { label: string; value: string; title?: string; indent?: boolean };
+  type MetricRow = { label: string; value: string };
   type MetricGroup = { title: string; rows: MetricRow[] };
 
   const groups = $derived.by((): MetricGroup[] => {
@@ -38,44 +33,12 @@
     const out: MetricGroup[] = [];
     const cm = bep.cacheMetrics;
 
-    if (cm?.localActionCache) {
-      const local = cm.localActionCache;
-      out.push({
-        title: "Local action cache",
-        rows: [
-          { label: "Hits", value: fmt.format(local.hits) },
-          { label: "Misses", value: fmt.format(local.misses) },
-          ...(local.missReasons ?? []).map((r) => {
-            const label = formatMissReason(r.name);
-            return {
-              label,
-              value: fmt.format(r.count),
-              title: label === r.name ? undefined : r.name,
-              indent: true,
-            };
-          }),
-        ],
-      });
-    }
-
     if (cm?.reusedArtifacts) {
       out.push({
         title: "Output artifacts from local action cache",
         rows: [
           { label: "Files", value: fmt.format(cm.reusedArtifacts.files) },
           { label: "Size", value: formatBytes(cm.reusedArtifacts.bytes) },
-        ],
-      });
-    }
-
-    if (bep.runnerCounts?.length) {
-      const rows = bep.runnerCounts.filter((r) => r.name !== "total");
-      const totals = bep.runnerCounts.filter((r) => r.name === "total");
-      out.push({
-        title: "Runner count",
-        rows: [
-          ...rows.map((r) => ({ label: r.name, value: fmt.format(r.count) })),
-          ...totals.map((r) => ({ label: "Total", value: fmt.format(r.count) })),
         ],
       });
     }
@@ -115,13 +78,16 @@
 
 {#if bep || loading}
   <h3 class="panel-subheading">Build metrics</h3>
-  {#if groups.length}
+  {#if bep?.actionSummary || groups.length}
+    {#if bep?.actionSummary}
+      <ActionSummaryDetails summary={bep.actionSummary} />
+    {/if}
     {#each groups as group}
       <section class="invocation-command-block build-metrics-group">
         <h4>{group.title}</h4>
         <dl class="properties invocation-details build-metrics-list">
           {#each group.rows as row}
-            <dt title={row.title} class={{ "build-metrics-subkey": row.indent }}>{row.label}</dt>
+            <dt>{row.label}</dt>
             <dd>{row.value}</dd>
           {/each}
         </dl>

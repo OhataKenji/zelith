@@ -34,7 +34,7 @@ export function capturedRecord(
   executionMs?: number;
 } {
   const { record, bep, timing } = item;
-  const runners = summarizeRunners(bep.runnerCounts);
+  const runners = summarizeRunners(bep.actionSummary?.runnerCount);
   return {
     ...record,
     workspace,

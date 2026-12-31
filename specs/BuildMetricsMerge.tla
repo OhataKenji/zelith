@@ -1,23 +1,21 @@
 ------------------------- MODULE BuildMetricsMerge -------------------------
 \* src-tauri/src/bep.rs: multi-frame BuildMetrics projection and bounded merge
-\* under DISPLAY_LIMIT. Models runner_counts (none | empty | nonEmpty), the
-\* three atomic CacheMetrics groups (local, artifacts, remote), the tracked
-\* JSON budget, and the monotone truncated flag.
+\* under DISPLAY_LIMIT. ActionSummary is one message. Only the artifact and
+\* remote cache groups merge independently.
 EXTENDS Naturals, FiniteSets
 
 Limit == 4
-RunnerStates == {"none", "empty", "nonEmpty"}
-GroupNames == {"local", "artifacts", "remote"}
+\* {} means absent. The message and each populated field cost one unit.
+DefaultSummary == {"ActionSummary"}
+Fields == {"actions_executed", "runner_count", "action_cache_statistics"}
+Summaries == {DefaultSummary \cup fields : fields \in SUBSET Fields}
+GroupNames == {"artifacts", "remote"}
 
-VARIABLES runnerCounts, groups, size, truncated
-vars == <<runnerCounts, groups, size, truncated>>
+VARIABLES summary, groups, size, truncated
+vars == <<summary, groups, size, truncated>>
 
-RunnerCost(r) == IF r = "none" THEN 0 ELSE 1
-
-\* Each recorded group costs 1 unit and runnerCounts costs 1 unit when present,
-\* plus optional unrelated BEP payload growth (ConsumeBudget) up to Limit.
 Init ==
-    /\ runnerCounts = "none"
+    /\ summary = {}
     /\ groups = {}
     /\ size = 0
     /\ truncated = FALSE
@@ -26,26 +24,22 @@ Init ==
 ConsumeBudget ==
     /\ size < Limit
     /\ size' = size + 1
-    /\ UNCHANGED <<runnerCounts, groups, truncated>>
+    /\ UNCHANGED <<summary, groups, truncated>>
 
-\* A BuildMetrics frame with an ActionSummary arrives.
-\* Mirrors keep_existing_runners: an empty incoming runner_count never wipes
-\* an already non-empty runnerCounts.
-ReceiveRunners(incoming) ==
-    /\ incoming \in {"empty", "nonEmpty"}
-    /\ LET keepExisting == incoming = "empty" /\ runnerCounts = "nonEmpty"
-           delta == IF keepExisting THEN 0
-                    ELSE RunnerCost(incoming) - RunnerCost(runnerCounts)
-           candidate == size + delta
-       IN IF keepExisting THEN
+ReplacementSize(incoming) == size - Cardinality(summary) + Cardinality(incoming)
+
+\* A default message is recorded only if no summary has arrived yet.
+ReceiveActionSummary(incoming) ==
+    /\ incoming \in Summaries
+    /\ IF incoming = DefaultSummary /\ summary # {} THEN
             UNCHANGED vars
-          ELSE IF candidate <= Limit THEN
-            /\ runnerCounts' = incoming
-            /\ size' = candidate
+       ELSE IF ReplacementSize(incoming) <= Limit THEN
+            /\ summary' = incoming
+            /\ size' = ReplacementSize(incoming)
             /\ UNCHANGED <<groups, truncated>>
-          ELSE
+       ELSE
             /\ truncated' = TRUE
-            /\ UNCHANGED <<runnerCounts, groups, size>>
+            /\ UNCHANGED <<summary, groups, size>>
 
 \* A BuildMetrics frame with a non-empty subset of CacheMetrics groups arrives.
 \* Mirrors CacheMetrics::merge_from followed by bounded replace.
@@ -57,39 +51,44 @@ ReceiveCacheMetrics(incoming) ==
        IN IF candidate <= Limit THEN
             /\ groups' = merged
             /\ size' = candidate
-            /\ UNCHANGED <<runnerCounts, truncated>>
+            /\ UNCHANGED <<summary, truncated>>
           ELSE
             /\ truncated' = TRUE
-            /\ UNCHANGED <<runnerCounts, groups, size>>
+            /\ UNCHANGED <<summary, groups, size>>
 
 Next ==
     \/ ConsumeBudget
-    \/ \E r \in {"empty", "nonEmpty"} : ReceiveRunners(r)
+    \/ \E s \in Summaries : ReceiveActionSummary(s)
     \/ \E g \in SUBSET GroupNames : g # {} /\ ReceiveCacheMetrics(g)
 
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
-    /\ runnerCounts \in RunnerStates
+    /\ summary \in Summaries \cup {{}}
     /\ groups \subseteq GroupNames
     /\ size \in 0..Limit
     /\ truncated \in BOOLEAN
 
-BudgetInvariant == RunnerCost(runnerCounts) + Cardinality(groups) <= size /\ size <= Limit
+BudgetInvariant == Cardinality(summary) + Cardinality(groups) <= size /\ size <= Limit
 
 TruncatedMonotone == [][truncated => truncated']_vars
 
-NonEmptyRunnersPreserved ==
-    [][runnerCounts = "nonEmpty" => runnerCounts' = "nonEmpty"]_vars
+SummaryReplacement ==
+    \A s \in Summaries :
+        IF summary # {} /\ s = DefaultSummary THEN
+            ENABLED (ReceiveActionSummary(s) /\ UNCHANGED vars)
+        ELSE ReplacementSize(s) <= Limit =>
+            ENABLED (ReceiveActionSummary(s) /\ summary' = s /\ UNCHANGED <<groups, truncated>>)
 
 MergedGroupsMonotone == [][groups \subseteq groups']_vars
 
 \* A silently dropped write would stutter. Check the action for each
 \* oversized input directly, including when the flag is already set.
 RejectedWriteMarksTruncated ==
-    /\ (size = Limit /\ runnerCounts = "none" =>
-          ENABLED (ReceiveRunners("nonEmpty") /\ truncated' /\ UNCHANGED <<runnerCounts, groups, size>>))
+    /\ \A s \in Summaries :
+        ReplacementSize(s) > Limit =>
+          ENABLED (ReceiveActionSummary(s) /\ truncated' /\ UNCHANGED <<summary, groups, size>>)
     /\ \A g \in SUBSET GroupNames :
         size + Cardinality(g \ groups) > Limit =>
-          ENABLED (ReceiveCacheMetrics(g) /\ truncated' /\ UNCHANGED <<runnerCounts, groups, size>>)
+          ENABLED (ReceiveCacheMetrics(g) /\ truncated' /\ UNCHANGED <<summary, groups, size>>)
 =============================================================================

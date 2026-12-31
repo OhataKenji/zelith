@@ -26,20 +26,14 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel build --spawn_strategy=local --noshow_progress //rates:rate_server",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files build --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //rates:rate_server",
-      "runnerCounts": [
-        { "name": "total", "count": 9 },
-        { "name": "internal", "count": 6 },
-        { "name": "local", "count": 3 }
-      ],
-      "cacheMetrics": {
-        "localActionCache": {
-          "hits": 0,
-          "misses": 9,
-          "missReasons": [
-            { "name": "NOT_CACHED", "count": 8 },
-            { "name": "UNCONDITIONAL_EXECUTION", "count": 1 }
-          ]
-        }
+      "actionSummary": {
+        "actionsExecuted": "9",
+        "runnerCount": [
+          { "name": "total", "count": 9 },
+          { "name": "internal", "count": 6 },
+          { "name": "local", "count": 3 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 9 }
       }
     },
     "artifacts": {
@@ -508,19 +502,13 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel build --spawn_strategy=local --noshow_progress //dispatch:quote",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files build --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //dispatch:quote",
-      "runnerCounts": [
-        { "name": "total", "count": 9 },
-        { "name": "internal", "count": 9 }
-      ],
-      "cacheMetrics": {
-        "localActionCache": {
-          "hits": 0,
-          "misses": 9,
-          "missReasons": [
-            { "name": "NOT_CACHED", "count": 8 },
-            { "name": "UNCONDITIONAL_EXECUTION", "count": 1 }
-          ]
-        }
+      "actionSummary": {
+        "actionsExecuted": "9",
+        "runnerCount": [
+          { "name": "total", "count": 9 },
+          { "name": "internal", "count": 9 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 9 }
       }
     },
     "artifacts": {
@@ -821,22 +809,16 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel build --spawn_strategy=local --noshow_progress //ops:release_manifest",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files build --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //ops:release_manifest",
-      "runnerCounts": [
-        { "name": "total", "count": 7 },
-        { "name": "internal", "count": 6 },
-        { "name": "local", "count": 1 }
-      ],
-      "cacheMetrics": {
-        "localActionCache": {
-          "hits": 4,
-          "misses": 7,
-          "missReasons": [
-            { "name": "NOT_CACHED", "count": 6 },
-            { "name": "UNCONDITIONAL_EXECUTION", "count": 1 }
-          ]
-        },
-        "reusedArtifacts": { "files": 6, "bytes": 22259 }
-      }
+      "actionSummary": {
+        "actionsExecuted": "7",
+        "runnerCount": [
+          { "name": "total", "count": 7 },
+          { "name": "internal", "count": 6 },
+          { "name": "local", "count": 1 }
+        ],
+        "actionCacheStatistics": { "hits": 4, "misses": 7 }
+      },
+      "cacheMetrics": { "reusedArtifacts": { "files": 6, "bytes": 22259 } }
     },
     "artifacts": {
       "targets": [{ "label": "//ops:release_manifest", "ok": true, "configuration": "a7a71fd16b14112464272f754633480c74c664f2488224c592ebf2dfc7a06b18", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -1092,22 +1074,16 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel build --spawn_strategy=local --noshow_progress //...",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files build --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //...",
-      "runnerCounts": [
-        { "name": "total", "count": 44 },
-        { "name": "internal", "count": 40 },
-        { "name": "local", "count": 4 }
-      ],
-      "cacheMetrics": {
-        "localActionCache": {
-          "hits": 4,
-          "misses": 44,
-          "missReasons": [
-            { "name": "NOT_CACHED", "count": 43 },
-            { "name": "UNCONDITIONAL_EXECUTION", "count": 1 }
-          ]
-        },
-        "reusedArtifacts": { "files": 3, "bytes": 589 }
-      }
+      "actionSummary": {
+        "actionsExecuted": "44",
+        "runnerCount": [
+          { "name": "total", "count": 44 },
+          { "name": "internal", "count": 40 },
+          { "name": "local", "count": 4 }
+        ],
+        "actionCacheStatistics": { "hits": 4, "misses": 44 }
+      },
+      "cacheMetrics": { "reusedArtifacts": { "files": 3, "bytes": 589 } }
     },
     "artifacts": {
       "targets": [
@@ -1666,12 +1642,15 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel test --spawn_strategy=local --noshow_progress //rates:tariff_test",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files test --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //rates:tariff_test",
-      "runnerCounts": [
-        { "name": "total", "count": 2 },
-        { "name": "internal", "count": 1 },
-        { "name": "local", "count": 2 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 0, "misses": 2, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 2 }] } }
+      "actionSummary": {
+        "actionsExecuted": "2",
+        "runnerCount": [
+          { "name": "total", "count": 2 },
+          { "name": "internal", "count": 1 },
+          { "name": "local", "count": 2 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 2 }
+      }
     },
     "artifacts": {
       "targets": [{ "label": "//rates:tariff_test", "ok": true, "configuration": "e722a217ced723dfeb49874b2007895ae0dc9a9d49d004d95320b88c609c409a", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -1815,12 +1794,15 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel test --spawn_strategy=local --noshow_progress //dispatch:quote_contract_test",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files test --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //dispatch:quote_contract_test",
-      "runnerCounts": [
-        { "name": "total", "count": 2 },
-        { "name": "internal", "count": 1 },
-        { "name": "local", "count": 2 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 0, "misses": 2, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 2 }] } }
+      "actionSummary": {
+        "actionsExecuted": "2",
+        "runnerCount": [
+          { "name": "total", "count": 2 },
+          { "name": "internal", "count": 1 },
+          { "name": "local", "count": 2 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 2 }
+      }
     },
     "artifacts": {
       "targets": [{ "label": "//dispatch:quote_contract_test", "ok": true, "configuration": "e722a217ced723dfeb49874b2007895ae0dc9a9d49d004d95320b88c609c409a", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -1988,12 +1970,16 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel test --spawn_strategy=local --noshow_progress //packing:packing_test",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files test --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //packing:packing_test",
-      "runnerCounts": [
-        { "name": "total", "count": 2 },
-        { "name": "internal", "count": 1 },
-        { "name": "local", "count": 2 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 8, "misses": 2, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 2 }] }, "reusedArtifacts": { "files": 7, "bytes": 1033879 } }
+      "actionSummary": {
+        "actionsExecuted": "2",
+        "runnerCount": [
+          { "name": "total", "count": 2 },
+          { "name": "internal", "count": 1 },
+          { "name": "local", "count": 2 }
+        ],
+        "actionCacheStatistics": { "hits": 8, "misses": 2 }
+      },
+      "cacheMetrics": { "reusedArtifacts": { "files": 7, "bytes": 1033879 } }
     },
     "artifacts": {
       "targets": [{ "label": "//packing:packing_test", "ok": true, "configuration": "e722a217ced723dfeb49874b2007895ae0dc9a9d49d004d95320b88c609c409a", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -2195,12 +2181,16 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel test --spawn_strategy=local --noshow_progress //ops:release_smoke_test",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files test --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //ops:release_smoke_test",
-      "runnerCounts": [
-        { "name": "total", "count": 2 },
-        { "name": "internal", "count": 1 },
-        { "name": "local", "count": 2 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 7, "misses": 2, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 2 }] }, "reusedArtifacts": { "files": 6, "bytes": 17654 } }
+      "actionSummary": {
+        "actionsExecuted": "2",
+        "runnerCount": [
+          { "name": "total", "count": 2 },
+          { "name": "internal", "count": 1 },
+          { "name": "local", "count": 2 }
+        ],
+        "actionCacheStatistics": { "hits": 7, "misses": 2 }
+      },
+      "cacheMetrics": { "reusedArtifacts": { "files": 6, "bytes": 17654 } }
     },
     "artifacts": {
       "targets": [{ "label": "//ops:release_smoke_test", "ok": true, "configuration": "e722a217ced723dfeb49874b2007895ae0dc9a9d49d004d95320b88c609c409a", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -2412,11 +2402,15 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel test --spawn_strategy=local --noshow_progress //...",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files test --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //...",
-      "runnerCounts": [
-        { "name": "total", "count": 1 },
-        { "name": "internal", "count": 1 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 27, "misses": 1, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 1 }] }, "reusedArtifacts": { "files": 32, "bytes": 3089748 } }
+      "actionSummary": {
+        "actionsExecuted": "1",
+        "runnerCount": [
+          { "name": "total", "count": 1 },
+          { "name": "internal", "count": 1 }
+        ],
+        "actionCacheStatistics": { "hits": 27, "misses": 1 }
+      },
+      "cacheMetrics": { "reusedArtifacts": { "files": 32, "bytes": 3089748 } }
     },
     "artifacts": {
       "targets": [
@@ -2813,11 +2807,14 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel run --spawn_strategy=local --noshow_progress //dispatch:quote REDACTED",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files run --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //dispatch:quote REDACTED",
-      "runnerCounts": [
-        { "name": "total", "count": 1 },
-        { "name": "internal", "count": 1 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 0, "misses": 1, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 1 }] } }
+      "actionSummary": {
+        "actionsExecuted": "1",
+        "runnerCount": [
+          { "name": "total", "count": 1 },
+          { "name": "internal", "count": 1 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 1 }
+      }
     },
     "artifacts": {
       "targets": [{ "label": "//dispatch:quote", "ok": true, "configuration": "a7a71fd16b14112464272f754633480c74c664f2488224c592ebf2dfc7a06b18", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -2958,11 +2955,14 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel run --spawn_strategy=local --noshow_progress //packing:label_printer REDACTED",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files run --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //packing:label_printer REDACTED",
-      "runnerCounts": [
-        { "name": "total", "count": 1 },
-        { "name": "internal", "count": 1 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 0, "misses": 1, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 1 }] } }
+      "actionSummary": {
+        "actionsExecuted": "1",
+        "runnerCount": [
+          { "name": "total", "count": 1 },
+          { "name": "internal", "count": 1 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 1 }
+      }
     },
     "artifacts": {
       "targets": [{ "label": "//packing:label_printer", "ok": true, "configuration": "a7a71fd16b14112464272f754633480c74c664f2488224c592ebf2dfc7a06b18", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -3104,20 +3104,14 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel build --compilation_mode=opt --spawn_strategy=local --noshow_progress //rates:rate_server",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files build --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --compilation_mode=opt --spawn_strategy=local --noshow_progress //rates:rate_server",
-      "runnerCounts": [
-        { "name": "total", "count": 9 },
-        { "name": "internal", "count": 6 },
-        { "name": "local", "count": 3 }
-      ],
-      "cacheMetrics": {
-        "localActionCache": {
-          "hits": 0,
-          "misses": 9,
-          "missReasons": [
-            { "name": "NOT_CACHED", "count": 8 },
-            { "name": "UNCONDITIONAL_EXECUTION", "count": 1 }
-          ]
-        }
+      "actionSummary": {
+        "actionsExecuted": "9",
+        "runnerCount": [
+          { "name": "total", "count": 9 },
+          { "name": "internal", "count": 6 },
+          { "name": "local", "count": 3 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 9 }
       }
     },
     "artifacts": {
@@ -3353,20 +3347,14 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel test --compilation_mode=opt --spawn_strategy=local --noshow_progress //rates:tariff_test",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files test --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --compilation_mode=opt --spawn_strategy=local --noshow_progress //rates:tariff_test",
-      "runnerCounts": [
-        { "name": "total", "count": 11 },
-        { "name": "internal", "count": 6 },
-        { "name": "local", "count": 6 }
-      ],
-      "cacheMetrics": {
-        "localActionCache": {
-          "hits": 0,
-          "misses": 11,
-          "missReasons": [
-            { "name": "NOT_CACHED", "count": 9 },
-            { "name": "UNCONDITIONAL_EXECUTION", "count": 2 }
-          ]
-        }
+      "actionSummary": {
+        "actionsExecuted": "11",
+        "runnerCount": [
+          { "name": "total", "count": 11 },
+          { "name": "internal", "count": 6 },
+          { "name": "local", "count": 6 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 11 }
       }
     },
     "artifacts": {
@@ -3619,12 +3607,16 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel test --nocache_test_results --spawn_strategy=local --noshow_progress //dispatch:quote_contract_test",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files test --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --nocache_test_results --spawn_strategy=local --noshow_progress //dispatch:quote_contract_test",
-      "runnerCounts": [
-        { "name": "total", "count": 2 },
-        { "name": "internal", "count": 1 },
-        { "name": "local", "count": 2 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 8, "misses": 2, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 2 }] }, "reusedArtifacts": { "files": 7, "bytes": 1034151 } }
+      "actionSummary": {
+        "actionsExecuted": "2",
+        "runnerCount": [
+          { "name": "total", "count": 2 },
+          { "name": "internal", "count": 1 },
+          { "name": "local", "count": 2 }
+        ],
+        "actionCacheStatistics": { "hits": 8, "misses": 2 }
+      },
+      "cacheMetrics": { "reusedArtifacts": { "files": 7, "bytes": 1034151 } }
     },
     "artifacts": {
       "targets": [{ "label": "//dispatch:quote_contract_test", "ok": true, "configuration": "aa050024003f96ed34c920dd39fb7e5242bc9e89ffdba78a3f9a3fda0556fb73", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -3832,20 +3824,14 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel test --nocache_test_results --spawn_strategy=local --noshow_progress //dispatch:quote_contract_test",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files test --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --nocache_test_results --spawn_strategy=local --noshow_progress //dispatch:quote_contract_test",
-      "runnerCounts": [
-        { "name": "total", "count": 3 },
-        { "name": "internal", "count": 2 },
-        { "name": "local", "count": 2 }
-      ],
-      "cacheMetrics": {
-        "localActionCache": {
-          "hits": 0,
-          "misses": 3,
-          "missReasons": [
-            { "name": "UNCONDITIONAL_EXECUTION", "count": 2 },
-            { "name": "DIGEST_MISMATCH", "count": 1 }
-          ]
-        }
+      "actionSummary": {
+        "actionsExecuted": "3",
+        "runnerCount": [
+          { "name": "total", "count": 3 },
+          { "name": "internal", "count": 2 },
+          { "name": "local", "count": 2 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 3 }
       }
     },
     "artifacts": {
@@ -4026,12 +4012,15 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel test --nocache_test_results --spawn_strategy=local --noshow_progress //dispatch:quote_contract_test",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files test --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --nocache_test_results --spawn_strategy=local --noshow_progress //dispatch:quote_contract_test",
-      "runnerCounts": [
-        { "name": "total", "count": 2 },
-        { "name": "internal", "count": 1 },
-        { "name": "local", "count": 2 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 0, "misses": 2, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 2 }] } }
+      "actionSummary": {
+        "actionsExecuted": "2",
+        "runnerCount": [
+          { "name": "total", "count": 2 },
+          { "name": "internal", "count": 1 },
+          { "name": "local", "count": 2 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 2 }
+      }
     },
     "artifacts": {
       "targets": [{ "label": "//dispatch:quote_contract_test", "ok": true, "configuration": "aa050024003f96ed34c920dd39fb7e5242bc9e89ffdba78a3f9a3fda0556fb73", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -4193,20 +4182,14 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel test --nocache_test_results --spawn_strategy=local --noshow_progress //dispatch:quote_contract_test",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files test --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --nocache_test_results --spawn_strategy=local --noshow_progress //dispatch:quote_contract_test",
-      "runnerCounts": [
-        { "name": "total", "count": 3 },
-        { "name": "internal", "count": 2 },
-        { "name": "local", "count": 2 }
-      ],
-      "cacheMetrics": {
-        "localActionCache": {
-          "hits": 0,
-          "misses": 3,
-          "missReasons": [
-            { "name": "UNCONDITIONAL_EXECUTION", "count": 2 },
-            { "name": "DIGEST_MISMATCH", "count": 1 }
-          ]
-        }
+      "actionSummary": {
+        "actionsExecuted": "3",
+        "runnerCount": [
+          { "name": "total", "count": 3 },
+          { "name": "internal", "count": 2 },
+          { "name": "local", "count": 2 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 3 }
       }
     },
     "artifacts": {
@@ -4388,21 +4371,15 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel build --spawn_strategy=local --noshow_progress //rates:rate_server",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files build --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //rates:rate_server",
-      "runnerCounts": [
-        { "name": "total", "count": 2 },
-        { "name": "internal", "count": 2 }
-      ],
-      "cacheMetrics": {
-        "localActionCache": {
-          "hits": 5,
-          "misses": 2,
-          "missReasons": [
-            { "name": "UNCONDITIONAL_EXECUTION", "count": 1 },
-            { "name": "DIGEST_MISMATCH", "count": 1 }
-          ]
-        },
-        "reusedArtifacts": { "files": 6, "bytes": 12011 }
-      }
+      "actionSummary": {
+        "actionsExecuted": "2",
+        "runnerCount": [
+          { "name": "total", "count": 2 },
+          { "name": "internal", "count": 2 }
+        ],
+        "actionCacheStatistics": { "hits": 5, "misses": 2 }
+      },
+      "cacheMetrics": { "reusedArtifacts": { "files": 6, "bytes": 12011 } }
     },
     "artifacts": { "targets": [], "namedSetOfFiles": [] },
     "profile": {
@@ -4563,22 +4540,16 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel build --spawn_strategy=local --noshow_progress //rates:rate_server",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files build --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //rates:rate_server",
-      "runnerCounts": [
-        { "name": "total", "count": 2 },
-        { "name": "internal", "count": 1 },
-        { "name": "local", "count": 1 }
-      ],
-      "cacheMetrics": {
-        "localActionCache": {
-          "hits": 2,
-          "misses": 2,
-          "missReasons": [
-            { "name": "NOT_CACHED", "count": 1 },
-            { "name": "UNCONDITIONAL_EXECUTION", "count": 1 }
-          ]
-        },
-        "reusedArtifacts": { "files": 1, "bytes": 8352 }
-      }
+      "actionSummary": {
+        "actionsExecuted": "2",
+        "runnerCount": [
+          { "name": "total", "count": 2 },
+          { "name": "internal", "count": 1 },
+          { "name": "local", "count": 1 }
+        ],
+        "actionCacheStatistics": { "hits": 2, "misses": 2 }
+      },
+      "cacheMetrics": { "reusedArtifacts": { "files": 1, "bytes": 8352 } }
     },
     "artifacts": {
       "targets": [{ "label": "//rates:rate_server", "ok": true, "configuration": "a7a71fd16b14112464272f754633480c74c664f2488224c592ebf2dfc7a06b18", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -4733,7 +4704,7 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel build --spawn_strategy=local --noshow_progress //missing:target",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files build --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //missing:target",
-      "runnerCounts": [{ "name": "total", "count": 0 }]
+      "actionSummary": { "actionsExecuted": "0", "runnerCount": [{ "name": "total", "count": 0 }] }
     },
     "artifacts": { "targets": [], "namedSetOfFiles": [] },
     "profile": {
@@ -4847,11 +4818,15 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel run --spawn_strategy=local --noshow_progress //dispatch:quote",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files run --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //dispatch:quote",
-      "runnerCounts": [
-        { "name": "total", "count": 1 },
-        { "name": "internal", "count": 1 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 8, "misses": 1, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 1 }] }, "reusedArtifacts": { "files": 7, "bytes": 1033541 } }
+      "actionSummary": {
+        "actionsExecuted": "1",
+        "runnerCount": [
+          { "name": "total", "count": 1 },
+          { "name": "internal", "count": 1 }
+        ],
+        "actionCacheStatistics": { "hits": 8, "misses": 1 }
+      },
+      "cacheMetrics": { "reusedArtifacts": { "files": 7, "bytes": 1033541 } }
     },
     "artifacts": {
       "targets": [{ "label": "//dispatch:quote", "ok": true, "configuration": "a7a71fd16b14112464272f754633480c74c664f2488224c592ebf2dfc7a06b18", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -5024,11 +4999,15 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel build --spawn_strategy=local --noshow_progress //packing:label_printer",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files build --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //packing:label_printer",
-      "runnerCounts": [
-        { "name": "total", "count": 1 },
-        { "name": "internal", "count": 1 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 8, "misses": 1, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 1 }] }, "reusedArtifacts": { "files": 7, "bytes": 1033913 } }
+      "actionSummary": {
+        "actionsExecuted": "1",
+        "runnerCount": [
+          { "name": "total", "count": 1 },
+          { "name": "internal", "count": 1 }
+        ],
+        "actionCacheStatistics": { "hits": 8, "misses": 1 }
+      },
+      "cacheMetrics": { "reusedArtifacts": { "files": 7, "bytes": 1033913 } }
     },
     "artifacts": {
       "targets": [{ "label": "//packing:label_printer", "ok": true, "configuration": "a7a71fd16b14112464272f754633480c74c664f2488224c592ebf2dfc7a06b18", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
@@ -5222,12 +5201,16 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel test --nocache_test_results --spawn_strategy=local --noshow_progress //...",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files test --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --nocache_test_results --spawn_strategy=local --noshow_progress //...",
-      "runnerCounts": [
-        { "name": "total", "count": 5 },
-        { "name": "internal", "count": 1 },
-        { "name": "local", "count": 8 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 41, "misses": 5, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 5 }] }, "reusedArtifacts": { "files": 36, "bytes": 2099477 } }
+      "actionSummary": {
+        "actionsExecuted": "5",
+        "runnerCount": [
+          { "name": "total", "count": 5 },
+          { "name": "internal", "count": 1 },
+          { "name": "local", "count": 8 }
+        ],
+        "actionCacheStatistics": { "hits": 41, "misses": 5 }
+      },
+      "cacheMetrics": { "reusedArtifacts": { "files": 36, "bytes": 2099477 } }
     },
     "artifacts": {
       "targets": [
@@ -5693,11 +5676,14 @@
       },
       "originalCommandLine": "bazel --ignore_all_rc_files --output_user_root=/demo/cache/bazel build --spawn_strategy=local --noshow_progress //rates:rate_server",
       "canonicalCommandLine": "bazel --max_idle_secs=10800 --noshutdown_on_low_sys_mem --connect_timeout_secs=30 --output_user_root=/demo/cache/bazel --output_base=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4 --failure_detail_out=/demo/cache/bazel/3d034903e5852cd871010f42e0409fb4/failure_detail.rawproto --idle_server_tasks --write_command_log --nofatal_event_bus_exceptions --nowindows_enable_symlinks --client_debug=false --ignore_all_rc_files build --flag_alias='build_python_zip=@@rules_python+//python/config_settings:build_python_zip' --flag_alias='incompatible_default_to_explicit_init_py=@@rules_python+//python/config_settings:incompatible_default_to_explicit_init_py' --flag_alias='python_path=@@rules_python+//python/config_settings:python_path' --flag_alias='experimental_python_import_all_repositories=@@rules_python+//python/config_settings:experimental_python_import_all_repositories' --spawn_strategy=local --noshow_progress //rates:rate_server",
-      "runnerCounts": [
-        { "name": "total", "count": 1 },
-        { "name": "internal", "count": 1 }
-      ],
-      "cacheMetrics": { "localActionCache": { "hits": 0, "misses": 1, "missReasons": [{ "name": "UNCONDITIONAL_EXECUTION", "count": 1 }] } }
+      "actionSummary": {
+        "actionsExecuted": "1",
+        "runnerCount": [
+          { "name": "total", "count": 1 },
+          { "name": "internal", "count": 1 }
+        ],
+        "actionCacheStatistics": { "hits": 0, "misses": 1 }
+      }
     },
     "artifacts": {
       "targets": [{ "label": "//rates:rate_server", "ok": true, "configuration": "a7a71fd16b14112464272f754633480c74c664f2488224c592ebf2dfc7a06b18", "outputGroup": [{ "name": "default", "incomplete": false, "fileSets": [{ "id": "0" }], "inlineFiles": [] }], "directoryOutput": [] }],
