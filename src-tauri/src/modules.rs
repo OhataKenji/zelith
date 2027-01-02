@@ -31,19 +31,12 @@ const GRAPH_ARGS: &[&str] = &[
     "--depth=2147483647",
     "--from=<root>",
     "--noinclude_unused",
-    "--extension_info=all",
+    "--extension_info=usages",
 ];
 
-/// Bazel uses snake_case within each entry of `extensionUsages`.
 #[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ExtensionUsage {
     pub key: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub unexpanded: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub used_repos: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub unused_repos: Option<Vec<String>>,
 }
 
 /// Only expose naming and rule metadata from the Repository proto. Rule
@@ -158,6 +151,28 @@ impl ModulesOperation {
             return Err(format!("bazel mod {} output exceeded 16 MiB", args[1]));
         }
         Ok(out)
+    }
+
+    pub fn show_extension(&self, key: &str) -> Result<String, String> {
+        if !key.starts_with('@') && !key.starts_with("//") {
+            return Err("invalid extension key".into());
+        }
+        let out = self
+            .run(&[
+                "mod",
+                "show_extension",
+                "--color=no",
+                "--noshow_timestamps",
+                "--lockfile_mode=off",
+                "--output=text",
+                key,
+            ])?
+            .require_success()?;
+        if out.stdout_truncated {
+            return Err("bazel mod show_extension output exceeded 16 MiB".into());
+        }
+        String::from_utf8(out.stdout)
+            .map_err(|_| "bazel mod show_extension output is not UTF-8".into())
     }
 
     /// Repositories visible to this module, including their local aliases.
@@ -369,14 +384,11 @@ mod tests {
         let graph = serde_json::json!({
             "key": "<root>",
             "extensionUsages": [{
-                "key": "@@build_tools+//:extensions.bzl%tools",
-                "unexpanded": true, "used_repos": ["jq_linux_arm64"]
+                "key": "@@build_tools+//:extensions.bzl%tools"
             }],
             "dependencies": [
                 {"key": "build_tools@_", "extensionUsages": [{
-                    "key": "@@build_tools+//:extensions.bzl%tools",
-                    "unexpanded": false, "used_repos": ["jq_linux_amd64"],
-                    "unused_repos": ["jq_linux_s390x"]
+                    "key": "@@build_tools+//:extensions.bzl%tools"
                 }]},
                 {"key": "other@1", "dependencies": [
                     {"key": "build_tools@_", "unexpanded": true, "extensionUsages": [
@@ -564,7 +576,7 @@ mod tests {
             fs::write(dir.path().join("graph.json"), GRAPH_JSON).unwrap();
             let op = operation(
                 &dir,
-                "#!/bin/sh\necho \"$2\" >> calls\ncase \" $* \" in *' --extension_info=all '*) cat graph.json ;; esac\n",
+                "#!/bin/sh\necho \"$2\" >> calls\ncase \" $* \" in *' --extension_info=usages '*) cat graph.json ;; esac\n",
             );
             let snapshot = op.snapshot().unwrap();
             assert_eq!(snapshot.root.key, "<root>");
@@ -572,6 +584,20 @@ mod tests {
             assert_eq!(
                 fs::read_to_string(dir.path().join("calls")).unwrap(),
                 "graph\n"
+            );
+        }
+
+        #[test]
+        fn show_extension_passes_the_graph_key_and_preserves_stdout() {
+            let dir = TempDir::new();
+            let op = operation(&dir, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
+            assert!(op.show_extension("--bad").is_err());
+            let key = "@@tools+//:extensions.bzl%tools";
+            assert_eq!(
+                op.show_extension(key).unwrap(),
+                format!(
+                    "mod\nshow_extension\n--color=no\n--noshow_timestamps\n--lockfile_mode=off\n--output=text\n{key}\n"
+                )
             );
         }
 

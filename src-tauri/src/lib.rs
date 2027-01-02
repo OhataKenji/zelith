@@ -117,6 +117,25 @@ async fn explain_module(
         .map_err(|_| "module explanation worker failed".to_string())?
 }
 
+#[tauri::command]
+#[tracing::instrument(
+    target = "zelith::operations",
+    name = "modules.show_extension",
+    skip_all
+)]
+async fn show_module_extension(
+    core: State<'_, Arc<Core>>,
+    workspace: String,
+    extension_key: String,
+    traceparent: Option<String>,
+) -> Result<String, String> {
+    let span = telemetry::ipc_span(traceparent);
+    let op = modules::ModulesOperation::acquire(core.inner(), &workspace)?;
+    spawn_in_span(span, move || op.show_extension(&extension_key))
+        .await
+        .map_err(|_| "module extension worker failed".to_string())?
+}
+
 /// Repositories visible to a single module.
 #[tauri::command]
 #[tracing::instrument(target = "zelith::operations", name = "modules.repos", skip_all)]
@@ -841,6 +860,7 @@ pub fn run() {
             get_workspace_info,
             get_modules,
             explain_module,
+            show_module_extension,
             get_module_repos,
             get_package_targets,
             get_target_detail,

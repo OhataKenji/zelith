@@ -12,7 +12,7 @@ const snapshot: ModulesSnapshot = {
     name: "workspace",
     version: "1",
     dependencies: [a],
-    extensionUsages: [{ key: "@@tools+//:extensions.bzl%ext", used_repos: ["jq"] }],
+    extensionUsages: [{ key: "@@tools+//:extensions.bzl%ext" }],
   },
   warning: null,
 };

@@ -10,9 +10,6 @@ export interface ModuleNode {
 
 export interface ExtensionUsage {
   key: string;
-  unexpanded?: boolean;
-  used_repos?: string[];
-  unused_repos?: string[];
 }
 
 export interface ModuleRepo {

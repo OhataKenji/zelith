@@ -249,6 +249,7 @@ const FRONTEND_SPAN_NAMES: &[&str] = &[
     "ipc.read_target",
     "ipc.get_modules",
     "ipc.explain_module",
+    "ipc.show_module_extension",
     "ipc.get_module_repos",
     "ipc.run_query",
     "ipc.start_invocation",

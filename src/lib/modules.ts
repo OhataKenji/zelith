@@ -59,7 +59,7 @@ export type ModuleDetail = "repos" | "explanation";
 export interface ModulesState {
   snapshot: ModulesSnapshot | null;
   selected: ModuleNode | null;
-  busy: "load" | ModuleDetail | null;
+  busy: "load" | "extension" | ModuleDetail | null;
   loadError: string | null;
   repos: Result<ModuleRepo[]>;
   explanation: Result<ModuleExplanation>;
@@ -82,6 +82,7 @@ export function emptyModulesState(): ModulesState {
 export interface Modules {
   load: (desiredKey: () => string | null) => Promise<void>;
   select: (key: string | null) => void;
+  showExtension: (key: string) => Promise<string>;
   readDetail: (kind: ModuleDetail) => Promise<void>;
   readonly state: ModulesState;
   dispose: () => void;
@@ -147,6 +148,18 @@ export function createModules(
     load,
     select,
     readDetail,
+    async showExtension(extensionKey) {
+      if (!canRun()) throw new Error("Bazel is unavailable or busy");
+      update({ busy: "extension" });
+      try {
+        return await transport.invoke<string>(COMMANDS.showModuleExtension, {
+          workspace,
+          extensionKey,
+        });
+      } finally {
+        update({ busy: null });
+      }
+    },
     get state(): ModulesState {
       return state;
     },

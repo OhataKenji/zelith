@@ -29,6 +29,7 @@ const TRACED_COMMANDS: ReadonlySet<string> = new Set([
   COMMANDS.readTarget,
   COMMANDS.getModules,
   COMMANDS.explainModule,
+  COMMANDS.showModuleExtension,
   COMMANDS.getModuleRepos,
   COMMANDS.runQuery,
   COMMANDS.startInvocation,

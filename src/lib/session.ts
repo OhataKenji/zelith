@@ -442,6 +442,7 @@ export interface Session {
   refresh: () => void;
   loadModules: () => Promise<void> | undefined;
   selectModule: (key: string | null) => void;
+  showModuleExtension: (key: string) => Promise<string> | undefined;
   readModuleDetail: (kind: ModuleDetail) => Promise<void> | undefined;
   paletteInvocations: (workspace: string, query: string | null) => Promise<InvocationRecord[]>;
   invocationMetrics: (workspace: string, filter: InvocationFilter) => Promise<PeriodComparison>;
@@ -1101,6 +1102,10 @@ export function createSession(
     return ws?.modules.load(() => ws.nav.pages.modules.key);
   }
 
+  function showModuleExtension(key: string) {
+    return state.workspace?.modules.showExtension(key);
+  }
+
   function selectModule(key: string | null) {
     const ws = state.workspace;
     if (disposed || !ws || ws.nav.page !== "modules" || ws.nav.pages.modules.key === key) return;
@@ -1412,6 +1417,7 @@ export function createSession(
     refresh: refreshSnapshot,
     loadModules,
     selectModule,
+    showModuleExtension,
     readModuleDetail: (kind) => state.workspace?.modules.readDetail(kind),
     paletteInvocations: (workspace, query) =>
       transport.invoke<InvocationRecord[]>(COMMANDS.paletteInvocations, { workspace, query }),

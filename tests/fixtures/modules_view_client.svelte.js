@@ -27,6 +27,7 @@ export function mountModulesView(workspace) {
       onload: () => controller.load(() => view.selected?.key ?? null),
       onselect: controller.select,
       onread: controller.readDetail,
+      onextension: controller.showExtension,
     },
   });
   flushSync();

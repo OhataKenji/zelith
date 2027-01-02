@@ -69,6 +69,7 @@ interface WorkspaceCapture {
   configurations: Record<string, CapturedConfiguration>;
   edges: { from: string; to: string; attr: string }[];
   modules: ModulesSnapshot;
+  extensions: Record<string, string>;
   explanations: Record<string, string>;
   moduleRepos: Record<string, ModuleRepo[]>;
   actions: CapturedAction[];
@@ -436,6 +437,13 @@ export function installPreview(): void {
     get_modules: (payload) => {
       wsEntry(payload?.workspace);
       return structuredClone(capture.modules);
+    },
+    show_module_extension: (payload) => {
+      wsEntry(payload?.workspace);
+      const key = payload?.extensionKey;
+      const text = typeof key === "string" && capture.extensions[key];
+      if (typeof text !== "string") throw new Error("No preview capture for this extension");
+      return text;
     },
     explain_module: (payload) => {
       wsEntry(payload?.workspace);
